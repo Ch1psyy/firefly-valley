@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Светулките">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<style>@media (display-mode: standalone){#side,#clock,#hearts,#mute,#title,.tb.au,.tb.pv{translate:env(safe-area-inset-left) 0}#inv,#quest,.tb:not(.au):not(.pv){translate:calc(-1 * env(safe-area-inset-right)) 0}}</style>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Долината на светулките</title>
+<meta name="claude:search" content="A cozy 3D life and crafting game in the browser: a girl explores a soft painted island valley, chops trees, mines stone, picks flowers, farms pumpkins, builds a house from snapped pieces, helps an old villager with tasks and discovers magic by experimenting with five runes that change the world. Day and night cycle, cloud shadows, fireflies. Works with keyboard and with touch on phones.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fff;--pink:#ff5f95;--sun:#ffd65a;--leaf:#8fe388;--night:#21304a;--panel:rgba(28,36,62,.86)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font:600 15px/1.4 "Nunito",system-ui,sans-serif}
+body.touch{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;cursor:grab}
+.panel{position:fixed;background:var(--panel);border-radius:14px;padding:8px 12px}
+button{font:inherit}
+#title{top:10px;left:10px;max-width:min(330px,48vw)}
+#title h1{margin:0;font-size:22px;line-height:1.05;font-weight:800}
+#title h1 b{color:var(--sun)}
+#clock{font-size:13px;opacity:.85}
+#inv{top:10px;left:50%;transform:translateX(-50%);display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:min(560px,60vw);font-size:15px;font-weight:700}
+#inv span{white-space:nowrap}
+#inv span.bump{color:var(--sun)}
+#quest{top:10px;right:10px;width:min(270px,40vw);font-size:13px}
+#quest h2{margin:0 0 2px;font-size:15px;color:var(--leaf)}
+#quest .who{font-weight:800;color:var(--sun)}
+#quest .prog{opacity:.8}
+#keys{bottom:10px;left:10px;font-size:12.5px;max-width:min(420px,55vw)}
+#keys div{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+kbd{font:800 12px "Nunito",sans-serif;background:var(--sun);color:#21304a;border-radius:6px;padding:0 6px;min-width:20px;text-align:center}
+#hint{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);font-size:16px;background:var(--panel);padding:3px 14px;border-radius:10px;pointer-events:none;white-space:nowrap}
+#hint:empty{display:none}
+#toast{position:fixed;left:50%;top:28%;transform:translateX(-50%);font-size:26px;font-weight:800;text-align:center;text-shadow:0 2px 0 #21304a,0 0 18px #ff5f95;pointer-events:none;max-width:90vw}
+#toast small{display:block;font-size:15px;font-weight:600;text-shadow:0 1px 0 #21304a}
+#say{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);width:min(520px,92vw);font-size:15px;display:none}
+#say.on{display:block}
+#say b{color:var(--sun)}
+/* spellbook and build bar */
+#book{left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:86vh;overflow:auto;display:none;z-index:8}
+#book.on{display:block}
+#book h2{margin:0;font-size:20px;color:var(--sun)}
+#book p{margin:2px 0 8px;font-size:13px;opacity:.85}
+#runes{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.rune{width:74px;height:74px;border-radius:16px;border:3px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:26px;cursor:pointer;line-height:1}
+.rune small{font-size:11px;font-weight:700;margin-top:3px}
+.rune.sel{border-color:var(--sun);background:rgba(255,214,90,.25)}
+.rune.locked{opacity:.3;cursor:default}
+#mix{font-size:15px;font-weight:700;margin:4px 0}
+#finds{columns:2;font-size:13px;margin:6px 0 0;padding:0}
+#finds li{list-style:none;opacity:.5;break-inside:avoid}
+#finds li.got{opacity:1;color:var(--leaf)}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.btn{border:0;border-radius:10px;padding:8px 14px;font-weight:800;cursor:pointer;background:var(--sun);color:#21304a;min-height:40px}
+.btn.alt{background:rgba(255,255,255,.15);color:#fff}
+.btn:focus-visible,.rune:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#build{bottom:8px;left:50%;transform:translateX(-50%);display:none;gap:6px;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:calc(100vw - 16px);z-index:6;padding:5px;scrollbar-width:thin}
+#build button{flex:0 0 auto}
+#build.on{display:flex}
+#build button{border:2px solid transparent;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;min-height:44px;line-height:1.1}
+#build button small{display:block;font-weight:500;opacity:.8;font-size:11px}
+#build button.sel{border-color:var(--sun);background:rgba(255,214,90,.2)}
+#build button.no{opacity:.4}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--night);font-size:22px;font-weight:800;z-index:20}
+#load small{font-size:15px;opacity:.8}
+#fps{font-size:11px;opacity:.6}
+/* touch */
+body.touch #keys{display:none}
+body.touch #title{padding:5px 9px}body.touch #title h1{font-size:16px}
+body.touch #quest{top:auto;bottom:auto;top:58px;right:6px;width:min(230px,52vw);font-size:12px}
+body.touch #inv{top:6px;left:auto;right:6px;transform:none;max-width:60vw;font-size:13px;gap:6px;padding:4px 8px}
+#touchui{position:fixed;inset:0;pointer-events:none;z-index:5}
+#joy{position:fixed;left:26px;bottom:36px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.10);border:2px solid rgba(255,255,255,.35);opacity:.3;transition:opacity .2s}
+#joy.live{opacity:1;bottom:auto}
+#knob{position:absolute;left:45px;top:45px;width:50px;height:50px;border-radius:50%;background:var(--sun);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.tb{pointer-events:auto;position:fixed;width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(28,36,62,.75);color:#fff;font-weight:800;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;line-height:1.05;text-align:center}
+.tb.on{background:var(--pink)}
+.tb.big{width:88px;height:88px;right:20px;bottom:30px;background:rgba(255,95,149,.8);font-size:15px}
+.tb[data-k=Space]{right:118px;bottom:22px}.tb[data-k=KeyQ]{right:30px;bottom:132px}.tb[data-k=KeyB]{right:112px;bottom:104px}
+.tb[data-k=KeyF]{right:196px;bottom:30px;display:none}body.casting .tb[data-k=KeyF]{display:flex}
+body.touch #hint{bottom:auto;top:46%}
+body.touch #build{bottom:auto;top:96px}
+body.touch #say{bottom:auto;top:110px}
+#mute{position:absolute;right:6px;bottom:4px;border:0;background:none;font-size:16px;cursor:pointer;padding:2px;line-height:1;pointer-events:auto}
+#title{padding-right:30px}body.touch #title{padding-right:30px}
+body.building #keys,body.building #quest{display:none}
+.tb.bt{display:none}
+body.touch #build{top:auto;bottom:calc(6px + env(safe-area-inset-bottom,0px));left:6px;right:6px;transform:none;max-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+body.touch #build button{flex:0 0 auto;min-height:48px;padding:3px 10px}
+body.touch #build button[data-a]{display:none}
+body.touch.building .tb{transform:translateY(-66px)}
+body.touch.building .tb[data-k=KeyQ],body.touch.building .tb[data-k=KeyF]{display:none}
+body.touch.building .tb.bt{display:flex}
+.tb[data-k=KeyR]{right:30px;bottom:132px}.tb[data-k=KeyX]{right:196px;bottom:30px}
+body.touch.building #hint{top:18%;bottom:auto}
+body:not(.touch).building #hint{bottom:78px}
+#draw{position:fixed;inset:0;z-index:7;display:none;background:radial-gradient(ellipse at center,rgba(40,30,90,.18),rgba(12,10,36,.62))}
+#draw.on{display:block}
+#hearts{font-size:13px;letter-spacing:-1px;line-height:1.2}#hearts i{font-style:normal}#hearts i.e{opacity:.55}
+#side{left:10px;top:90px;padding:5px;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:3;background:rgba(28,36,62,.55)}
+#minic{width:92px;height:92px;cursor:pointer;display:block}
+#sbtns{display:flex;gap:3px}#sbtns button{width:30px;height:30px;border:0;border-radius:9px;background:rgba(255,255,255,.14);font-size:16px;cursor:pointer;padding:0;line-height:30px}
+.dlg{left:50%;top:50%;transform:translate(-50%,-50%);display:none;z-index:9;max-height:90vh;overflow:auto;width:min(560px,94vw)}
+.dlg.on{display:block}.dlg h2{margin:2px 40px 8px 0;font-size:20px;color:var(--sun)}.dlg .x{position:sticky;top:0;float:right;z-index:1;margin:-2px -4px 0 8px;min-height:34px;padding:4px 11px}
+#quest,#inv,#say{pointer-events:none}
+#xhair.hot{background:#ff5a8a;width:14px;height:14px;margin:-7px 0 0 -7px;box-shadow:0 0 0 3px rgba(255,255,255,.7)}
+.tb.au{right:90px;top:40%;width:72px;height:38px;border-radius:19px;font-size:13px;background:rgba(60,40,60,.6)}.tb.au.on{background:rgba(255,180,60,.9);color:#3a2430}
+#xhair{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(60,40,60,.45);display:none;pointer-events:none;z-index:4}body.pov #xhair{display:block}
+.tb.pv{width:46px;height:46px;font-size:20px;right:18px;bottom:auto;top:40%}
+#mapp{width:auto;text-align:center}#mapc{width:min(78vh,86vw,512px);height:min(78vh,86vw,512px);border-radius:12px;display:block;margin:0 auto}
+#places{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px;font-size:12px;font-weight:700}#places span{opacity:.6}#places span.v{opacity:1}
+#mlist,#alist,#slist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#mlist li{background:rgba(255,255,255,.07);border-radius:10px;padding:6px 10px;display:flex;flex-direction:column}#mlist li.main{background:rgba(255,213,74,.15)}#mlist li.done{opacity:.55}
+#mlist small{opacity:.85}#mlist span{font-size:12px;color:var(--sun);font-weight:700}
+#plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}#plist li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border-radius:10px;padding:6px 10px}#plist li.eq{background:rgba(255,95,149,.25)}#plist .ic{font-size:28px}#plist div{flex:1;display:flex;flex-direction:column}#plist small{opacity:.8}
+.tb.mt{display:none;right:270px;bottom:30px;background:rgba(216,86,111,.8)}body.canride .tb.mt{display:flex}
+#alist li,#slist li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border-radius:10px;padding:6px 10px}#alist li.eq,#slist li.eq{background:rgba(255,95,149,.25)}#slist li.hd{background:none;padding:4px 2px 0;font-weight:800;opacity:.85}#alist .where{text-align:right;opacity:.85;font-size:12px}
+#alist .ic,#slist .ic{font-size:28px}#alist div,#slist div{flex:1;display:flex;flex-direction:column}#alist small,#slist small{opacity:.8}#alist .btn[disabled],#slist .btn[disabled]{opacity:.45}#shop{max-height:78vh;overflow:auto}
+.sub{margin:0 0 8px;font-size:13px;opacity:.85}
+#status{max-height:84vh;background:rgba(8,18,40,.94);border:1.5px solid #5fd4ff;box-shadow:0 0 24px rgba(95,212,255,.45),inset 0 0 30px rgba(95,212,255,.12);color:#e6f7ff}
+#status h2{color:#bfefff;letter-spacing:2px;text-shadow:0 0 10px #5fd4ff}
+#status h3{margin:12px 0 6px;font-size:14px;color:#9fe3ff;letter-spacing:1px;display:flex;justify-content:space-between;gap:8px}#status h3 em{font-style:normal;color:#ffd36a;font-size:12px}
+.sthead{display:flex;gap:8px}.sthead div{flex:1;background:rgba(95,212,255,.1);border:1px solid rgba(95,212,255,.35);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column}.sthead small{font-size:10px;opacity:.7;letter-spacing:1px}.sthead b.big{font-size:28px;color:#fff;line-height:1}
+#status i{display:block;height:7px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden;flex:1;min-width:40px}#status i u{display:block;height:100%;background:linear-gradient(90deg,#3fa8ff,#7ff0ff);box-shadow:0 0 8px #5fd4ff}
+.xp{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px}
+.stl,.dq,.msl{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.stl li{display:grid;grid-template-columns:1fr auto auto;align-items:center;column-gap:10px;background:rgba(95,212,255,.08);border-radius:8px;padding:5px 8px}.stl li small{grid-column:1/3;opacity:.65;font-size:11px}.stl li b{font-size:18px}.stl li button{grid-row:1/3;grid-column:3;width:32px;height:32px;border-radius:50%;border:1px solid #5fd4ff;background:rgba(95,212,255,.25);color:#fff;font-size:18px;font-weight:800;cursor:pointer}
+.dq li{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 6px}.dq li.ok{color:#8dffb0}
+.msl{grid-template-columns:1fr 1fr}.msl li{display:grid;grid-template-columns:1fr auto;gap:2px 6px;font-size:12px;background:rgba(95,212,255,.06);border-radius:6px;padding:4px 6px}.msl li i{grid-column:1/3}
+#sysmsg{position:fixed;left:50%;top:13%;transform:translate(-50%,-10px);min-width:240px;max-width:86vw;padding:10px 18px;background:rgba(8,18,40,.92);border:1.5px solid #5fd4ff;border-radius:6px;box-shadow:0 0 22px rgba(95,212,255,.5);color:#e6f7ff;text-align:center;display:flex;flex-direction:column;gap:2px;opacity:0;pointer-events:none;z-index:8}
+#sysmsg b{font-size:11px;letter-spacing:3px;color:#7fe6ff}#sysmsg span{font-size:17px;font-weight:800}#sysmsg small{font-size:12px;opacity:.85}
+#sysmsg.on{animation:sysm 3.6s ease-out forwards}@keyframes sysm{0%{opacity:0;transform:translate(-50%,-10px)}8%{opacity:1;transform:translate(-50%,0)}85%{opacity:1}100%{opacity:0}}
+#drillhud{position:fixed;left:50%;top:5%;transform:translateX(-50%);padding:6px 16px;background:rgba(8,18,40,.88);border:1.5px solid #5fd4ff;border-radius:20px;color:#e6f7ff;font-size:18px;display:none;z-index:5;pointer-events:none}#drillhud.on{display:block}
+#plist li.tip{background:rgba(255,255,255,.04)}#pets{max-height:84vh}.ren{background:none;border:0;cursor:pointer;font-size:12px;padding:0 2px}
+#slist li .btn+.btn{margin-left:4px}
+
+#hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px rgba(255,40,90,.6);opacity:0;z-index:4}
+#hurt.on{animation:hurt .6s ease-out}@keyframes hurt{from{opacity:1}to{opacity:0}}
+body.inzone #stage{filter:saturate(.8) hue-rotate(-8deg)}
+.tb.wp{right:196px;bottom:112px;background:rgba(122,60,255,.75)}body.touch.building .tb.wp{display:none!important}
+body.drawing #hint,body.drawing #keys,body.drawing #say,body.drawing .tb,body.drawing #joy{display:none!important}
+#drawc{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#drawtop{position:absolute;top:8px;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;font-size:15px;text-shadow:0 1px 0 #21304a}
+#guide{display:flex;gap:8px;justify-content:center;margin-top:4px}
+#guide span{display:flex;flex-direction:column;align-items:center;font-size:11px;font-weight:700}
+#guide span.locked{opacity:.45}#guide canvas{width:44px;height:44px}
+#drawsel{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);font-size:30px;font-weight:800;text-align:center;pointer-events:none;text-shadow:0 2px 0 #21304a,0 0 18px #ff5f95;white-space:nowrap}
+#drawsel small{display:block;font-size:15px;font-weight:700}
+#dmix{position:absolute;bottom:68px;left:50%;transform:translateX(-50%);font-weight:800;pointer-events:none;text-shadow:0 1px 0 #21304a}
+#drawbtns{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
+#drawbtns .btn{min-height:44px}
+@media (orientation:landscape) and (max-height:520px){#guide canvas{width:34px;height:34px}#drawsel{font-size:24px}#dmix{bottom:60px}}
+@media (orientation:landscape) and (max-height:520px){
+#title{max-width:30vw;padding:4px 30px 4px 9px}#title h1{display:none}#title{display:flex;gap:8px;align-items:center;border-radius:20px;max-width:none!important;white-space:nowrap}#hearts{white-space:nowrap}
+#inv,body.touch #inv{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
+body.free #quest{display:none}
+.tb.big{font-size:13px;white-space:nowrap}
+#inv,body.touch #inv{top:6px;left:auto;right:6px;transform:none;max-width:40vw;font-size:12px;gap:5px;padding:3px 8px;flex-wrap:wrap}
+#quest,body.touch #quest{top:auto;bottom:auto;top:50px;right:6px;width:min(220px,30vw);font-size:11px;padding:5px 9px}
+#quest h2{font-size:13px}
+#keys{font-size:11px;max-width:46vw}
+body.touch #hint{top:22%}
+#say,body.touch #say{top:auto;bottom:10px;max-width:38vw;left:calc(50% - 60px);transform:translateX(-50%);font-size:12.5px}
+body.touch .dlg{left:8px;transform:translateY(-50%);width:min(560px,calc(100vw - 300px))}
+#sysmsg{top:60px}
+.tb{width:56px;height:56px;font-size:12px}.tb.big{width:76px;height:76px;right:16px;bottom:16px}
+.tb[data-k=Space]{right:100px;bottom:12px}.tb[data-k=KeyQ]{right:22px;bottom:104px}.tb[data-k=KeyB]{right:92px;bottom:82px}.tb[data-k=KeyF]{right:168px;bottom:16px}
+.tb[data-k=KeyR]{right:22px;bottom:104px}.tb[data-k=KeyX]{right:168px;bottom:16px}
+.tb.wp{right:160px;bottom:90px}.tb.pv{right:22px;top:auto;bottom:178px;width:44px;height:44px;font-size:18px}.tb.au{right:72px;top:auto;bottom:184px;width:64px;height:34px;border-radius:17px;font-size:12px}.tb.mt{right:232px;bottom:16px}#joy{bottom:10px}
+#side{padding:4px}#minic{width:74px;height:74px}#sbtns button{width:24px;height:24px;font-size:13px;line-height:24px}
+#mapc{width:min(80vh,80vw);height:min(80vh,80vw)}#mapp{display:none;padding:8px}#mapp.on{display:flex;gap:10px;align-items:center}#mapp h2{display:none}#places{flex-direction:column;align-items:flex-start;max-width:150px}
+body.touch.building .tb{transform:translateY(-58px)}
+#book{max-height:92vh;overflow:auto}
+}
+@media (prefers-reduced-motion:reduce){#toast{text-shadow:none}}
+
+#tut{position:fixed;left:50%;top:56px;transform:translateX(-50%);max-width:min(460px,62vw);background:rgba(28,36,62,.88);color:#fff;border:2px solid #ffd36a;border-radius:16px;padding:8px 12px 8px 14px;display:none;z-index:30;font-size:14px;line-height:1.3;pointer-events:auto;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#tut.on{display:block}#tut b{display:block;color:#ffd36a;font-size:12px;letter-spacing:.3px}#tut span{display:block}
+#tutskip{position:absolute;right:8px;top:6px;background:none;border:0;color:#cbd3ff;font:700 11px Nunito,sans-serif;cursor:pointer}
+#garrow{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:none;align-items:center;gap:6px;background:rgba(28,36,62,.75);color:#fff;border-radius:18px;padding:4px 12px 4px 6px;z-index:20;pointer-events:none;font-size:13px;font-weight:800}
+#garrow i{display:inline-flex;width:26px;height:26px;border-radius:50%;background:#ffd36a;color:#3a2430;align-items:center;justify-content:center;font-style:normal;font-size:14px}
+#chat{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);display:none;flex-wrap:wrap;gap:6px;justify-content:center;max-width:min(520px,52vw);z-index:31;pointer-events:auto}
+#chat.on{display:flex}
+#chat button{background:rgba(255,255,255,.92);color:#3a2430;border:0;border-radius:16px;padding:6px 11px;font:800 13px Nunito,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);cursor:pointer}
+#chat input{width:150px;border:2px solid #ffd36a;border-radius:16px;padding:5px 10px;font:700 13px Nunito,sans-serif;outline:none}
+@media (orientation:landscape) and (max-height:520px){#tut{top:44px;font-size:12.5px;max-width:46vw;padding:6px 10px}#chat{bottom:6px;left:calc(50% - 30px);max-width:60vw;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}#chat button{padding:5px 9px;font-size:12px;white-space:nowrap;flex:none}#chat input{width:110px;flex:none}body.chatting #say{bottom:46px!important}#inv,body.touch #inv{flex-wrap:wrap!important;overflow:visible;max-width:46vw;font-size:11px;gap:4px}#garrow{bottom:8px}}
+body.chatting #garrow{display:none!important}
+@media (orientation:landscape) and (max-height:440px){.tb.au{right:auto;left:156px;top:50px;bottom:auto;width:56px;height:30px;font-size:11px}.tb.pv{right:auto;left:156px;top:86px;bottom:auto;width:36px;height:36px;font-size:15px}#quest,body.touch #quest{width:min(170px,27vw)!important;font-size:10px!important;padding:4px 8px!important;top:46px!important;font-size:0!important}#quest h2{font-size:11.5px!important;margin:0}#quest .prog{font-size:10.5px}}
+body.saying #garrow{display:none!important}
+@media (orientation:landscape) and (max-height:440px){#shop{left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(470px,62vw)!important;max-height:72vh!important;font-size:12px!important;padding:8px 12px!important;z-index:40}#shop h2{font-size:15px!important;margin:0 0 4px}#slist li{padding:5px 8px!important;margin:4px 0!important}#slist .ic{font-size:20px!important}#slist .btn{padding:4px 9px!important;font-size:12px!important}body:has(#shop.on) #chat{display:none!important}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="title" class="panel"><h1><b>Долината</b> на светулките</h1><div id="clock"></div><div id="hearts"></div><button id="mute" aria-label="Звук">🔊</button></div>
+<div id="side" class="panel"><canvas id="minic" width="180" height="180"></canvas><div id="sbtns"><button id="bmap" title="Карта (M)">🗺️</button><button id="bmis" title="Мисии (J)">📜</button><button id="barm" title="Оръжия (I)">⚔️</button><button id="bpet" title="Приятели (P)">🐾</button><button id="bst" title="Статус (U)">📊</button></div></div>
+<div id="hurt"></div>
+<div id="mapp" class="panel dlg"><h2>Карта на долината</h2><canvas id="mapc" width="512" height="512"></canvas><div id="places"></div><button class="btn alt x" id="mapclose">✕</button></div>
+<div id="missions" class="panel dlg"><h2>Мисии</h2><ul id="mlist"></ul><button class="btn alt x" id="misclose">✕</button></div>
+<div id="pets" class="panel dlg"><h2>Приятели</h2><p class="sub">Всяко диво същество има свой нрав. Спечели доверието му и то ще те следва.</p><ul id="plist"></ul><button class="btn alt x" id="petclose">✕</button></div>
+<div id="arms" class="panel dlg"><h2>Оръжия</h2><p class="sub">Сенките излизат нощем и живеят в Сенчестите хълмове. Победената сянка оставя 🔮.</p><ul id="alist"></ul><button class="btn alt x" id="armclose">✕</button></div>
+<div id="status" class="panel dlg"><h2>📊 Статус</h2><div id="stbody"></div><button class="btn alt x" id="stclose">✕</button></div>
+<div id="sysmsg"></div><div id="drillhud"></div>
+<div id="shop" class="panel dlg"><h2 id="shopt"></h2><ul id="slist"></ul><button class="btn alt x" id="shopclose">✕</button></div>
+<div id="inv" class="panel"></div>
+<div id="quest" class="panel"></div>
+<div id="keys" class="panel">
+<div><kbd>WASD</kbd>ходене <kbd>Shift</kbd>тичане <kbd>Space</kbd>скок</div>
+<div><kbd>E</kbd>действие: сечи, копай, бери, сади, поливай, говори</div>
+<div><kbd>G</kbd>удар <kbd>M</kbd>карта <kbd>J</kbd>мисии <kbd>I</kbd>оръжия <kbd>P</kbd>приятели <kbd>V</kbd>язди</div>
+<div><kbd>Q</kbd>рисувай руна <kbd>F</kbd>хвърли (или клик) <kbd>K</kbd>книга <kbd>B</kbd>строене</div>
+<div>влачи с мишката: камера · <span id="fps"></span></div>
+</div>
+<div id="hint"></div>
+<div id="toast"></div>
+<div id="say" class="panel"></div>
+<div id="book" class="panel" role="dialog" aria-label="Книга на магиите">
+<h2>Книга на магиите</h2>
+<p>Докосни светещ камък в долината, за да научиш руна. Избери една или две руни и хвърли. Какво ще стане, зависи от руните и от това къде падне магията. Пробвай!</p>
+<div id="runes"></div>
+<div id="mix"></div>
+<div class="row"><button class="btn" id="castbtn">Готово, ще хвърлям</button><button class="btn alt" id="clearbtn">Изчисти</button><button class="btn alt" id="closebtn">Затвори</button></div>
+<h2 style="margin-top:12px;font-size:16px">Открития <span id="fcount"></span></h2>
+<ul id="finds"></ul>
+</div>
+<div id="build" class="panel"></div>
+<div id="draw"><canvas id="drawc"></canvas>
+<div id="drawtop"><b>Нарисувай руна</b><div id="guide"></div></div>
+<div id="drawsel"></div><div id="dmix"></div>
+<div id="drawbtns"><button id="dbook" class="btn alt">📖 Книга</button><button id="dclear" class="btn alt">Изчисти</button><button id="dcast" class="btn">Хвърли</button><button id="dclose" class="btn alt">✕</button></div></div>
+<div id="load">Долината се събужда…<small id="loadp">0%</small></div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module" src="game.js?v=1797142247"></script>
+<div id="xhair"></div>
+<div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
+<div id="garrow"><i>▲</i><small></small></div>
+<div id="chat"></div>
+</body>
+</html>

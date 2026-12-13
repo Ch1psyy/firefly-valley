@@ -1,0 +1,3849 @@
+// Долината на светулките: a cozy gather, craft, build and farm game with magic you discover by experimenting.
+// Heroine and animations: Quaternius Universal Animation Library 2 (CC0). Everything else is made here in code.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+
+const $ = (id) => document.getElementById(id);
+const V3 = THREE.Vector3;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+const sstep = (a, b, x) => smooth((x - a) / (b - a));
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const fwdOf = (yaw) => new V3(Math.sin(yaw), 0, Math.cos(yaw));
+let seed = 20261213;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+// ---------------- noise ----------------
+const hash2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+function vnoise(x, z) {
+  const ix = Math.floor(x), iz = Math.floor(z); let fx = x - ix, fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+  return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
+}
+const fbm = (x, z) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < 4; i++) { s += a * vnoise(x * f, z * f); f *= 2.03; a *= 0.5; } return s / 0.9375; };
+
+// ---------------- renderer ----------------
+const WEAK = (navigator.hardwareConcurrency || 4) <= 2 || (navigator.deviceMemory || 8) <= 2;
+const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const renderer = new THREE.WebGLRenderer({ antialias: !WEAK, powerPreference: 'high-performance' });
+let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
+const pixMax = pixScale;
+renderer.setPixelRatio(pixScale);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = !WEAK;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;   // keeps the pastel colours clean instead of washing them to orange
+$('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xcfe6f5, 40, 200);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 700);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+// ---------------- sky, light, day timetable ----------------
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new V3() }, sunCol: { value: new THREE.Color() }, night: { value: 0 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
+  vertexShader: 'varying vec3 p; void main(){ p = normalize(position); vec4 q = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*q; }',
+  fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; varying vec3 p;
+    float h(vec3 q){ return fract(sin(dot(q, vec3(12.9898,78.233,45.164)))*43758.5453); }
+    void main(){
+      float y = clamp(p.y, -0.2, 1.0);
+      vec3 c = mix(hor, top, smoothstep(0.0, 0.55, y));
+      float s = max(dot(p, sunDir), 0.0);
+      c += sunCol * (pow(s, 900.0) * 1.6 + pow(s, 12.0) * 0.25) * (1.0 - night);
+      c += vec3(0.85,0.9,1.0) * pow(max(dot(p, -sunDir), 0.0), 1400.0) * night * 1.4;
+      vec3 g = floor(p * 260.0);
+      float st = step(0.9975, h(g)) * smoothstep(0.05, 0.4, y) * night;
+      c += vec3(st);
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+}));
+scene.add(sky);
+const hemi = new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1); scene.add(hemi);
+const sunL = new THREE.DirectionalLight(0xffffff, 2.4);
+sunL.castShadow = renderer.shadowMap.enabled;
+sunL.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
+Object.assign(sunL.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 200 });   // tighter box: sharper shadows
+sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.04; sunL.shadow.intensity = 0.62;   // soft cosy shade, not black holes
+scene.add(sunL, sunL.target);
+
+// a timetable of looks for the day, blended from one to the next (0 = midnight)
+const NIGHT = { top: 0x0d1738, hor: 0x2a3a6a, fog: 0x1e2c52, sun: 0xa8bcff, si: 0.65, hs: 0x6a7ac0, hg: 0x222a48, hi: 0.85, exp: 0.95, near: 25, far: 150, clouds: 0.15 };
+const LOOKS = [
+  { t: 0.0, ...NIGHT },
+  { t: 0.2, ...NIGHT },
+  { t: 0.26, top: 0x7f8fd4, hor: 0xffc8a6, fog: 0xead6cc, sun: 0xffb48c, si: 1.1, hs: 0xffd6c8, hg: 0x5c4c6c, hi: 0.95, exp: 1.0, near: 28, far: 130, clouds: 0.2 },   // clear golden dawn
+  { t: 0.34, top: 0x58a6ff, hor: 0xd2ecff, fog: 0xd2e8f6, sun: 0xfff1d6, si: 2.3, hs: 0xe2f2ff, hg: 0x6f6e98, hi: 0.95, exp: 1.0, near: 45, far: 210, clouds: 0.45 },
+  { t: 0.55, top: 0x3d92ff, hor: 0xc2e5ff, fog: 0xc4e2f6, sun: 0xffffff, si: 2.7, hs: 0xe8f4ff, hg: 0x6c6c9c, hi: 1.0, exp: 1.0, near: 60, far: 240, clouds: 0.5 },
+  { t: 0.71, top: 0x6a8de0, hor: 0xffd18e, fog: 0xffd9ab, sun: 0xffc272, si: 2.3, hs: 0xffe3b4, hg: 0x6c5c48, hi: 1.0, exp: 1.02, near: 40, far: 190, clouds: 0.45 },  // golden hour
+  { t: 0.79, top: 0x3c3b84, hor: 0xff8c9c, fog: 0xd88ca4, sun: 0xff7c6c, si: 1.3, hs: 0xb48cc4, hg: 0x42324c, hi: 0.8, exp: 1.0, near: 30, far: 160, clouds: 0.3 },  // dusk
+  { t: 0.86, ...NIGHT },
+  { t: 1.0, ...NIGHT },
+];
+const DAY_LEN = 480;
+const W = { t: 0.3, day: 1, night: 0 };
+const cA = new THREE.Color(), cB = new THREE.Color();
+const mixC = (out, a, b, u) => out.copy(cA.setHex(a)).lerp(cB.setHex(b), u);
+let mistBoost = 0;
+function applyLook() {
+  let i = 0; while (LOOKS[i + 1].t < W.t) i++;
+  const a = LOOKS[i], b = LOOKS[i + 1], u = smooth((W.t - a.t) / (b.t - a.t));
+  mixC(skyU.top.value, a.top, b.top, u); mixC(skyU.hor.value, a.hor, b.hor, u);
+  mixC(scene.fog.color, a.fog, b.fog, u);
+  mixC(sunL.color, a.sun, b.sun, u); sunL.intensity = lerp(a.si, b.si, u);
+  mixC(hemi.color, a.hs, b.hs, u); mixC(hemi.groundColor, a.hg, b.hg, u); hemi.intensity = lerp(a.hi, b.hi, u);
+  renderer.toneMappingExposure = lerp(a.exp, b.exp, u);
+  scene.fog.near = lerp(lerp(a.near, b.near, u), 4, mistBoost); scene.fog.far = lerp(lerp(a.far, b.far, u), 45, mistBoost);
+  cloudU.uK.value = lerp(a.clouds, b.clouds, u);
+  const ang = (W.t - 0.25) * Math.PI * 2;
+  const sd = new V3(Math.cos(ang), Math.sin(ang), 0.35).normalize();
+  skyU.sunDir.value.copy(sd); skyU.sunCol.value.copy(sunL.color);
+  W.night = 1 - sstep(-0.12, 0.12, sd.y);
+  skyU.night.value = W.night;
+  W.lightDir = sd.y > -0.05 ? sd : sd.clone().negate();   // the moon lights the night from the other side
+}
+
+// ---------------- materials with moving cloud shadows ----------------
+const cloudU = { uT: { value: 0 }, uK: { value: 0.45 } };
+function clouds(m) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, cloudU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCWP;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        #ifdef USE_INSTANCING
+          vCWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          vCWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vCWP; uniform float uT, uK;
+        float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+        float cn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(ch(i),ch(i+vec2(1,0)),f.x), mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x), f.y); }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { vec2 q = vCWP.xz;
+          float cl = cn(q*0.03 + uT*vec2(0.018,0.011))*0.65 + cn(q*0.075 + uT*vec2(0.03,0.012))*0.35;
+          reflectedLight.directDiffuse *= 1.0 - smoothstep(0.5, 0.64, cl) * uK; }`);
+  };
+  return m;
+}
+const grad = (() => { const d = new Uint8Array([110, 175, 225, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RedFormat); t.needsUpdate = true; return t; })();
+const matCache = {};
+const toon = (c, o = {}) => { const k = c + JSON.stringify(o); return matCache[k] || (matCache[k] = clouds(new THREE.MeshToonMaterial({ color: c, gradientMap: grad, ...o }))); };
+
+// ---------------- terrain ----------------
+const SIZE = 240, SEG = WEAK ? 120 : 180, STEP = SIZE / SEG, G1 = SEG + 1;
+const WATER = 0;
+const LAKE = { x: 40, z: -30 };
+const SHADOWZ = { x: -44, z: 34, r: 18 };
+function heightFn(x, z) {
+  const d = Math.hypot(x, z) / 100;
+  const n = fbm(x * 0.016 + 3.1, z * 0.016 - 7.3), m = fbm(x * 0.009 - 11, z * 0.009 + 5);
+  let h = 2.2 + (n - 0.5) * 11 + Math.max(0, m - 0.52) * 46;
+  h = lerp(h, -6, sstep(0.68, 0.98, d));                                   // the island falls into the sea
+  h = lerp(h, 2.0, 1 - sstep(14, 30, Math.hypot(x, z)));                   // flat village meadow
+  h = lerp(h, -2.6, 1 - sstep(7, 15, Math.hypot(x - LAKE.x, z - LAKE.z))); // the lake
+  return h;
+}
+const HG = new Float32Array(G1 * G1);
+for (let iz = 0; iz < G1; iz++) for (let ix = 0; ix < G1; ix++) HG[ix + iz * G1] = heightFn(ix * STEP - SIZE / 2, iz * STEP - SIZE / 2);
+function terrainH(x, z) {
+  const gx = clamp((x + SIZE / 2) / STEP, 0, SEG - 1e-4), gz = clamp((z + SIZE / 2) / STEP, 0, SEG - 1e-4);
+  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
+  const A = HG[ix + iz * G1], B = HG[ix + (iz + 1) * G1], C = HG[ix + 1 + (iz + 1) * G1], D = HG[ix + 1 + iz * G1];
+  return fx + fz <= 1 ? A + (D - A) * fx + (B - A) * fz : C + (B - C) * (1 - fx) + (D - C) * (1 - fz);
+}
+const slopeAt = (x, z) => Math.hypot(terrainH(x + 0.7, z) - terrainH(x - 0.7, z), terrainH(x, z + 0.7) - terrainH(x, z - 0.7)) / 1.4;
+{
+  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color(), SHC = new THREE.Color(0x5a4a8a);
+  const sand = new THREE.Color(0xf0d9a0), g1 = new THREE.Color(0x8fd56a), g2 = new THREE.Color(0x5fb556), g3 = new THREE.Color(0xb8d870), rock = new THREE.Color(0x9a9aa8), soil = new THREE.Color(0xc49a6c), deep = new THREE.Color(0x6aa8b8);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const ix = Math.round((x + SIZE / 2) / STEP), iz = Math.round((z + SIZE / 2) / STEP);
+    const h = HG[ix + iz * G1]; pos.setY(i, h);
+    const n = fbm(x * 0.06, z * 0.06), sl = slopeAt(x, z);
+    c.copy(g1).lerp(g2, smooth((n - 0.35) * 2.5)).lerp(g3, sstep(0.62, 0.8, fbm(x * 0.02 + 9, z * 0.02)) * 0.7);
+    c.lerp(rock, sstep(0.55, 0.85, sl) * 0.9 + sstep(13, 17, h) * 0.8);
+    const r = Math.hypot(x, z);
+    if (r < 26) { const path = Math.min(Math.abs(x - 1), Math.abs(z - 1)); c.lerp(soil, (1 - sstep(0.7, 1.4, path + (n - 0.5) * 0.6)) * (1 - sstep(16, 24, r))); }   // dirt paths through the village
+    c.lerp(SHC, (1 - sstep(SHADOWZ.r - 6, SHADOWZ.r + 5, Math.hypot(x - SHADOWZ.x, z - SHADOWZ.z))) * 0.5 * (0.7 + n * 0.6));
+    c.lerp(sand, 1 - sstep(0.4, 1.3, h)); c.lerp(deep, 1 - sstep(-2.5, -0.4, h));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const t = new THREE.Mesh(g, clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad })));
+  t.receiveShadow = true; scene.add(t);
+  // sea and lake
+  const wm = new THREE.MeshPhongMaterial({ color: 0x46c2d8, transparent: true, opacity: 0.78, shininess: 90, specular: 0xffffff, depthWrite: false });
+  wm.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = cloudU.uT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += sin(position.x*0.15+uT*1.3)*0.06 + cos(position.y*0.18+uT*1.1)*0.06;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(cos(position.x*0.15+uT*1.3)*0.012, -sin(position.y*0.18+uT*1.1)*0.012, 1.0));');
+  };
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(900, 900, 90, 90), wm);
+  water.rotation.x = -Math.PI / 2; water.position.y = WATER; scene.add(water);
+}
+
+// ---------------- spatial index for things in the world ----------------
+const GRID = 8, cells = new Map();
+const key = (x, z) => `${Math.floor(x / GRID)},${Math.floor(z / GRID)}`;
+function index(n) { const k = key(n.x, n.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(n); }
+function unindex(n) { const a = cells.get(key(n.x, n.z)); if (a) { const i = a.indexOf(n); if (i >= 0) a.splice(i, 1); } }
+function near(x, z, r, f) {
+  const out = [];
+  for (let gx = Math.floor((x - r) / GRID); gx <= Math.floor((x + r) / GRID); gx++)
+    for (let gz = Math.floor((z - r) / GRID); gz <= Math.floor((z + r) / GRID); gz++)
+      for (const n of cells.get(`${gx},${gz}`) || []) if ((!f || f(n)) && Math.hypot(n.x - x, n.z - z) <= r + (n.r || 0)) out.push(n);
+  return out;
+}
+
+// ---------------- instanced nature ----------------
+const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new V3(), P3 = new V3(), E = new THREE.Euler();
+function kind(geo, mat, n, o = {}) {
+  const m = new THREE.InstancedMesh(geo, mat, n);
+  m.castShadow = o.shadow !== false; m.receiveShadow = true; m.count = 0;
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(m);
+  return m;
+}
+function place(mesh, i, x, y, z, yaw, s, tilt = 0, tiltDir = 0) {
+  E.set(0, yaw, 0); Q.setFromEuler(E);
+  if (tilt) { const tq = new THREE.Quaternion().setFromAxisAngle(new V3(Math.cos(tiltDir), 0, -Math.sin(tiltDir)), tilt); Q.premultiply(tq); }
+  M4.compose(P3.set(x, y, z), Q, S3.set(s[0] ?? s, s[1] ?? s, s[2] ?? s));
+  mesh.setMatrixAt(i, M4); mesh.instanceMatrix.needsUpdate = true;
+}
+const hide = (mesh, i) => { M4.makeScale(0, 0, 0); mesh.setMatrixAt(i, M4); mesh.instanceMatrix.needsUpdate = true; };
+const col = (mesh, i, c) => { mesh.setColorAt(i, cA.set(c)); mesh.instanceColor.needsUpdate = true; };
+
+const crownGeo = mergeGeometries([new THREE.IcosahedronGeometry(1.35, 1).translate(0, 3.1, 0), new THREE.IcosahedronGeometry(1.05, 1).translate(0.85, 2.55, 0.3), new THREE.IcosahedronGeometry(1.0, 1).translate(-0.7, 2.7, -0.45), new THREE.IcosahedronGeometry(0.85, 1).translate(0.1, 3.9, -0.2)]);
+const pineGeo = mergeGeometries([new THREE.ConeGeometry(1.5, 2.2, 7).translate(0, 2.2, 0), new THREE.ConeGeometry(1.15, 1.9, 7).translate(0, 3.3, 0), new THREE.ConeGeometry(0.8, 1.6, 7).translate(0, 4.3, 0)]);
+const trunkGeo = new THREE.CylinderGeometry(0.17, 0.27, 2.6, 7).translate(0, 1.3, 0);
+const NT = WEAK ? 170 : 240;
+const trunks = kind(trunkGeo, toon(0x8a5d3b), NT), crowns = kind(crownGeo, toon(0xffffff, { flatShading: true }), NT), pines = kind(pineGeo, toon(0xffffff, { flatShading: true }), NT);
+const stumps = kind(new THREE.CylinderGeometry(0.24, 0.3, 0.35, 7).translate(0, 0.17, 0), toon(0xa0714a), NT);
+const rocksM = kind(new THREE.DodecahedronGeometry(1, 0), toon(0xffffff, { flatShading: true }), 140);
+const bushM = kind(new THREE.IcosahedronGeometry(0.62, 1).scale(1, 0.75, 1).translate(0, 0.42, 0), toon(0x4f9e4a, { flatShading: true }), 140);
+const berryGeo = mergeGeometries([[0.35, 0.55, 0.2], [-0.3, 0.6, 0.25], [0.1, 0.8, -0.3], [-0.2, 0.42, -0.4], [0.42, 0.4, -0.15], [0, 0.75, 0.42]].map(([x, y, z]) => new THREE.IcosahedronGeometry(0.09, 0).translate(x, y, z)));
+const berriesM = kind(berryGeo, toon(0x6a5cff), 140, { shadow: false });
+const stemGeo = new THREE.CylinderGeometry(0.02, 0.025, 0.45, 4).translate(0, 0.22, 0);
+const headGeo = mergeGeometries([0, 1, 2, 3, 4].map((k) => new THREE.SphereGeometry(0.07, 6, 4).scale(1, 0.5, 1).translate(Math.cos(k * 1.256) * 0.08, 0.47, Math.sin(k * 1.256) * 0.08)).concat([new THREE.SphereGeometry(0.05, 6, 4).translate(0, 0.49, 0)]));
+const NF = WEAK ? 260 : 420;
+const stemsM = kind(stemGeo, toon(0x4a9a3c), NF, { shadow: false }), headsM = kind(headGeo, toon(0xffffff), NF, { shadow: false });
+const tuftGeo = mergeGeometries([0, 1, 2].map((k) => new THREE.ConeGeometry(0.06, 0.55, 3).translate(0, 0.27, 0).rotateZ((k - 1) * 0.35).rotateY(k * 2.1)));
+const NG = WEAK ? 700 : 1600;
+const tufts = kind(tuftGeo, toon(0xffffff), NG, { shadow: false });
+
+const nodes = [];
+function addNode(n) { nodes.push(n); index(n); return n; }
+function freeSpot(x, z, minD) { return near(x, z, minD, (n) => n.solid || n.type === 'bush').length === 0; }
+const TREECOL = [0x6cc35a, 0x86d063, 0x58b05a, 0x9bd86a, 0xe8a24c, 0xf0c35a];
+const PINECOL = [0x3f8f5a, 0x4c9e62, 0x367d52];
+function setTree(n) {
+  if (n.dead) { hide(crowns, n.i); hide(pines, n.i); hide(trunks, n.i); place(stumps, n.i, n.x, n.y, n.z, n.yaw, n.s); return; }
+  hide(stumps, n.i);
+  const s = n.s * (n.grow ?? 1), tilt = n.fall ? smooth(n.fall) * 1.45 : n.shake ? Math.sin(n.shake * 40) * 0.04 * n.shake : 0;
+  place(trunks, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0);
+  if (n.pine) { place(pines, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0); hide(crowns, n.i); } else { place(crowns, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0); hide(pines, n.i); }
+}
+function addTree(x, z, o = {}) {
+  if (trunks.count >= NT) return null;
+  const i = trunks.count; trunks.count = crowns.count = pines.count = stumps.count = i + 1;
+  const n = addNode({ type: 'tree', i, x, z, y: terrainH(x, z) - 0.05, yaw: rnd() * 6.28, s: o.s || 0.8 + rnd() * 0.5, pine: o.pine ?? terrainH(x, z) > 7 ? rnd() < 0.75 : rnd() < 0.25, hp: 3, r: 0.4, solid: true, grow: o.grow });
+  col(crowns, i, TREECOL[Math.floor(rnd() * TREECOL.length)]); col(pines, i, PINECOL[Math.floor(rnd() * 3)]);
+  setTree(n); return n;
+}
+function setRock(n) { if (n.dead) hide(rocksM, n.i); else place(rocksM, n.i, n.x, n.y, n.z, n.yaw, [n.s * 1.15 * (n.grow ?? 1), n.s * 0.72 * (n.grow ?? 1), n.s * (n.grow ?? 1)]); }
+function addRock(x, z, s) {
+  if (rocksM.count >= 140) return null;
+  const i = rocksM.count++;
+  const n = addNode({ type: 'rock', i, x, z, y: terrainH(x, z) + 0.1, yaw: rnd() * 6.28, s: s || 0.55 + rnd() * 0.55, hp: 3, solid: true });
+  n.r = n.s * 0.95; col(rocksM, i, [0xa4a8b8, 0x9aa0a8, 0xb8b0a8, 0x8f96a6][Math.floor(rnd() * 4)]);
+  setRock(n); return n;
+}
+function setBush(n) { place(bushM, n.i, n.x, n.y, n.z, n.yaw, n.s); if (n.dead) hide(berriesM, n.i); else place(berriesM, n.i, n.x, n.y, n.z, n.yaw, n.s); }
+function setFlower(n) { if (n.dead) { hide(stemsM, n.i); hide(headsM, n.i); } else { const s = n.s * (n.grow ?? 1); place(stemsM, n.i, n.x, n.y, n.z, n.yaw, s); place(headsM, n.i, n.x, n.y, n.z, n.yaw, s); } }
+const FLOWERCOL = [0xff7eb6, 0xffd34d, 0xffffff, 0xb98cff, 0xff9a5c, 0x7ec8ff];
+function addFlower(x, z, o = {}) {
+  if (stemsM.count >= NF) return null;
+  const i = stemsM.count; stemsM.count = headsM.count = i + 1;
+  const n = addNode({ type: 'flower', i, x, z, y: terrainH(x, z), yaw: rnd() * 6.28, s: 0.9 + rnd() * 0.5, grow: o.grow });
+  col(headsM, i, FLOWERCOL[Math.floor(rnd() * FLOWERCOL.length)]); setFlower(n); return n;
+}
+const land = (x, z) => { const h = terrainH(x, z); return h > 0.9 && h < 16 && slopeAt(x, z) < 0.7; };
+function genNature() {
+  for (let k = 0, tries = 0; k < NT - 40 && tries < 9000; tries++) {
+    const a = rnd() * 6.28, r = 16 + Math.sqrt(rnd()) * 80, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!land(x, z) || fbm(x * 0.03 + 50, z * 0.03) < 0.42 || !freeSpot(x, z, 3.2)) continue;   // trees grow in groves
+    addTree(x, z); k++;
+  }
+  for (let k = 0, tries = 0; k < 95 && tries < 6000; tries++) {
+    const a = rnd() * 6.28, r = 14 + Math.sqrt(rnd()) * 84, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (terrainH(x, z) < 0.5 || !freeSpot(x, z, 2.5)) continue;
+    addRock(x, z, slopeAt(x, z) > 0.5 ? 0.9 + rnd() * 0.6 : undefined); k++;
+  }
+  for (let k = 0, tries = 0; k < 120 && tries < 6000; tries++) {
+    const a = rnd() * 6.28, r = 12 + Math.sqrt(rnd()) * 80, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!land(x, z) || !freeSpot(x, z, 1.6)) continue;
+    const i = bushM.count; bushM.count = berriesM.count = i + 1;
+    setBush(addNode({ type: 'bush', i, x, z, y: terrainH(x, z) - 0.05, yaw: rnd() * 6.28, s: 0.8 + rnd() * 0.5, r: 0.35 })); k++;
+  }
+  for (let k = 0, tries = 0; k < NF - 70 && tries < 8000; tries++) {
+    const cx = (rnd() - 0.5) * 180, cz = (rnd() - 0.5) * 180;                  // flowers in patches
+    for (let j = 0; j < 7; j++) { const x = cx + (rnd() - 0.5) * 5, z = cz + (rnd() - 0.5) * 5; if (land(x, z) && Math.hypot(x, z) > 6) { addFlower(x, z); k++; } }
+    tries += 6;
+  }
+  const TC = [0x9be070, 0x7ccc62, 0xb4e47a, 0x6cbf5c];
+  for (let k = 0, tries = 0; k < NG && tries < NG * 4; tries++) {
+    const x = (rnd() - 0.5) * 200, z = (rnd() - 0.5) * 200;
+    if (!land(x, z)) continue;
+    place(tufts, k, x, terrainH(x, z) - 0.03, z, rnd() * 6.28, 0.7 + rnd() * 0.7); col(tufts, k, TC[k % 4]); k++; tufts.count = k;
+  }
+}
+
+// ---------------- runestones: touch one to learn its rune ----------------
+const RUNES = {
+  fire: { name: 'Огън', icon: '🔥', col: 0xff7a3c },
+  water: { name: 'Вода', icon: '💧', col: 0x4cc9ff },
+  growth: { name: 'Растеж', icon: '🌿', col: 0x7ee06a },
+  earth: { name: 'Земя', icon: '🪨', col: 0xc99a62 },
+  wind: { name: 'Вятър', icon: '🍃', col: 0xd8f4ff },
+};
+function findLand(x, z, minH = 1.2) {
+  for (let r = 0; r < 30; r += 1.5) for (let a = 0; a < 6.28; a += 0.5) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (terrainH(px, pz) > minH && slopeAt(px, pz) < 0.5) return [px, pz]; }
+  return [x, z];
+}
+function makeRunestone(rune, x, z) {
+  [x, z] = findLand(x, z);
+  for (const n of near(x, z, 3.5, (n) => n.solid)) { n.dead = true; n.removed = true; unindex(n); n.type === 'tree' ? setTree(n) || hide(stumps, n.i) : setRock(n); }
+  const g = new THREE.Group(); const y = terrainH(x, z);
+  g.position.set(x, y, z); scene.add(g);
+  const c = RUNES[rune].col;
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0).scale(1, 1.7, 1), new THREE.MeshToonMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, gradientMap: grad }));
+  crystal.position.y = 1.5; crystal.castShadow = true; g.add(crystal);
+  for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), toon(0xb8b4c8, { flatShading: true })); s.position.set(Math.cos(k * 1.05) * 1.1, 0.12, Math.sin(k * 1.05) * 1.1); s.scale.y = 0.7 + (k % 2) * 0.6; s.castShadow = true; g.add(s); }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.6, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.45, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  return addNode({ type: 'runestone', rune, x, z, y, g, crystal, r: 0.6, solid: true });
+}
+
+// ---------------- building pieces on a 2 m grid ----------------
+const CELL = 2;
+const PIECES = {
+  floor: { name: 'Под', cost: { wood: 2 } },
+  wall: { name: 'Стена', cost: { wood: 3 }, edge: true },
+  window: { name: 'Прозорец', cost: { wood: 2, glass: 1 }, edge: true },
+  door: { name: 'Врата', cost: { wood: 3 }, edge: true },
+  roof: { name: 'Покрив', cost: { wood: 2, clay: 1 } },
+  fence: { name: 'Ограда', cost: { wood: 1 }, edge: true },
+  bed: { name: 'Леха', cost: { wood: 2 } },
+  fire: { name: 'Огнище', cost: { stone: 3 } },
+  lamp: { name: 'Фенер', cost: { wood: 1, coal: 1 } },
+  path: { name: 'Пътека', cost: { stone: 1 } },
+  barrel: { name: 'Бъчва', cost: { wood: 2 } },
+  crate: { name: 'Сандък', cost: { wood: 2 } },
+  bench: { name: 'Пейка', cost: { wood: 3 } },
+  planter: { name: 'Цветя', cost: { wood: 1, flowers: 2 } },
+  stall: { name: 'Сергия', cost: { wood: 4, flowers: 1 } },
+  chimney: { name: 'Комин', cost: { stone: 4 } },
+};
+const LAYER = { floor: 'ground', path: 'ground', bed: 'obj', fire: 'obj', lamp: 'obj', roof: 'roof', barrel: 'obj', crate: 'obj', bench: 'obj', planter: 'obj', stall: 'obj', chimney: 'obj' };
+const OBOX = { barrel: [0.42, 0.42, 1.0], crate: [0.42, 0.42, 0.8], bench: [0.9, 0.32, 0.6], planter: [0.7, 0.32, 0.5], stall: [1.05, 0.7, 1.0], chimney: [0.55, 0.55, 6] };
+const pieces = [];   // {type, i, j, r, g, boxes:[], top, mine}
+const box = (w, h, d, x, y, z, m, g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+const WOOD = toon(0xd59a62), DARK = toon(0x8f5f3c), STONE = toon(0xa9aebb, { flatShading: true }), CLAY = toon(0xdc6d4f, { flatShading: true }), SOIL = toon(0x6e4a32);
+const GLASS = new THREE.MeshPhongMaterial({ color: 0xaee8ff, transparent: true, opacity: 0.45, shininess: 120 });
+const LAMPM = new THREE.MeshToonMaterial({ color: 0xffd98a, emissive: 0xffb84a, emissiveIntensity: 0.2, gradientMap: grad });
+const cornersMax = (x, z, r = 0.95) => Math.max(terrainH(x, z), terrainH(x - r, z - r), terrainH(x + r, z - r), terrainH(x - r, z + r), terrainH(x + r, z + r));
+function floorLevel(i, j) {   // a new floor sits level with the floor next to it, else on the highest corner of its cell
+  let lvl = cornersMax(i * CELL, j * CELL);
+  for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const f = pieces.find((p) => p.type === 'floor' && p.i === i + a && p.j === j + b); if (f) lvl = Math.max(lvl, f.base); }
+  return lvl;
+}
+function shiftPiece(q, d) { q.base += d; if (q.top !== undefined) q.top += d; q.g.position.y += d; for (const b of q.boxes) { b.min.y += d; b.max.y += d; } if (q.light) q.light.position.y += d; }
+function relevel(i, j) {   // every floor joined to this one moves up to the highest of them, and the walls and roofs on them follow
+  const comp = [], seen = new Set(), stack = [[i, j]];
+  while (stack.length) { const [a, b] = stack.pop(), k = a + ',' + b; if (seen.has(k)) continue; seen.add(k); const f = pieces.find((q) => q.type === 'floor' && q.i === a && q.j === b); if (!f) { seen.delete(k); continue; } comp.push(f); stack.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]); }
+  if (comp.length < 2) return;
+  const lvl = Math.max(...comp.map((f) => f.base));
+  for (const f of comp) if (f.base < lvl - 1e-3) shiftPiece(f, lvl - f.base);
+  for (const q of pieces) {
+    if (q.type === 'floor' || q.type === 'path' || q.stone) continue;
+    const on = seen.has(q.i + ',' + q.j) || (PIECES[q.type].edge && (() => { const e = edgePos(q.i, q.j, q.r); return seen.has(e.i2 + ',' + e.j2); })());
+    if (!on) continue;
+    const nb = pieceBase(q.type, q.i, q.j, q.r); if (Math.abs(nb - q.base) > 1e-3) shiftPiece(q, nb - q.base);
+  }
+}
+function pieceBase(type, i, j, r) {
+  if (PIECES[type].edge) {
+    const e = edgePos(i, j, r), fl = [pieces.find((q) => q.i === i && q.j === j && q.type === 'floor'), pieces.find((q) => q.i === e.i2 && q.j === e.j2 && q.type === 'floor')].filter(Boolean);
+    if (fl.length) return Math.max(...fl.map((f) => f.top));
+    const ax = e.rot ? 0 : 0.95, az = e.rot ? 0.95 : 0;
+    return Math.max(terrainH(e.x, e.z), terrainH(e.x - ax, e.z - az), terrainH(e.x + ax, e.z + az));
+  }
+  const x = i * CELL, z = j * CELL;
+  if (type === 'floor') return floorLevel(i, j);
+  if (type === 'path') return terrainH(x, z);
+  const f = pieces.find((q) => q.i === i && q.j === j && (q.type === 'floor' || q.type === 'path'));
+  if (f) return f.top;
+  return type === 'roof' ? terrainH(x, z) : cornersMax(x, z, 0.7) - 0.05;
+}
+const cellBase = (i, j) => { const f = pieces.find((p) => p.i === i && p.j === j && (p.type === 'floor' || p.type === 'path')); return f ? f.top : terrainH(i * CELL, j * CELL); };
+function edgePos(i, j, r) {   // r: 0 = +z side, 1 = +x side, 2 = -z side, 3 = -x side of cell (i, j)
+  const dx = [0, 1, 0, -1][r], dz = [1, 0, -1, 0][r];
+  return { x: i * CELL + dx, z: j * CELL + dz, rot: r % 2 ? Math.PI / 2 : 0, key: r % 2 ? `v${i + (r === 1 ? 1 : 0)},${j}` : `h${i},${j + (r === 0 ? 1 : 0)}`, i2: i + dx, j2: j + dz };
+}
+function bakeGroup(g) {   // merge a piece's many little boxes into one mesh per material: far fewer draw calls on a phone
+  g.updateMatrixWorld(true);
+  const inv = g.matrixWorld.clone().invert(), buckets = new Map(), done = [];
+  g.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material) || !o.geometry?.attributes?.position) return;
+    let up = false; for (let q = o; q && q !== g; q = q.parent) if (q.userData.upper) up = true;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const small = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) < 0.2;
+    const key = `${o.material.uuid}|${up}|${o.castShadow && !small}`;
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(n)) geo.deleteAttribute(n);
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    geo.clearGroups();
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, up, shadow: o.castShadow && !small, geos: [] });
+    buckets.get(key).geos.push(geo); done.push(o);
+  });
+  if (done.length < 3) return;
+  for (const o of done) o.parent.remove(o);
+  for (const b of buckets.values()) {
+    const geo = mergeGeometries(b.geos, false); if (!geo) continue;
+    const m = new THREE.Mesh(geo, b.mat); m.castShadow = b.shadow; m.receiveShadow = true; m.userData.upper = b.up; g.add(m);
+  }
+  for (const c of [...g.children]) if (c.isGroup && !c.children.length) g.remove(c);
+}
+function makePiece(type, i, j, r, mine = true) {
+  const g = new THREE.Group(); buildMesh(type, g); scene.add(g);
+  const p = { type, i, j, r, g, boxes: [], mine };
+  if (type === 'wall' || type === 'window' || type === 'door') { const bb = new THREE.Box3(), c = new V3(); for (const ch of g.children) { bb.setFromObject(ch); bb.getCenter(c); if (c.y > 0.75) ch.userData.upper = true; } }
+  if (['wall', 'window', 'door', 'floor', 'path', 'fence'].includes(type)) bakeGroup(g);
+  if (PIECES[type].edge) {
+    const e = edgePos(i, j, r); p.key = e.key;
+    const base = pieceBase(type, i, j, r);
+    g.position.set(e.x, base, e.z); g.rotation.y = e.rot; p.x = e.x; p.z = e.z; p.base = base;
+    const along = e.rot ? 'z' : 'x';
+    const addB = (a0, a1, h0, h1) => p.boxes.push(along === 'x' ? new THREE.Box3(new V3(e.x + a0, base + h0, e.z - 0.12), new V3(e.x + a1, base + h1, e.z + 0.12)) : new THREE.Box3(new V3(e.x - 0.12, base + h0, e.z + a0), new V3(e.x + 0.12, base + h1, e.z + a1)));
+    if (type === 'wall' || type === 'window') addB(-1.05, 1.05, -0.6, 2.65);
+    if (type === 'fence') addB(-1.05, 1.05, -0.3, 1.0);
+    if (type === 'door') { addB(-1.05, -0.64, -0.6, 2.65); addB(0.64, 1.05, -0.6, 2.65); }   // a wide, easy doorway
+  } else {
+    const x = i * CELL, z = j * CELL;
+    const base = pieceBase(type, i, j, r);
+    g.position.set(x, base, z); g.rotation.y = (r % 2) * Math.PI / 2; p.x = x; p.z = z; p.base = base;
+    p.top = base + ({ floor: 0.2, path: 0.05, bed: 0.16 }[type] ?? 0);
+    if (type === 'floor') p.boxes.push(new THREE.Box3(new V3(x - 1, base - 3.4, z - 1), new V3(x + 1, p.top - 0.5, z + 1)));   // a raised floor is a wall from below
+    if (type === 'fire') p.lit = false;
+    if (type === 'bed') p.crop = null;
+    const ob = OBOX[type]; if (ob) { const [hx, hz] = r % 2 ? [ob[1], ob[0]] : [ob[0], ob[1]]; p.boxes.push(new THREE.Box3(new V3(x - hx, base - 0.2, z - hz), new V3(x + hx, base + ob[2], z + hz))); }
+  }
+  if (type === 'roof' || type === 'floor' || type === 'door' || type === 'window') roofDirty = true;
+  g.traverse((o) => { if (o.isMesh) o.userData.piece = p; });
+  pieces.push(p);
+  return p;
+}
+function removePiece(p) { if (p.type === 'roof' || p.type === 'floor') roofDirty = true;
+  if (p.steps) scene.remove(p.steps); scene.remove(p.g); pieces.splice(pieces.indexOf(p), 1); if (p.cropMesh) scene.remove(p.cropMesh); if (p.light) { scene.remove(p.light); } }
+function boxesNear(x, z, r) { const out = []; for (const p of pieces) if (p.boxes.length && Math.abs(p.x - x) < r + 1.2 && Math.abs(p.z - z) < r + 1.2) out.push(...p.boxes); return out; }
+function groundAt(x, z, y) {          // terrain, or a floor, path or bed you can step onto
+  let g = terrainH(x, z);
+  for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
+  for (const p of pieces) if (p.ramp && Math.abs(x - p.x) < 2.5 && Math.abs(z - p.z) < 2.5) {   // door stairs
+    const dx = x - p.x, dz = z - p.z, along = dx * p.out.x + dz * p.out.z, side = Math.abs(dx * p.out.z - dz * p.out.x);
+    if (along > 0 && along < p.ramp.len && side < 0.7) { const h = p.base - p.ramp.drop * along / p.ramp.len; if (h <= y + 0.55) g = Math.max(g, h); }
+  }
+  return g;
+}
+
+// ---------------- crops ----------------
+const CROP_TIME = 45;
+function cropMesh(stage) {
+  const g = new THREE.Group();
+  if (stage === 0) { for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) box(0.1, 0.06, 0.1, x, 0.18, z, toon(0x5a3a26), g); }
+  else if (stage < 3) {
+    for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) for (let k = 0; k < (stage === 1 ? 2 : 4); k++) {
+      const l = new THREE.Mesh(new THREE.SphereGeometry(stage === 1 ? 0.08 : 0.17, 6, 4).scale(1, 0.4, 0.6), toon(0x6fd05a)); l.position.set(x + Math.cos(k * 1.57) * 0.08 * stage, 0.22 + stage * 0.05, z + Math.sin(k * 1.57) * 0.08 * stage); l.rotation.y = k * 1.57; g.add(l);
+    }
+  } else {
+    for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) {
+      const pk = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 7).scale(1, 0.78, 1), toon(0xff9a2e)); pk.position.set(x, 0.38, z); pk.castShadow = true; g.add(pk);
+      box(0.05, 0.14, 0.05, x, 0.64, z, toon(0x5a7a2a), g);
+      const lf = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4).scale(1, 0.3, 0.7), toon(0x6fd05a)); lf.position.set(x + 0.2, 0.25, z + 0.1); g.add(lf);
+    }
+  }
+  return g;
+}
+function setCrop(p) {
+  if (p.cropMesh) { p.g.remove(p.cropMesh); p.cropMesh = null; }
+  if (!p.crop) return;
+  p.cropMesh = cropMesh(p.crop.stage); p.g.add(p.cropMesh);
+  if (p.crop.watered) p.g.children[0].material = toon(0x4e3322); else p.g.children[0].material = SOIL;
+}
+function growCrops(dt) {
+  for (const p of pieces) if (p.type === 'bed' && p.crop && p.crop.stage < 3) {
+    p.crop.t += dt * (p.crop.watered ? 2.2 : 1);
+    if (p.crop.t >= CROP_TIME / 3) { p.crop.t = 0; p.crop.stage++; p.crop.watered = false; setCrop(p); }
+  }
+}
+
+// ---------------- FX: puffs, chips, sparkles ----------------
+const FXN = 90, fx = [];
+const fxGeo = new THREE.IcosahedronGeometry(0.1, 0);
+for (let k = 0; k < FXN; k++) { const m = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })); m.visible = false; scene.add(m); fx.push({ m, v: new V3(), life: 0, max: 1, g: 0, grow: 0 }); }
+let fxi = 0, gli = 0;
+const GLN = 200, gl = [];
+const glowTexP = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.7)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+for (let k = 0; k < GLN; k++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexP, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; scene.add(m); gl.push({ m, v: new V3(), life: 0, max: 1, g: 0, grow: 0, glow: true }); }
+function burst(p, color, n = 8, o = {}) {
+  for (let k = 0; k < n; k++) {
+    const f = o.add ? gl[gli = (gli + 1) % GLN] : fx[fxi = (fxi + 1) % FXN];
+    f.m.visible = true; f.m.position.copy(p).add(new V3((rnd() - 0.5) * (o.spread ?? 0.4), (rnd() - 0.5) * 0.3, (rnd() - 0.5) * (o.spread ?? 0.4)));
+    f.m.material.color.set(Array.isArray(color) ? color[k % color.length] : color);
+    const sp = o.speed ?? 2.5; f.v.set((rnd() - 0.5) * sp, (o.up ?? 2) + rnd() * sp * 0.6, (rnd() - 0.5) * sp);
+    f.life = f.max = (o.life ?? 0.8) * (0.7 + rnd() * 0.6); f.g = o.g ?? 9; f.grow = o.grow ?? 0; f.s0 = (o.size ?? 1) * (f.glow ? 0.42 : 1); f.m.scale.setScalar(f.s0);
+  }
+}
+function updateFX(dt) {
+  updateFxo(dt);
+  for (const l of flashes) l.intensity = Math.max(0, l.intensity - dt * l.userData.p * 2.2);
+  for (const pool of [fx, gl]) for (const f of pool) if (f.life > 0) {
+    f.life -= dt; f.v.y -= f.g * dt; f.m.position.addScaledVector(f.v, dt);
+    const u = f.life / f.max; f.m.material.opacity = Math.min(1, u * 2) * (f.glow ? 0.55 : 1); f.m.scale.setScalar(f.s0 * (1 + f.grow * (1 - u)));
+    if (f.life <= 0) f.m.visible = false;
+  }
+}
+// ---------------- sound: everything is synthesised in the browser, no files ----------------
+const SFX = (() => {
+  let ctx = null, master = null, echo = null, noise = null, windG = null, vol = 1;
+  let muted = (() => { try { return localStorage.getItem('ff-mute') === '1'; } catch { return false; } })();
+  let nextBird = 3, nextCricket = 1, nextCrackle = 0;
+  function init() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8;
+    const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
+    echo = ctx.createDelay(1); echo.delayTime.value = 0.21; const fb = ctx.createGain(); fb.gain.value = 0.33; const wet = ctx.createGain(); wet.gain.value = 0.4;
+    echo.connect(fb); fb.connect(echo); echo.connect(wet); wet.connect(master);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    windG = ctx.createGain(); windG.gain.value = 0; s.connect(f); f.connect(windG); windG.connect(master); s.start();
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach((e) => addEventListener(e, init, { passive: true }));
+  const env = (g, t0, a, d, v) => { v = Math.max(0.0002, v * vol); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + a + d); };
+  function tone(f, d, o = {}) {
+    const t0 = ctx.currentTime + (o.at || 0), a = o.a || 0.005;
+    const osc = ctx.createOscillator(), g = ctx.createGain(); osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f, t0);
+    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + a + d);
+    env(g, t0, a, d, o.v ?? 0.2); osc.connect(g); g.connect(master); if (o.echo) g.connect(echo);
+    osc.start(t0); osc.stop(t0 + a + d + 0.05);
+  }
+  function hiss(d, o = {}) {
+    const t0 = ctx.currentTime + (o.at || 0), a = o.a || 0.005;
+    const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = o.ft || 'bandpass'; f.frequency.setValueAtTime(o.f || 1000, t0); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t0 + a + d); f.Q.value = o.q || 1;
+    const g = ctx.createGain(); env(g, t0, a, d, o.v ?? 0.2);
+    s.connect(f); f.connect(g); g.connect(master); if (o.echo) g.connect(echo);
+    s.start(t0, Math.random() * 1.5); s.stop(t0 + a + d + 0.05);
+  }
+  const pent = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5];
+  const S = {
+    step: (o = {}) => { if (o.wood) { tone(150, 0.07, { type: 'triangle', v: 0.12, to: 105 }); hiss(0.04, { f: 900, v: 0.04 }); } else if (o.water) hiss(0.28, { f: 600, to: 1500, v: 0.09, a: 0.06, q: 2 }); else hiss(0.06, { f: 2000 + Math.random() * 900, q: 0.8, v: 0.06 + Math.random() * 0.03 }); },
+    jump: () => hiss(0.18, { f: 500, to: 1400, v: 0.07, a: 0.03 }),
+    land: () => { tone(95, 0.12, { v: 0.2, to: 55 }); hiss(0.08, { f: 600, ft: 'lowpass', v: 0.1 }); },
+    chop: () => { tone(230, 0.09, { type: 'triangle', v: 0.3, to: 120 }); hiss(0.07, { f: 1400, q: 2, v: 0.2 }); },
+    fall: () => { tone(120, 0.7, { type: 'sawtooth', v: 0.05, to: 70, a: 0.25 }); tone(60, 0.45, { v: 0.4, at: 0.85, to: 35 }); hiss(0.45, { at: 0.85, f: 300, ft: 'lowpass', v: 0.3 }); },
+    mine: () => { tone(1900 + Math.random() * 300, 0.18, { v: 0.12 }); tone(2950, 0.12, { v: 0.06 }); hiss(0.05, { f: 4000, ft: 'highpass', v: 0.1 }); },
+    crumble: () => { hiss(0.5, { f: 400, ft: 'lowpass', v: 0.3 }); tone(80, 0.3, { v: 0.25, to: 50 }); },
+    pick: () => { tone(520, 0.08, { v: 0.15, to: 1100 }); tone(1320, 0.12, { at: 0.07, v: 0.07, echo: true }); },
+    place: () => { tone(130, 0.13, { type: 'triangle', v: 0.35, to: 80 }); hiss(0.09, { f: 500, ft: 'lowpass', v: 0.2 }); tone(740, 0.08, { at: 0.06, v: 0.05 }); },
+    remove: () => { tone(200, 0.15, { type: 'triangle', v: 0.22, to: 420 }); hiss(0.12, { f: 800, to: 2000, v: 0.1 }); },
+    ui: () => tone(1250, 0.04, { v: 0.07, type: 'triangle' }),
+    no: () => { tone(230, 0.1, { type: 'square', v: 0.04 }); tone(175, 0.14, { type: 'square', v: 0.04, at: 0.1 }); },
+    learn: () => { [0, 2, 4, 5, 7].forEach((n, i) => tone(pent[n], 0.6, { at: i * 0.09, v: 0.12, echo: true })); tone(130.8, 1.6, { type: 'triangle', v: 0.12, a: 0.1 }); },
+    discover: () => { [7, 4, 6, 5, 7].forEach((n, i) => tone(pent[n], 0.25, { at: i * 0.06, v: 0.08, echo: true })); tone(pent[7] * 2, 0.7, { at: 0.32, v: 0.06, echo: true }); },
+    quest: () => [[523, 0], [659, 0.12], [784, 0.24], [1046, 0.36]].forEach(([f, a]) => tone(f, 0.55, { at: a, v: 0.13, type: 'triangle', echo: true })),
+    babble: () => { const n = 4 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) tone(330 + Math.random() * 160, 0.06, { at: i * 0.085, type: 'triangle', v: 0.07, to: 300 + Math.random() * 200 }); },
+    charge: () => { hiss(0.55, { f: 300, to: 2600, q: 4, v: 0.1, a: 0.35 }); tone(300, 0.55, { to: 950, v: 0.05, a: 0.3, echo: true }); },
+    throw: () => hiss(0.32, { f: 2200, to: 500, q: 2, v: 0.16, a: 0.02 }),
+    fire: () => { hiss(0.8, { f: 280, ft: 'lowpass', v: 0.5, a: 0.02 }); for (let i = 0; i < 12; i++) hiss(0.02, { at: Math.random() * 0.9, f: 3000, ft: 'highpass', v: 0.14 }); tone(70, 0.5, { v: 0.3, to: 40 }); },
+    water: () => { hiss(0.6, { f: 1800, to: 400, q: 1.2, v: 0.35, a: 0.01 }); for (let i = 0; i < 6; i++) tone(380 + Math.random() * 500, 0.08, { at: 0.08 + Math.random() * 0.45, v: 0.09, to: 1400 }); },
+    growth: () => { for (let i = 0; i < 8; i++) tone(pent[(i * 3) % 8] * 2, 0.35, { at: i * 0.05, v: 0.06, echo: true }); hiss(0.6, { f: 5000, ft: 'highpass', v: 0.04, a: 0.2 }); },
+    earth: () => { tone(55, 0.9, { v: 0.55, to: 32, a: 0.02 }); hiss(0.9, { f: 250, ft: 'lowpass', v: 0.5 }); for (let i = 0; i < 6; i++) hiss(0.06, { at: 0.1 + i * 0.07, f: 900, v: 0.14 }); },
+    wind: () => { hiss(1.3, { f: 400, to: 1800, q: 3, v: 0.25, a: 0.4 }); hiss(1.0, { at: 0.3, f: 1500, to: 500, q: 4, v: 0.14, a: 0.3 }); },
+    bubble: () => { for (let i = 0; i < 5; i++) tone(300 + i * 120, 0.12, { at: i * 0.07, v: 0.1, to: 900 + i * 200 }); },
+    splash: () => hiss(0.4, { f: 1500, to: 500, v: 0.25 }),
+  };
+  return {
+    play(name, pos, arg) {
+      if (!ctx || muted || !S[name]) return;
+      vol = pos ? clamp(1 - Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) / 32, 0, 1) : 1;
+      if (vol < 0.03) return;
+      S[name](arg); vol = 1;
+    },
+    tick(dt, o) {   // birds by day, crickets at night, wind, the crackle of a lit fire nearby
+      if (!ctx || muted) return;
+      windG.gain.setTargetAtTime(0.035 + o.high * 0.06, ctx.currentTime, 0.6);
+      nextBird -= dt; if (nextBird < 0) { nextBird = 2.5 + Math.random() * 6; if (o.night < 0.4) { const b = 2400 + Math.random() * 1400, n = 2 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) tone(b, 0.08, { at: i * 0.12, to: b * (1.15 + Math.random() * 0.3), v: 0.025 }); } }
+      nextCricket -= dt; if (nextCricket < 0) { nextCricket = 0.5 + Math.random() * 1.2; if (o.night > 0.5) for (let i = 0; i < 3; i++) tone(4300 + Math.random() * 200, 0.025, { at: i * 0.055, type: 'square', v: 0.007 }); }
+      nextCrackle -= dt; if (nextCrackle < 0 && o.fire > 0) { nextCrackle = 0.05 + Math.random() * 0.25; vol = o.fire; hiss(0.02, { f: 2500 + Math.random() * 2000, ft: 'highpass', v: 0.08 }); if (Math.random() < 0.2) hiss(0.3, { f: 250, ft: 'lowpass', v: 0.06 }); vol = 1; }
+    },
+    toggle() { muted = !muted; try { localStorage.setItem('ff-mute', muted ? '1' : '0'); } catch {} if (master) master.gain.value = muted ? 0 : 0.8; return muted; },
+    get muted() { return muted; },
+  };
+})();
+
+// ---------------- big magic: circles, rings, pillars, stone spikes, whirlwinds, flashes ----------------
+const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const glowTex = canvasTex(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.22, 'rgba(255,255,255,.8)'); g.addColorStop(0.55, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
+const circleTex = canvasTex(256, 256, (x, S) => {
+  x.translate(S / 2, S / 2); x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 6;
+  const ring = (r, w) => { x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, 6.2832); x.stroke(); };
+  ring(120, 5); ring(103, 2.5); ring(58, 3);
+  x.lineWidth = 3; x.beginPath(); for (let i = 0; i <= 5; i++) { const a = i * 4 * Math.PI / 5 - Math.PI / 2; x[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 103, Math.sin(a) * 103); } x.stroke();
+  for (let i = 0; i < 24; i++) { x.save(); x.rotate(i / 24 * 6.2832); if (i % 2) x.fillRect(-2, -118, 4, 11); else { x.beginPath(); x.moveTo(0, -119); x.lineTo(5, -112); x.lineTo(0, -105); x.lineTo(-5, -112); x.fill(); } x.restore(); }
+  for (let i = 0; i < 5; i++) { x.save(); x.rotate(i / 5 * 6.2832 + 0.63); x.beginPath(); x.arc(0, -80, 9, 0, 6.2832); x.lineWidth = 2.5; x.stroke(); x.restore(); }
+});
+
+// ---------------- storybook cottage style: thick timbers, cream plaster, stone blocks, blue slate ----------------
+const ctex = (w, h, draw, rep = 1) => { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+const TX = {
+  slate: ctex(128, 128, (x) => {
+    x.fillStyle = '#3d5a9e'; x.fillRect(0, 0, 128, 128);
+    for (let r = 0; r < 4; r++) for (let c = -1; c < 5; c++) {
+      const ox = c * 32 + (r % 2) * 16, oy = r * 32, sh = 0.85 + Math.random() * 0.3;
+      x.fillStyle = `rgb(${62 * sh | 0},${94 * sh | 0},${160 * sh | 0})`; x.beginPath(); x.moveTo(ox + 2, oy); x.lineTo(ox + 30, oy); x.lineTo(ox + 30, oy + 24); x.quadraticCurveTo(ox + 16, oy + 32, ox + 2, oy + 24); x.closePath(); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(ox + 4, oy + 2, 24, 4);
+      x.strokeStyle = '#26386a'; x.lineWidth = 2; x.stroke();
+    }
+  }),
+  slateW: ctex(128, 128, (x) => {   // a pale shingle, tinted per house
+    x.fillStyle = '#d8d8de'; x.fillRect(0, 0, 128, 128);
+    for (let r = 0; r < 4; r++) for (let c = -1; c < 5; c++) {
+      const ox = c * 32 + (r % 2) * 16, oy = r * 32, sh = 0.88 + Math.random() * 0.2;
+      x.fillStyle = `rgb(${236 * sh | 0},${236 * sh | 0},${240 * sh | 0})`; x.beginPath(); x.moveTo(ox + 2, oy); x.lineTo(ox + 30, oy); x.lineTo(ox + 30, oy + 24); x.quadraticCurveTo(ox + 16, oy + 32, ox + 2, oy + 24); x.closePath(); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(ox + 4, oy + 2, 24, 4);
+      x.strokeStyle = '#8a8a9c'; x.lineWidth = 2; x.stroke();
+    }
+  }),
+  brick: ctex(128, 128, (x) => {
+    x.fillStyle = '#7d7f8c'; x.fillRect(0, 0, 128, 128);
+    for (let r = 0; r < 4; r++) for (let c = -1; c < 4; c++) {
+      const ox = c * 42 + (r % 2) * 21, oy = r * 32, v = 150 + Math.random() * 40 | 0;
+      x.fillStyle = `rgb(${v},${v + 4},${v + 14})`; x.beginPath(); x.roundRect(ox + 3, oy + 3, 37, 27, 6); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(ox + 7, oy + 5, 26, 4);
+    }
+  }),
+  plank: ctex(128, 128, (x) => {
+    for (let r = 0; r < 4; r++) { const v = Math.random() * 18 | 0; x.fillStyle = `rgb(${168 + v},${112 + v},${68 + v})`; x.fillRect(0, r * 32, 128, 32); x.fillStyle = '#6b4126'; x.fillRect(0, r * 32 + 29, 128, 3); x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(0, r * 32 + 2, 128, 3); x.fillStyle = '#7a4c2c'; x.fillRect((r * 53) % 128, r * 32, 3, 29); x.beginPath(); x.arc((r * 37 + 60) % 128, r * 32 + 14, 3, 0, 7); x.fill(); }
+  }),
+  plaster: ctex(64, 64, (x) => { x.fillStyle = '#f1e3c6'; x.fillRect(0, 0, 64, 64); for (let k = 0; k < 90; k++) { x.fillStyle = `rgba(150,120,80,${Math.random() * 0.09})`; x.fillRect(Math.random() * 64, Math.random() * 64, 3, 3); } }),
+  timber: ctex(64, 64, (x) => { x.fillStyle = '#8a5634'; x.fillRect(0, 0, 64, 64); for (let k = 0; k < 7; k++) { x.fillStyle = `rgba(60,30,14,${0.15 + Math.random() * 0.2})`; x.fillRect(0, Math.random() * 64, 64, 2); } x.fillStyle = 'rgba(255,220,180,.12)'; x.fillRect(0, 2, 64, 5); }),
+  stripes: ctex(64, 64, (x) => { for (let k = 0; k < 4; k++) { x.fillStyle = k % 2 ? '#fff6e6' : '#e0485c'; x.fillRect(k * 16, 0, 16, 64); } }),
+};
+const tm = (map, color = 0xffffff, o = {}) => new THREE.MeshToonMaterial({ map, color, gradientMap: grad, ...o });
+const M = {
+  slate: tm(TX.slate), brick: tm(TX.brick), plank: tm(TX.plank), plaster: tm(TX.plaster), timber: tm(TX.timber), darkT: tm(TX.timber, 0x9a8a80),
+  iron: toon(0x3d3a44), rope: toon(0xcfae78), stripes: tm(TX.stripes), glass: new THREE.MeshToonMaterial({ color: 0x8fd0f0, emissive: 0x24405a, emissiveIntensity: 0.4, gradientMap: grad }),
+  lamp: LAMPM,
+  pinkF: toon(0xff8fb8), yelF: toon(0xffe27a), leaf: toon(0x5fae4e), cloth: [toon(0x6fb7e8), toon(0xf2a65a), toon(0xb88be0), toon(0x86c86a)],
+};
+const ROOFM = [0x6f8fe0, 0x8fc07a, 0xe8866a, 0xb38ad6, 0x6fc4c0].map((c) => tm(TX.slateW, c));   // blue, moss, terracotta, plum, teal roofs
+// a box whose texture keeps the same size on every face, whatever the box size
+function tbox(w, h, d, x, y, z, m, g, k = 0.9) {
+  const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; uv.setXY(i, uv.getX(i) * dims[f][0] * k, uv.getY(i) * dims[f][1] * k); }
+  const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o;
+}
+const cyl = (rt, rb, h, x, y, z, m, g, seg = 10) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+function timberFrame(g, { diag = 0, door = 0 } = {}) {   // the timber frame shared by walls, windows and doors
+  tbox(2.04, 2.6, 0.34, 0, -1.3, 0, M.brick, g);
+  if (door) for (const s of [-1, 1]) { tbox(0.36, 0.55, 0.38, s * 0.85, 0.22, 0, M.brick, g); tbox(0.36, 0.18, 0.3, s * 0.85, 0.55, 0, M.timber, g); }   // no stone or beam across the doorway
+  else { tbox(2.06, 0.55, 0.38, 0, 0.22, 0, M.brick, g); tbox(2.08, 0.18, 0.3, 0, 0.55, 0, M.timber, g); }
+  tbox(0.28, 2.75, 0.32, -1, 1.3, 0, M.timber, g); tbox(0.26, 2.75, 0.3, 1, 1.3, 0, M.timber, g);
+  tbox(2.16, 0.26, 0.34, 0, 2.6, 0, M.timber, g);
+  if (diag) { tbox(1.95, 1.9, 0.2, 0, 1.55, 0, M.plaster, g); tbox(1.95, 0.14, 0.27, 0, 1.6, 0, M.timber, g); const b = tbox(0.16, 1.25, 0.27, -0.45, 1.06, 0, M.timber, g); b.rotation.z = -0.72; const c = tbox(0.16, 1.15, 0.27, 0.45, 2.05, 0, M.timber, g); c.rotation.z = -0.72; }
+}
+function lantern(g, x, y, z, s = 1) {
+  const l = new THREE.Group(); l.position.set(x, y, z); l.scale.setScalar(s); g.add(l);
+  tbox(0.06, 0.2, 0.06, 0, 0.32, 0, M.iron, l); tbox(0.3, 0.06, 0.3, 0, -0.2, 0, M.iron, l);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 4), M.iron); cap.rotation.y = Math.PI / 4; cap.position.y = 0.16; l.add(cap);
+  tbox(0.2, 0.26, 0.2, 0, -0.04, 0, M.lamp, l).castShadow = false;
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(0.04, 0.3, 0.04, a * 0.12, -0.04, b * 0.12, M.iron, l);
+  return l;
+}
+function flowerBox(g, x, y, z, w = 1.1) {
+  tbox(w, 0.2, 0.26, x, y, z, M.timber, g);
+  for (let k = 0; k < 6; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), k % 3 ? M.pinkF : M.yelF); f.position.set(x - w / 2 + 0.12 + k * (w - 0.24) / 5, y + 0.17, z + (k % 2) * 0.06 - 0.03); g.add(f); const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), M.leaf); l.position.set(f.position.x + 0.05, y + 0.11, z); g.add(l); }
+}
+function buildMesh(type, g) {
+  if (type === 'floor') { tbox(1.96, 3.4, 1.96, 0, -1.7, 0, M.brick, g); tbox(2, 0.24, 2, 0, 0.08, 0, M.plank, g); }
+  else if (type === 'path') {
+    tbox(1.95, 1.4, 1.95, 0, -0.66, 0, toon(0xc9b494), g);
+    for (let k = 0; k < 7; k++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + (k % 3) * 0.05, 0), toon([0xb7b9c4, 0xa3a6b3, 0xc4c2c9][k % 3], { flatShading: true })); s.scale.y = 0.35; s.position.set(Math.cos(k * 2.4) * (0.2 + (k % 3) * 0.25), 0.04, Math.sin(k * 2.4) * (0.2 + (k % 3) * 0.25)); s.rotation.y = k; s.receiveShadow = true; g.add(s); }
+  }
+  else if (type === 'wall') timberFrame(g, { diag: 1 });
+  else if (type === 'window') {
+    timberFrame(g);
+    tbox(1.95, 0.55, 0.2, 0, 0.88, 0, M.plaster, g); tbox(1.95, 0.55, 0.2, 0, 2.23, 0, M.plaster, g); tbox(0.5, 0.95, 0.2, -0.72, 1.55, 0, M.plaster, g); tbox(0.5, 0.95, 0.2, 0.72, 1.55, 0, M.plaster, g);
+    tbox(0.94, 0.94, 0.06, 0, 1.55, 0, M.glass, g).castShadow = false;
+    for (const s of [-1, 1]) { tbox(1.12, 0.14, 0.34, 0, 1.55 + s * 0.53, 0, M.timber, g); tbox(0.14, 1.2, 0.34, s * 0.53, 1.55, 0, M.timber, g); }
+    tbox(0.08, 0.94, 0.14, 0, 1.55, 0, M.timber, g); tbox(0.94, 0.08, 0.14, 0, 1.55, 0, M.timber, g);
+    for (const s of [-1, 1]) { const sh = tbox(0.42, 1.06, 0.08, s * 0.9, 1.55, 0.24, M.slate, g); sh.material = toon(0x4a6bb0); }   // blue shutters
+    flowerBox(g, 0, 0.92, 0.3); tbox(1.1, 0.08, 0.22, 0, 0.86, -0.2, M.timber, g);   // flowers outside, a plain sill inside
+  } else if (type === 'door') {
+    timberFrame(g, { door: 1 });   // the doorway starts at the floor: walk straight in
+    tbox(0.34, 1.9, 0.2, -0.85, 1.55, 0, M.plaster, g); tbox(0.34, 1.9, 0.2, 0.85, 1.55, 0, M.plaster, g); tbox(1.95, 0.36, 0.2, 0, 2.45, 0, M.plaster, g);
+    tbox(0.18, 2.3, 0.36, -0.66, 1.15, 0, M.timber, g); tbox(0.18, 2.3, 0.36, 0.66, 1.15, 0, M.timber, g); tbox(1.5, 0.2, 0.36, 0, 2.3, 0, M.timber, g);
+    tbox(1.2, 0.05, 0.4, 0, 0.025, 0, M.timber, g);   // a flat threshold
+    tbox(1.4, 0.2, 0.6, 0, -0.1, 0.5, M.brick, g);   // one low stone step down to the ground outside
+    const leaf = new THREE.Group(); leaf.position.set(-0.57, 0.04, 0); leaf.rotation.y = -1.3; g.add(leaf);
+    tbox(1.1, 2.1, 0.1, 0.55, 1.05, 0, M.plank, leaf).material = tm(TX.plank, 0xc49a7a);
+    for (const y of [0.4, 1.7]) tbox(1.12, 0.08, 0.13, 0.55, y, 0, M.iron, leaf);
+    cyl(0.05, 0.05, 0.05, 0.98, 1.0, 0.08, M.iron, leaf, 8).rotation.x = Math.PI / 2;
+    lantern(g, 0.85, 2.0, 0.42, 0.8); tbox(0.06, 0.06, 0.4, 0.85, 2.36, 0.24, M.iron, g);
+  } else if (type === 'fence') {
+    for (const x of [-0.95, 0.95]) { tbox(0.2, 1.35, 0.2, x, 0.35, 0, M.timber, g); tbox(0.26, 0.08, 0.26, x, 1.06, 0, M.timber, g); }
+    tbox(2, 0.14, 0.12, 0, 0.82, 0, M.plank, g); tbox(2, 0.14, 0.12, 0, 0.42, 0, M.plank, g);
+  } else if (type === 'roof') {
+    const ov = 1.3, rise = 1.55, ang = Math.atan2(rise, ov), L = Math.hypot(rise, ov) + 0.1;
+    for (const s of [-1, 1]) {
+      const sl = tbox(2.3, 0.18, L, 0, 2.55 + rise / 2, s * ov / 2, M.slate, g, 1.2); sl.rotation.x = s * ang;
+      const fa = tbox(2.32, 0.12, 0.2, 0, 2.5, s * (ov + 0.02), M.timber, g);   // fascia board
+    }
+    tbox(2.34, 0.24, 0.24, 0, 2.6 + rise, 0, M.timber, g);   // ridge
+    const tri = new THREE.Shape([new THREE.Vector2(-1.05, 0), new THREE.Vector2(1.05, 0), new THREE.Vector2(0, 1.4)]);
+    for (const s of [-1, 1]) { const gm = new THREE.Mesh(new THREE.ShapeGeometry(tri), M.plaster); gm.position.set(s * 1.0, 2.68, 0); gm.rotation.y = s * Math.PI / 2; g.add(gm); const kp = tbox(0.14, 1.3, 0.14, s * 1.02, 3.3, 0, M.timber, g); }
+  } else if (type === 'bed') {
+    tbox(1.9, 1.6, 1.9, 0, -0.9, 0, M.timber, g); tbox(1.7, 0.32, 1.7, 0, 0.0, 0, SOIL, g);
+    for (const [w, d, x, z] of [[2, 0.2, 0, 0.9], [2, 0.2, 0, -0.9], [0.2, 2, 0.9, 0], [0.2, 2, -0.9, 0]]) tbox(w, 0.42, d, x, 0.02, z, M.plank, g);
+    for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) tbox(0.26, 0.55, 0.26, x, 0.06, z, M.timber, g);
+  } else if (type === 'fire') {
+    for (let k = 0; k < 9; k++) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), toon(0xb3b6c2, { flatShading: true })); s.position.set(Math.cos(k * 0.7) * 0.6, 0.12, Math.sin(k * 0.7) * 0.6); s.rotation.set(k, k * 2, 0); s.castShadow = true; g.add(s); }
+    for (let k = 0; k < 3; k++) { const l = tbox(0.16, 0.16, 0.85, 0, 0.16, 0, M.timber, g); l.rotation.y = k * 1.05; l.rotation.x = 0.25; }
+    const fl = new THREE.Group(); fl.visible = false; g.add(fl); g.userData.flame = fl;
+    for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.24 - k * 0.05, 0.75 - k * 0.12, 6), new THREE.MeshBasicMaterial({ color: [0xff6a2a, 0xffa23a, 0xffe07a][k], transparent: true, opacity: 0.9, depthWrite: false })); f.position.y = 0.45 - k * 0.04; fl.add(f); }
+  } else if (type === 'lamp') {
+    tbox(0.44, 0.3, 0.44, 0, 0.1, 0, M.brick, g); tbox(0.2, 2.1, 0.2, 0, 1.25, 0, M.timber, g); tbox(0.7, 0.14, 0.14, 0.28, 2.2, 0, M.timber, g);
+    const br = tbox(0.1, 0.5, 0.1, 0.12, 1.98, 0, M.timber, g); br.rotation.z = -0.8;
+    lantern(g, 0.52, 1.78, 0, 1); tbox(0.03, 0.2, 0.03, 0.52, 2.06, 0, M.iron, g);
+  }
+  else if (type === 'barrel') { decoBarrel(g, 0, 0, 0); }
+  else if (type === 'crate') { decoCrate(g, 0, 0, 0, 0.9); }
+  else if (type === 'bench') { for (const x of [-0.7, 0.7]) tbox(0.2, 0.45, 0.5, x, 0.22, 0, M.timber, g); tbox(1.8, 0.14, 0.6, 0, 0.5, 0, M.plank, g); tbox(1.8, 0.4, 0.12, 0, 0.85, -0.26, M.plank, g); }
+  else if (type === 'stall') { decoStall(g, 0, 0, 0, 0, 0); }
+  else if (type === 'chimney') { tbox(1.0, 5.4, 1.0, 0, 2.4, 0, M.brick, g); tbox(1.16, 0.3, 1.16, 0, 5.2, 0, M.brick, g); cyl(0.2, 0.24, 0.5, 0, 5.55, 0, toon(0x9a5a3a), g); }
+  else if (type === 'planter') { tbox(1.4, 0.5, 0.6, 0, 0.25, 0, M.plank, g); flowerBox(g, 0, 0.42, 0, 1.3); }
+}
+// ---- props for the village (also used by some buildable pieces) ----
+function decoBarrel(g, x, y, z, s = 1) {
+  const b = new THREE.Group(); b.position.set(x, y, z); b.scale.setScalar(s); g.add(b);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.95, 14), M.plank);
+  { const p = body.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i), k = 1 + 0.16 * (1 - (yy / 0.475) ** 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } body.geometry.computeVertexNormals(); }
+  body.position.y = 0.48; body.castShadow = true; b.add(body); body.material = tm(TX.plank, 0xffffff); body.rotation.z = 0;
+  for (const yy of [0.15, 0.81]) cyl(0.39, 0.39, 0.07, 0, yy, 0, M.iron, b, 14);
+  cyl(0.36, 0.36, 0.04, 0, 0.94, 0, M.timber, b, 14);
+  return b;
+}
+function decoCrate(g, x, y, z, s = 1, rot = 0) {
+  const c = new THREE.Group(); c.position.set(x, y, z); c.scale.setScalar(s); c.rotation.y = rot; g.add(c);
+  tbox(0.8, 0.8, 0.8, 0, 0.4, 0, M.plank, c);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(0.12, 0.84, 0.12, a * 0.36, 0.42, b * 0.36, M.timber, c);
+  const d = tbox(0.1, 1.0, 0.04, 0, 0.4, 0.41, M.timber, c); d.rotation.z = 0.78; const e = tbox(0.1, 1.0, 0.04, 0, 0.4, -0.41, M.timber, c); e.rotation.z = -0.78;
+  return c;
+}
+function decoStall(g, x, y, z, rot, kind) {
+  const s = new THREE.Group(); s.position.set(x, y, z); s.rotation.y = rot; g.add(s);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(0.16, 2.2 + (b < 0 ? 0.3 : 0), 0.16, a * 0.95, 1.1 + (b < 0 ? 0.15 : 0), b * 0.6, M.timber, s);
+  tbox(2.1, 0.14, 1.3, 0, 0.9, 0, M.plank, s); tbox(2.1, 0.7, 0.1, 0, 0.55, 0.62, M.plank, s);
+  const aw = tbox(2.4, 0.08, 1.7, 0, 2.38, 0.05, M.stripes, s, 0.5); aw.rotation.x = 0.28;
+  for (let k = 0; k < 6; k++) { const it = kind === 1 ? new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.55, 10), M.cloth[k % 4]) : new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), [toon(0xff8a3c), toon(0xe94b4b), toon(0x9fd55a)][k % 3]); if (kind === 1) it.rotation.z = Math.PI / 2; it.position.set(-0.7 + (k % 3) * 0.7, 1.05 + (k > 2 ? 0.0 : 0), -0.2 + (k > 2 ? 0.3 : 0)); it.castShadow = true; s.add(it); }
+  return s;
+}
+// ---- roofs merge with their neighbours into one gable roof per house ----
+const GABLE = tm(TX.plaster, 0xffffff, { side: THREE.DoubleSide });
+let roofDirty = false;
+const hasFloor = (i, j) => pieces.some((q) => q.i === i && q.j === j && q.type === 'floor');
+function orientEdges() {   // doors and windows face away from the room: step, lantern, shutters and flowers outside
+  for (const p of pieces) {
+    if (p.type !== 'door' && p.type !== 'window') continue;
+    const e = edgePos(p.i, p.j, p.r), a = hasFloor(p.i, p.j), b = hasFloor(e.i2, e.j2);
+    if (a === b) continue;
+    const flip = a ? p.r >= 2 : p.r < 2;
+    p.g.rotation.y = e.rot + (flip ? Math.PI : 0);
+    if (p.type === 'door') doorSteps(p, a ? { x: e.x - p.i * CELL, z: e.z - p.j * CELL } : { x: e.i2 * CELL - e.x, z: e.j2 * CELL - e.z });
+  }
+}
+function doorSteps(p, o) {   // stairs from a raised floor down to the ground outside, so every door can be walked into
+  const L = Math.hypot(o.x, o.z) || 1; o = { x: o.x / L, z: o.z / L }; p.out = o;
+  if (p.steps) { scene.remove(p.steps); p.steps = null; } p.ramp = null;
+  const gx = p.x + o.x * 1.3, gz = p.z + o.z * 1.3, drop = p.base - terrainH(gx, gz);
+  if (drop < 0.3) return;
+  const n = Math.min(8, Math.ceil(drop / 0.22)), g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(o.x, o.z); scene.add(g); p.steps = g;
+  for (let k = 1; k <= n; k++) { const top = p.base - k * drop / (n + 1); tbox(1.3, top - (p.base - drop - 0.4), 0.4, 0, (top + p.base - drop - 0.4) / 2, 0.3 + k * 0.4, M.brick, g); }
+  bakeGroup(g); p.ramp = { len: 0.3 + n * 0.4 + 0.4, drop };
+}
+let houses = [];
+function findHouses() {   // a house = 4-connected floor cells; walls, doors, windows and roofs on them belong to it
+  const fl = new Map(); for (const p of pieces) if (p.type === 'floor') fl.set(`${p.i},${p.j}`, p);
+  const seen = new Set(); houses = [];
+  for (const [k, f0] of fl) {
+    if (seen.has(k)) continue;
+    const h = { id: houses.length, cells: new Set(), parts: [], roofs: [], walls: [], chim: [], cut: 0, base: f0.top, box: new THREE.Box3() };
+    const st = [f0]; seen.add(k);
+    while (st.length) { const f = st.pop(); h.cells.add(`${f.i},${f.j}`); h.base = Math.min(h.base, f.top); h.box.expandByPoint(new V3(f.x - 1, f.top, f.z - 1)); h.box.expandByPoint(new V3(f.x + 1, f.top + 4.6, f.z + 1));
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const kk = `${f.i + di},${f.j + dj}`; if (fl.has(kk) && !seen.has(kk)) { seen.add(kk); st.push(fl.get(kk)); } } }
+    houses.push(h);
+  }
+  for (const p of pieces) {
+    p.house = null;
+    let h = null;
+    if (p.type === 'roof' || p.type === 'floor') h = houses.find((q) => q.cells.has(`${p.i},${p.j}`));
+    else if (p.type === 'wall' || p.type === 'window' || p.type === 'door') { const e = edgePos(p.i, p.j, p.r); h = houses.find((q) => q.cells.has(`${p.i},${p.j}`) || q.cells.has(`${e.i2},${e.j2}`)); }
+    if (!h) continue; p.house = h;
+    if (p.type === 'roof') h.roofs.push(p); else if (p.type !== 'floor') h.walls.push(p);
+  }
+  for (const c of chimneys) { const h = houses.find((q) => c.x > q.box.min.x - 1.6 && c.x < q.box.max.x + 1.6 && c.z > q.box.min.z - 1.6 && c.z < q.box.max.z + 1.6); if (h) h.chim.push(c.g); }
+  for (const h of houses) { h.c = h.box.getCenter(new V3()); h.c.y = h.base; }
+}
+function fitRoofs() {
+  roofDirty = false; orientEdges(); findHouses();
+  const roofs = pieces.filter((p) => p.type === 'roof');
+  const at = (i, j, d, b) => roofs.find((q) => q.i === i && q.j === j && q.r % 2 === d && Math.abs(q.base - b) < 0.15);
+  for (const p of roofs) {
+    for (const c of [...p.g.children]) { p.g.remove(c); c.geometry?.dispose(); }
+    const d = p.r % 2, g = p.g, b = p.base;
+    const step = d ? [1, 0] : [0, 1];            // the axis the roof slopes along, in cells
+    let a0 = 0, a1 = 0;
+    while (at(p.i - step[0] * (a0 + 1), p.j - step[1] * (a0 + 1), d, b)) a0++;
+    while (at(p.i + step[0] * (a1 + 1), p.j + step[1] * (a1 + 1), d, b)) a1++;
+    const n = a0 + a1 + 1, H = n, slope = Math.min(1.3, 2.9 / H), rise = H * slope, top = 2.72, sc = (a1 - a0);   // sc: ridge offset from this cell centre
+    const lo = a0 === 0 ? -1.32 : -1, hi = a1 === 0 ? 1.32 : 1;
+    const along = d ? [[0, -1], [0, 1]] : [[1, 0], [-1, 0]];   // world cell offsets at local +x and -x
+    const gPlus = !at(p.i + along[0][0], p.j + along[0][1], d, b), gMinus = !at(p.i + along[1][0], p.j + along[1][1], d, b);
+    const w = 2 + (gPlus ? 0.22 : 0) + (gMinus ? 0.22 : 0), cx = (gPlus ? 0.11 : 0) - (gMinus ? 0.11 : 0);
+    const yAt = (u) => top + rise - Math.abs(u - sc) * slope;
+    for (const [ua, ub] of [[lo, Math.min(hi, sc)], [Math.max(lo, sc), hi]]) {
+      if (ub - ua < 0.01) continue;
+      const ya = yAt(ua), yb = yAt(ub), L = Math.hypot(ub - ua, yb - ya) + 0.04, ang = Math.atan2(ya - yb, ub - ua);
+      const sl = tbox(w, 0.2, L, cx, (ya + yb) / 2 + 0.1, (ua + ub) / 2, p.house ? ROOFM[p.house.id % ROOFM.length] : M.slate, g, 1.25); sl.rotation.x = ang;
+      if (ua === lo && lo < -1.1) tbox(w, 0.14, 0.12, cx, ya - 0.02, ua + 0.02, M.timber, g);
+      if (ub === hi && hi > 1.1) tbox(w, 0.14, 0.12, cx, yb - 0.02, ub - 0.02, M.timber, g);
+    }
+    if (sc > lo - 0.01 && sc < hi + 0.01) tbox(w + 0.06, 0.24, 0.26, cx, top + rise + 0.2, sc, M.timber, g);
+    for (const [s, has] of [[1, gPlus], [-1, gMinus]]) {
+      if (!has) continue;
+      const ua = Math.max(-1, sc - H), ub = Math.min(1, sc + H), pts = [[ua, top - 0.05], [ub, top - 0.05], [ub, yAt(ub)]];
+      if (sc > ua && sc < ub) pts.push([sc, yAt(sc)]);
+      pts.push([ua, yAt(ua)]);
+      const sh = new THREE.Shape(pts.map(([u, y]) => new THREE.Vector2(-u, y)));
+      const gm = new THREE.Mesh(new THREE.ShapeGeometry(sh), GABLE); gm.rotation.y = Math.PI / 2; gm.position.x = s * 0.99; gm.receiveShadow = true; g.add(gm);
+      { const uv = gm.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 0.9, uv.getY(k) * 0.9); }
+      tbox(0.22, 0.16, ub - ua, s * 1.0, top + 0.02, (ua + ub) / 2, M.timber, g);
+      if (sc > ua - 0.01 && sc < ub + 0.01) { tbox(0.24, rise - 0.15, 0.18, s * 1.0, top + rise / 2, sc, M.timber, g); const dw = new THREE.Mesh(new THREE.CircleGeometry(0.26, 16), M.glass); dw.position.set(s * 1.13, top + rise * 0.45, sc); dw.rotation.y = s * Math.PI / 2; g.add(dw); const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.06, 6, 18), M.timber); rim.position.copy(dw.position); rim.rotation.y = dw.rotation.y; g.add(rim); }
+      for (const t of [-1, 1]) { const u = sc + t * H * 0.5; if (u > ua && u < ub) { const br = tbox(0.16, rise * 0.62, 0.16, s * 1.0, top + rise * 0.3, u, M.timber, g); br.rotation.x = t * 0.45; } }
+    }
+    bakeGroup(g);
+  }
+}
+// ---- the craftsfolk lane ----
+function decoAnvil(g, x, y, z, rot) {
+  const a = new THREE.Group(); a.position.set(x, y, z); a.rotation.y = rot; g.add(a);
+  cyl(0.28, 0.34, 0.55, 0, 0.27, 0, M.timber, a, 10);
+  tbox(0.28, 0.16, 0.24, 0, 0.62, 0, M.iron, a); tbox(0.62, 0.16, 0.3, 0, 0.76, 0, M.iron, a);
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.38, 8), M.iron); horn.rotation.z = -Math.PI / 2; horn.position.set(0.5, 0.76, 0); a.add(horn);
+}
+function decoForge(g, x, y, z, rot) {
+  const f = new THREE.Group(); f.position.set(x, y, z); f.rotation.y = rot; g.add(f);
+  tbox(1.5, 0.9, 1.0, 0, 0.45, 0, M.brick, f); tbox(1.6, 0.12, 1.1, 0, 0.93, 0, M.timber, f);
+  const coal = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.6), new THREE.MeshBasicMaterial({ color: 0xff7a2a })); coal.position.y = 1.0; f.add(coal);
+  for (let k = 0; k < 7; k++) { const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: k % 2 ? 0xffc04a : 0x3a2a2a })); c.position.set(-0.4 + k * 0.13, 1.05, (k % 3 - 1) * 0.15); f.add(c); }
+  tbox(1.3, 0.12, 0.9, 0, 2.2, 0, M.brick, f); const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.72, 0.7, 4), M.brick); hood.rotation.y = Math.PI / 4; hood.position.y = 2.6; f.add(hood);
+  tbox(0.5, 1.5, 0.5, 0, 3.6, 0, M.brick, f);
+  for (const s of [-1, 1]) tbox(0.16, 1.3, 0.16, s * 0.6, 1.6, 0.35, M.timber, f);
+  const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff8a3a, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(1.8); gl.position.y = 1.2; f.add(gl);
+  const L = new THREE.PointLight(0xff8a3a, 6, 6, 1.6); L.position.y = 1.4; f.add(L);
+}
+function decoSawhorse(g, x, y, z, rot) {
+  const s = new THREE.Group(); s.position.set(x, y, z); s.rotation.y = rot; g.add(s);
+  for (const e of [-0.6, 0.6]) for (const t of [-1, 1]) { const l = tbox(0.1, 0.8, 0.1, e, 0.36, t * 0.12, M.timber, s); l.rotation.x = t * 0.35; }
+  tbox(1.5, 0.12, 0.14, 0, 0.72, 0, M.timber, s);
+  const log = cyl(0.17, 0.17, 1.6, 0.1, 0.92, 0, M.timber, s, 10); log.rotation.z = Math.PI / 2;
+  for (let k = 0; k < 4; k++) tbox(1.4, 0.06, 0.3, 0.1, 0.03 + k * 0.07, 0.75, M.plank, s);   // plank pile
+}
+function decoClothesline(g, x, y, z, rot, len = 3) {
+  const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.y = rot; g.add(c);
+  for (const s of [-1, 1]) { tbox(0.12, 2.1, 0.12, s * len / 2, 1.05, 0, M.timber, c); tbox(0.4, 0.08, 0.08, s * len / 2, 2.0, 0, M.timber, c); }
+  const r = cyl(0.015, 0.015, len, 0, 1.95, 0, M.rope, c, 4); r.rotation.z = Math.PI / 2;
+  for (let k = 0; k < 4; k++) { const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6 + (k % 2) * 0.2), M.cloth[k].clone()); cl.material.side = THREE.DoubleSide; cl.position.set(-len / 2 + 0.55 + k * (len - 1.1) / 3, 1.6 - (k % 2) * 0.1, 0); c.add(cl); }
+}
+function decoDressForm(g, x, y, z, col) {
+  const d = new THREE.Group(); d.position.set(x, y, z); g.add(d);
+  cyl(0.2, 0.25, 0.06, 0, 0.03, 0, M.timber, d, 10); cyl(0.03, 0.03, 0.9, 0, 0.45, 0, M.timber, d, 6);
+  const sk = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.65, 14), toon(col)); sk.position.y = 1.05; sk.castShadow = true; d.add(sk);
+  const bo = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), toon(col)); bo.scale.set(1, 1.3, 0.8); bo.position.y = 1.45; bo.castShadow = true; d.add(bo);
+}
+function decoTable(g, x, y, z, rot, kind) {
+  const t = new THREE.Group(); t.position.set(x, y, z); t.rotation.y = rot; g.add(t);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(0.12, 0.8, 0.12, a * 0.6, 0.4, b * 0.32, M.timber, t);
+  tbox(1.45, 0.12, 0.85, 0, 0.84, 0, M.plank, t);
+  if (kind === 'cloth') for (let k = 0; k < 4; k++) { const r = cyl(0.11, 0.11, 0.6, -0.45 + k * 0.3, 1.0, 0, M.cloth[k], t, 10); r.rotation.x = Math.PI / 2; }
+}
+function decoWagon(g, x, y, z, rot) {
+  const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.y = rot; g.add(w);
+  tbox(2.4, 0.14, 1.2, 0, 0.75, 0, M.plank, w);
+  for (const s of [-1, 1]) { const side = tbox(2.5, 0.42, 0.1, 0, 1.0, s * 0.62, M.plank, w); side.rotation.x = -s * 0.18; tbox(0.12, 0.6, 1.3, s * 1.2, 1.0, 0, M.plank, w); }
+  for (const sx of [-0.8, 0.8]) for (const sz of [-1, 1]) {
+    const wh = new THREE.Group(); wh.position.set(sx, 0.48, sz * 0.75); w.add(wh);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 20), M.timber); wh.add(rim); const hub = cyl(0.08, 0.08, 0.16, 0, 0, 0, M.iron, wh, 8); hub.rotation.x = Math.PI / 2;
+    for (let k = 0; k < 6; k++) { const sp = tbox(0.04, 0.8, 0.04, 0, 0, 0, M.timber, wh); sp.rotation.z = k * Math.PI / 6; }
+  }
+  for (const s of [-1, 1]) { const sh = cyl(0.04, 0.04, 2.2, 2.1, 0.62, s * 0.4, M.timber, w, 6); sh.rotation.z = Math.PI / 2 + 0.2; }
+  decoBarrel(w, -0.5, 0.82, 0, 0.6); decoCrate(w, 0.5, 0.82, -0.1, 0.5, 0.4);
+}
+const chimneys = [];
+function decoChimney(g0, x, y, z, h) {
+  const g = new THREE.Group(); g0.add(g); chimneys.push({ g, x, z });
+  tbox(0.7, h, 0.7, x, y + h / 2, z, M.brick, g); tbox(0.86, 0.22, 0.86, x, y + h, z, M.brick, g); cyl(0.14, 0.17, 0.4, x, y + h + 0.3, z, toon(0x9a5a3a), g, 8);
+}
+function decoWell(g, x, y, z) {
+  const w = new THREE.Group(); w.position.set(x, y, z); g.add(w);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.85, 12, 1, true), M.brick); ring.position.y = 0.42; ring.material = tm(TX.brick, 0xffffff, { side: THREE.DoubleSide }); ring.castShadow = true; w.add(ring);
+  const wat = new THREE.Mesh(new THREE.CircleGeometry(0.8, 16), toon(0x4aa8d8)); wat.rotation.x = -Math.PI / 2; wat.position.y = 0.55; w.add(wat);
+  for (const s of [-1, 1]) tbox(0.14, 2.0, 0.14, s * 0.85, 1.0, 0, M.timber, w);
+  tbox(1.9, 0.12, 0.12, 0, 1.75, 0, M.timber, w); const rope = cyl(0.015, 0.015, 0.8, 0, 1.33, 0, M.rope, w, 4); decoBarrel(w, 0, 0.8, 0, 0.3);
+  for (const s of [-1, 1]) { const r = tbox(2.2, 0.1, 0.9, 0, 2.15, s * 0.36, M.slate, w, 1.2); r.rotation.x = s * 0.6; }
+}
+function buildLane() {
+  const g = new THREE.Group(); scene.add(g);
+  const Y = (x, z) => terrainH(x, z);
+  const solid = (x, z, r) => addNode({ type: 'deco', x, z, y: Y(x, z), r, solid: true });
+  // Mirko's smithy: house at cells 4..5 x -1..0, door to the west, forge on its south wall
+  decoForge(g, 9.0, Y(9, 1.75), 1.75, 0); solid(8.6, 1.75, 0.6); solid(9.4, 1.75, 0.6);
+  decoAnvil(g, 7.0, Y(7, 2.45), 2.45, 0.2); solid(7.0, 2.45, 0.35);
+  decoBarrel(g, 10.6, Y(10.6, 2.0), 2.0); solid(10.6, 2.0, 0.42); decoCrate(g, 11.3, Y(11.3, 1.2), 1.2, 0.8, 0.3); solid(11.3, 1.2, 0.4);
+  decoChimney(g, 11.35, Y(11.35, -2), -2, 5.4);
+  // Desi's tailor shop: house at cells -3..-2 x 2..3, door to the north
+  decoTable(g, -6.2, Y(-6.2, 1.9), 1.9, 0, 'cloth'); solid(-6.7, 1.9, 0.45); solid(-5.7, 1.9, 0.45);
+  decoDressForm(g, -7.7, Y(-7.7, 1.8), 1.8, 0xff8fb8); solid(-7.7, 1.8, 0.3);
+  decoClothesline(g, -8.7, Y(-8.7, 5.4), 5.4, Math.PI / 2, 3.2);
+  decoChimney(g, -7.35, Y(-7.35, 3.9), 3.9, 5.0);
+  // Tosho's carpentry: house at cells 2..3 x 3..4, door to the north
+  decoSawhorse(g, 1.6, Y(1.6, 7.0), 7.0, Math.PI / 2); solid(1.6, 6.5, 0.35); solid(1.6, 7.5, 0.35);
+  decoWagon(g, 11.0, Y(11.0, 6.8), 6.8, 1.3); solid(10.8, 6.0, 0.75); solid(11.2, 7.6, 0.75); decoChimney(g, 9.35, Y(9.35, 8.4), 8.4, 5.6);
+  decoBarrel(g, 2.5, Y(2.5, 9.6), 9.6); solid(2.5, 9.6, 0.42); decoBarrel(g, 1.6, Y(1.6, 9.9), 9.9, 0.85); solid(1.6, 9.9, 0.38);
+  decoCrate(g, 7.6, Y(7.6, 4.4), 4.4, 0.9, 0.5); solid(7.6, 4.4, 0.45);
+  // the square: well, a fruit stall, flower tubs
+  decoWell(g, 3.6, Y(3.6, -2.6), -2.6); solid(3.6, -2.6, 1.0);
+  decoStall(g, -1.6, Y(-1.6, -4.8), -4.8, 0, 0); solid(-2.1, -4.8, 0.6); solid(-1.1, -4.8, 0.6);
+  for (const [x, z] of [[1.4, -1.3], [-1.3, 1.3]]) { const t = new THREE.Group(); t.position.set(x, Y(x, z), z); g.add(t); tbox(0.7, 0.5, 0.7, 0, 0.25, 0, M.plank, t); flowerBox(t, 0, 0.42, 0, 0.6); solid(x, z, 0.38); }
+  g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
+}
+const markTex = canvasTex(128, 128, (x) => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.setLineDash([16, 9]); x.strokeRect(6, 6, 116, 116); x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(6, 6, 116, 116); });
+const fadeTex = canvasTex(4, 64, (x) => { const g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.6, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,1)'); x.fillStyle = g; x.fillRect(0, 0, 4, 64); });
+const streakTex = canvasTex(64, 64, (x) => {
+  x.strokeStyle = '#fff'; x.lineCap = 'round';
+  for (let i = 0; i < 4; i++) { x.globalAlpha = 0.5 + (i % 2) * 0.4; x.lineWidth = 3 + (i % 3) * 2; x.beginPath(); x.moveTo(i * 16 + 4, 64); x.lineTo(i * 16 + 30, 0); x.stroke(); }
+  x.globalCompositeOperation = 'destination-in'; const g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+});
+const addMat = (color, map, o = {}) => { const m = new THREE.MeshBasicMaterial({ color, map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o }); m.userData.temp = true; return m; };
+const tmpGeo = (g) => { g.userData.temp = true; return g; };
+const groundY = (x, z) => Math.max(groundAt(x, z, 99), WATER);
+const fxo = [];
+function addFx(obj, life, upd, delay = 0) { obj.visible = delay <= 0; scene.add(obj); fxo.push({ obj, t: -delay, life, upd }); return obj; }
+function updateFxo(dt) {
+  for (let k = fxo.length - 1; k >= 0; k--) {
+    const f = fxo[k]; f.t += dt; if (f.t < 0) continue; f.obj.visible = true;
+    const u = Math.min(1, f.t / f.life); f.upd(f.obj, u, dt);
+    if (u >= 1) {
+      scene.remove(f.obj);
+      f.obj.traverse((o) => { if (o.geometry?.userData.temp) o.geometry.dispose(); if (o.material?.userData.temp) { if (o.material.map?.userData.temp) o.material.map.dispose(); o.material.dispose(); } });
+      fxo.splice(k, 1);
+    }
+  }
+}
+function magicCircle(p, color, size = 2.6, life = 1.6, delay = 0) {
+  const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), addMat(color, circleTex));
+  m.position.set(p.x, groundY(p.x, p.z) + 0.1, p.z); m.renderOrder = 3;
+  return addFx(m, life, (o, u, dt) => { const s = size * (u < 0.15 ? 0.3 + 0.7 * smooth(u / 0.15) : 1 + (u - 0.15) * 0.12); o.scale.set(s, 1, s); o.rotation.y += dt * 1.6; o.material.opacity = u < 0.65 ? 1 : 1 - (u - 0.65) / 0.35; }, delay);
+}
+function shockRing(p, color, r = 4.5, life = 0.7, delay = 0) {
+  const m = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2)), addMat(color));
+  m.position.set(p.x, groundY(p.x, p.z) + 0.18, p.z);
+  return addFx(m, life, (o, u) => { const s = 0.3 + r * smooth(u); o.scale.set(s, 1, s); o.material.opacity = (1 - u) * 0.95; }, delay);
+}
+function pillar(p, color, h = 5, r = 0.6, life = 1.0, delay = 0) {
+  const m = new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(r, r * 1.35, h, 20, 1, true).translate(0, h / 2, 0)), addMat(color, fadeTex));
+  m.position.set(p.x, groundY(p.x, p.z), p.z);
+  return addFx(m, life, (o, u, dt) => { const w = 1 - u * 0.65; o.scale.set(w, u < 0.18 ? 0.05 + 0.95 * smooth(u / 0.18) : 1 + (u - 0.18) * 0.25, w); o.material.opacity = (1 - smooth(u)) * 0.75; o.rotation.y += dt * 5; }, delay);
+}
+function tornado(p, color, h = 4, life = 1.6, follow = null) {
+  const pts = []; for (let i = 0; i <= 10; i++) pts.push(new THREE.Vector2(0.22 + Math.pow(i / 10, 1.7) * 1.5, i / 10 * h));
+  const tex = streakTex.clone(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 1); tex.needsUpdate = true; tex.userData.temp = true;
+  const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z), p.z);
+  const a = new THREE.Mesh(tmpGeo(new THREE.LatheGeometry(pts, 28)), addMat(color, tex)); g.add(a);
+  const b = new THREE.Mesh(a.geometry, addMat(color, tex, { opacity: 0.6 })); b.scale.set(0.7, 0.85, 0.7); g.add(b);
+  return addFx(g, life, (o, u, dt) => {
+    a.rotation.y += dt * 10; b.rotation.y -= dt * 7; tex.offset.y -= dt * 1.4;
+    const f = Math.sin(Math.PI * Math.min(1, u * 1.15)); a.material.opacity = f * 0.6; b.material.opacity = f * 0.4;
+    const s = 0.6 + u * 0.7; o.scale.set(s, 0.3 + smooth(Math.min(1, u * 3)) * 0.8, s);
+    if (follow) { const q = follow(); o.position.set(q.x, q.y, q.z); }
+  });
+}
+const SPIKE = new THREE.ConeGeometry(0.3, 1.6, 5).translate(0, 0.8, 0);
+function spikes(p, n = 7, r = 1.4, life = 2.4) {
+  const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z) - 0.15, p.z);
+  const m = toon(0x9d928a, { flatShading: true });
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 6.2832 + rnd() * 0.5, rr = i === 0 ? 0 : r * (0.55 + rnd() * 0.5);
+    const s = new THREE.Mesh(SPIKE, m); s.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr); s.rotation.set((rnd() - 0.5) * 0.5 + (i ? Math.cos(a) * 0.25 : 0), rnd() * 6, (rnd() - 0.5) * 0.5 - (i ? Math.sin(a) * 0.25 : 0));
+    s.userData.h = i === 0 ? 1.6 : 0.6 + rnd() * 0.6; s.userData.d = i ? 0.04 + rnd() * 0.1 : 0; s.castShadow = true; g.add(s);
+  }
+  return addFx(g, life, (o, u) => {
+    for (const s of o.children) { const v = clamp((u - s.userData.d) / 0.09, 0, 1), k = u > 0.75 ? 1 - smooth((u - 0.75) / 0.25) : 1; const e = v < 1 ? v * (1 + Math.sin(v * Math.PI) * 0.35) : 1; s.scale.set(0.6 + 0.4 * e, Math.max(0.001, s.userData.h * e * k), 0.6 + 0.4 * e); }
+  });
+}
+const flashes = [0].map(() => { const l = new THREE.PointLight(0xffffff, 0, 16, 1.4); l.userData.p = 1; scene.add(l); return l; });
+let flashI = 0, shakeA = 0;
+function flash(p, color, power = 30) { const l = flashes[flashI++ % flashes.length]; l.color.set(color); l.position.set(p.x, p.y + 1.2, p.z); l.intensity = power; l.userData.p = power; }
+function shake(a, p) { const k = p ? clamp(1 - Math.hypot(p.x - P.pos.x, p.z - P.pos.z) / 25, 0, 1) : 1; shakeA = Math.max(shakeA, a * k); }
+function elementFX(e, p, s = 1) {
+  const up = p.clone(); up.y = groundY(p.x, p.z) + 0.3;
+  if (e === 'fire') {
+    pillar(p, 0xff6a2a, 4.8 * s, 0.55 * s, 0.9); pillar(p, 0xffa23a, 3.2 * s, 0.28 * s, 0.7, 0.05);
+    burst(up, [0xff5a1a, 0xff8a2a, 0xffc04a], 22 * s | 0, { up: 3.2, speed: 2.6, life: 1.1, g: -2.5, add: true, size: 1.6 });
+    burst(up, [0x5a4a44, 0x7a6a60], 8 * s | 0, { up: 2.5, speed: 1, life: 1.6, g: -1.2, grow: 4, size: 1.2 }); SFX.play('fire', p);
+  } else if (e === 'water') {
+    pillar(p, 0x3fb8ff, 2.8 * s, 0.5 * s, 0.6); shockRing(p, 0xbff0ff, 3.5 * s, 0.9, 0.1); shockRing(p, 0x8fe0ff, 5 * s, 1.2, 0.3);
+    burst(up, [0x6fd8ff, 0xdff6ff, 0xffffff], 30 * s | 0, { up: 5.5, speed: 3.2, life: 1.0, g: 14, size: 1.3 });
+    burst(up, 0x4fc8ff, 8 * s | 0, { up: 2, speed: 2, life: 0.8, add: true, size: 1.2 }); SFX.play('water', p);
+  } else if (e === 'growth') {
+    magicCircle(p, 0x9cff7a, 4.2 * s, 2.0, 0.08);
+    burst(up, [0x6cc04a, 0x9ad860, 0xc8f080], 26 * s | 0, { up: 3.8, speed: 2.2, life: 1.6, g: 1.6, size: 1.2 });
+    burst(up, [0x9aff6a, 0xfff07a, 0x6aff9a], 18 * s | 0, { up: 2.2, speed: 3, life: 1.5, g: -0.6, add: true, size: 1.0 }); SFX.play('growth', p);
+  } else if (e === 'earth') {
+    spikes(p, 8, 1.5 * s); shockRing(p, 0xd8b88a, 5.5 * s, 0.8);
+    burst(up, [0x9a7a5a, 0xb8a07a, 0x7a6a5a], 26 * s | 0, { up: 4.5, speed: 4, life: 1.0, g: 14, size: 1.5 });
+    burst(up, [0xc8b89a, 0xa89880], 10 * s | 0, { up: 1.2, speed: 3, life: 1.4, g: -0.3, grow: 5, size: 1.4 }); shake(0.4 * s, p); SFX.play('earth', p);
+  } else if (e === 'wind') {
+    tornado(p, 0xb8e4ff, 4.5 * s, 1.7);
+    burst(up, [0xbfe8ff, 0x9fd8ff], 14 * s | 0, { up: 2.5, speed: 6.5, life: 0.9, g: 0, add: true, size: 0.8 }); SFX.play('wind', p);
+  }
+}
+function impactFX(runes, p, pw = 1) {
+  const c = runeColor(runes).getHex(), combo = runes.length > 1;
+  magicCircle(p, c, (combo ? 3.8 : 2.9) * pw, 1.9); shockRing(p, c, (combo ? 6.5 : 4.8) * pw, 0.75); flash(p, c, combo ? 26 : 18); shake(combo ? 0.22 : 0.14, p);
+  burst(p.clone().setY(groundY(p.x, p.z) + 0.6), c, 10, { up: 1.2, speed: 4, life: 0.5, g: 0, add: true, size: 1.8 });
+  runes.forEach((e) => elementFX(e, p, (combo ? 0.75 : 1) * pw));
+}
+
+// ---------------- aiming: a glowing rune circle where the magic will land, a dotted arc to it ----------------
+const aimRet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: circleTex, transparent: true, depthWrite: false, depthTest: false }));
+aimRet.renderOrder = 10; aimRet.visible = false; scene.add(aimRet);
+const ARCN = 18;
+const arcPts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARCN * 3), 3)), new THREE.PointsMaterial({ map: glowTex, size: 0.36, transparent: true, depthWrite: false, depthTest: false }));
+arcPts.frustumCulled = false; arcPts.renderOrder = 10; arcPts.visible = false; scene.add(arcPts);
+const cellMark = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: markTex, transparent: true, depthWrite: false, depthTest: false }));
+cellMark.renderOrder = 9; cellMark.visible = false; scene.add(cellMark);
+const edgeMark = new THREE.Mesh(new THREE.BoxGeometry(2, 0.12, 0.34), new THREE.MeshBasicMaterial({ color: 0xffe07a, transparent: true, opacity: 0.85, depthTest: false }));
+edgeMark.renderOrder = 10; edgeMark.visible = false; scene.add(edgeMark);
+const ptr = { p: new V3(), ok: false, t: 0, src: '', mx: -1, my: -1 };
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pickWorld(cx, cy) {   // march the ray over the height field; stop at a tree, a rock, a floor or the ground
+  ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  for (let t = 0.5; t < 80; t += Math.max(0.2, t * 0.015)) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    const hit = near(x, z, 1.1, (n) => (n.type === 'tree' && !n.dead && !n.fall && y > n.y && y < n.y + 4.5 * n.s && Math.hypot(n.x - x, n.z - z) < 1.1 * n.s) || (n.type === 'rock' && !n.dead && y < n.y + 1.1 * n.s && Math.hypot(n.x - x, n.z - z) < n.r + 0.2))[0];
+    if (hit) return { p: new V3(hit.x, hit.y + (hit.type === 'tree' ? 1.2 : 0.3), hit.z), obj: hit };
+    if (y <= Math.max(groundAt(x, z, y), WATER)) {
+      let a = t - 0.25, b = t;
+      for (let k = 0; k < 6; k++) { const m = (a + b) / 2, yy = o.y + d.y * m; if (yy <= Math.max(groundAt(o.x + d.x * m, o.z + d.z * m, yy), WATER)) b = m; else a = m; }
+      return { p: new V3(o.x + d.x * b, o.y + d.y * b, o.z + d.z * b) };
+    }
+  }
+  return null;
+}
+const ptrValid = (max = 18) => ptr.ok && Math.hypot(ptr.p.x - P.pos.x, ptr.p.z - P.pos.z) < max && (ptr.src === 'mouse' || performance.now() - ptr.t < 15000);
+const reticleTarget = () => { const f = ADV.aimFoe(18, ptrValid() ? ptr.p : null); return f ? ADV.foeAim(f) : ptrValid() ? ptr.p.clone() : aimPoint(); };
+function aimLabel(p) {
+  if (near(p.x, p.z, 1.6, (n) => n.type === 'tree' && !n.dead && !n.fall).length) return 'дърво';
+  if (near(p.x, p.z, 1.6, (n) => n.type === 'tree' && n.dead && !n.removed).length) return 'пън';
+  if (pieces.some((q) => q.type === 'bed' && Math.hypot(q.x - p.x, q.z - p.z) < 1.8)) return 'леха';
+  if (pieces.some((q) => q.type === 'fire' && Math.hypot(q.x - p.x, q.z - p.z) < 1.8)) return 'огнище';
+  if (near(p.x, p.z, 1.5, (n) => n.type === 'rock' && !n.dead).length) return 'камък';
+  const h = terrainH(p.x, p.z); return h < WATER - 0.1 ? 'вода' : h < 1.3 ? 'пясък' : 'трева';
+}
+function updateAim(dt) {
+  const show = sel.length > 0 && !BM.on && !P.swim && !$('book').classList.contains('on');
+  aimRet.visible = arcPts.visible = show; if (!show) return;
+  if (!TOUCH && ptr.mx >= 0) { const r = pickWorld(ptr.mx, ptr.my); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; } }
+  const t = reticleTarget(), c = runeColor(sel);
+  aimRet.material.color.copy(c); aimRet.position.set(t.x, groundY(t.x, t.z) + 0.08, t.z); aimRet.rotation.y += dt * 1.2;
+  const s = 2.1 + Math.sin(clock * 5) * 0.15; aimRet.scale.set(s, 1, s); aimRet.material.color.lerp(new THREE.Color(0xffffff), 0.25);
+  const a = P.pos.clone().add(new V3(0, 1.6, 0)), d = t.clone().sub(a), T = clamp(d.length() / 13, 0.35, 1.1), vy = d.y / T + 6 * T;
+  const arr = arcPts.geometry.attributes.position.array;
+  for (let i = 0; i < ARCN; i++) { const tt = (i + 1) / (ARCN + 1) * T; arr[i * 3] = a.x + d.x / T * tt; arr[i * 3 + 1] = a.y + vy * tt - 6 * tt * tt; arr[i * 3 + 2] = a.z + d.z / T * tt; }
+  arcPts.geometry.attributes.position.needsUpdate = true; arcPts.material.color.copy(c);
+  updateAim.label = aimLabel(t);
+}
+
+// fireflies at night
+const FF = 140, ffPos = new Float32Array(FF * 3), ffSeed = [];
+for (let k = 0; k < FF; k++) ffSeed.push([rnd() * 60 - 30, rnd() * 60 - 30, rnd() * 6.28, 0.6 + rnd() * 1.6]);
+const ffGeo = new THREE.BufferGeometry(); ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+const ffMat = new THREE.PointsMaterial({ map: glowTex, color: 0xeaff8a, size: 0.42, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const fireflies = new THREE.Points(ffGeo, ffMat); fireflies.frustumCulled = false; scene.add(fireflies);
+function updateFireflies(t) {
+  ffMat.opacity = W.night * 0.95; fireflies.visible = W.night > 0.05;
+  if (!fireflies.visible) return;
+  for (let k = 0; k < FF; k++) {
+    const s = ffSeed[k];
+    let x = s[0] + Math.sin(t * 0.3 + s[2]) * 2, z = s[1] + Math.cos(t * 0.25 + s[2] * 1.3) * 2;
+    x = P.pos.x + ((x - P.pos.x + 30) % 60 + 60) % 60 - 30; z = P.pos.z + ((z - P.pos.z + 30) % 60 + 60) % 60 - 30;
+    ffPos.set([x, Math.max(terrainH(x, z), WATER) + s[3] + Math.sin(t * 1.7 + s[2]) * 0.3, z], k * 3);
+  }
+  ffGeo.attributes.position.needsUpdate = true;
+}
+
+// ---------------- characters ----------------
+const OUTLINE = new THREE.MeshBasicMaterial({ color: 0x3a2430, side: THREE.BackSide });
+OUTLINE.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.011;'); };
+function inkOutline(o) {   // a soft ink line around characters: a slightly fatter back-face copy
+  if (!o.isSkinnedMesh || o.userData.inked) return; o.userData.inked = true;
+  const s = new THREE.SkinnedMesh(o.geometry, OUTLINE); s.bind(o.skeleton, o.bindMatrix); s.frustumCulled = false; s.castShadow = false;
+  s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.scale.copy(o.scale); o.parent.add(s); o.userData.ink = s;
+}
+function bodyMat(suit, dark, skin, belt) {
+  const m = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('vec4 diffuseColor = vec4( diffuse, opacity );', `
+      vec3 col = vec3(${suit}); float y = vRest.y, ax = abs(vRest.x);
+      if (y < 0.13) col = vec3(${dark});
+      if (y > 0.93 && y < 0.99) col = vec3(${belt});
+      if (ax > 0.66) col = vec3(${skin});
+      if (y > 1.52) col = vec3(${skin});
+      col = pow(col, vec3(2.2));   // these are sRGB picks: make them linear so they come out rich, not chalky
+      vec4 diffuseColor = vec4(col, opacity);`);
+  };
+  m.customProgramCacheKey = () => `body:${suit}|${dark}|${skin}|${belt}`;
+  return m;
+}
+const P = { pos: new V3(0, 2, 6), vel: new V3(), yaw: Math.PI, state: 'load', act: null, air: false, swim: false, bubble: 0, cd: 0, glide: 0 };
+const player = new THREE.Group(); scene.add(player);
+const anchor = new THREE.Group(); player.add(anchor);
+let handBone = null;
+let mixer, rootBone, headBone, neckBone, cur = null, curName = '';
+const actions = {}, clipInfo = {};
+function play(name, o = {}) {
+  const a = actions[name]; if (!a) return null;
+  a.timeScale = o.speed ?? 1;
+  if (cur === a && !o.restart) return a;
+  a.reset(); a.setLoop(o.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!o.once;
+  a.setEffectiveWeight(1); a.play();
+  if (cur && cur !== a) a.crossFadeFrom(cur, o.fade ?? 0.2, false); else a.fadeIn(o.fade ?? 0.2);
+  cur = a; curName = name; return a;
+}
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
+blob.rotation.x = -Math.PI / 2; blob.visible = !renderer.shadowMap.enabled; scene.add(blob);
+const bubbleMesh = new THREE.Mesh(new THREE.SphereGeometry(1.1, 24, 16), new THREE.MeshPhongMaterial({ color: 0xbfefff, transparent: true, opacity: 0.25, shininess: 150, specular: 0xffffff, depthWrite: false }));
+bubbleMesh.visible = false; scene.add(bubbleMesh);
+let hair = [];
+const npc = { name: 'Баба Роза', pos: new V3(-3, 0, -1.2), yaw: 0, g: null, mixer: null, acts: {}, talkT: 0 };
+
+// ---------------- inventory, discoveries, quests ----------------
+const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['🪵', 'дърва'], stone: ['🪨', 'камъни'], berries: ['🫐', 'боровинки'], flowers: ['🌸', 'цветя'], seeds: ['🌱', 'семена'], pumpkin: ['🎃', 'тикви'], clay: ['🟫', 'глина'], glass: ['🔷', 'стъкло'], coal: ['⚫', 'въглен'], ore: ['🔶', 'руда'], fiber: ['🧶', 'влакна'], fluff: ['☁️', 'пух'], plank: ['📏', 'дъски'], ingot: ['🔩', 'слитъци'], cloth: ['🧵', 'плат'] };
+const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
+const stats = { harvest: 0, felled: 0 };
+const learned = new Set();
+const FINDS = {
+  fire: 'Искра', burn: 'Огън в дърво: въглен', campfire: 'Запалено огнище', splash: 'Плисък', water_crop: 'Поливане с магия', bloom: 'Цветна поляна',
+  grow_crop: 'Бързо растеж в лехата', regrow: 'Пън става дърво', rock: 'Камък от земята', stepstone: 'Камък във водата', windjump: 'Вятърен скок',
+  mist: 'Утринна мъгла', rain: 'Дъждовен облак', sapling: 'Ново дърво', firewhirl: 'Огнен вихър', clay: 'Глина', bubble: 'Летящ мехур', sandstorm: 'Пясъкът сочи съкровище',
+  glass: 'Стъкло от пясък', fireflower: 'Огнено цвете', seedwind: 'Вятър със семена', treasure: 'Намерено съкровище',
+};
+const found = new Set();
+function discover(k) {
+  if (!FINDS[k] || found.has(k)) return;
+  found.add(k); toast('Ново откритие!', FINDS[k]); setTimeout(() => SFX.play('discover'), 350); renderBook(); save();
+}
+function give(k, n) { inv[k] = Math.max(0, inv[k] + n); renderInv(k); }
+const has = (cost) => Object.entries(cost).every(([k, n]) => inv[k] >= n);
+const pay = (cost) => Object.entries(cost).forEach(([k, n]) => give(k, -n));
+const costText = (cost) => Object.entries(cost).map(([k, n]) => `${n}${ITEMS[k][0]}`).join(' ');
+
+const KB = (key, btn) => TOUCH ? btn : key;
+document.querySelectorAll('.dlg > .x').forEach((x) => x.parentNode.prepend(x));   // ✕ first, so it stays pinned while the list scrolls
+function closeOthers(keep) {   // one dialog at a time
+  if (keep !== 'mapp') ADV.openMap(false); if (keep !== 'missions') ADV.openMissions(false); if (keep !== 'arms') ADV.openArms(false);
+  if (keep !== 'pets') PETS.openPets(false); if (keep !== 'status') SYS.openStatus(false); if (keep !== 'shop') CRAFT.openShop(null);
+}
+const QUESTS = [
+  { title: 'Дърва за огнището', say: 'Добре дошла в долината, мила! Огнището ми изстина. Ще ми донесеш ли 5 дърва? Застани до дърво и натисни ' + KB('E', 'Действие') + '.', goal: 'Донеси 5 дърва на Баба Роза', need: () => inv.wood >= 5, prog: () => `${Math.min(inv.wood, 5)}/5 🪵`, take: { wood: 5 },
+    done: 'Благодаря! Ето ти семена за тикви. Цветята по поляните също дават семена.', reward: () => give('seeds', 4) },
+  { title: 'Светещите камъни', say: 'В четирите краища на долината и на най-високия хълм свети по един камък. Казват, че който ги докосне, научава стара руна. Намери поне един!', goal: 'Намери и докосни светещ камък', need: () => learned.size >= 1, prog: () => `${learned.size}/1 руна`,
+    done: 'Научи руна! Натисни ' + KB('Q', 'Магия') + ' и нарисувай руната (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.' },
+  { title: 'Първа градина', say: 'Време е за градина. Влез в строене (' + KB('B', 'Строй') + '), сложи леха и засади семената в нея с ' + KB('E', 'Действие') + '.', goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
+    done: 'Прекрасно! Поливай я (' + KB('E', 'Действие') + ') и тиквата ще порасне по-бързо.' },
+  { title: 'Голямата тиква', say: 'Донеси ми една тиква, когато узрее. Ще ти дам нещо, което ще ти трябва за прозорци.', goal: 'Донеси 1 тиква на Баба Роза', need: () => inv.pumpkin >= 1, prog: () => `${Math.min(inv.pumpkin, 1)}/1 🎃`, take: { pumpkin: 1 },
+    done: 'Каква тиква! Вземи две парчета стъкло. Стъкло се прави и от пясък, ако знаеш как…', reward: () => give('glass', 2) },
+  { title: 'Малки открития', say: 'Руните се смесват. Две руни заедно правят нещо съвсем ново. Направи 6 открития в книгата.', goal: 'Смеси руни: 6 открития', need: () => found.size >= 6, prog: () => `${Math.min(found.size, 6)}/6 открития`,
+    done: 'Ти си родена за това! Пази книгата си.', reward: () => give('seeds', 3) },
+  { title: 'Собствен дом', say: 'Всеки в долината има свой дом. Построй си: под, поне 3 стени, врата и покрив. За покрива ще ти трябва глина. Глината се ражда там, където водата среща земята.', goal: 'Построй дом: под, 3 стени, врата, покрив (глина има край водата)',
+    need: () => { const c = (t) => pieces.filter((p) => p.mine && p.type === t).length; return c('floor') >= 1 && c('wall') + c('window') >= 3 && c('door') >= 1 && c('roof') >= 1; },
+    prog: () => { const c = (t) => pieces.filter((p) => p.mine && p.type === t).length; return `под ${Math.min(c('floor'), 1)}/1 · стени ${Math.min(c('wall') + c('window'), 3)}/3 · врата ${Math.min(c('door'), 1)}/1 · покрив ${Math.min(c('roof'), 1)}/1`; },
+    done: 'Колко е уютно! Вече си истинска съседка.' },
+  { title: 'Светлина в нощта', say: 'Нощем светулките търсят огън. Построй огнище и го запали с руна, когато се стъмни.', need: () => pieces.some((p) => p.mine && p.type === 'fire' && p.lit) && W.night > 0.5, prog: () => (W.night > 0.5 ? 'нощ е' : 'изчакай нощта'),
+    done: 'Виж ги как танцуват! Остана само едно…' },
+  { title: 'Всички руни', say: 'Намери и петте светещи камъка. Тогава долината ще те познава.', need: () => learned.size >= 5, prog: () => `${learned.size}/5 руни`,
+    done: 'Ти си пазителката на долината. Продължавай да откриваш. Казват, че в пясъка спят съкровища.' },
+];
+let qi = 0, sayT = 0;
+function talk() {
+  const q = QUESTS[qi];
+  npc.talkT = 2.5;
+  if (!q) { say('Хубав ден, мила! Разходи се, долината е твоя.'); openChat('rosa', npc.pos); return; }
+  if (q.started && q.need()) {
+    if (q.take) pay(q.take);
+    q.reward?.(); say(q.done); toast('Задачата е изпълнена', q.title); SFX.play('quest');
+    qi++; save();
+    if (QUESTS[qi]) setTimeout(() => { QUESTS[qi].started = true; renderQuest(); }, 400);
+  } else { q.started = true; say(q.say); if (!DEMO.seen.has('q' + qi)) setTimeout(() => startLesson(questLesson(qi), 'q' + qi), 3500); }
+  renderQuest(); openChat('rosa', npc.pos);
+}
+let sayAt = null;
+function say(t, who = npc.name, at = npc.pos) { SFX.play('babble'); const s = $('say'); s.innerHTML = `<b>${who}:</b> ${t}`; s.classList.add('on'); sayT = 7 + t.length / 40; sayAt = at; }
+
+// ---------------- magic ----------------
+let sel = [];
+const spellKey = (r) => [...r].sort().join('+');
+const proj = { m: null, on: false, p: new V3(), v: new V3(), runes: [], t: 0 };
+{
+  proj.m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  proj.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); proj.glow.scale.setScalar(1.6); proj.m.add(proj.glow);
+  proj.light = new THREE.PointLight(0xffffff, 0, 9, 1.5); scene.add(proj.light);
+  const hg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); hg.visible = false; scene.add(hg); proj.hand = hg;
+  proj.m.visible = false; scene.add(proj.m);
+}
+function runeColor(r) { const c = new THREE.Color(RUNES[r[0]].col); if (r[1]) c.lerp(new THREE.Color(RUNES[r[1]].col), 0.5); return c; }
+function startCast(target) {
+  if (!sel.length) { openDraw(true); return; }
+  if (P.cd > 0 || P.act) return;
+  const runes = [...sel];
+  const k = spellKey(runes);
+  // spells that act on her own body need no throw
+  if (k === 'wind' || k === 'water+wind') SYS.onCast();
+  if (k === 'wind') { magicCircle(P.pos, RUNES.wind.col, 2.2, 0.9); startAct('Jump_Start', 0.25, { end: () => { P.vel.copy(fwdOf(P.yaw).multiplyScalar(9)); P.vel.y = 9.5; P.air = true; tornado(P.pos, 0xe8f6ff, 2.6, 0.9, () => P.pos.clone().add(new V3(0, -0.6, 0))); shockRing(P.pos, 0xffffff, 3.5, 0.6); burst(P.pos.clone().add(new V3(0, 0.3, 0)), 0xffffff, 18, { up: 1, speed: 5, life: 0.6, g: 0, add: true }); SFX.play('wind'); discover('windjump'); } }); P.cd = 1; return; }
+  if (k === 'water+wind') { P.bubble = 7; P.vel.y = 2.2; magicCircle(P.pos, 0x9fe6ff, 2.4, 1.2); burst(P.pos.clone().add(new V3(0, 1, 0)), [0x9fe6ff, 0xffffff], 20, { up: 1, speed: 3, life: 0.9, g: -1, add: true }); SFX.play('bubble'); discover('bubble'); toast('Летящ мехур', 'плувай във въздуха'); P.cd = 2; return; }
+  const foe = ADV.aimFoe(18, target || (ptrValid() ? ptr.p : null));
+  let tgt = foe ? ADV.foeAim(foe) : target ? target.clone() : reticleTarget();
+  const dd = Math.hypot(tgt.x - P.pos.x, tgt.z - P.pos.z); if (dd > 18) { tgt.x = P.pos.x + (tgt.x - P.pos.x) * 18 / dd; tgt.z = P.pos.z + (tgt.z - P.pos.z) * 18 / dd; tgt.y = groundY(tgt.x, tgt.z); }
+  const cc = runeColor(runes).getHex();
+  magicCircle(P.pos, cc, 1.8, 1.1); SFX.play('charge'); P.charge = 0.42;
+  startAct('Spell_Simple_Shoot', 0.8, { at: 0.5, speed: 0.75, face: dd > 0.5 ? faceTo(tgt.x, tgt.z) : undefined, hit: () => {
+    SFX.play('throw'); P.charge = 0;
+    if (proj.on) { proj.on = false; resolveSpell(proj.runes, proj.p.clone(), proj.power); }
+    proj.on = true; proj.foe = foe; proj.runes = runes; SYS.onCast(); proj.t = 0; proj.power = (DR.power || 1) * ADV.spellPower();
+    proj.p.copy(P.pos).add(new V3(0, 1.6, 0)).addScaledVector(fwdOf(P.yaw), 0.4);
+    const d = tgt.clone().sub(proj.p), T = clamp(d.length() / 13, 0.35, 1.1);
+    proj.v.set(d.x / T, d.y / T + 0.5 * 12 * T, d.z / T);
+    proj.m.material.color.copy(runeColor(runes)); proj.glow.material.color.copy(runeColor(runes)); proj.light.color.copy(runeColor(runes)); proj.light.intensity = 6; proj.m.visible = true;
+  } });
+  P.cd = 1.1;
+}
+function aimPoint() {   // the nearest thing in front of her worth hitting, else the ground 8 m ahead
+  const fw = fwdOf(P.yaw); let best = null, bs = 1e9;
+  for (const n of near(P.pos.x, P.pos.z, 11)) {
+    if (n.type === 'flower' || n.type === 'runestone' || n.dead && n.type !== 'tree') continue;
+    const d = new V3(n.x - P.pos.x, 0, n.z - P.pos.z), L = d.length(); if (L < 1.2) continue;
+    const a = Math.acos(clamp(d.dot(fw) / L, -1, 1)); if (a > 0.45) continue;
+    const s = L + a * 8; if (s < bs) { bs = s; best = new V3(n.x, n.y + (n.type === 'tree' && !n.dead ? 1.2 : 0.3), n.z); }
+  }
+  for (const p of pieces) if (p.type === 'bed' || p.type === 'fire') {
+    const d = new V3(p.x - P.pos.x, 0, p.z - P.pos.z), L = d.length(); if (L < 1.2 || L > 11) continue;
+    const a = Math.acos(clamp(d.dot(fw) / L, -1, 1)); if (a > 0.45) continue;
+    const s = L + a * 8 - 2; if (s < bs) { bs = s; best = new V3(p.x, p.base + 0.3, p.z); }
+  }
+  if (best) return best;
+  const q = P.pos.clone().addScaledVector(fw, 8); q.y = Math.max(terrainH(q.x, q.z), WATER); return q;
+}
+function updateProj(dt) {
+  if (!proj.on) return;
+  proj.t += dt;
+  const pf = proj.foe && !proj.foe.gone ? proj.foe : null;
+  if (pf) {   // steer onto the shadow it was thrown at
+    const want = ADV.foeAim(pf).sub(proj.p), L = want.length();
+    if (L < 0.7 + (pf.dummy ? 0.5 : 0.3 * pf.sc)) { proj.on = false; proj.m.visible = false; proj.light.intensity = 0; resolveSpell(proj.runes, proj.p.clone(), proj.power); return; }
+    want.multiplyScalar(Math.max(15, proj.v.length()) / L); proj.v.lerp(want, Math.min(1, (proj.t > 0.2 ? 7 : 2.5) * dt));
+  } else proj.v.y -= 12 * dt;
+  proj.p.addScaledVector(proj.v, dt); proj.m.position.copy(proj.p); proj.light.position.copy(proj.p);
+  proj.m.scale.setScalar(1 + Math.sin(proj.t * 30) * 0.15);
+  const pc = proj.m.material.color.getHex();
+  burst(proj.p, [pc, 0xffffff], 2, { up: 0, speed: 0.7, life: 0.45, g: 0, add: true, size: 1.3 });
+  const g = Math.max(groundAt(proj.p.x, proj.p.z, proj.p.y + 1), WATER);
+  const hitTree = near(proj.p.x, proj.p.z, 0.6, (n) => n.type === 'tree' && !n.dead && proj.p.y < n.y + 4).length;
+  if (proj.p.y <= g + 0.05 || hitTree || proj.t > 3) { proj.on = false; proj.m.visible = false; proj.light.intensity = 0; resolveSpell(proj.runes, proj.p.clone(), proj.power); }
+}
+const nearest = (list, p) => list.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+function resolveSpell(runes, p, power = 1) {
+  DEMO.casts++;
+  ADV.spellHit(runes, p, power);
+  const k = spellKey(runes), c = runeColor(runes).getHex();
+  impactFX(runes, p, power);
+  const tree = nearest(near(p.x, p.z, 1.8, (n) => n.type === 'tree' && !n.dead && !n.fall), p);
+  const stump = nearest(near(p.x, p.z, 1.8, (n) => n.type === 'tree' && n.dead && !n.removed), p);
+  const bed = nearest(pieces.filter((q) => q.type === 'bed' && Math.hypot(q.x - p.x, q.z - p.z) < 1.8), p);
+  const fire = nearest(pieces.filter((q) => q.type === 'fire' && Math.hypot(q.x - p.x, q.z - p.z) < 1.8), p);
+  const wet = terrainH(p.x, p.z) < WATER - 0.1, sandy = !wet && terrainH(p.x, p.z) < 1.3;
+  if (k === 'fire') {
+    if (fire && !fire.lit) { lightFire(fire, true); discover('campfire'); }
+    else if (tree) { burnTree(tree); discover('burn'); }
+    else { burst(p, [0xff6a2a, 0xffc04a], 16, { up: 2.5, speed: 1.2, life: 0.9, g: -1, add: true }); discover('fire'); }
+  } else if (k === 'water') {
+    if (bed && bed.crop && bed.crop.stage < 3) { bed.crop.watered = true; setCrop(bed); burst(p, 0x6fd8ff, 14, { up: 2, life: 0.6 }); discover('water_crop'); }
+    else if (fire && fire.lit) { lightFire(fire, false); burst(p, 0xe8eef2, 16, { up: 2, speed: 1, life: 1.4, g: -1.5, grow: 3 }); }
+    else { burst(p, 0x6fd8ff, 18, { up: 3, life: 0.7 }); discover('splash'); }
+  } else if (k === 'growth') {
+    if (bed && bed.crop && bed.crop.stage < 3) { bed.crop.stage++; bed.crop.t = 0; setCrop(bed); discover('grow_crop'); }
+    else if (stump) { regrowTree(stump, true); discover('regrow'); }
+    else if (!wet) { for (let j = 0; j < 7; j++) { const a = j * 0.9, r = 0.6 + rnd() * 1.4; reviveFlower(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); } discover('bloom'); }
+  } else if (k === 'earth') {
+    if (wet) { const s = makePiece('path', Math.round(p.x / CELL), Math.round(p.z / CELL), 0, true); s.g.position.y = WATER - 0.02; s.top = WATER + 0.03; s.stone = true; discover('stepstone'); }
+    else { const r = addRock(p.x, p.z, 0.7); if (r) { r.grow = 0.01; growing.push(r); } discover('rock'); }
+  } else if (k === 'fire+water') { mistT = 25; discover('mist'); toast('Утринна мъгла', 'спуска се над долината'); }
+  else if (k === 'growth+water') { rains.push({ x: p.x, z: p.z, t: 8 }); discover('rain'); }
+  else if (k === 'earth+growth') { if (!wet) { const t = addTree(p.x, p.z, { grow: 0.02, s: 0.9 }); if (t) growing.push(t); discover('sapling'); } }
+  else if (k === 'fire+wind') {
+    let n = 0; for (const t of near(p.x, p.z, 5 * power, (q) => q.type === 'tree' && !q.dead && !q.fall)) { fell(t, Math.atan2(t.x - p.x, t.z - p.z)); give('wood', 3); n++; }
+    tornado(p, 0xff7a2a, 6, 2.2); tornado(p, 0xffd27a, 4, 1.8);
+    for (let j = 0; j < 4; j++) burst(p.clone().add(new V3(0, j * 0.8, 0)), [0xff6a2a, 0xffc04a, 0xffffff], 10, { up: 1, speed: 6, life: 0.8, g: -2, add: true });
+    discover('firewhirl'); if (n) toast('Огнен вихър', `+${n * 3} 🪵`);
+  } else if (k === 'earth+water') {
+    if (!wet) { const g = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 6, 0, 6.28, 0, 1.4).scale(1, 0.5, 1), toon(0xa0623e, { flatShading: true })); g.position.set(p.x, terrainH(p.x, p.z) - 0.05, p.z); g.castShadow = true; scene.add(g); addNode({ type: 'clay', x: p.x, z: p.z, y: g.position.y, g, r: 0.5 }); discover('clay'); }
+  } else if (k === 'earth+wind') {
+    burst(p, [0xe8d29a, 0xd4b878], 24, { up: 1, speed: 5, life: 1.2, g: 1 });
+    const t = nearest(treasures.filter((q) => !q.open), p);
+    if (t && Math.hypot(t.x - p.x, t.z - p.z) < 5) { t.g.visible = true; t.found = true; toast('Пясъкът откри сандък!', 'отвори го с ' + KB('E', 'Действие')); }
+    else if (t) { const a = Math.atan2(t.x - p.x, t.z - p.z), d = Math.round(Math.hypot(t.x - p.x, t.z - p.z)); toast('Пясъкът сочи…', `${compass(a)}, на около ${d} м`); arrowTo(p, a); }
+    discover('sandstorm');
+  } else if (k === 'earth+fire') {
+    if (sandy) { give('glass', 2); burst(p, 0xaee8ff, 14, { up: 2, life: 0.8, add: true }); toast('Стъкло!', '+2 🔷'); discover('glass'); }
+    else burst(p, [0xff6a2a, 0x7a4a3a], 14, { up: 1.5, life: 0.8 });
+  } else if (k === 'fire+growth') {
+    if (!wet) { const g = new THREE.Group(); g.position.set(p.x, terrainH(p.x, p.z), p.z); scene.add(g); box(0.05, 0.6, 0.05, 0, 0.3, 0, toon(0x4a9a3c), g);
+      const h = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshToonMaterial({ color: 0xff8a3a, emissive: 0xff7a2a, emissiveIntensity: 1, gradientMap: grad })); h.position.y = 0.7; g.add(h); glowers.push(h); discover('fireflower'); }
+  } else if (k === 'growth+wind') {
+    give('seeds', 3); for (let j = 0; j < 10; j++) reviveFlower(p.x + (rnd() - 0.5) * 6, p.z + (rnd() - 0.5) * 6);
+    burst(p, [0xffffff, 0xfff3b0], 20, { up: 2, speed: 4, life: 1.5, g: 0.5 }); toast('Вятър със семена', '+3 🌱'); discover('seedwind');
+  }
+}
+const compass = (a) => ['на север', 'на североизток', 'на изток', 'на югоизток', 'на юг', 'на югозапад', 'на запад', 'на северозапад'][((Math.round((Math.PI - a) / (Math.PI / 4)) % 8) + 8) % 8];
+function arrowTo(p, a) { for (let j = 1; j < 9; j++) { const q = p.clone().add(new V3(Math.sin(a) * j * 0.9, 0.6, Math.cos(a) * j * 0.9)); q.y = Math.max(terrainH(q.x, q.z), WATER) + 0.6; burst(q, 0xffe07a, 2, { up: 0.5, speed: 0.3, life: 1.6 + j * 0.15, g: 0, add: true }); } }
+const growing = [], rains = [], glowers = [];
+let mistT = 0;
+function reviveFlower(x, z) {
+  if (!land(x, z)) return;
+  const dead = near(x, z, 30, (n) => n.type === 'flower' && n.dead && !n.regrowing)[0];
+  if (dead) { unindex(dead); dead.x = x; dead.z = z; dead.y = terrainH(x, z); dead.dead = false; dead.grow = 0.02; index(dead); growing.push(dead); setFlower(dead); }
+  else { const n = addFlower(x, z, { grow: 0.02 }); if (n) growing.push(n); }
+}
+function lightFire(p, on) {
+  p.lit = on; p.g.userData.flame.visible = on;
+  if (on && !p.light) { p.light = new THREE.PointLight(0xffa04a, 6, 9, 1.6); p.light.position.set(p.x, p.base + 0.9, p.z); scene.add(p.light); }
+  if (!on && p.light) { scene.remove(p.light); p.light = null; }
+}
+function fell(t, dir) { t.fall = 0.001; t.fallDir = dir; stats.felled++; SFX.play('fall', t); }
+function burnTree(t) { t.burn = 2.2; }
+function regrowTree(t, magic) { t.dead = false; t.hp = 3; t.grow = magic ? 0.05 : 1; t.fall = 0; growing.push(t); setTree(t); }
+
+// ---------------- treasures hidden in the sand ----------------
+const treasures = [];
+function makeTreasures() {
+  const spots = [];
+  for (let a = 0; a < 6.28 && spots.length < 4; a += 0.37) for (let r = 70; r < 98; r += 2) { const x = Math.cos(a * 2.3) * r, z = Math.sin(a * 2.3) * r, h = terrainH(x, z); if (h > 0.4 && h < 1.2 && spots.every(([sx, sz]) => Math.hypot(sx - x, sz - z) > 40)) { spots.push([x, z]); break; } }
+  for (const [x, z] of spots) {
+    const g = new THREE.Group(); g.position.set(x, terrainH(x, z), z); g.rotation.y = rnd() * 6; g.visible = false; scene.add(g);
+    box(0.9, 0.55, 0.6, 0, 0.27, 0, DARK, g); box(0.95, 0.2, 0.65, 0, 0.62, 0, WOOD, g); box(0.12, 0.16, 0.05, 0, 0.5, 0.31, toon(0xffd24a), g);
+    treasures.push(addNode({ type: 'treasure', x, z, y: g.position.y, g, r: 0.5 }));
+  }
+}
+
+// ---------------- input ----------------
+const keys = new Set(), pressed = new Set(), tapped = new Set();
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (!keys.has(e.code)) pressed.add(e.code);
+  keys.add(e.code);
+  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+const cvs = renderer.domElement;
+const CAM = { mode: 'third' };   // always start behind her; 👁 switches to her eyes for this visit only
+const pitchMin = () => CAM.mode === 'first' ? -1.2 : -0.2, pitchMax = () => CAM.mode === 'first' ? 1.2 : 1.25;
+function setCamMode(m) {
+  if (m === 'first' && (BM.on || P.ride)) m = 'third';
+  if (m === CAM.mode) return; CAM.mode = m; localStorage.setItem('cozy_cam', m);
+  document.body.classList.toggle('pov', m === 'first'); camera.fov = m === 'first' ? 62 : 60; camera.near = m === 'first' ? 0.05 : 0.1; camera.updateProjectionMatrix();
+  if (m === 'first') camPitch = 0.05; else { camDist = Math.max(camDist, 4); camPitch = 0.32; }
+  toast(m === 'first' ? '👁 През нейните очи' : '🎥 Камера отзад', '');
+}
+if (CAM.mode === 'first') { CAM.mode = 'third'; setTimeout(() => setCamMode('first'), 1500); }
+let camYaw = 0, camPitch = TOUCH ? 0.4 : 0.32, camDist = TOUCH ? 4.8 : 6, camDistNow = TOUCH ? 4.8 : 6, dragging = false, lastMouse = 0, lx = 0, ly = 0;
+let downAt = null;
+cvs.addEventListener('mousedown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; cvs.style.cursor = 'grabbing'; downAt = [e.clientX, e.clientY, performance.now()]; });
+addEventListener('mouseup', (e) => {
+  dragging = false; cvs.style.cursor = 'grab';
+  if (downAt && !TOUCH && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 450) worldTap(e.clientX, e.clientY);
+  downAt = null;
+});
+cvs.addEventListener('mouseleave', () => { ptr.mx = -1; if (ptr.src === 'mouse') ptr.ok = false; });
+function worldTap(x, y) {
+  const r = pickWorld(x, y); if (!r) return false;
+  if (BM.on) {
+    const again = ptr.ok && Math.hypot(r.p.x - ptr.p.x, r.p.z - ptr.p.z) < 1.0 && performance.now() - ptr.t < 4000;
+    ptr.p.copy(r.p); ptr.ok = true; ptr.src = TOUCH ? 'tap' : 'mouse'; ptr.t = performance.now();
+    if (!TOUCH || again) { updateGhost(); placeAtTarget(); } else SFX.play('ui');
+    return true;
+  }
+  if (sel.length && !P.swim && !$('book').classList.contains('on')) { startCast(r.p); return true; }
+  return false;
+}
+addEventListener('mousemove', (e) => {
+  if (!TOUCH && e.target === cvs) { ptr.mx = e.clientX; ptr.my = e.clientY; if (BM.on) { const r = pickWorld(e.clientX, e.clientY); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } } }
+  if (!dragging) return;
+  camYaw -= (e.clientX - lx) * 0.005; camPitch = clamp(camPitch + (e.clientY - ly) * 0.004, pitchMin(), pitchMax()); lx = e.clientX; ly = e.clientY; lastMouse = performance.now();
+});
+cvs.addEventListener('wheel', (e) => { zoomBy(e.deltaY * 0.005); e.preventDefault(); }, { passive: false });
+function zoomBy(d) {   // zoom in close enough and you are looking through her eyes
+  if (CAM.mode === 'first') { if (d > 0.15) { setCamMode('third'); camDist = 2.5; } return; }
+  camDist = clamp(camDist + d, 1.2, 14); if (camDist < 1.6 && d < 0) setCamMode('first');
+}
+let joyMag = 0;
+if (TOUCH) {
+  document.body.classList.add('touch');
+  const ui = document.createElement('div'); ui.id = 'touchui';
+  ui.innerHTML = `<div id="joy"><div id="knob"></div></div>
+    <button data-k="KeyE" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
+    <button data-k="KeyQ" class="tb">Магия</button><button data-k="KeyB" class="tb">Строй</button><button data-k="KeyF" class="tb">Хвърли</button>
+    <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
+  document.body.appendChild(ui);
+  const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob');
+  let jid = null, j0 = null, cid = null, c0 = null, pid = null, p0 = null, pinchD = 0; const taps = {};
+  const tpos = {};
+  const setDir = (dx, dy) => {
+    const m = Math.hypot(dx, dy), r = 55, k = Math.min(1, m / r), ax = m ? dx / m : 0, ay = m ? dy / m : 0;
+    knob.style.transform = `translate(${ax * k * r}px,${ay * k * r}px)`;
+    joyMag = k < 0.2 ? 0 : k; P.joy = k < 0.2 ? null : [ax, ay];
+  };
+  addEventListener('touchstart', (e) => {
+    for (const t of e.changedTouches) {
+      const el = t.target;
+      if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; continue; }
+      if (el.closest?.('.panel') || el.closest?.('#draw') || el.closest?.('#chat') || el.closest?.('#tut')) continue;
+      taps[t.identifier] = [t.clientX, t.clientY, performance.now()];
+      if (t.clientX < innerWidth * 0.45 && jid === null) { jid = t.identifier; j0 = [t.clientX, t.clientY]; joy.style.left = (t.clientX - 70) + 'px'; joy.style.top = (t.clientY - 70) + 'px'; joy.classList.add('live'); }
+      else if (cid === null) { cid = t.identifier; c0 = [t.clientX, t.clientY]; }
+      else if (pid === null) { pid = t.identifier; p0 = [t.clientX, t.clientY]; pinchD = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); }
+    }
+    if (!e.target.closest?.('.panel') && !e.target.closest?.('#draw') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut')) e.preventDefault();
+  }, { passive: false });
+  addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === jid) setDir(t.clientX - j0[0], t.clientY - j0[1]);
+      if (t.identifier === pid) p0 = [t.clientX, t.clientY];
+      if (t.identifier === cid) { if (pid === null) { camYaw -= (t.clientX - c0[0]) * 0.007; camPitch = clamp(camPitch + (t.clientY - c0[1]) * 0.005, pitchMin(), pitchMax()); } c0 = [t.clientX, t.clientY]; lastMouse = performance.now(); }
+      if (pid !== null && (t.identifier === pid || t.identifier === cid)) { const d = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); zoomBy((pinchD - d) * 0.025); pinchD = d; }
+    }
+    if (!e.target.closest?.('.panel') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut')) e.preventDefault();
+  }, { passive: false });
+  const end = (e) => {
+    for (const t of e.changedTouches) {
+      const tp = taps[t.identifier]; delete taps[t.identifier];
+      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) < 14 && performance.now() - tp[2] < 380 && (BM.on || sel.length)) worldTap(t.clientX, t.clientY);
+      if (t.identifier === jid) { jid = null; setDir(0, 0); joy.classList.remove('live'); }
+      if (t.identifier === cid) { cid = pid; c0 = p0; pid = null; }
+      else if (t.identifier === pid) pid = null;
+      ui.querySelectorAll('.tb.on').forEach((b) => { if (b._tid === t.identifier) { keys.delete(b.dataset.k); b.classList.remove('on'); } });
+    }
+  };
+  addEventListener('touchend', end); addEventListener('touchcancel', end);
+}
+
+// ---------------- UI ----------------
+let toastT = 0;
+function toast(a, b = '') { $('toast').innerHTML = `${a}${b ? `<small>${b}</small>` : ''}`; toastT = 2.6; }
+function renderInv(bump) {
+  $('inv').innerHTML = Object.entries(ITEMS).filter(([k]) => inv[k] > 0 || ['wood', 'stone', 'seeds'].includes(k)).map(([k, [ic, nm]]) => `<span class="${k === bump ? 'bump' : ''}" title="${nm}">${ic} ${inv[k]}</span>`).join('');
+}
+function renderQuest() {
+  const q = QUESTS[qi];
+  document.body.classList.toggle('free', !q);
+  if (!q) { $('quest').innerHTML = `<h2>Свободна игра</h2>Открития: ${found.size}/${Object.keys(FINDS).length}`; return; }
+  $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? 'Действие' : 'E'}). Тя е до къщичката в селото.`;
+}
+function renderBook() {
+  $('runes').innerHTML = Object.entries(RUNES).map(([k, r]) => `<button class="rune ${learned.has(k) ? '' : 'locked'} ${sel.includes(k) ? 'sel' : ''}" data-r="${k}" ${learned.has(k) ? '' : 'disabled'}>${learned.has(k) ? r.icon : '?'}<small>${learned.has(k) ? r.name + ' ' + GLYPH[k] : 'неизвестна'}</small></button>`).join('');
+  $('mix').textContent = sel.length ? `Смес: ${sel.map((r) => RUNES[r].icon + ' ' + RUNES[r].name).join(' + ')}` : (learned.size ? 'Избери една или две руни.' : 'Още не знаеш руни. Потърси светещите камъни.');
+  $('fcount').textContent = `${found.size}/${Object.keys(FINDS).length}`;
+  $('finds').innerHTML = Object.entries(FINDS).map(([k, v]) => `<li class="${found.has(k) ? 'got' : ''}">${found.has(k) ? '✦ ' + v : '???'}</li>`).join('');
+}
+$('runes').addEventListener('click', (e) => { const b = e.target.closest('.rune'); if (!b || b.disabled) return; SFX.play('ui'); const r = b.dataset.r; sel = sel.includes(r) ? sel.filter((x) => x !== r) : [...sel, r].slice(-2); renderBook(); });
+const openBook = (on) => { $('book').classList.toggle('on', on); if (on) { renderBook(); if (BM.on) setBuild(false); } SFX.play('ui'); };
+$('castbtn').onclick = () => { openBook(false); document.body.classList.toggle('casting', sel.length > 0); if (sel.length) toast(sel.map((r) => RUNES[r].icon).join(' + '), TOUCH ? 'натисни Хвърли' : 'натисни F, за да хвърлиш'); };
+$('clearbtn').onclick = () => { sel = []; renderBook(); document.body.classList.remove('casting'); };
+$('closebtn').onclick = () => openBook(false);
+
+// ---------------- drawn runes: draw the sign with a finger or the mouse and it becomes a rune ----------------
+const GLYPH = { fire: '▲', water: '〰', growth: '●', earth: '■', wind: '🌀' };
+const GLYPH_NAME = { fire: 'триъгълник', water: 'вълна', growth: 'кръг', earth: 'квадрат', wind: 'спирала' };
+const RN = 48;
+const pdist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function resample(src, n = RN) {
+  const p = src.map((q) => q.slice()); let L = 0; for (let i = 1; i < p.length; i++) L += pdist(p[i - 1], p[i]);
+  const I = L / (n - 1), out = [p[0].slice()]; let D = 0;
+  for (let i = 1; i < p.length; i++) {
+    const d = pdist(p[i - 1], p[i]);
+    if (d > 0 && D + d >= I) { const t = (I - D) / d, q = [p[i - 1][0] + t * (p[i][0] - p[i - 1][0]), p[i - 1][1] + t * (p[i][1] - p[i - 1][1])]; out.push(q); p.splice(i, 0, q); D = 0; }
+    else D += d;
+  }
+  while (out.length < n) out.push(p[p.length - 1].slice());
+  return out.slice(0, n);
+}
+function normShape(src) {   // same number of points, centred, scaled evenly to fit -1..1
+  const p = resample(src); let cx = 0, cy = 0; for (const q of p) { cx += q[0]; cy += q[1]; } cx /= p.length; cy /= p.length;
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const q of p) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  const s = Math.max(x1 - x0, y1 - y0) / 2 || 1; return p.map((q) => [(q[0] - cx) / s, (q[1] - cy) / s]);
+}
+const RTPL = (() => {
+  const circ = (n, a0, dir, turns = 1, r0 = 1, r1 = 1) => Array.from({ length: n }, (_, i) => { const u = i / (n - 1), a = a0 + dir * u * turns * 6.2832, r = r0 + (r1 - r0) * u; return [Math.cos(a) * r, Math.sin(a) * r]; });
+  const poly = (vs) => { const out = []; for (let i = 0; i < vs.length - 1; i++) for (let k = 0; k < 16; k++) { const u = k / 16; out.push([vs[i][0] + (vs[i + 1][0] - vs[i][0]) * u, vs[i][1] + (vs[i + 1][1] - vs[i][1]) * u]); } out.push(vs[vs.length - 1]); return out; };
+  const closed = (V) => { const out = []; for (let s = 0; s < V.length; s++) for (const dir of [1, -1]) { const seq = []; for (let k = 0; k <= V.length; k++) seq.push(V[((s + dir * k) % V.length + V.length) % V.length]); out.push(poly(seq)); } return out; };
+  const wave = (per, dx, ph) => Array.from({ length: 64 }, (_, i) => { const u = i / 63; return [dx * (u * 2 - 1) * 1.6, ph * Math.sin(u * Math.PI * per) * 0.5]; });
+  const T = {
+    fire: closed([[0, -1], [0.87, 0.5], [-0.87, 0.5]]),
+    earth: closed([[-1, -1], [1, -1], [1, 1], [-1, 1]]),
+    growth: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [circ(48, k * 0.785, 1), circ(48, k * 0.785, -1)]),
+    wind: [0, 1, 2, 3].flatMap((k) => [1, -1].flatMap((d) => [circ(72, k * 1.57, d, 2.25, 0.08, 1), circ(72, k * 1.57, d, 2.25, 1, 0.08), circ(72, k * 1.57, d, 1.75, 0.12, 1), circ(72, k * 1.57, d, 1.75, 1, 0.12)])),
+    water: [2, 3, 4].flatMap((per) => [1, -1].flatMap((dx) => [1, -1].map((ph) => wave(per, dx, ph)))),
+  };
+  const out = []; for (const [rune, list] of Object.entries(T)) for (const pts of list) out.push({ rune, p: normShape(pts) });
+  out.show = { fire: T.fire[0], earth: T.earth[0], growth: T.growth[0], wind: T.wind[0], water: T.water[2] };
+  return out;
+})();
+function recognize(src) {
+  if (src.length < 6) return null;
+  const c = normShape(src); let best = null;
+  let corners = 0, last = -9; for (let i = 3; i < RN - 3; i++) { const a1 = Math.atan2(c[i][1] - c[i - 3][1], c[i][0] - c[i - 3][0]), a2 = Math.atan2(c[i + 3][1] - c[i][1], c[i + 3][0] - c[i][0]); let d = Math.abs(a2 - a1); if (d > Math.PI) d = 2 * Math.PI - d; if (d > 0.95 && i - last > 4) { corners++; last = i; } }
+  let y0 = 9, y1 = -9; for (const q of c) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+  const pen = { growth: corners >= 3 ? 0.14 : 0, earth: corners < 3 ? 0.14 : 0, fire: corners < 2 ? 0.12 : corners >= 3 ? 0.08 : 0, water: y1 - y0 < 0.3 ? 0.25 : 0, wind: 0 };
+  for (const t of RTPL) for (let a = -0.35; a <= 0.351; a += 0.07) {
+    const ca = Math.cos(a), sa = Math.sin(a); let d = 0;
+    for (let i = 0; i < RN; i++) { const x = c[i][0] * ca - c[i][1] * sa, y = c[i][0] * sa + c[i][1] * ca; d += Math.hypot(x - t.p[i][0], y - t.p[i][1]); }
+    d = d / RN + pen[t.rune]; if (!best || d < best.d) best = { rune: t.rune, d, corners };
+  }
+  best.score = 1 - best.d / 1.4142; return best;
+}
+function drawGlyph(x, rune, cx, cy, size, col, w = 3) {
+  const p = RTPL.show[rune]; x.strokeStyle = col; x.lineWidth = w; x.lineJoin = x.lineCap = 'round'; x.beginPath();
+  p.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](cx + q[0] * size, cy + q[1] * size)); x.stroke();
+}
+const DR = { on: false, pts: null, fades: [], idle: 0, fresh: true, power: 1, powers: {}, msgT: 0 };
+let drawCtx = null;
+function sizeDraw() { const c = $('drawc'), k = Math.min(2, devicePixelRatio || 1); c.width = innerWidth * k; c.height = innerHeight * k; drawCtx = c.getContext('2d'); drawCtx.setTransform(k, 0, 0, k, 0, 0); }
+function renderGuide() {
+  $('guide').innerHTML = Object.keys(RUNES).map((r) => `<span class="${learned.has(r) ? '' : 'locked'}"><canvas data-g="${r}" width="68" height="68"></canvas>${learned.has(r) ? RUNES[r].name : '?'}</span>`).join('');
+  $('guide').querySelectorAll('canvas').forEach((c) => { const x = c.getContext('2d'), r = c.dataset.g; if (learned.has(r)) { x.shadowColor = '#' + new THREE.Color(RUNES[r].col).getHexString(); x.shadowBlur = 8; drawGlyph(x, r, 34, 34, r === 'water' ? 18 : 24, '#' + new THREE.Color(RUNES[r].col).getHexString(), 4); } else { x.fillStyle = 'rgba(255,255,255,.5)'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 34, 36); } });
+}
+function drawMsg(a, b = '') { $('drawsel').innerHTML = `${a}${b ? `<small>${b}</small>` : ''}`; DR.msgT = 2.2; }
+function renderDrawSel() { $('dcast').style.display = sel.length ? '' : 'none'; $('dmix').textContent = sel.length ? sel.map((r) => RUNES[r].icon + ' ' + RUNES[r].name).join(' + ') : ''; }
+function openDraw(on) {
+  if (on === DR.on) return;
+  DR.on = on; $('draw').classList.toggle('on', on); document.body.classList.toggle('drawing', on);
+  if (on) { if (BM.on) setBuild(false); openBook(false); sizeDraw(); renderGuide(); DR.fresh = true; DR.idle = 0; DR.pts = null; renderDrawSel();
+    drawMsg(learned.size ? 'Нарисувай руна' : 'Още не знаеш руни', learned.size ? 'една или две, после Хвърли' : 'докосни светещ камък в долината'); SFX.play('charge'); }
+  else { DR.pts = null; document.body.classList.toggle('casting', sel.length > 0); if (sel.length) toast(sel.map((r) => RUNES[r].icon).join(' + '), TOUCH ? 'докосни мястото или Хвърли' : 'клик на мястото или F'); }
+}
+function strokeDone() {
+  const pts = DR.pts; DR.pts = null; if (!pts) return;
+  let L = 0; for (let i = 1; i < pts.length; i++) L += pdist(pts[i - 1], pts[i]);
+  if (L < 40) return;
+  const r = recognize(pts);
+  if (!r || r.score < 0.74) { DR.fades.push({ pts, col: '#ff8a8a', t: 0 }); drawMsg('Не я разпознах…', 'опитай пак, по-бавно и по-голямо'); SFX.play('no'); return; }
+  const col = '#' + new THREE.Color(RUNES[r.rune].col).getHexString();
+  if (!learned.has(r.rune)) { DR.fades.push({ pts, col: '#9aa4c0', t: 0 }); drawMsg(`${GLYPH[r.rune]} Тази руна още не я знаеш`, 'някъде в долината свети камъкът ѝ'); SFX.play('no'); return; }
+  if (DR.fresh) { sel = []; DR.powers = {}; DR.fresh = false; }
+  if (!sel.includes(r.rune)) sel = [...sel, r.rune].slice(-2);
+  const pw = clamp(0.8 + (r.score - 0.74) / 0.2 * 0.5, 0.8, 1.3); DR.powers[r.rune] = pw;
+  DR.power = sel.reduce((a, k) => a + (DR.powers[k] || 1), 0) / sel.length;
+  DR.fades.push({ pts, col, t: 0, glow: true });
+  const stars = r.score > 0.9 ? 'Чиста руна! ✦✦✦' : r.score > 0.83 ? 'Добра руна ✦✦' : 'Руната трепти ✦';
+  drawMsg(`${RUNES[r.rune].icon} ${RUNES[r.rune].name}`, `${stars} · сила ×${pw.toFixed(1)}`);
+  SFX.play('learn'); DR.idle = 0; renderDrawSel();
+  if (sel.length === 2) DR.idle = 0.6;
+}
+function updateDraw(dt) {
+  if (!DR.on || !drawCtx) return;
+  if (!DR.pts) DR.idle += dt;
+  if (sel.length && !DR.fresh && DR.idle > (sel.length === 2 ? 1.5 : 2.4)) { openDraw(false); return; }
+  DR.msgT -= dt; $('drawsel').style.opacity = clamp(DR.msgT, 0, 1);
+  const x = drawCtx; x.clearRect(0, 0, innerWidth, innerHeight);
+  const line = (pts, col, a, w) => { if (pts.length < 2) return; x.globalAlpha = a; x.strokeStyle = col; x.shadowColor = col; x.shadowBlur = 18; x.lineWidth = w; x.lineJoin = x.lineCap = 'round'; x.beginPath(); pts.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](q[0], q[1])); x.stroke(); x.shadowBlur = 0; x.lineWidth = w * 0.35; x.strokeStyle = '#fff'; x.stroke(); };
+  for (let k = DR.fades.length - 1; k >= 0; k--) { const f = DR.fades[k]; f.t += dt; const a = 1 - f.t / 1.1; if (a <= 0) { DR.fades.splice(k, 1); continue; } line(f.pts, f.col, a, f.glow ? 10 + f.t * 14 : 8); }
+  if (DR.pts) line(DR.pts, '#fff6c8', 1, 9);
+  x.globalAlpha = 1;
+}
+{
+  const c = $('drawc');
+  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); DR.pts = [[e.clientX, e.clientY]]; DR.idle = 0; });
+  c.addEventListener('pointermove', (e) => { if (!DR.pts) return; const l = DR.pts[DR.pts.length - 1]; if (Math.hypot(e.clientX - l[0], e.clientY - l[1]) > 2) DR.pts.push([e.clientX, e.clientY]); if (rnd() < 0.3) SFX.play('ui'); });
+  const up = () => strokeDone();
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', () => { DR.pts = null; });
+  $('dclose').onclick = () => openDraw(false);
+  $('dbook').onclick = () => { openDraw(false); openBook(true); };
+  $('dclear').onclick = () => { sel = []; DR.fresh = true; DR.powers = {}; renderDrawSel(); drawMsg('Нарисувай руна'); document.body.classList.remove('casting'); };
+  $('dcast').onclick = () => { openDraw(false); P.cd = 0; startCast(); };
+  addEventListener('resize', () => { if (DR.on) sizeDraw(); });
+}
+
+// build mode
+const BM = { on: false, type: 'floor', rot: 0, ghost: null, ok: false, target: null };
+function renderBuild() {
+  $('build').innerHTML = Object.entries(PIECES).filter(([k]) => !CRAFT.locked(k)).map(([k, p]) => `<button data-p="${k}" class="${BM.type === k ? 'sel' : ''} ${has(p.cost) ? '' : 'no'}">${p.name}<small>${costText(p.cost)}</small></button>`).join('')
+    + `<button data-a="rot">↻ Завърти</button><button data-a="del">✕ Махни</button><button data-a="done">Готово</button>`;
+}
+$('build').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  SFX.play('ui');
+  if (b.dataset.p) { BM.type = b.dataset.p; makeGhost(); renderBuild(); }
+  else if (b.dataset.a === 'rot') BM.rot = (BM.rot + 1) % 4;
+  else if (b.dataset.a === 'del') removeAtTarget();
+  else if (b.dataset.a === 'done') setBuild(false);
+});
+const GHOST = new THREE.MeshBasicMaterial({ color: 0x8fff8a, transparent: true, opacity: 0.45, depthWrite: false });
+function makeGhost() {
+  if (BM.ghost) scene.remove(BM.ghost);
+  const g = new THREE.Group(); buildMesh(BM.type, g); g.traverse((o) => { if (o.isMesh) { o.material = GHOST; o.castShadow = false; } }); scene.add(g); BM.ghost = g;
+}
+function setBuild(on) {
+  BM.on = on; ptr.ok = false; $('build').classList.toggle('on', on); document.body.classList.toggle('building', on);
+  const big = document.querySelector('.tb.big'), bb = document.querySelector('.tb[data-k=KeyB]');
+  if (big) big.textContent = on ? 'Сложи' : 'Действие'; if (bb) bb.textContent = on ? 'Готово' : 'Строй';
+  cellMark.visible = edgeMark.visible = false;
+  if (on) { renderBuild(); makeGhost(); if (sel.length) { sel = []; document.body.classList.remove('casting'); } toast('Строене', TOUCH ? 'докосни земята, където искаш да строиш' : 'посочи с мишката и кликни'); }
+  else if (BM.ghost) { scene.remove(BM.ghost); BM.ghost = null; }
+  SFX.play('ui');
+}
+function buildTarget() {
+  const reach = PIECES[BM.type].edge ? 1.3 : BM.type === 'roof' ? 0.6 : 2.4;   // walls go on the edge she faces, a roof over her head, the rest one step ahead
+  const f = fwdOf(P.yaw);
+  let tx = P.pos.x + f.x * reach, tz = P.pos.z + f.z * reach;
+  if (ptrValid(16)) { tx = ptr.p.x; tz = ptr.p.z; }
+  const i = Math.round(tx / CELL), j = Math.round(tz / CELL);
+  let r = 0;
+  if (PIECES[BM.type].edge) {   // the edge of the cell nearest to the spot she looks at, turned with R
+    const dx = tx - i * CELL, dz = tz - j * CELL;
+    r = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 0 : 2);
+    r = (r + BM.rot) % 4;
+  } else r = BM.rot;
+  return { i, j, r, tx, tz };
+}
+function canPlace(t) {
+  const P0 = PIECES[BM.type];
+  if (Math.hypot(t.i * CELL, t.j * CELL) < 0.1 && false) return false;
+  if (P0.edge) { const e = edgePos(t.i, t.j, t.r); if (pieces.some((p) => p.key === e.key)) return false; if (terrainH(e.x, e.z) < WATER + 0.2) return false; }
+  else {
+    if (pieces.some((p) => p.i === t.i && p.j === t.j && LAYER[p.type] === LAYER[BM.type] && !PIECES[p.type].edge)) return false;
+    if (BM.type !== 'roof' && BM.type !== 'path' && terrainH(t.i * CELL, t.j * CELL) < WATER + 0.2) return false;
+    if (LAYER[BM.type] !== 'roof' && near(t.i * CELL, t.j * CELL, 1.2, (n) => n.solid && !n.dead).length) return false;
+  }
+  return true;
+}
+function updateGhost() {
+  if (!BM.on || !BM.ghost) return;
+  const t = buildTarget(); BM.target = t; BM.ok = canPlace(t) && has(PIECES[BM.type].cost);
+  GHOST.color.set(BM.ok ? 0x8fff8a : 0xff7a7a); GHOST.opacity = 0.38 + Math.sin(clock * 6) * 0.12;
+  const base = pieceBase(BM.type, t.i, t.j, t.r);
+  if (PIECES[BM.type].edge) { const e = edgePos(t.i, t.j, t.r); BM.ghost.position.set(e.x, base, e.z); BM.ghost.rotation.y = e.rot; edgeMark.position.set(e.x, base + 0.08, e.z); edgeMark.rotation.y = e.rot; edgeMark.visible = true; }
+  else { BM.ghost.position.set(t.i * CELL, base, t.j * CELL); BM.ghost.rotation.y = (t.r % 2) * Math.PI / 2; edgeMark.visible = false; }
+  const cf = pieces.find((q) => q.i === t.i && q.j === t.j && q.type === 'floor');
+  cellMark.position.set(t.i * CELL, (cf ? cf.top : BM.type === 'floor' ? base + 0.2 : cornersMax(t.i * CELL, t.j * CELL, 0.9)) + 0.06, t.j * CELL); cellMark.visible = true;
+  cellMark.material.color.set(BM.ok ? 0xffffff : 0xff8a8a); edgeMark.material.color.set(BM.ok ? 0xffe07a : 0xff8a8a);
+}
+function placeAtTarget() {
+  if (!BM.ok) { toast(has(PIECES[BM.type].cost) ? 'Тук не може' : 'Не стигат материали', costText(PIECES[BM.type].cost)); SFX.play('no'); return; }
+  pay(PIECES[BM.type].cost); SFX.play('place');
+  const p = makePiece(BM.type, BM.target.i, BM.target.j, BM.target.r, true);
+  if (p.type === 'floor') relevel(p.i, p.j);
+  burst(new V3(p.x, p.base + 0.5, p.z), [0xd59a62, 0xffffff], 10, { up: 2, life: 0.6 });
+  renderBuild(); renderQuest(); save();
+}
+function removeAtTarget() {
+  const { tx, tz } = buildTarget();
+  const p = pieces.filter((q) => q.mine).sort((a, b) => Math.hypot(a.x - tx, a.z - tz) - Math.hypot(b.x - tx, b.z - tz))[0];
+  if (!p || Math.hypot(p.x - tx, p.z - tz) > 1.6) { toast('Няма какво да махна', 'посочи построено от теб'); SFX.play('no'); return; }
+  SFX.play('remove'); burst(new V3(p.x, p.base + 0.6, p.z), [0xd59a62, 0xffffff], 10, { up: 2, life: 0.6 });
+  Object.entries(PIECES[p.type].cost).forEach(([k, n]) => give(k, n));
+  removePiece(p); renderBuild(); save();
+}
+
+// ---------------- interaction ----------------
+function startAct(name, dur, o = {}) {
+  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk };
+  if (o.face !== undefined) P.yaw = o.face;
+  P.vel.x = P.vel.z = 0;
+  play(name, { once: !o.loop, fade: 0.15, restart: true, speed: o.speed ?? 1 });
+}
+function interactTarget() {
+  const fw = fwdOf(P.yaw); let best = null, bs = 1e9;
+  const consider = (o, x, z, reach, label, fn) => {
+    const d = new V3(x - P.pos.x, 0, z - P.pos.z), L = d.length(); if (L > reach) return;
+    const a = L < 0.4 ? 0 : Math.acos(clamp(d.dot(fw) / L, -1, 1)); if (a > 1.2) return;
+    const s = L + a * 1.5 - (CAM.mode === 'first' && o === ptr.obj ? 3 : 0); if (s < bs) { bs = s; best = { o, x, z, label, fn }; }
+  };
+  if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk);
+  PETS.consider(consider); CRAFT.consider(consider);
+  for (const n of near(P.pos.x, P.pos.z, 3)) {
+    if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.7 + n.r, 'Отсечи дървото', () => chop(n));
+    else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.4 + n.r, 'Копай камъка', () => mine(n));
+    else if (n.type === 'bush' && !n.dead) consider(n, n.x, n.z, 1.8, 'Обери боровинките', () => pick(n));
+    else if (n.type === 'flower' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.4, 'Откъсни цветето', () => pick(n));
+    else if (n.type === 'runestone') consider(n, n.x, n.z, 2.4, learned.has(n.rune) ? `Руна ${RUNES[n.rune].name} (знаеш я)` : 'Докосни светещия камък', () => learn(n));
+    else if (n.type === 'clay' && !n.dead) consider(n, n.x, n.z, 1.8, 'Събери глината', () => pick(n));
+    else if (n.type === 'treasure' && n.found && !n.open) consider(n, n.x, n.z, 1.8, 'Отвори сандъка', () => openChest(n));
+  }
+  for (const p of pieces) if (p.type === 'bed' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4) {
+    if (!p.crop) consider(p, p.x, p.z, 2.3, inv.seeds ? 'Засади семена' : 'Нямаш семена', () => plant(p));
+    else if (p.crop.stage >= 3) consider(p, p.x, p.z, 2.3, 'Обери тиквите', () => harvest(p));
+    else if (!p.crop.watered) consider(p, p.x, p.z, 2.3, 'Полей', () => water(p));
+  }
+  return best;
+}
+const faceTo = (x, z) => Math.atan2(x - P.pos.x, z - P.pos.z);
+function chop(n) {
+  startAct('TreeChopping_Loop', 1.15, { at: 0.55, face: faceTo(n.x, n.z), loop: true, hit: () => {
+    n.hp -= CRAFT.has('axe') ? 1.5 : 1; n.shake = 1; SFX.play('chop', n); burst(new V3(n.x, n.y + 1.0, n.z), [0xd59a62, 0x8a5d3b, 0x7ccc62], 8, { up: 2, life: 0.6 });
+    if (n.hp <= 0) { const w = (CRAFT.has('axe') ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0); fell(n, P.yaw); give('wood', w); SYS.mast('chop', 2); SYS.gain(1); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`); }
+  } });
+}
+function mine(n) {
+  startAct('Melee_Hook', 0.95, { at: 0.45, face: faceTo(n.x, n.z), hit: () => {
+    n.hp -= CRAFT.has('pick') ? 1.5 : 1; SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
+    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = CRAFT.has('pick') ? 3 : 2; give('stone', st); const far = Math.hypot(n.x, n.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give('ore', ore); SYS.mast('mine', 2); SYS.gain(1); toast(`+${st} 🪨${ore ? ` +${ore} 🔶` : ''}`); }
+  } });
+}
+function pick(n) {
+  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(n.x, n.z), hit: () => {
+    SFX.play('pick');
+    if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3); toast('+3 🫐'); burst(new V3(n.x, n.y + 0.6, n.z), 0x6a5cff, 8, { up: 2, life: 0.5 }); }
+    if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1); give('fiber', 1); if (rnd() < 0.45) { give('seeds', 1); toast('+1 🌸 +1 🌱'); } else toast('+1 🌸'); }
+    if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); toast('+3 🟫'); }
+  } });
+}
+function learn(n) {
+  if (learned.has(n.rune)) { toast(`${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, 'вече знаеш тази руна'); return; }
+  startAct('Chest_Open', 1.4, { at: 0.5, face: faceTo(n.x, n.z), hit: () => {
+    learned.add(n.rune); SFX.play('learn'); magicCircle(new V3(n.x, n.y, n.z), RUNES[n.rune].col, 3.5, 2.2); pillar(new V3(n.x, n.y, n.z), RUNES[n.rune].col, 7, 0.8, 1.6); burst(new V3(n.x, n.y + 1.5, n.z), RUNES[n.rune].col, 30, { up: 2, speed: 5, life: 1.2, g: 0, add: true });
+    toast(`Нова руна: ${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, `${TOUCH ? 'натисни Магия' : 'натисни Q'} и нарисувай ${GLYPH[n.rune]} ${GLYPH_NAME[n.rune]}`); renderBook(); renderQuest(); save();
+  } });
+}
+function openChest(n) {
+  startAct('Chest_Open', 1.4, { at: 0.6, face: faceTo(n.x, n.z), hit: () => {
+    n.open = true; n.g.children[1].rotation.x = -1.1; n.g.children[1].position.z -= 0.25; n.g.children[1].position.y += 0.2;
+    SFX.play('quest'); give('glass', 3); give('seeds', 5); give('clay', 2); discover('treasure'); toast('Съкровище!', '+3 🔷 +5 🌱 +2 🟫');
+    burst(new V3(n.x, n.y + 0.8, n.z), [0xffd24a, 0xffffff], 24, { up: 3, speed: 3, life: 1, add: true });
+  } });
+}
+function plant(p) {
+  if (!inv.seeds) { toast('Нямаш семена', 'бери цветя или сечи дървета'); return; }
+  startAct('Farm_PlantSeed', 1.6, { at: 0.55, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); give('seeds', -1); p.crop = { stage: 0, t: 0, watered: false }; setCrop(p); renderQuest(); save(); } });
+}
+function water(p) {
+  startAct('Farm_Watering', 1.8, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('splash', p); p.crop.watered = true; setCrop(p); if (CRAFT.has('can')) for (const q of pieces) if (q.crop && q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 3) { q.crop.watered = true; setCrop(q); burst(new V3(q.x, q.base + 0.5, q.z), 0x6fd8ff, 8, { up: 1.5, life: 0.6 }); } burst(new V3(p.x, p.base + 0.5, p.z), 0x6fd8ff, 14, { up: 1.5, life: 0.6 }); } });
+}
+function harvest(p) {
+  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); SFX.play('discover'); p.crop = null; setCrop(p); give('pumpkin', 1); give('seeds', 1 + (rnd() < 0.5)); stats.harvest++; toast('+1 🎃'); renderQuest(); save(); } });
+}
+
+// ---------------- player update ----------------
+const R = 0.32, G = 15;
+// ---------------- auto mode: she fights and gathers by herself while you rest your thumbs ----------------
+const AUTO = { on: localStorage.getItem('cozy_auto') === '1', t: 0, moved: -9, manual: -9, walk: null, goal: null };
+const AUTO_GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'clay']);
+function setAuto(on) {
+  AUTO.on = on; localStorage.setItem('cozy_auto', on ? '1' : '0'); AUTO.walk = null;
+  const b = document.querySelector('.tb.au'); if (b) b.classList.toggle('on', on);
+  toast(on ? '🤖 Авто: ВКЛ' : '🤖 Авто: ИЗКЛ', on ? 'сама удря сенките и събира' : 'ти командваш');
+}
+function updateAuto(dt) {
+  if (AUTO.cls !== AUTO.on) { const b = document.querySelector('.tb.au'); if (b) { b.classList.toggle('on', AUTO.on); AUTO.cls = AUTO.on; } }
+  AUTO.walk = null; if (!AUTO.on) return;
+  if (clock - AUTO.moved < 0.8 || clock - AUTO.manual < 1.5 || BM.on || P.swim || P.air || sel.length || document.querySelector('.dlg.on')) return;
+  const S = ADV.S, ranged = S.eq === 'bow' || S.eq === 'staff';
+  let foe = null, fd = 9;
+  for (const e of ADV.foes) { if (e.gone || (e.dummy && SYS.drillKind() !== e.dummy)) continue; const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); if (d < fd) { fd = d; foe = e; } }
+  if (foe) {
+    const reach = ranged ? 8 : 1.9;
+    if (fd > reach) { AUTO.walk = { x: foe.x, z: foe.z }; return; }
+    if (!P.act && P.cd <= 0 && (AUTO.t -= dt) <= 0) { AUTO.t = 0.25; P.yaw = faceTo(foe.x, foe.z); ADV.attack(); }
+    return;
+  }
+  if (P.ride) return;
+  const t = interactTarget();
+  const okT = t && ((t.o.type && AUTO_GATHER.has(t.o.type)) || /^(Обери|Полей)/.test(t.label));
+  if (okT) { if (!P.act && (AUTO.t -= dt) <= 0) { AUTO.t = 0.3; t.fn(); } return; }
+  if (P.act) return;
+  // walk to the nearest thing worth gathering, within a short stroll
+  let best = null, bd = 9;
+  for (const n of near(P.pos.x, P.pos.z, 9)) {
+    if (!AUTO_GATHER.has(n.type) || n.dead || n.fall || n.burn || (n.grow ?? 1) < 0.9 || n.type === 'treasure') continue;
+    const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; best = n; }
+  }
+  if (best) AUTO.walk = { x: best.x, z: best.z };
+}
+// ---------------- smart villagers: they talk with Claude and can walk you somewhere ----------------
+const ESC = { v: null, to: null, home: null, waitSay: 0, far: 0, back: false };
+const PERSONA = {
+  rosa: { who: 'Баба Роза', role: 'мила възрастна жена, пазителка на селото; знае всяка пътека и всяка легенда на долината', lead: true },
+  smith: { who: 'Мирко', role: 'ковачът – гръмогласен, весел, обича желязото и смелите хора; кове оръжия и сечива' },
+  tailor: { who: 'Деси', role: 'шивачката – мечтателка, обича цветовете и цветята; шие дрехи, които дават сила' },
+  carp: { who: 'Тошо', role: 'дърводелецът – спокоен и търпелив, говори малко и мъдро; прави лъкове, жезли и мебели' },
+  train: { who: 'Яра', role: 'учителката в Залата – строга, но добра; учи на бой, лък и магия' },
+};
+function destinations() {
+  const L = [{ k: 'square', name: 'Площада', x: 0, z: 2 }, { k: 'rosa', name: 'Къщата на Баба Роза', x: -5, z: -1.8 }];
+  for (const [k, sh] of Object.entries(CRAFT.SHOPS)) if (sh.at) L.push({ k, name: sh.title || sh.who, x: sh.at[0], z: sh.at[1] });
+  for (const p of ADV.PLACES) if (p.k !== 'village') L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
+  const st = nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 400); if (st) L.push({ k: 'rune', name: 'Светещ камък', x: st.x, z: st.z });
+  return L;
+}
+const CHAT = { id: null, pos: null, t: 0, mem: {}, busy: false, calls: 0, lastCall: -9, sample: undefined };
+(async () => { try { CHAT.sample = window.claude?.use ? await window.claude.use('sample') : null; } catch (e) { CHAT.sample = null; } })();
+function openChat(id, pos) {
+  CHAT.id = id; CHAT.pos = pos; CHAT.t = 30; document.body.classList.add('chatting');
+  const el = $('chat'), P0 = PERSONA[id]; if (!el || !P0) return;
+  el.innerHTML = '';
+  const chip = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = (e) => { e.stopPropagation(); fn(); }; el.appendChild(b); return b; };
+  if (P0.lead) chip('🧭 Заведи ме…', () => { el.innerHTML = ''; for (const d of destinations()) chip(`📍 ${d.name}`, () => { closeChat(); startEscort(d); }); chip('✕', closeChat); });
+  else chip('🧭 Покажи ми пътя…', () => { el.innerHTML = ''; for (const d of destinations()) chip(`📍 ${d.name}`, () => { closeChat(); GUIDE.pin = d; say(`Следвай светулките до ${d.name}!`, P0.who, pos); }); chip('✕', closeChat); });
+  if (id === 'rosa' && QUESTS[qi]?.started) chip('👀 Покажи ми как', () => { closeChat(); if (!startLesson(questLesson(qi), 'q' + qi)) say('Тук няма какво да ти покажа, мила – просто опитай!', 'Баба Роза', npc.pos); });
+  if (id === 'train') chip('👀 Покажи ми удар', () => { closeChat(); startLesson(drillLesson('fist', null)); });
+  chip('❓ Какво да правя?', () => askNpc('Какво да правя сега? Дай ми един конкретен съвет.'));
+  chip('✨ Разкажи нещо', () => askNpc('Разкажи ми нещо интересно за долината или за себе си.'));
+  const inp = document.createElement('input'); inp.placeholder = 'Попитай…'; inp.maxLength = 80;
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && inp.value.trim()) { askNpc(inp.value.trim()); inp.value = ''; inp.blur(); } };
+  inp.onkeyup = (e) => e.stopPropagation();
+  el.appendChild(inp); chip('➤', () => { if (inp.value.trim()) { askNpc(inp.value.trim()); inp.value = ''; inp.blur(); } });
+  el.classList.add('on');
+}
+function closeChat() { document.body.classList.remove('chatting'); CHAT.id = null; $('chat')?.classList.remove('on'); }
+function npcContext(id) {
+  const q = QUESTS[qi];
+  return `Ти си ${PERSONA[id].who}, ${PERSONA[id].role}, в уютната игра „Долината на светулките“. Говори САМО на български, топло и кратко (най-много 2 изречения), като герой от приказка – никога не казвай, че си изкуствен интелект. Играчката е момиче, пазителка на долината.
+Какво знаеш: Действие = сечене, копаене, бране, говорене; Удар = бой; Магия = рисуваш руна; Строй = строене на къща; 🤖 Авто = тя сама се бие и събира; 👁 = през нейните очи; сенките излизат нощем; светещите камъни учат руни; Мирко кове оръжия, Деси шие дрехи, Тошо прави лъкове и жезли, Яра учи в Залата.
+Сега: ден ${W.day}, ${W.night > 0.5 ? 'нощ' : 'ден'}. Задача: ${q ? `${q.title} – ${q.goal || q.say}` : 'няма, свободна игра'}. Има: дърва ${inv.wood}, камъни ${inv.stone ?? 0}, тикви ${inv.pumpkin ?? 0}, руни ${learned.size}/5.${PERSONA[id].lead ? `\nМожеш да я заведеш до: ${destinations().map((d) => `${d.k}=${d.name}`).join(', ')}. Ако тя иска да отиде някъде, завърши отговора с [ВОДИ:ключ].` : ''}`;
+}
+async function askNpc(text) {
+  const id = CHAT.id; if (!id || CHAT.busy) return;
+  const P0 = PERSONA[id], pos = CHAT.pos; CHAT.t = 30;
+  const mem = CHAT.mem[id] || (CHAT.mem[id] = []);
+  if (!CHAT.sample || CHAT.calls >= 60 || clock - CHAT.lastCall < 2) { say(fallbackLine(id), P0.who, pos); return; }
+  CHAT.busy = true; CHAT.calls++; CHAT.lastCall = clock; say('…', P0.who, pos);
+  try {
+    const input = [{ role: 'user', content: `${npcContext(id)}\n\nДосегашен разговор:\n${mem.join('\n') || '(няма)'}\n\nИграчката: ${text}\n${P0.who}:` }];
+    const r = await Promise.race([CHAT.sample(input, { modelTier: 'quick' }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 12000))]);
+    let ans = (r?.text || '').trim(); const m = ans.match(/\[ВОДИ:\s*(\w+)\]/);
+    ans = ans.replace(/\[ВОДИ:[^\]]*\]/g, '').trim() || fallbackLine(id);
+    mem.push(`Играчката: ${text}`, `${P0.who}: ${ans}`); while (mem.length > 8) mem.shift();
+    say(ans, P0.who, pos);
+    if (m && P0.lead) { const d = destinations().find((q) => q.k === m[1]); if (d) setTimeout(() => startEscort(d), 1200); }
+  } catch (e) { say(fallbackLine(id), P0.who, pos); if (e?.code === 'not_granted') CHAT.sample = null; }
+  CHAT.busy = false;
+}
+function fallbackLine(id) {
+  const q = QUESTS[qi];
+  if (id === 'rosa') return q ? `${(q.goal || q.say).replace(/[.!?…]?\s*$/, '.')} Ако искаш, ще те заведа – натисни „Заведи ме“.` : 'Разходи се, мила, долината е твоя. Мога да те заведа, където поискаш.';
+  const sh = CRAFT.SHOPS[id]; return sh ? sh.say[Math.random() * sh.say.length | 0] : 'Хубав ден!';
+}
+function startEscort(d) {
+  if (P.ride) { say('Слез от животното и ела с мен.', 'Баба Роза', npc.pos); }
+  ESC.v = npc; ESC.to = d; ESC.home = ESC.home || npc.pos.clone(); ESC.back = false; ESC.far = 0; ESC.waitSay = 0;
+  say(`Следвай ме, мила! Отиваме до ${d.name}.`, 'Баба Роза', npc.pos); SFX.play('quest');
+}
+function updateEscort(dt) {   // Роза walks ahead, waits when you fall behind, and goes home after
+  if (!ESC.v || !npc.g) return false;
+  const goal = ESC.back ? { x: ESC.home.x, z: ESC.home.z } : ESC.to;
+  const dx = goal.x - npc.pos.x, dz = goal.z - npc.pos.z, dg = Math.hypot(dx, dz), dp = Math.hypot(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z);
+  let sp = 0;
+  if (ESC.back) sp = 2.4;
+  else if (dp > 30) { if ((ESC.far += dt) > 20) { say('Ще те чакам у дома, мила.', 'Баба Роза', npc.pos); ESC.back = true; } }
+  else { ESC.far = 0; sp = dp > 9 ? 0 : dp > 5 ? 1.6 : 2.8; if (dp > 9 && (ESC.waitSay -= dt) <= 0) { ESC.waitSay = 7; say('Хайде, тук съм!', 'Баба Роза', npc.pos); } }
+  const stop = ESC.back ? 0.3 : 2.0;
+  if (dg < stop) {
+    if (ESC.back) { ESC.v = null; ESC.home = null; return false; }
+    if (dp < 5) { say(`Пристигнахме – ${ESC.to.name}!`, 'Баба Роза', npc.pos); SFX.play('discover'); ESC.back = true; ESC.waitT = 3; }
+    sp = 0;
+  }
+  if (ESC.waitT > 0) { ESC.waitT -= dt; sp = 0; }
+  let want = dp > 9 && !ESC.back ? Math.atan2(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z) : Math.atan2(dx, dz);
+  if (sp > 0) {
+    // feel the way: try straight, then swing left and right around trees and walls
+    for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {
+      const a = Math.atan2(dx, dz) + off, nx = npc.pos.x + Math.sin(a) * 0.9, nz = npc.pos.z + Math.cos(a) * 0.9;
+      const blocked = near(nx, nz, 0.7, (n) => n.solid || (n.type === 'tree' && !n.dead && !n.fall) || (n.type === 'rock' && !n.dead)).length || boxesNear(nx, nz, 0.4).some((b) => nx > b.min.x - 0.3 && nx < b.max.x + 0.3 && nz > b.min.z - 0.3 && nz < b.max.z + 0.3 && b.max.y > npc.pos.y + 0.4 && b.min.y < npc.pos.y + 1.6) || terrainH(nx, nz) < WATER - 0.2;
+      if (!blocked) { want = a; break; }
+    }
+    npc.pos.x += Math.sin(want) * sp * dt; npc.pos.z += Math.cos(want) * sp * dt;
+  }
+  npc.pos.y = groundAt(npc.pos.x, npc.pos.z, npc.pos.y + 0.6);
+  npc.yaw += angDiff(want, npc.yaw) * Math.min(1, 6 * dt); npc.g.rotation.y = npc.yaw; npc.g.position.copy(npc.pos);
+  const name = sp > 0 ? 'Walk_Loop' : 'Idle_FoldArms_Loop';
+  if (npc.cur !== name && npc.acts[name]) { const a = npc.acts[name], b = npc.acts[npc.cur]; a.reset().play(); if (b) a.crossFadeFrom(b, 0.3, false); npc.cur = name; }
+  if (npc.acts.Walk_Loop) npc.acts.Walk_Loop.timeScale = sp / 1.6 || 1;
+  return true;
+}
+function updateChat(dt) {
+  if (!CHAT.id) return;
+  CHAT.t -= dt;
+  const p = CHAT.pos; if (CHAT.t <= 0 || (p && Math.hypot(P.pos.x - p.x, P.pos.z - p.z) > 6)) closeChat();
+}
+// ---------------- lessons: a villager shows you first, then it is your turn ----------------
+const DEMO = { L: null, a: null, phase: null, t: 0, fxT: 0, props: [], seen: new Set(JSON.parse(localStorage.getItem('cozy_demo') || '[]')), casts: 0 };
+function actorOf(who) {
+  const o = who === 'rosa' ? npc : CRAFT.V.find((v) => v.k === who); if (!o?.g) return null;
+  const rosa = who === 'rosa', nm = rosa ? 'Баба Роза' : o.sh.who;
+  return { o, who, nm, get x() { return rosa ? o.pos.x : o.x; }, get z() { return rosa ? o.pos.z : o.z; },
+    move(x, z) { if (rosa) { o.pos.set(x, groundAt(x, z, o.pos.y + 0.6), z); o.g.position.copy(o.pos); } else { o.x = x; o.z = z; o.g.position.set(x, groundAt(x, z, o.g.position.y + 0.6), z); } },
+    face(a, dt, k = 6) { o.yaw += angDiff(a, o.yaw) * Math.min(1, k * dt); o.g.rotation.y = o.yaw; },
+    play(name, ts = 1) { if (o.cur !== name && o.acts[name]) { const A = o.acts[name], B = o.acts[o.cur]; A.reset().play(); if (B) A.crossFadeFrom(B, 0.25, false); o.cur = name; } if (o.acts[name]) o.acts[name].timeScale = ts; },
+    say(t) { say(t, nm, rosa ? o.pos : new V3(o.x, o.g.position.y, o.z)); } };
+}
+function demoProp(mesh, x, z, y) { mesh.position.set(x, y ?? terrainH(x, z), z); scene.add(mesh); DEMO.props.push(mesh); return mesh; }
+const nearTree = () => nearestNode((n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9, 40);
+const nearStone = () => nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 400);
+const mineCount = () => pieces.filter((p) => p.mine).length;
+const spotNear = (a, d = 2.5) => { const f = fwdOf(Math.atan2(P.pos.x - a.x, P.pos.z - a.z) + 0.9); return { x: a.x + f.x * d, z: a.z + f.z * d }; };
+// each lesson: where to go, how long to show it, what it looks like, and how she knows you did it
+function questLesson(i) {
+  const L = {
+    0: () => { const n = nearTree(); return n && { tgt: { x: n.x, z: n.z, name: 'Дърво' }, stand: 1.3, anim: 'TreeChopping_Loop', dur: 4.2,
+      go: 'Ела, ще ти покажа как се секат дърва.', show: 'Заставаш близо до дървото… и замах, замах! Виждаш ли трески?', turn: 'Сега ти! Застани до дървото и натисни „Отсечи“.', base: () => inv.wood, done: (b) => inv.wood > b,
+      fx: (t, a) => { burst(new V3(n.x, terrainH(n.x, n.z) + 1, n.z), [0xc98a4a, 0x8a5a2a], 5, { up: 2, life: 0.5 }); SFX.play('chop'); } }; },
+    1: () => { const n = nearStone(); return n && { tgt: { x: n.x, z: n.z, name: 'Светещ камък' }, stand: 1.6, anim: 'Chest_Open', dur: 3.2, lead: true,
+      go: 'Хайде с мен – ще те заведа до светещ камък.', show: 'Слагаш ръка на камъка ето така… и той ти шепне руната.', turn: 'Твой ред – докосни камъка с „Действие“.', base: () => learned.size, done: (b) => learned.size > b,
+      fx: () => { magicCircle(new V3(n.x, terrainH(n.x, n.z) + 0.05, n.z), 0x9ad8ff, 2.2, 1.2); SFX.play('learn'); } }; },
+    2: () => { const s = spotNear(npc); return { tgt: { ...s, name: 'Леха' }, stand: 0.9, anim: 'Farm_PlantSeed', dur: 3.6, anim2: 'Farm_Watering',
+      go: 'Ела – ще ти покажа как се прави градина.', show: 'Копаеш дупчица, слагаш семенце… и поливаш. Ето, поникна!', turn: 'Сега ти: влез в „Строй“, сложи леха и засади семена с „Действие“.', base: () => 0, done: () => QUESTS[2].need(),
+      fx: (t, a) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.2, s.z);
+        if (t < 1.8) burst(g, [0x8a5a2a, 0x6a4020], 4, { up: 1.2, life: 0.4 }); else { if (!DEMO.sprout) { DEMO.sprout = demoProp(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 6), toon(0x6fcf5a)), s.x, s.z, terrainH(s.x, s.z) + 0.12); DEMO.sprout.scale.setScalar(0.1); } burst(g.setY(g.y + 0.6), 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } } }; },
+    3: () => { const s = spotNear(npc); return { tgt: { ...s, name: 'Лехата' }, stand: 0.9, anim: 'Farm_Watering', dur: 3.2, anim2: 'Farm_Harvest',
+      go: 'Ела, да ти покажа как расте тиква.', show: 'Поливаш всеки ден… и когато узрее, я откъсваш ето така!', turn: 'Сега ти – поливай лехата си, а когато тиквата узрее, обери я.', base: () => inv.pumpkin || 0, done: (b) => (inv.pumpkin || 0) > b,
+      fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.6, s.z); if (t < 1.6) { burst(g, 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } else { if (!DEMO.pump) DEMO.pump = demoProp(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), toon(0xff9a3a)), s.x, s.z, terrainH(s.x, s.z) + 0.22); DEMO.pump.position.y += 0.02; burst(g, 0xffc04a, 3, { up: 1.5, life: 0.4 }); } } }; },
+    4: () => ({ tgt: { ...spotNear(npc, 2), name: 'Тук' }, stand: 0, anim: 'Spell_Simple_Shoot', dur: 3.4, here: true,
+      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни „Магия“ и нарисувай руна.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
+      fx: (t, a) => { const f = fwdOf(a.o.yaw), p = new V3(a.x + f.x * 1.6, terrainH(a.x, a.z) + 1.1, a.z + f.z * 1.6); magicCircle(p.clone().setY(p.y - 1.05), t < 1.7 ? 0xff8ad8 : 0x8ad8ff, 1.6, 0.8); burst(p, [0xff8ad8, 0x8ad8ff, 0xfff27a], 6, { up: 1.5, life: 0.6, add: true }); SFX.play(t < 1.7 ? 'charge' : 'discover'); } }),
+    5: () => { const s = spotNear(npc, 3); return { tgt: { ...s, name: 'Тук' }, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
+      go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни „Строй“ и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
+      fx: (t) => { burst(new V3(s.x, terrainH(s.x, s.z) + 0.8, s.z), [0xc98a4a, 0xe8c090], 5, { up: 1.6, life: 0.45 }); SFX.play('place');
+        if (!DEMO.wall) { DEMO.wall = demoProp(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.55 })), s.x, s.z); } DEMO.wall.scale.y = Math.min(22, DEMO.wall.scale.y + 4); DEMO.wall.position.y = terrainH(s.x, s.z) + DEMO.wall.scale.y * 0.05; } }; },
+    6: () => { const s = spotNear(npc, 2.5); return { tgt: { ...s, name: 'Тук' }, stand: 1.8, anim: 'Spell_Simple_Shoot', dur: 3,
+      go: 'Ела – ще ти покажа как се пали огън с руна.', show: 'Огнището чака… искра – и пламва!', turn: 'Сега ти – построй огнище и го запали с руна, когато се стъмни.', base: () => 0, done: () => QUESTS[6].need(),
+      fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.3, s.z); burst(g, [0xffc04a, 0xff7a2a, 0xffffff], 7, { up: 2.4, life: 0.5, add: true, size: 0.4 }); if (t > 1) SFX.play('fire'); } }; },
+    7: () => { const l = questLesson(1); return l; },
+  };
+  return L[i]?.() || null;
+}
+function drillLesson(k, start) {
+  const D = { fist: ['Punch_Jab', 'Punch_Cross'], sword: ['Sword_Regular_A', 'Sword_Regular_B'], bow: ['Spell_Simple_Shoot'], magic: ['Spell_Simple_Shoot'] }[k];
+  const kind = k === 'bow' ? 'target' : k === 'magic' ? 'crystal' : 'straw';
+  const e = ADV.foes.filter((f) => f.dummy === kind && !f.gone).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
+  if (!e) return null;
+  const txt = { fist: ['Гледай: краката здраво, юмрукът напред – раз, два!', 'Сега ти – натисни „Удар“ до чучелото!'], sword: ['Мечът следва тялото – замах отляво, замах отдясно.', 'Твой ред – удряй с меча!'],
+    bow: ['Цели се спокойно… пусни… в центъра!', 'Сега ти – стреляй по мишената с „Удар“!'], magic: ['Рисуваш руната и я пращаш право в кристала.', 'Сега ти – „Магия“ и нарисувай руна към кристала!'] }[k];
+  const far = k === 'bow' || k === 'magic';
+  return { who: 'train', tgt: { x: e.x, z: e.z, name: 'Чучелото' }, stand: far ? 6 : 1.2, anim: D[0], anim2: D[1], dur: 4, ts: 1,
+    go: 'Чакай – първо гледай мен.', show: txt[0], turn: txt[1], base: () => 0, done: () => (SYS.drillN?.() || 0) >= 1, praise: 'Браво! Продължавай така!', onShown: start, quick: true,
+    fx: (t, a) => { const p = new V3(e.x, (e.y ?? terrainH(e.x, e.z)) + (e.hy || 0.9), e.z); e.wob = 1; burst(p, far ? [0x9ad8ff, 0xffffff] : [0xffffff, 0xffe0a0], 6, { up: 1.5, life: 0.4, add: far }); if (far) magicCircle(p.clone().setY(p.y - 0.8), 0x9ad8ff, 1.2, 0.6); SFX.play(far ? 'throw' : 'pick'); } };
+}
+function startLesson(L, key) {
+  if (!L) return false;
+  endLesson(true);
+  const a = actorOf(L.who || 'rosa'); if (!a) { L.onShown?.(); return false; }
+  if (L.who !== 'train' && ESC.v) ESC.v = null;
+  if (a.o === npc && P.ride && !L.here) a.say('Слез от животното, мила, и гледай.');
+  DEMO.L = L; DEMO.a = a; DEMO.key = key; DEMO.home = { x: a.x, z: a.z }; DEMO.phase = L.here ? 'show' : 'go'; DEMO.t = 0; DEMO.fxT = 0; DEMO.far = 0; DEMO.b0 = null;
+  if (!L.here) a.say(L.go); else a.say(L.show);
+  if (key) { DEMO.seen.add(key); localStorage.setItem('cozy_demo', JSON.stringify([...DEMO.seen])); }
+  a.o.demo = true; return true;
+}
+function endLesson(silent) {
+  for (const m of DEMO.props) scene.remove(m); DEMO.props = []; DEMO.sprout = DEMO.pump = DEMO.wall = null;
+  if (!DEMO.L) return;
+  if (DEMO.phase !== 'home' && DEMO.phase !== 'turn' && DEMO.L.onShown) DEMO.L.onShown();
+  if (DEMO.a) DEMO.a.o.demo = false;
+  DEMO.L = null; DEMO.a = null; DEMO.phase = null;
+}
+function walkTo(a, gx, gz, sp, dt) {
+  const dx = gx - a.x, dz = gz - a.z; let want = Math.atan2(dx, dz);
+  for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {
+    const t = want + off, nx = a.x + Math.sin(t) * 0.9, nz = a.z + Math.cos(t) * 0.9;
+    const bl = near(nx, nz, 0.7, (n) => n.solid || (n.type === 'tree' && !n.dead && !n.fall) || (n.type === 'rock' && !n.dead)).length || boxesNear(nx, nz, 0.4).some((b) => nx > b.min.x - 0.3 && nx < b.max.x + 0.3 && nz > b.min.z - 0.3 && nz < b.max.z + 0.3 && b.max.y > a.o.g.position.y + 0.4 && b.min.y < a.o.g.position.y + 1.6);
+    if (!bl) { want = t; break; }
+  }
+  a.move(a.x + Math.sin(want) * sp * dt, a.z + Math.cos(want) * sp * dt); a.face(want, dt); a.play('Walk_Loop', sp / 1.6);
+}
+function updateDemo(dt, who) {   // returns true while this villager is busy teaching
+  const L = DEMO.L, a = DEMO.a; if (!L || !a || a.who !== who) return false;
+  a.o.mixer.update(0);   // (the caller already advanced the mixer)
+  DEMO.t += dt;
+  const T = L.tgt, dT = Math.hypot(T.x - a.x, T.z - a.z), dp = Math.hypot(P.pos.x - a.x, P.pos.z - a.z);
+  if (DEMO.phase === 'go') {
+    if (dT <= L.stand + 0.3) { DEMO.phase = 'show'; DEMO.t = 0; DEMO.fxT = 0.4; a.say(L.show); return true; }
+    let sp = L.lead ? (dp > 9 ? 0 : dp > 5 ? 1.6 : 2.8) : 2.6;
+    if (dp > 30) { if ((DEMO.far += dt) > 20) { a.say('Ще те чакам, мила.'); DEMO.phase = 'home'; } } else DEMO.far = 0;
+    if (L.lead && dp > 9 && (DEMO.waitSay = (DEMO.waitSay || 0) - dt) <= 0) { DEMO.waitSay = 7; a.say('Хайде, ела с мен!'); }
+    if (sp > 0) { const s = L.stand ? Math.max(0, dT - L.stand) / dT : 1; walkTo(a, a.x + (T.x - a.x) * (s < 1 ? 1 : 1), a.z + (T.z - a.z), sp, dt); } else { a.face(Math.atan2(P.pos.x - a.x, P.pos.z - a.z), dt); a.play('Idle_FoldArms_Loop'); }
+    return true;
+  }
+  if (DEMO.phase === 'show') {
+    a.face(L.here ? a.o.yaw : Math.atan2(T.x - a.x, T.z - a.z), dt, 10);
+    a.play(L.anim2 && DEMO.t > L.dur / 2 ? L.anim2 : L.anim, L.ts || 1);
+    if ((DEMO.fxT -= dt) <= 0) { DEMO.fxT = 0.55; L.fx?.(DEMO.t, a); }
+    if (DEMO.t > L.dur) { DEMO.phase = 'turn'; DEMO.t = 0; DEMO.b0 = L.base(); a.say(L.turn); toast(`👀 ${a.nm} ти показа`, 'сега опитай ти'); for (const m of DEMO.props) if (m === DEMO.wall) scene.remove(m); L.onShown?.(); L.onShown = null; }
+    return true;
+  }
+  if (DEMO.phase === 'turn') {
+    a.face(Math.atan2(P.pos.x - a.x, P.pos.z - a.z), dt); a.play('Idle_FoldArms_Loop');
+    if (L.done(DEMO.b0)) { a.say(L.praise || 'Браво, мила! Точно така!'); SFX.play('quest'); burst(new V3(a.x, a.o.g.position.y + 2.2, a.z), [0xff8ad8, 0xfff27a], 8, { up: 2, life: 0.8, add: true }); DEMO.phase = 'home'; DEMO.t = -1.5; return true; }
+    if ((DEMO.hint = (DEMO.hint ?? 14) - dt) <= 0) { DEMO.hint = 14; a.say(L.turn); }
+    if (DEMO.t > (L.quick ? 25 : 90) || dp > 40) { if (!L.quick) a.say('Ще те чакам у дома, ако ти трябва помощ.'); DEMO.phase = 'home'; DEMO.t = 0; }
+    return true;
+  }
+  if (DEMO.phase === 'home') {
+    if (DEMO.t < 0) { a.play('Idle_FoldArms_Loop'); a.face(Math.atan2(P.pos.x - a.x, P.pos.z - a.z), dt); return true; }
+    const H = DEMO.home; if (Math.hypot(H.x - a.x, H.z - a.z) < 0.35) { endLesson(true); return false; }
+    walkTo(a, H.x, H.z, 2.4, dt); return true;
+  }
+  return false;
+}
+function demoTarget() { return DEMO.L && DEMO.phase === 'turn' && !DEMO.L.here ? DEMO.L.tgt : null; }
+// ---------------- guide: fireflies lead the way to what you should do next ----------------
+const GUIDE = { pin: null, last: null, dots: [], reachedT: 0 };
+for (let i = 0; i < 10; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(0.5); sp.visible = false; scene.add(sp); GUIDE.dots.push(sp); }
+function nearestNode(f, r = 60) { let b = null, bd = r; for (const n of nodes) { if (!f(n)) continue; const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; b = n; } } return b; }
+function guideTarget() {
+  if (DEMO.L) return demoTarget();
+  if (ESC.v) return null;   // someone is walking you there
+  const t = TUT.target(); if (t) return t;
+  if (GUIDE.pin) return { ...GUIDE.pin, name: GUIDE.pin.name || 'Целта' };
+  const q = QUESTS[qi]; if (!q) return null;
+  if (!q.started || q.need()) return { x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' };
+  if (qi === 0) { const n = nearestNode((n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: 'Дърво' }; }
+  if (qi === 1 || qi === 7) { const n = nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 400); return n && { x: n.x, z: n.z, name: 'Светещ камък' }; }
+  if (qi === 3) { const b = pieces.find((p) => p.mine && p.type === 'bed' && p.crop); return b && { x: b.x, z: b.z, name: 'Лехата' }; }
+  return null;
+}
+function updateGuide(dt) {
+  const t = guideTarget(), ar = $('garrow');
+  const d = t ? Math.hypot(t.x - P.pos.x, t.z - P.pos.z) : 0, show = t && d > 3 && !BM.on;
+  document.body.classList.toggle('saying', sayT > 0);
+  for (let i = 0; i < GUIDE.dots.length; i++) {
+    const sp = GUIDE.dots[i], k = 1.6 + i * 2.2 + ((clock * 1.2) % 2.2);
+    sp.visible = !!show && k < d - 1;
+    if (!sp.visible) continue;
+    const x = P.pos.x + (t.x - P.pos.x) * k / d, z = P.pos.z + (t.z - P.pos.z) * k / d;
+    sp.position.set(x, Math.max(terrainH(x, z), WATER) + 1.0 + Math.sin(clock * 3 + i) * 0.15, z);
+    sp.material.opacity = 0.9 * (1 - i / GUIDE.dots.length) * (0.6 + 0.4 * Math.sin(clock * 6 + i * 1.7));
+  }
+  if (ar) {
+    ar.style.display = show ? 'flex' : 'none';
+    if (show) { const a = Math.atan2(t.x - P.pos.x, t.z - P.pos.z) - camYaw + Math.PI; ar.firstChild.style.transform = `rotate(${-a}rad)`; const txt = `${t.name} · ${d | 0} м`; if (ar.lastChild.textContent !== txt) ar.lastChild.textContent = txt; }
+  }
+  if (GUIDE.pin && t && d < 3) { toast('📍 Пристигна!', GUIDE.pin.name || ''); GUIDE.pin = null; }
+}
+// ---------------- tutorial: learn by playing ----------------
+const TUT = { i: localStorage.getItem('cozy_tut') === '99' ? 99 : 0, s0: null, yaw0: 0, look: 0, w0: 0, foe: null, a0: null };
+const TUT_STEPS = [
+  { title: 'Разходка', touch: 'Плъзни левия кръг, за да вървиш.', keys: 'Ходи с W A S D.', start: () => { TUT.s0 = P.pos.clone(); }, done: () => P.pos.distanceTo(TUT.s0) > 6 },
+  { title: 'Огледай се', touch: 'Плъзни с пръст по дясната половина, за да завъртиш камерата.', keys: 'Влачи с мишката, за да завъртиш камерата.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { TUT.look += Math.abs(camYaw - TUT.yaw0); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
+  { title: 'Дърва', touch: 'Светулките водят до дърво. Застани до него и натисни „Отсечи“.', keys: 'Светулките водят до дърво. Застани до него и натисни E.', start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2,
+    target: () => { const n = nearestNode((n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: 'Дърво' }; } },
+  { title: 'Баба Роза', touch: 'Иди при Баба Роза и натисни „Говори“. Тя ще ти даде задачи.', keys: 'Иди при Баба Роза и натисни E.', done: () => QUESTS[0].started || qi > 0, target: () => ({ x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' }) },
+  { title: 'Строене', touch: 'Натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“.', keys: 'Натисни B, избери нещо и кликни на земята.', start: () => { if (inv.wood < 4) give('wood', 4 - inv.wood); }, done: () => pieces.some((p) => p.mine) },
+  { title: 'Битка', touch: 'Сянка! Натисни „Удар“ – тя сама се цели в най-близката.', keys: 'Сянка! Натисни G – тя сама се цели в най-близката.',
+    start: () => { const f = fwdOf(P.yaw); TUT.foe = ADV.spawnFoe(P.pos.x + f.x * 6, P.pos.z + f.z * 6); if (TUT.foe) TUT.foe.born = 1; }, done: () => !TUT.foe || TUT.foe.gone, target: () => TUT.foe && !TUT.foe.gone ? { x: TUT.foe.x, z: TUT.foe.z, name: 'Сянка' } : null },
+  { title: 'Авто', touch: 'Натисни „🤖 Авто“ – тя сама ще събира и ще се бие. Натисни пак, за да спре.', keys: 'Натисни T – тя сама ще събира и ще се бие. Пак T, за да спре.', start: () => { TUT.a0 = AUTO.on; }, done: () => AUTO.on !== TUT.a0 },
+  { title: 'През нейните очи', touch: 'Натисни 👁. Точката в средата цели: каквото е под нея, това удряш или събираш.', keys: 'Натисни C. Точката в средата цели: каквото е под нея, това удряш или събираш.', done: () => CAM.mode === 'first' },
+];
+TUT.target = () => { const st = TUT_STEPS[TUT.i]; return st?.target ? st.target() : null; };
+function tutShow() {
+  const el = $('tut'), st = TUT_STEPS[TUT.i]; if (!el) return;
+  el.classList.toggle('on', !!st); if (!st) return;
+  el.querySelector('b').textContent = `${TUT.i + 1}/${TUT_STEPS.length} · ${st.title}`;
+  el.querySelector('span').textContent = TOUCH ? st.touch : st.keys;
+}
+setTimeout(() => { const b = $('tutskip'); if (b) b.onclick = (e) => { e.stopPropagation(); tutEnd(); toast('Обучението е пропуснато'); }; }, 0);
+function tutEnd() { TUT.i = 99; localStorage.setItem('cozy_tut', '99'); tutShow(); }
+function updateTut() {
+  const st = TUT_STEPS[TUT.i]; if (!st || P.state === 'load') return;
+  if (!st.started) { st.started = true; st.start?.(); tutShow(); }
+  if (!st.done()) return;
+  SFX.play('quest'); TUT.i++;
+  if (TUT.i >= TUT_STEPS.length) { toast('🌟 Готова си!', 'Светулките винаги ще те водят до следващата задача'); tutEnd(); return; }
+  toast('Браво!', TUT_STEPS[TUT.i].title); tutShow();
+}
+let bigBtn = null;
+function moveInput() {
+  const mv = moveInputRaw(); if (mv.lengthSq() > 0.01) { AUTO.moved = clock; return mv; }
+  if (AUTO.walk) { const d = new V3(AUTO.walk.x - P.pos.x, 0, AUTO.walk.z - P.pos.z); if (d.lengthSq() > 1.4) return d.normalize().multiplyScalar(0.75); }
+  return mv;
+}
+function moveInputRaw() {
+  const f = new V3(Math.sin(camYaw), 0, Math.cos(camYaw)).negate(), r = new V3(f.z, 0, -f.x);
+  if (P.joy) return f.multiplyScalar(-P.joy[1]).add(r.multiplyScalar(-P.joy[0]));
+  const v = new V3();
+  if (keys.has('KeyW') || keys.has('ArrowUp')) v.add(f);
+  if (keys.has('KeyS') || keys.has('ArrowDown')) v.sub(f);
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) v.add(r);
+  if (keys.has('KeyD') || keys.has('ArrowRight')) v.sub(r);
+  return v.lengthSq() ? v.normalize() : v;
+}
+function pushOut(p) {
+  for (const n of near(p.x, p.z, 1.5, (n) => n.solid && !n.dead && (n.grow ?? 1) > 0.5 && !n.fall)) {
+    const dx = p.x - n.x, dz = p.z - n.z, d = Math.hypot(dx, dz), m = R + n.r;
+    if (d < m && d > 1e-4) { p.x = n.x + dx / d * m; p.z = n.z + dz / d * m; }
+  }
+  const d = Math.hypot(p.x - npc.pos.x, p.z - npc.pos.z); if (npc.g && d < 0.7 && d > 1e-4) { p.x = npc.pos.x + (p.x - npc.pos.x) / d * 0.7; p.z = npc.pos.z + (p.z - npc.pos.z) / d * 0.7; }
+  for (const b of boxesNear(p.x, p.z, 1)) {
+    if (p.y + 1.6 < b.min.y || p.y + 0.2 > b.max.y) continue;
+    const cx = clamp(p.x, b.min.x, b.max.x), cz = clamp(p.z, b.min.z, b.max.z), dx = p.x - cx, dz = p.z - cz, dd = Math.hypot(dx, dz);
+    if (dd < R) {
+      if (dd > 1e-4) { p.x = cx + dx / dd * R; p.z = cz + dz / dd * R; }
+      else { const ex = [b.min.x - R - p.x, b.max.x + R - p.x], ez = [b.min.z - R - p.z, b.max.z + R - p.z]; const mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) p.x += mx; else p.z += mz; }
+    }
+  }
+  const rr = Math.hypot(p.x, p.z); if (rr > 112) { p.x *= 112 / rr; p.z *= 112 / rr; }
+}
+function update(dt) {
+  P.cd = Math.max(0, P.cd - dt);
+  if (pressed.has('KeyQ')) openDraw(!DR.on);
+  if (pressed.has('KeyC')) setCamMode(CAM.mode === 'first' ? 'third' : 'first');
+  if (pressed.has('KeyT')) setAuto(!AUTO.on);
+  updateTut(); updateGuide(dt); updateChat(dt);
+  if (pressed.has('KeyG') || pressed.has('KeyE')) AUTO.manual = clock;
+  updateAuto(dt);
+  if (pressed.has('KeyK')) openBook(!$('book').classList.contains('on'));
+  if (pressed.has('KeyB')) setBuild(!BM.on);
+  if (pressed.has('Escape')) { openBook(false); setBuild(false); }
+  if (BM.on && pressed.has('KeyR')) BM.rot = (BM.rot + 1) % 4;
+  if (BM.on && pressed.has('KeyX')) removeAtTarget();
+  if (pressed.has('KeyF') && !BM.on) startCast();
+  if (pressed.has('KeyX') && !BM.on && sel.length) { sel = []; document.body.classList.remove('casting'); }
+  if (pressed.has('KeyE')) {
+    if (BM.on) placeAtTarget();
+    else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) t.fn(); }
+  }
+  // actions hold her in place
+  if (P.act) {
+    const a = P.act; a.t += dt;
+    const hitT = a.dur * a.at + a.n * a.dur;
+    if (a.hit && a.t >= hitT && a.n < a.hits) { a.n++; a.hit(); }
+    if (a.t >= a.dur * a.hits) { P.act = null; a.end?.(); }
+  }
+  const inp = P.act ? new V3() : moveInput();
+  if (!P.act && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
+  const mag = P.joy ? joyMag : inp.length();
+  const run = P.joy ? joyMag > 0.92 : keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const walk = P.joy && joyMag < 0.55;
+  const speed = (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul()) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
+  const want = inp.clone().normalize().multiplyScalar(mag ? speed : 0);
+  const k = P.air ? 2.5 : 12;
+  P.vel.x = lerp(P.vel.x, want.x, Math.min(1, k * dt)); P.vel.z = lerp(P.vel.z, want.z, Math.min(1, k * dt));
+  if (mag > 0.05 && !P.act) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
+  if (pressed.has('Space') && !P.air && !P.act) { P.vel.y = P.swim ? 4.5 : P.ride ? 8.5 : 6.2; P.air = true; P.swim = false; play('Jump_Start', { once: true, fade: 0.08, restart: true }); SFX.play(P.swim ? 'splash' : 'jump'); }
+  // bubble: float up, then drift
+  if (P.bubble > 0) { P.bubble -= dt; P.vel.y = lerp(P.vel.y, P.bubble > 4 ? 2.4 : -0.6, Math.min(1, 2 * dt)); P.air = true; }
+  else P.vel.y -= G * dt;
+  const np = P.pos.clone().addScaledVector(P.vel, dt);
+  pushOut(np);
+  const g = groundAt(np.x, np.z, P.pos.y);
+  const floatY = WATER - 1.1;
+  if (np.y <= Math.max(g, floatY)) {
+    if (g < floatY + 0.05) {   // deep water: swim
+      np.y = floatY; if (!P.swim && P.vel.y < -3) burst(np.clone().setY(WATER), 0xdff6ff, 14, { up: 3, life: 0.7 });
+      P.swim = true; P.air = false; P.vel.y = 0; P.bubble = 0;
+    } else {
+      if (np.y < g - 0.6 && P.pos.y < g - 0.6) { np.x = P.pos.x; np.z = P.pos.z; np.y = Math.max(P.pos.y, groundAt(P.pos.x, P.pos.z, P.pos.y)); }   // a step too high is a wall
+      else np.y = g;
+      if (P.air && P.vel.y < -9) burst(np, 0xe8e0c8, 8, { up: 1, life: 0.5 });
+      if (P.air && P.vel.y < -4) SFX.play('land');
+      P.air = false; P.swim = false; P.vel.y = 0; P.bubble = 0;
+    }
+  } else if (!P.swim && np.y > g + 0.35) P.air = true;
+  if (P.swim && g > floatY + 0.15) { P.swim = false; np.y = Math.max(np.y, g); }
+  { const hs = Math.hypot(np.x - P.pos.x, np.z - P.pos.z) / dt;   // footsteps
+    if (!P.air && !P.act && hs > 0.5) { P.stepAcc = (P.stepAcc || 0) + hs * dt; const stride = P.swim ? 1.4 : hs > 5.6 ? 1.6 : hs > 2.8 ? 1.2 : 0.8;
+      if (P.stepAcc > stride) { P.stepAcc = 0; SFX.play('step', null, { water: P.swim, wood: !P.swim && np.y > terrainH(np.x, np.z) + 0.08 }); } } }
+  P.pos.copy(np);
+  // animation
+  if (!P.act) {
+    const hs = Math.hypot(P.vel.x, P.vel.z);
+    if (P.ride) play('Crouch_Idle_Loop', { fade: 0.2 });
+    else if (P.swim) play(hs > 0.4 ? 'Swim_Fwd_Loop' : 'Swim_Idle_Loop', { fade: 0.3 });
+    else if (P.air) { if (curName !== 'Jump_Start' || cur.time > 0.25) play('Jump_Loop', { fade: 0.2 }); }
+    else if (hs < 0.3) play('Idle_Loop', { fade: 0.25 });
+    else if (hs < 2.8) play('Walk_Loop', { speed: hs / 1.6, fade: 0.25 });
+    else if (hs < 5.6) play('Jog_Fwd_Loop', { speed: hs / 4.2, fade: 0.25 });
+    else play('Sprint_Loop', { speed: hs / 6.5, fade: 0.25 });
+  }
+  // hint
+  let h = '', verb = '';
+  if (BM.on) h = `${PIECES[BM.type].name} ${costText(PIECES[BM.type].cost)} · ${TOUCH ? 'докосни мястото, после Сложи' : 'клик или E: сложи · R: завърти · X: махни'}`;
+  else if (sel.length && !P.air) h = `${sel.map((r) => RUNES[r].icon).join('+')} → ${updateAim.label || '…'} · ${TOUCH ? 'Хвърли или докосни мястото' : 'F или клик: хвърли'}`;
+  else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'E: '}${t.label}`; verb = t ? t.label.split(' ')[0].replace(/[^\p{L}]/gu, '') : ''; }
+  if ($('hint').textContent !== h) $('hint').textContent = h;
+  if (TOUCH && !BM.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && verb.length <= 9 ? verb : 'Действие'; if (big && big.textContent !== tx) big.textContent = tx; }   // the big button says what it will do
+  for (const k of pressed) tapped.add(k); pressed.clear();
+}
+
+// ---------------- world update ----------------
+function updateWorld(dt, t) {
+  W.t = (W.t + dt / DAY_LEN) % 1; if (W.t < dt / DAY_LEN) W.day++;
+  mistT = Math.max(0, mistT - dt); mistBoost = lerp(mistBoost, mistT > 0 ? 1 : 0, Math.min(1, dt * 0.8));
+  applyLook();
+  cloudU.uT.value = t;
+  for (const n of nodes) {
+    if (n.shake) { n.shake = Math.max(0, n.shake - dt * 2.5); setTree(n); }
+    if (n.fall) {
+      n.fall = Math.min(1, n.fall + dt * 1.4); setTree(n);
+      if (n.fall >= 1) { n.fall = 0; n.dead = true; n.respawn = 180; setTree(n); const f = new V3(n.x, n.y + 0.4, n.z).addScaledVector(new V3(Math.sin(n.fallDir), 0, Math.cos(n.fallDir)), 2.5); burst(f, [0x7ccc62, 0x5fb556, 0xd59a62], 16, { up: 2, speed: 4, life: 0.9 }); }
+    }
+    if (n.burn) {
+      n.burn -= dt; if (rnd() < 0.6) burst(new V3(n.x, n.y + 1 + rnd() * 2.5, n.z), [0xff6a2a, 0xffc04a, 0xff9a3a], 2, { up: 2, speed: 1.2, life: 0.7, g: -2, add: true });
+      if (n.burn <= 0) { n.burn = 0; n.dead = true; n.respawn = 200; setTree(n); give('coal', 2); toast('+2 ⚫', 'дървото изгоря на въглен'); burst(new V3(n.x, n.y + 1, n.z), 0x555560, 18, { up: 1.5, life: 1.6, g: -1, grow: 2 }); }
+    }
+    if (n.respawn) { n.respawn -= dt; if (n.respawn <= 0 && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) > 8) { n.respawn = 0; if (n.type === 'tree') regrowTree(n, true); else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } } } }
+    if (n.type === 'runestone') { n.crystal.position.y = 1.5 + Math.sin(t * 1.6 + n.x) * 0.15; n.crystal.rotation.y = t * 0.8; n.crystal.material.emissiveIntensity = 0.7 + W.night * 1.2 + Math.sin(t * 3) * 0.15; }
+  }
+  for (let k = growing.length - 1; k >= 0; k--) {
+    const n = growing[k]; n.grow = Math.min(1, (n.grow ?? 1) + dt * (n.type === 'tree' ? 0.5 : 1.2));
+    if (n.type === 'tree') setTree(n); else if (n.type === 'rock') setRock(n); else setFlower(n);
+    if (n.grow >= 1) growing.splice(k, 1);
+  }
+  for (let k = rains.length - 1; k >= 0; k--) {
+    const r = rains[k]; r.t -= dt;
+    for (let j = 0; j < 3; j++) { const x = r.x + (rnd() - 0.5) * 9, z = r.z + (rnd() - 0.5) * 9; burst(new V3(x, Math.max(terrainH(x, z), WATER) + 6, z), 0x9fdcff, 1, { up: -9, speed: 0.1, life: 0.6, g: 6, size: 0.6 }); }
+    if (!r.cloud) { r.cloud = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 1).scale(1.4, 0.45, 1.4), toon(0xe8eef6, { transparent: true, opacity: 0.85, flatShading: true })); r.cloud.position.set(r.x, Math.max(terrainH(r.x, r.z), WATER) + 6.8, r.z); scene.add(r.cloud);
+      for (const p of pieces) if (p.type === 'bed' && p.crop && Math.hypot(p.x - r.x, p.z - r.z) < 6) { p.crop.watered = true; if (p.crop.stage < 3) p.crop.stage++; setCrop(p); }
+      for (let j = 0; j < 8; j++) reviveFlower(r.x + (rnd() - 0.5) * 9, r.z + (rnd() - 0.5) * 9); }
+    if (r.t <= 0) { scene.remove(r.cloud); rains.splice(k, 1); }
+  }
+  for (const p of pieces) {
+    if (p.lit) { const f = p.g.userData.flame; f.children.forEach((c, i) => { c.scale.y = 0.85 + Math.sin(t * (9 + i * 3) + i) * 0.18; }); if (p.light) p.light.intensity = (5 + Math.sin(t * 13) * 0.8) * (0.4 + W.night); }
+  }
+  LAMPM.emissiveIntensity = 0.15 + W.night * 1.6;
+  for (const g of glowers) g.material.emissiveIntensity = 0.6 + W.night * 1.8 + Math.sin(t * 4) * 0.2;
+  growCrops(dt);
+}
+
+// ---------------- NPC ----------------
+function updateNPC(dt) {
+  if (!npc.g) return;
+  npc.mixer.update(dt);
+  if (updateDemo(dt, 'rosa')) { npc.marker.visible = false; return; }
+  if (updateEscort(dt)) { npc.marker.visible = false; return; }
+  const d = Math.hypot(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z);
+  const want = d < 6 ? Math.atan2(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z) : npc.home;
+  npc.yaw += angDiff(want, npc.yaw) * Math.min(1, 3 * dt); npc.g.rotation.y = npc.yaw;
+  npc.talkT -= dt;
+  const name = npc.talkT > 0 ? 'Idle_TalkingPhone_Loop' : 'Idle_FoldArms_Loop';
+  if (npc.cur !== name) { const a = npc.acts[name], b = npc.acts[npc.cur]; a.reset().play(); if (b) a.crossFadeFrom(b, 0.3, false); npc.cur = name; }
+  npc.marker.visible = !!QUESTS[qi] && (!QUESTS[qi].started || QUESTS[qi].need());
+  npc.marker.position.y = 2.25 + Math.sin(performance.now() / 300) * 0.06;
+  if (sayAt && Math.hypot(P.pos.x - sayAt.x, P.pos.z - sayAt.z) > 7 && sayT > 0) sayT = Math.min(sayT, 0.5);
+}
+
+// ---------------- hair ----------------
+const tmpA = new V3(), tmpB = new V3();
+function updateHair(dt) {
+  if (!hair.length) return;
+  headBone.getWorldPosition(tmpA); neckBone.getWorldPosition(tmpB);
+  const up = tmpA.clone().sub(tmpB).normalize(), fw = fwdOf(P.yaw);
+  const cap = hair[0];
+  cap.position.copy(tmpA).addScaledVector(up, 0.1).addScaledVector(fw, -0.01);
+  cap.quaternion.setFromUnitVectors(new V3(0, 1, 0), up);
+  let prev = cap.position.clone().addScaledVector(up, 0.05).addScaledVector(fw, -0.12);
+  for (let i = 1; i < hair.length; i++) {
+    const h = hair[i];
+    if (!h.init) { h.p.copy(prev).addScaledVector(fw, -0.07 * i); h.q.copy(h.p); h.init = true; }
+    const v = h.p.clone().sub(h.q).multiplyScalar(0.9); h.q.copy(h.p);
+    h.p.add(v).add(new V3(0, -9.8 * dt * dt * 1.2, 0));
+    const seg = i === 1 ? 0.06 : 0.075, d = h.p.clone().sub(prev), L = d.length() || 1;
+    h.p.copy(prev).addScaledVector(d, seg / L);
+    const th = h.p.clone().sub(tmpA), hl = th.length(); if (hl < 0.13) h.p.copy(tmpA).addScaledVector(th.normalize(), 0.13);
+    h.mesh.position.copy(h.p); prev = h.p;
+  }
+}
+
+// ---------------- save ----------------
+const SAVE = 'firefly-valley-v1';
+let SAVE_OFF = false;
+let saveT = 0;
+function save() {
+  try {
+    if (SAVE_OFF) return;
+    localStorage.setItem(SAVE, JSON.stringify({ inv, learned: [...learned], found: [...found], qi, started: QUESTS[qi]?.started, t: W.t, day: W.day, pos: P.pos.toArray(), stats,
+      pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), adv: ADV.state() }));
+  } catch (e) { /* storage may be blocked */ }
+}
+function loadSave() {
+  let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return; }
+  if (!s) return;
+  Object.assign(inv, s.inv); s.learned.forEach((r) => learned.add(r)); s.found.forEach((f) => found.add(f)); qi = s.qi; if (QUESTS[qi]) QUESTS[qi].started = s.started;
+  W.t = s.t; W.day = s.day; P.pos.fromArray(s.pos); Object.assign(stats, s.stats || {});
+  for (const [type, i, j, r, crop, lit, stone] of s.pieces) { const p = makePiece(type, i, j, r, true); if (stone) { p.g.position.y = WATER - 0.02; p.top = WATER + 0.03; p.stone = true; } if (crop) { p.crop = crop; setCrop(p); } if (lit) lightFire(p, true); }
+  for (const f of pieces.filter((q) => q.type === 'floor' && q.mine)) relevel(f.i, f.j);
+  ADV.load(s.adv);
+  (s.chests || []).forEach((o, k) => { if (o && treasures[k]) { treasures[k].open = treasures[k].found = true; treasures[k].g.visible = true; } });
+}
+
+function interiors() {   // every house tells you who lives there
+  const room = (fill) => { const g = new THREE.Group(); scene.add(g); fill(g, (x, z) => groundAt(x, z, 99)); bakeGroup(g); };
+  const solidAt = (x, z, r) => addNode({ type: 'deco', x, z, y: groundAt(x, z, 99), r, solid: true });
+  const rug = (g, x, y, z, rx, rz, c1, c2) => { const a = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.03, 28), toon(c1)); a.scale.set(rx, 1, rz); a.position.set(x, y + 0.02, z); a.receiveShadow = true; g.add(a); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.035, 28), toon(c2)); b.scale.set(rx, 1, rz); b.position.set(x, y + 0.03, z); g.add(b); };
+  const jar = (g, x, y, z, c) => { cyl(0.11, 0.13, 0.26, x, y + 0.13, z, toon(c), g, 10); cyl(0.07, 0.07, 0.06, x, y + 0.29, z, M.timber, g, 8); };
+  // Баба Роза: a quilted bed, a little table with stools, a rug and jam jars on a shelf
+  room((g, Y) => {
+    const bx = -4.05, bz = -6.25, y = Y(bx, bz);
+    tbox(1.0, 0.35, 1.9, bx, y + 0.3, bz, M.timber, g); tbox(0.95, 0.14, 1.85, bx, y + 0.52, bz, toon(0xfff4e6), g);
+    tbox(0.98, 0.1, 1.25, bx, y + 0.6, bz + 0.3, toon(0xf28fa8), g); for (let k = 0; k < 3; k++) tbox(0.99, 0.11, 0.08, bx, y + 0.6, bz - 0.1 + k * 0.4, toon(0xffd36a), g);
+    tbox(0.7, 0.16, 0.36, bx, y + 0.64, bz - 0.7, toon(0xffffff), g); tbox(1.04, 0.7, 0.12, bx, y + 0.5, bz - 0.98, M.timber, g);
+    rug(g, -5.1, Y(-5.1, -4.6), -4.6, 1.2, 0.85, 0xe86a7a, 0xffd2a6);
+    decoTable(g, -6.05, Y(-6.05, -5.9), -5.9, Math.PI / 2, null);
+    for (const [x, z] of [[-6.05, -4.9], [-5.3, -5.9]]) cyl(0.2, 0.2, 0.45, x, Y(x, z) + 0.22, z, M.plank, g, 10);
+    jar(g, -6.2, Y(-6.05, -5.9) + 0.9, -6.0, 0xe85a6a); jar(g, -5.9, Y(-6.05, -5.9) + 0.9, -5.7, 0xffb347);
+    tbox(1.3, 0.08, 0.3, -5.3, Y(-5.3, -6.8) + 1.5, -6.78, M.timber, g); for (let k = 0; k < 4; k++) jar(g, -5.8 + k * 0.32, Y(-5.3, -6.8) + 1.54, -6.78, [0x9a5ad8, 0xe85a6a, 0x7ac46a, 0xffb347][k]);
+  });
+  solidAt(-4.05, -6.25, 0.9); solidAt(-6.05, -5.9, 0.6);
+  // Мирко: a brick hearth with glowing coals
+  room((g, Y) => {
+    const x = 10.2, z = -2.2, y = Y(x, z);
+    tbox(1.3, 0.9, 1.1, x, y + 0.45, z, M.brick, g); tbox(1.0, 0.12, 0.8, x, y + 0.93, z, new THREE.MeshBasicMaterial({ color: 0xff7a2a }), g);
+    tbox(1.4, 1.6, 0.5, x, y + 1.7, z - 0.35, M.brick, g); decoBarrel(g, 8.0, Y(8, -2.4), -2.4, 0.8); decoCrate(g, 10.3, Y(10.3, 0.4), 0.4, 0.8, 0.3);
+    rug(g, 8.9, Y(8.9, -0.6), -0.6, 0.9, 0.7, 0x8a5a3a, 0xc9874a);
+  });
+  solidAt(10.2, -2.2, 0.9); solidAt(8.0, -2.4, 0.5);
+  // Деси: a dress form, a fabric table and a cosy rug
+  room((g, Y) => {
+    decoDressForm(g, -6.2, Y(-6.2, 6.2), 6.2, 0xffa6c8); decoDressForm(g, -5.3, Y(-5.3, 6.4), 6.4, 0x8fd0f0);
+    decoTable(g, -3.9, Y(-3.9, 5.9), 5.9, Math.PI / 2, 'cloth');
+    rug(g, -5.0, Y(-5.0, 4.6), 4.6, 1.1, 0.8, 0xb38ad6, 0xfff1a6);
+  });
+  solidAt(-6.2, 6.2, 0.45); solidAt(-5.3, 6.4, 0.45); solidAt(-3.9, 5.9, 0.6);
+  // Тошо: a workbench, a stack of planks and a sawhorse
+  room((g, Y) => {
+    decoTable(g, 4.4, Y(4.4, 8.2), 8.2, 0, null); tbox(0.5, 0.12, 0.2, 4.1, Y(4.4, 8.2) + 0.95, 8.2, M.iron, g);
+    for (let k = 0; k < 5; k++) tbox(1.6, 0.1, 0.32, 7.6, Y(7.6, 8.3) + 0.05 + k * 0.11, 8.3 + (k % 2) * 0.05, M.plank, g);
+    decoSawhorse(g, 7.4, Y(7.4, 6.6), 6.6, 0.3); rug(g, 5.6, Y(5.6, 6.6), 6.6, 0.9, 0.6, 0x86c86a, 0xfff4e6);
+  });
+  solidAt(4.4, 8.2, 0.7); solidAt(7.6, 8.3, 0.8);
+}
+// ---------------- village ----------------
+function buildVillage() {
+  // Баба Роза's cottage: 2 x 2 cells, door facing the square
+  for (const [i, j] of [[-3, -2], [-2, -2], [-3, -3], [-2, -3]]) makePiece('floor', i, j, 0, false);
+  makePiece('door', -3, -2, 0, false); makePiece('window', -2, -2, 0, false);
+  makePiece('wall', -3, -3, 2, false); makePiece('window', -2, -3, 2, false);
+  makePiece('wall', -3, -2, 3, false); makePiece('wall', -3, -3, 3, false); makePiece('window', -2, -2, 1, false); makePiece('wall', -2, -3, 1, false);
+  for (const [i, j] of [[-3, -2], [-2, -2], [-3, -3], [-2, -3]]) makePiece('roof', i, j, 1, false);
+  // her garden and fire
+  const b1 = makePiece('bed', 1, -3, 0, false), b2 = makePiece('bed', 2, -3, 0, false);
+  b1.crop = { stage: 3, t: 0, watered: true }; b2.crop = { stage: 2, t: 0, watered: false }; setCrop(b1); setCrop(b2);
+  for (const [i, j, r] of [[1, -3, 2], [2, -3, 2], [2, -3, 1], [1, -3, 3]]) makePiece('fence', i, j, r, false);
+  const f = makePiece('fire', 0, 1, 0, false); lightFire(f, true);
+  makePiece('lamp', -4, -1, 0, false); makePiece('lamp', -1, -1, 0, false);
+  for (const [i, j] of [[0, 0], [0, -1], [-1, 0], [1, 0], [0, 2], [0, 3]]) makePiece('path', i, j, 0, false);
+  npc.pos.set(-4.6, groundAt(-4.6, -2.6, 9), -1.7); npc.home = 0.4;
+  // the craftsfolk lane
+  const cottage = (i0, j0, w, d, door, rr) => {
+    for (let i = i0; i < i0 + w; i++) for (let j = j0; j < j0 + d; j++) makePiece('floor', i, j, 0, false);
+    const edges = [];
+    for (let i = i0; i < i0 + w; i++) edges.push([i, j0, 2], [i, j0 + d - 1, 0]);
+    for (let j = j0; j < j0 + d; j++) edges.push([i0, j, 3], [i0 + w - 1, j, 1]);
+    for (const [i, j, r] of edges) makePiece(i === door[0] && j === door[1] && r === door[2] ? 'door' : (i + j + r) % 2 ? 'window' : 'wall', i, j, r, false);
+    for (let i = i0; i < i0 + w; i++) for (let j = j0; j < j0 + d; j++) makePiece('roof', i, j, rr, false);
+  };
+  cottage(4, -1, 2, 2, [4, 0, 3], 0);     // Мирко's smithy
+  cottage(-3, 2, 2, 2, [-2, 2, 2], 1);    // Деси's tailor shop
+  cottage(2, 3, 3, 2, [3, 3, 2], 1);      // Тошо's carpentry
+  for (const [i, j] of [[2, 0], [3, 0], [-3, -1], [-2, -1], [-2, 0], [-2, 1], [1, 2], [2, 2], [3, 2], [0, -2]]) makePiece('path', i, j, 0, false);
+  buildLane();
+  interiors();
+}
+
+// ---------------- loading ----------------
+const loader = new GLTFLoader();
+const prog = { a: 0, c: 0, b: 0 };
+const showProg = () => { const el = $('loadp'); if (el) el.textContent = `${Math.round((prog.b * 0.25 + prog.a * 0.25 + prog.c * 0.5) * 100)}%`; };
+const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 4611634 };
+async function loadJSON(url, k = 'c') {
+  const r = await fetch(url); const n = +r.headers.get('content-length') || sizes[url] || 4000000;
+  const rd = r.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; prog[k] = Math.min(1, got / n); showProg(); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+async function loadModel(url) {
+  const g = await loadJSON(url, 'a');
+  const raw = atob(g.buffers[0].uri.split(',')[1]); delete g.buffers[0].uri;
+  const bin = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  const js = new TextEncoder().encode(JSON.stringify(g)), jl = (js.length + 3) & ~3, bl = (bin.length + 3) & ~3;
+  const out = new Uint8Array(28 + jl + bl), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(js, 20);
+  dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); out.set(bin, 28 + jl);
+  return new Promise((res, rej) => loader.parse(out.buffer, '', res, rej));
+}
+// downloads start before the world is built, and the bar moves while it builds
+const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json')]);
+const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
+await buildStep(0.05);
+genNature();
+await buildStep(0.45);
+const RS = [['water', LAKE.x - 9, LAKE.z + 12], ['growth', -38, 34], ['earth', 30, 42], ['fire', -50, -38]];
+{ let best = [0, 0, -99]; for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) { const h = terrainH(x, z); if (h > best[2] && Math.hypot(x, z) > 30) best = [x, z, h]; } RS.push(['wind', best[0], best[1]]); }
+for (const [r, x, z] of RS) makeRunestone(r, x, z);
+makeTreasures();
+await buildStep(0.65);
+buildVillage();
+await buildStep(1);
+
+assetsP.then(async ([hero, mine]) => {
+  const model = hero.scene;
+  const clips = mine.clips.map((j) => { j.uuid = THREE.MathUtils.generateUUID(); return THREE.AnimationClip.parse(j); });
+  const npcModel = skClone(model);
+  model.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat(...HERO_LOOK); HERO_MESH.push(o); } });
+  { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
+  anchor.add(model);
+  handBone = model.getObjectByName('hand_r'); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
+  mixer = new THREE.AnimationMixer(model);
+  for (const c of clips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }
+  const hm = toon(0xe8562a);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12), hm); cap.scale.set(1, 0.9, 1.08); cap.castShadow = true; scene.add(cap);
+  hair = [cap];
+  for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.06 - i * 0.008, 12, 8), hm); s.castShadow = true; scene.add(s); hair.push({ mesh: s, p: new V3(), q: new V3() }); }
+  // Баба Роза
+  npcModel.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat('0.72,0.6,0.92', '0.35,0.25,0.22', '0.98,0.8,0.68', '0.95,0.95,0.95'); } });
+  { const sk = []; npcModel.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
+  const ng = new THREE.Group(); ng.add(npcModel); ng.scale.setScalar(0.93); ng.position.copy(npc.pos); scene.add(ng);
+  npc.g = ng; npc.mixer = new THREE.AnimationMixer(npcModel);
+  for (const c of clips) npc.acts[c.name] = npc.mixer.clipAction(c);
+  const nh = npcModel.getObjectByName('Head');
+  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10), toon(0xe6e6ee)); bun.scale.set(1, 0.92, 1.08); bun.position.set(0, 0.12, -0.01); nh.add(bun);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), toon(0xe6e6ee)); knot.position.set(0, 0.2, -0.1); nh.add(knot);
+  const shawl = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 6, 16), toon(0xff8fb0)); shawl.rotation.x = Math.PI / 2; const neck = npcModel.getObjectByName('neck_01'); neck.add(shawl);
+  npc.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: 0xffd65a })); ng.add(npc.marker);
+  npc.yaw = npc.home; ng.rotation.y = npc.yaw;
+  CRAFT.spawn(model, clips);
+  $('mute').textContent = SFX.muted ? '🔇' : '🔊';
+  $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
+  loadSave(); CRAFT.dress();
+  if (!QUESTS[qi]?.started && qi === 0) toast('Добре дошла в долината!', TOUCH ? 'иди при Баба Роза и натисни Действие' : 'иди при Баба Роза и натисни E');
+  renderInv(); renderQuest(); renderBook();
+  P.pos.y = groundAt(P.pos.x, P.pos.z, 99); P.state = 'play';
+  play('Idle_Loop');
+  { const hid = []; scene.traverse((o) => { if (!o.visible && (o.isMesh || o.isGroup)) { hid.push(o); o.visible = true; } });   // build every shader now, not mid-fight
+    try { $('loadp').textContent = '…'; await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
+    for (const o of hid) o.visible = false; }
+  $('load').remove();
+  requestAnimationFrame(loop);
+}).catch((e) => { $('load').textContent = 'Грешка при зареждане: ' + e.message; console.error(e); });
+
+
+// ---------------- adventure: hearts, weapons, shadows to fight, side missions, places, map ----------------
+const ADV = (() => {
+  const S = { hp: 5, max: 5, owned: [], eq: null, kills: 0, big: 0, fireKills: 0, visited: [], done: [], seenZone: false };
+  const WEAP = {
+    sword: { name: 'Дървен меч', icon: '🗡️', cost: { wood: 4 }, dmg: 1, range: 2.5, col: 0xfff3c4, desc: 'удар отблизо' },
+    bow: { name: 'Лък', icon: '🏹', cost: { wood: 5, flowers: 2 }, dmg: 1.2, range: 24, col: 0xffe08a, desc: 'стреля надалеч' },
+    staff: { name: 'Жезъл на светулките', icon: '🪄', cost: { wood: 3, glass: 1, shard: 3 }, dmg: 0.9, range: 20, col: 0xb6f0ff, desc: 'магиите стават по-силни, пуска светулка' },
+    crystal: { name: 'Кристален меч', icon: '⚔️', cost: { stone: 3, glass: 1, shard: 5 }, dmg: 2.6, range: 2.9, col: 0xc59bff, desc: 'най-силният удар' },
+  };
+  const FIST = { name: 'Юмруци', icon: '👊', dmg: 0.8, range: 2.0, col: 0xffe6c4 };
+  const PLACES = [
+    { k: 'village', name: 'Селото', x: 0, z: 0, r: 14 },
+    { k: 'lake', name: 'Езерото', x: LAKE.x, z: LAKE.z, r: 16 },
+    { k: 'peak', name: 'Най-високият хълм', x: -66, z: -14, r: 9 },
+    { k: 'beach', name: 'Южният плаж', x: 0, z: 70, r: 10 },
+    { k: 'shadow', name: 'Сенчестите хълмове', x: SHADOWZ.x, z: SHADOWZ.z, r: SHADOWZ.r },
+  ];
+  const owned = (k) => S.owned.includes(k);
+  const MISSIONS = [
+    { k: 'arm', title: 'Първото оръжие', text: 'Изкови си оръжие при ковача Мирко (на изток от площада).', need: () => S.owned.length >= 1, prog: () => `${Math.min(S.owned.length, 1)}/1`, reward: { seeds: 2, wood: 3 } },
+    { k: 'map', title: 'Картографка', text: 'Посети 4 места от картата.', need: () => S.visited.length >= 4, prog: () => `${Math.min(S.visited.length, 4)}/4`, reward: { glass: 1 }, where: () => PLACES.find((p) => !S.visited.includes(p.k)) },
+    { k: 'zone', title: 'Сенчестите хълмове', text: 'Иди до Сенчестите хълмове на запад. Там сенките не спят дори денем.', need: () => S.visited.includes('shadow'), prog: () => S.visited.includes('shadow') ? '1/1' : '0/1', reward: { shard: 2 }, where: () => PLACES[4] },
+    { k: 'hunt', title: 'Лов на сенки', text: 'Победи 5 сенки. Нощем излизат и извън хълмовете.', need: () => S.kills >= 5, prog: () => `${Math.min(S.kills, 5)}/5`, reward: { shard: 2, berries: 4 } },
+    { k: 'fire', title: 'Огън срещу мрака', text: 'Победи 3 сенки с огнена магия.', need: () => S.fireKills >= 3, prog: () => `${Math.min(S.fireKills, 3)}/3`, reward: { glass: 2 } },
+    { k: 'crystal', title: 'Кристален меч', text: 'Събери сенчести кристали 🔮 и изкови Кристален меч.', need: () => owned('crystal'), prog: () => owned('crystal') ? '1/1' : `🔮 ${inv.shard || 0}/5`, reward: { clay: 3 } },
+    { k: 'pet', title: 'Пухкав приятел', text: 'Опитоми някое от пухкавите същества: приближи се бавно, нахрани го и стой мирно. Виж 🐾.', need: () => Object.entries(S.pets || {}).some(([k, p]) => (p.kind || k) !== 'deer'), prog: () => Object.entries(S.pets || {}).some(([k, p]) => (p.kind || k) !== 'deer') ? '1/1' : '0/1', reward: { seeds: 3 } },
+    { k: 'ride', title: 'Облачна езда', text: 'Опитоми облачен елен и го язди 300 м.', need: () => (S.rode || 0) >= 300, prog: () => `${Math.min(300, Math.round(S.rode || 0))}/300 м`, reward: { glass: 2, shard: 2 } },
+    { k: 'big', title: 'Голямата сянка', text: 'В Сенчестите хълмове живее Голяма сянка. Победи я.', need: () => S.big >= 1, prog: () => `${Math.min(S.big, 1)}/1`, reward: { shard: 4, pumpkin: 2 }, where: () => PLACES[4] },
+  ];
+  const isDone = (m) => S.done.includes(m.k);
+  const inZone = (x, z, pad = 0) => Math.hypot(x - SHADOWZ.x, z - SHADOWZ.z) < SHADOWZ.r + pad;
+
+  // ---- hearts ----
+  let invul = 0, calm = 0;
+  function renderHearts() { const h = $('hearts'); if (h) h.innerHTML = Array.from({ length: S.max }, (_, i) => `<i class="${i < S.hp ? '' : 'e'}">${i < S.hp ? '❤️' : '🤍'}</i>`).join(''); }
+  function hurt(n, from) {
+    if (invul > 0 || P.state === 'load') return;
+    if (!P.ride && !P.swim && !P.act) startAct('Hit_Chest', 0.35, { speed: 1 });
+    S.hp = Math.max(0, S.hp - n); invul = 1.1; calm = 0; renderHearts();
+    const d = new V3(P.pos.x - from.x, 0, P.pos.z - from.z).normalize(); P.vel.x = d.x * 7; P.vel.z = d.z * 7; P.vel.y = 4; P.air = true;
+    shake(0.35); flash(P.pos, 0x8a5cff, 14); SFX.play('no'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0xff6b8a, 10, { up: 1, speed: 3, life: 0.5, add: true });
+    $('hurt').classList.remove('on'); void $('hurt').offsetWidth; $('hurt').classList.add('on');
+    if (S.hp <= 0) faint();
+  }
+  function faint() {
+    toast('Баба Роза те намери', 'и те доведе да си починеш в селото');
+    P.pos.set(npc.pos.x + 1.5, terrainH(npc.pos.x + 1.5, npc.pos.z + 3) + 1.5, npc.pos.z + 3); P.vel.set(0, 0, 0);
+    S.hp = S.max; renderHearts(); for (const e of foes) if (!e.dummy) e.hp = 0, e.gone = true; save();
+  }
+
+  // ---- weapon in her hand ----
+  let held = null, heldK = null;
+  function makeHeld(k) {
+    const g = new THREE.Group();
+    const m = (c, e = 0) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad, emissive: e ? c : 0x000000, emissiveIntensity: e });
+    if (k === 'sword' || k === 'crystal') {
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.78, 0.025), m(k === 'crystal' ? 0xb98cff : 0xd9a86a, k === 'crystal' ? 0.55 : 0)); bl.position.y = 0.5;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), bl.material); tip.position.y = 0.96; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.35;
+      const gd = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.06), m(0x7a5230)); gd.position.y = 0.1;
+      const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 6), m(0x5a3a22));
+      g.add(bl, tip, gd, hd); g.rotation.x = Math.PI / 2;
+    } else if (k === 'bow') {
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.022, 6, 18, Math.PI * 0.9), m(0x9a6a3a)); arc.rotation.z = Math.PI / 2 - Math.PI * 0.45; arc.position.x = -0.12;
+      const str = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.82, 4), m(0xffffff, 0.3)); str.position.x = -0.12 + Math.cos(Math.PI * 0.45) * 0.42 * 0.16;
+      g.add(arc, str); g.rotation.x = Math.PI / 2;
+    } else {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.2, 6), m(0x8a5a32)); st.position.y = 0.35;
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), m(0x9ff0ff, 0.9)); gem.position.y = 1.0;
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x9ff0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(0.5); gl.position.y = 1.0;
+      g.add(st, gem, gl); g.rotation.x = Math.PI / 2;
+    }
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    return g;
+  }
+  function updateHeld() {
+    if (!handBone) return;
+    if (heldK !== S.eq) { if (held) held.parent?.remove(held); held = S.eq ? makeHeld(S.eq) : null; heldK = S.eq; if (held) { handBone.add(held); const ws = new V3(); handBone.getWorldScale(ws); held.scale.setScalar(1 / (ws.x || 1)); } }
+    if (held) held.visible = !P.swim;
+    document.body.classList.toggle('armed', !!S.eq);
+  }
+
+  // ---- shadows ----
+  const foes = [];
+  const foeMat = new THREE.MeshToonMaterial({ color: 0x3b2a63, gradientMap: grad, emissive: 0x24104a, emissiveIntensity: 0.5 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfff1a6 });
+  const bodyGeo = new THREE.SphereGeometry(0.5, 16, 12), eyeGeo = new THREE.SphereGeometry(0.1, 10, 8);
+  function spawnFoe(x, z, big = false) {
+    const g = new THREE.Group(), body = new THREE.Mesh(bodyGeo, foeMat.clone()); body.castShadow = true; body.position.y = 0.42; body.scale.set(1, 0.82, 1);
+    for (const s of [-1, 1]) { const e = new THREE.Mesh(eyeGeo, eyeMat); e.position.set(s * 0.17, 0.55, 0.4); e.scale.set(1, 1.5, 0.6); g.add(e); }
+    const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x7a3cff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); aura.scale.setScalar(2.2); aura.position.y = 0.4;
+    g.add(body, aura); const sc = big ? 2.3 : 0.8 + rnd() * 0.35; g.scale.setScalar(0.01); scene.add(g);
+    const e = { g, body, aura, x, z, y: terrainH(x, z), vy: 0, hp: big ? 9 : 3, max: big ? 9 : 3, big, sc, born: 0, t: rnd() * 6, hit: 0, stun: 0, slow: 0, root: 0, kb: new V3(), cd: 0, wander: rnd() * 6.28, gone: false };
+    foes.push(e); burst(new V3(x, e.y + 0.6, z), 0x7a3cff, 12, { up: 1.4, speed: 2, life: 0.8, add: true }); return e;
+  }
+  function damage(e, n, from, kind, src) {
+    if (e.hp <= 0 && !e.dummy) return;
+    if (src) n *= SYS.dmgMul(src);
+    if (e.dummy) {   // training targets: they wobble and flash, never break, never hit back
+      e.hit = 0.2; e.wob = 1; e.mat.emissive.setHex(0xffffff); e.mat.emissiveIntensity = 0.7;
+      burst(new V3(e.x, e.y + e.hy, e.z), e.dummy === 'crystal' ? [0xb18cff, 0xffffff] : e.dummy === 'target' ? [0xffffff, 0xe94b4b] : [0xf2d27a, 0xc99a3a], 8, { up: 1.5, speed: 3, life: 0.5, add: e.dummy === 'crystal' });
+      SFX.play(e.dummy === 'crystal' ? 'discover' : 'chop', new V3(e.x, e.y, e.z));
+      SYS.onHit(src || kind, n, e); return;
+    }
+    e.hp -= n; e.hit = 0.18; e.body.material.emissive.setHex(0xffffff); e.body.material.emissiveIntensity = 1.2;
+    const d = new V3(e.x - from.x, 0, e.z - from.z); if (d.lengthSq() < 1e-4) d.set(rnd() - 0.5, 0, rnd() - 0.5); d.normalize(); e.kb.copy(d).multiplyScalar(e.big ? 4 : 9); e.vy = e.big ? 2 : 5;
+    burst(new V3(e.x, e.y + 0.6 * e.sc, e.z), 0xb38cff, 8, { up: 1, speed: 3, life: 0.45, add: true });
+    SFX.play('mine', new V3(e.x, e.y, e.z));
+    if (src) SYS.onHit(src, n, e);
+    if (e.hp <= 0) kill(e, kind);
+  }
+  function addDummy(kind, x, z, g, mesh, hy) {
+    const y = terrainH(x, z); g.position.set(x, y, z);
+    const mat = Array.isArray(mesh.material) ? mesh.material[1] : mesh.material;
+    const e = { dummy: kind, g, body: mesh, mat, x, z, y, hy, sc: hy / 0.45, hp: 99, max: 99, big: false, t: rnd() * 6, hit: 0, wob: 0, stun: 0, slow: 0, root: 0, kb: new V3(), cd: 0, vy: 0, gone: false, baseE: 0, baseEI: 0 };
+    foes.push(e); addNode({ type: 'deco', x, z, y, r: 0.35, solid: true }); return e;
+  }
+  function tickDummy(e, dt) {
+    e.t += dt; e.stun = e.slow = e.root = 0; e.kb.set(0, 0, 0);
+    if (e.hit > 0) { e.hit -= dt; if (e.hit <= 0) { e.mat.emissive.setHex(e.baseE); e.mat.emissiveIntensity = e.baseEI; } }
+    e.wob = Math.max(0, e.wob - dt * 2.5); e.g.rotation.x = Math.sin(e.t * 22) * 0.14 * e.wob;
+    if (e.dummy === 'crystal') { e.body.rotation.y += dt * 1.2; e.body.position.y = 1.7 + Math.sin(e.t * 2) * 0.12; }
+  }
+  function kill(e, kind) {
+    e.gone = true; S.kills++; SYS.gain(e.big ? 30 : 6); if (e.big) S.big++; if (kind === 'fire') S.fireKills++;
+    const p = new V3(e.x, e.y + 0.6 * e.sc, e.z);
+    burst(p, 0x7a3cff, e.big ? 40 : 18, { up: 2, speed: 5, life: 0.9, add: true }); burst(p, 0xfff1a6, 6, { up: 2, speed: 3, life: 0.7, add: true });
+    shockRing(new V3(e.x, e.y, e.z), 0xa77bff, e.big ? 5 : 2.4, 0.5); SFX.play('crumble', p); if (e.big) { shake(0.4); flash(p, 0xa77bff, 20); }
+    const n = e.big ? 4 : 1; give('shard', n); toast(`+${n} 🔮`, e.big ? 'Голямата сянка изчезна!' : 'сенчест кристал'); checkMissions(); save();
+  }
+  let spawnT = 0;
+  function updateFoes(dt) {
+    const px = P.pos.x, pz = P.pos.z, nearZone = inZone(px, pz, 22), night = W.night > 0.5, villageR = Math.hypot(px, pz);
+    spawnT -= dt;
+    if (spawnT <= 0) {
+      spawnT = 2.2;
+      const alive = foes.filter((e) => !e.gone && !e.dummy).length, want = nearZone ? 5 : night && villageR > 22 ? 3 : 0;
+      if (alive < want) for (let tries = 0; tries < 8; tries++) {
+        const a = rnd() * 6.283, r = 15 + rnd() * 10, x = nearZone ? SHADOWZ.x + Math.cos(a) * rnd() * SHADOWZ.r : px + Math.cos(a) * r, z = nearZone ? SHADOWZ.z + Math.sin(a) * rnd() * SHADOWZ.r : pz + Math.sin(a) * r;
+        if (Math.hypot(x - px, z - pz) < 10 || Math.hypot(x, z) < 26 || terrainH(x, z) < 0.6) continue;
+        const big = nearZone && !foes.some((f) => f.big && !f.gone) && S.big < 1 + Math.floor(S.kills / 12) && rnd() < 0.35;
+        spawnFoe(x, z, big); break;
+      }
+    }
+    for (let k = foes.length - 1; k >= 0; k--) {
+      const e = foes[k];
+      if (e.dummy) { tickDummy(e, dt); continue; }
+      const dP = Math.hypot(px - e.x, pz - e.z);
+      if (!e.gone && (dP > 60 || (!night && !inZone(e.x, e.z, 8) && dP > 6))) { e.gone = true; burst(new V3(e.x, e.y + 0.5, e.z), 0x7a3cff, 8, { up: 1, life: 0.6, add: true }); }
+      if (e.gone) { e.g.scale.multiplyScalar(Math.pow(0.002, dt)); if (e.g.scale.x < 0.03) { scene.remove(e.g); e.body.material.dispose(); e.aura.material.dispose(); foes.splice(k, 1); } else e.g.position.y += dt * 1.5; continue; }
+      e.born = Math.min(1, e.born + dt * 2); e.t += dt; e.cd -= dt; e.stun -= dt; e.slow -= dt; e.root -= dt;
+      if (e.hit > 0) { e.hit -= dt; if (e.hit <= 0) { e.body.material.emissive.setHex(0x24104a); e.body.material.emissiveIntensity = 0.5; } }
+      let vx = 0, vz = 0; const sp = (e.big ? 2.2 : 3.1) * (e.slow > 0 ? 0.4 : 1);
+      const chase = dP < (e.big ? 20 : 14) && Math.hypot(px, pz) > 20 && P.state !== 'load';
+      if (e.stun <= 0 && e.root <= 0) {
+        if (chase) { vx = (px - e.x) / dP * sp; vz = (pz - e.z) / dP * sp; }
+        else { e.wander += (rnd() - 0.5) * dt * 2; vx = Math.cos(e.wander) * sp * 0.35; vz = Math.sin(e.wander) * sp * 0.35; }
+      }
+      e.kb.multiplyScalar(Math.pow(0.02, dt));
+      let nx = e.x + (vx + e.kb.x) * dt, nz = e.z + (vz + e.kb.z) * dt;
+      if (terrainH(nx, nz) < 0.4 || Math.hypot(nx, nz) < 20) { nx = e.x; nz = e.z; e.wander += Math.PI; }
+      e.x = nx; e.z = nz;
+      const gy = terrainH(e.x, e.z), hop = e.stun > 0 || e.root > 0 ? 0 : Math.abs(Math.sin(e.t * (e.big ? 4 : 6.5))) * (chase ? 0.45 : 0.2);
+      e.vy -= 18 * dt; e.y = Math.max(gy, e.y + e.vy * dt); if (e.y <= gy) e.vy = 0;
+      e.g.position.set(e.x, e.y + hop * e.sc, e.z); e.g.scale.setScalar(e.sc * e.born * (1 + (e.hit > 0 ? 0.15 : 0)));
+      e.body.scale.set(1 + hop * 0.25, 0.82 - hop * 0.3, 1 + hop * 0.25);
+      if (dP > 0.01) e.g.rotation.y = Math.atan2(px - e.x, pz - e.z);
+      e.aura.material.opacity = 0.35 + Math.sin(e.t * 3) * 0.15 + (e.root > 0 ? 0 : 0);
+      if (e.root > 0 && rnd() < dt * 6) burst(new V3(e.x, e.y + 0.2, e.z), 0x7ee06a, 1, { up: 1, life: 0.6 });
+      if (e.slow > 0 && rnd() < dt * 6) burst(new V3(e.x, e.y + 0.6, e.z), 0x4cc9ff, 1, { up: 0.5, life: 0.5, add: true });
+      if (rnd() < dt * 3) burst(new V3(e.x + (rnd() - 0.5) * 0.6 * e.sc, e.y + 0.8 * e.sc, e.z + (rnd() - 0.5) * 0.6 * e.sc), 0x6a3cff, 1, { up: 0.6, life: 0.9, g: -0.5, add: true, size: 0.6 });
+      const reach = 0.55 * e.sc + 0.45;
+      if (dP < reach && Math.abs(P.pos.y - e.y) < 1.6 && e.cd <= 0 && e.stun <= 0) { e.cd = 1.2; hurt(e.big ? 2 : 1, e); }
+    }
+  }
+
+  // ---- attacks ----
+  const shots = [];
+  const wrongDummy = (e) => { const k = e.dummy && typeof SYS !== 'undefined' ? SYS.drillKind() : null; return !!k && e.dummy !== k; };
+  function nearestFoe(maxD, cone = 1.2) {
+    let best = null, bd = maxD;
+    for (const e of foes) { if (e.gone || wrongDummy(e)) continue; const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); if (d > bd) continue; const a = Math.abs(angDiff(Math.atan2(e.x - P.pos.x, e.z - P.pos.z), P.yaw)); if (d > 3 && a > cone) continue; best = e; bd = d; }
+    return best;
+  }
+  function slash(col, big) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.9, big ? 2.6 : 2.2, 26, 1, -1.1, 2.2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    m.userData.temp = true; m.rotation.x = -Math.PI / 2; const holder = new THREE.Group(); holder.add(m); holder.position.copy(P.pos).add(new V3(0, 1.0, 0)); holder.rotation.y = P.yaw - Math.PI / 2; holder.position.addScaledVector(fwdOf(P.yaw), 0.25); holder.userData.temp = true;   // the arc sweeps in front of her
+    addFx(holder, 0.28, (o, u) => { m.material.opacity = 0.85 * (1 - u); m.rotation.z = -0.8 + u * 1.6; o.scale.setScalar(0.8 + u * 0.4); });
+  }
+  // the shadow (or training target) she means: near the pointer, else in front of her, else close by
+  function aimFoe(maxD, nearP) {
+    let best = null, bs = 1e9;
+    for (const e of foes) {
+      if (e.gone || wrongDummy(e)) continue;
+      const dx = e.x - P.pos.x, dz = e.z - P.pos.z, d = Math.hypot(dx, dz); if (d > maxD) continue;
+      const a = Math.abs(angDiff(Math.atan2(dx, dz), P.yaw)); let s;
+      if (nearP) { const q = Math.hypot(e.x - nearP.x, e.z - nearP.z); if (q > 3.2) continue; s = q * 3 + d * 0.2; }
+      else { if (d > 10 && a > 1.0) continue; s = d + a * 4; }
+      if (s < bs) { bs = s; best = e; }
+    }
+    if (!best && nearP && TOUCH) return aimFoe(maxD, null);
+    return best;
+  }
+  const foeAim = (e) => new V3(e.x, e.y + (e.dummy ? e.hy : 0.45 * e.sc), e.z);
+  let combo = 0, lastAtk = -9, buffered = 0;
+  function attack() {
+    if (BM.on || P.swim) return;
+    if (P.act || P.cd > 0) { if (!P.act || P.act.atk) buffered = 0.7; return; }
+    buffered = 0;
+    const k = S.eq || 'fist', w = k === 'fist' ? FIST : WEAP[k], ranged = k === 'bow' || k === 'staff', gm = k === 'fist' ? 1 : CRAFT.gearMul(k);
+    const pov = CAM.mode === 'first' && ptr.ok, pf = pov && ptr.foe && !ptr.foe.gone && Math.hypot(ptr.foe.x - P.pos.x, ptr.foe.z - P.pos.z) < (ranged ? w.range : 5.5) ? ptr.foe : null;
+    const tgt = pf || (ranged ? aimFoe(w.range, pov ? ptr.p : null) || (pov ? null : nearestFoe(w.range)) : nearestFoe(P.ride ? 4 : 5.5, pov ? 0.6 : 1.6));
+    const face = tgt ? Math.atan2(tgt.x - P.pos.x, tgt.z - P.pos.z) : P.yaw;
+    if (typeof PETS !== 'undefined') PETS.scare(P.pos, 6);
+    const now = clock; combo = now - lastAtk < 1.1 ? (combo + 1) % 3 : 0; lastAtk = now;
+    if (!ranged) {
+      const fist = k === 'fist', fin = combo === 2;
+      const [an, dur, at, sp] = fist ? (combo === 1 ? ['Punch_Cross', 0.62, 0.42, 1.6] : fin ? ['Melee_Hook', 0.55, 0.36, 1.8] : ['Punch_Jab', 0.5, 0.42, 1.7])
+        : fin ? ['Sword_Attack', 0.85, 0.42, 1.8] : combo === 1 ? ['Sword_Regular_B', 0.5, 0.5, 1.05] : ['Sword_Regular_A', 0.45, 0.5, 1.0];
+      const reachB = P.ride ? 1.2 : 0;
+      startAct(an, dur, { at, speed: sp, face, atk: true, hit: () => {
+        if (tgt && !tgt.gone && !P.ride) {   // step in: a short dash so the blow lands
+          const dx = tgt.x - P.pos.x, dz = tgt.z - P.pos.z, d = Math.hypot(dx, dz), want = w.range * 0.75 + 0.3 * tgt.sc;
+          if (d > want) { const m = Math.min(d - want, 2.4); P.pos.x += dx / d * m; P.pos.z += dz / d * m; P.pos.y = Math.max(P.pos.y, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5)); burst(P.pos.clone().add(new V3(0, 0.6, 0)), 0xffffff, 6, { up: 0.3, speed: 2, life: 0.3, add: true }); }
+          P.yaw = Math.atan2(tgt.x - P.pos.x, tgt.z - P.pos.z);
+        }
+        slash(w.col, k === 'crystal' || (fin && !fist)); SFX.play('throw');
+        const f = fwdOf(P.yaw); let n = 0;
+        for (const e of foes) { if (e.gone || wrongDummy(e)) continue; const dx = e.x - P.pos.x, dz = e.z - P.pos.z, d = Math.hypot(dx, dz); if (d < w.range + reachB + 0.4 * e.sc && (e === tgt || (dx * f.x + dz * f.z) / (d || 1) > (fist ? 0.2 : -0.2))) { damage(e, w.dmg * gm * (fin ? 1.5 : 1), P.pos, 'melee', fist ? 'fist' : 'sword'); n++; } }
+        if (n) { shake(0.12); flash(P.pos.clone().addScaledVector(f, 1.5), w.col, 8); }
+        if (k === 'crystal') burst(P.pos.clone().add(new V3(0, 1, 0)).addScaledVector(f, 1.4), 0xc59bff, 10, { up: 0.6, speed: 3, life: 0.4, add: true });
+      } });
+    } else {
+      startAct('Spell_Simple_Shoot', 0.6, { at: 0.45, speed: 0.9, face, atk: true, hit: () => {
+        const from = P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 0.5), to = tgt ? foeAim(tgt) : CAM.mode === 'first' && ptr.ok ? ptr.p.clone() : from.clone().addScaledVector(fwdOf(P.yaw), 20).setY(from.y - 1);
+        const v = to.clone().sub(from).normalize().multiplyScalar(k === 'bow' ? 30 : 16);
+        if (k === 'bow' && tgt) v.y += 6 * (to.distanceTo(from) / 30) / 2;   // lift for the arrow's drop
+        let m;
+        if (k === 'bow') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4), new THREE.MeshBasicMaterial({ color: 0xffe9b0 })); m.geometry.rotateX(Math.PI / 2); m.userData.temp = true; m.lookAt(v); }
+        else { m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb6f0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(0.8); }
+        m.position.copy(from); scene.add(m); shots.push({ m, v, t: 0, tgt, dmg: w.dmg * gm, bow: k === 'bow', src: k });
+        SFX.play(k === 'bow' ? 'throw' : 'charge');
+      } });
+    }
+    P.cd = 0.15;
+  }
+  function updateShots(dt) {
+    for (let k = shots.length - 1; k >= 0; k--) {
+      const s = shots[k]; s.t += dt;
+      if (s.tgt && !s.tgt.gone) { const want = foeAim(s.tgt).sub(s.m.position).normalize().multiplyScalar(s.bow ? 30 : 16); s.v.lerp(want, Math.min(1, (s.bow ? 3 : 5) * dt)); }   // arrows curve gently onto the target too
+      else if (s.bow) s.v.y -= 6 * dt;
+      const prev = s.m.position.clone();
+      s.m.position.addScaledVector(s.v, dt); if (s.bow) s.m.lookAt(s.m.position.clone().add(s.v));
+      if (!s.bow && rnd() < 0.6) burst(s.m.position, 0xb6f0ff, 1, { up: 0, speed: 0.4, life: 0.35, g: 0, add: true, size: 0.6 });
+      let hit = null; for (const e of foes) { if (e.gone || wrongDummy(e)) continue; const c = new V3(e.x, e.y + 0.45 * e.sc, e.z), seg = s.m.position.clone().sub(prev), L2 = seg.lengthSq() || 1e-6, tt = clamp(c.clone().sub(prev).dot(seg) / L2, 0, 1); if (prev.clone().addScaledVector(seg, tt).distanceTo(c) < 0.55 * e.sc + 0.3) { hit = e; break; } }   // swept test: no tunnelling at low fps
+      const gy = terrainH(s.m.position.x, s.m.position.z);
+      if (hit || s.t > 2.5 || s.m.position.y < gy) {
+        if (hit) damage(hit, s.dmg, s.m.position, 'shot', s.src); else burst(s.m.position, 0xffe9b0, 4, { up: 0.6, life: 0.4 });
+        scene.remove(s.m); s.m.geometry?.dispose?.(); s.m.material.dispose(); shots.splice(k, 1);
+      }
+    }
+  }
+  // spells hurt shadows: fire burns, water slows, growth roots, earth stuns, wind throws
+  function spellHit(runes, p, power) {
+    if (typeof PETS !== 'undefined') PETS.scare(p, 9);
+    const R = (runes.length > 1 ? 4.2 : 3.4) * power, staff = S.eq === 'staff' ? 1.8 : 1;
+    for (const e of foes) {
+      if (e.gone) continue; const d = Math.hypot(e.x - p.x, e.z - p.z); if (d > R + 0.4 * e.sc) continue;
+      if (runes.includes('water')) e.slow = 4; if (runes.includes('growth')) e.root = 3; if (runes.includes('earth')) e.stun = 2;
+      if (runes.includes('wind')) { e.kb.set(e.x - p.x, 0, e.z - p.z).normalize().multiplyScalar(14); e.vy = 8; }
+      const dmg = (runes.includes('fire') ? 2.2 : 1) * power * staff;
+      damage(e, dmg, p, runes.includes('fire') ? 'fire' : 'spell', 'magic');
+    }
+  }
+  const spellPower = () => (S.eq === 'staff' ? 1.3 : 1);
+
+  // ---- missions and places ----
+  function checkMissions() {
+    for (const m of MISSIONS) if (!isDone(m) && m.need()) {
+      S.done.push(m.k); Object.entries(m.reward).forEach(([k, n]) => give(k, n));
+      setTimeout(() => { toast('Мисията е изпълнена!', `${m.title} · ${costText(m.reward)}`); SFX.play('quest'); }, 300);
+    }
+    if (missionsOpen) renderMissions();
+  }
+  let placeT = 0;
+  function checkPlaces(dt) {
+    placeT -= dt; if (placeT > 0) return; placeT = 0.5;
+    for (const pl of PLACES) if (!S.visited.includes(pl.k) && Math.hypot(P.pos.x - pl.x, P.pos.z - pl.z) < pl.r) { S.visited.push(pl.k); toast('Ново място', pl.name); SFX.play('discover'); checkMissions(); save(); }
+    const z = inZone(P.pos.x, P.pos.z); document.body.classList.toggle('inzone', z);
+  }
+  let missionsOpen = false;
+  function renderMissions() {
+    const q = QUESTS[qi];
+    const main = q ? `<li class="main"><b>Баба Роза: ${q.title}</b><span>${q.started ? q.prog?.() || '' : 'говори с нея'}</span></li>` : '';
+    $('mlist').innerHTML = main + MISSIONS.map((m) => `<li class="${isDone(m) ? 'done' : ''}"><b>${isDone(m) ? '✅' : '◻️'} ${m.title}</b><small>${m.text}</small><span>${isDone(m) ? 'готово' : m.prog()} · награда ${costText(m.reward)}</span></li>`).join('');
+  }
+  function openMissions(on) { missionsOpen = on; $('missions').classList.toggle('on', on); if (on) { closeOthers('missions'); renderMissions(); SFX.play('ui'); } }
+
+  // ---- weapons panel ----
+  function renderArms() {
+    $('alist').innerHTML = Object.entries(WEAP).map(([k, w]) => {
+      const o = owned(k), eq = S.eq === k;
+      return `<li class="${eq ? 'eq' : ''}"><span class="ic">${w.icon}</span><div><b>${w.name}</b><small>${w.desc}</small></div>${o ? `<button class="btn ${eq ? 'alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи'}</button>` : `<small class="where">${k === 'bow' || k === 'staff' ? '🪚 направи при дърводелеца Тошо' : '🔨 изкови при ковача Мирко'}<br>${costText(w.cost)}</small>`}</li>`;
+    }).join('');
+    $('alist').querySelectorAll('[data-eq]').forEach((b) => b.onclick = () => { S.eq = S.eq === b.dataset.eq ? null : b.dataset.eq; SFX.play('pick'); renderArms(); save(); });
+    $('alist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { const k = b.dataset.mk, w = WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); S.owned.push(k); S.eq = k; SFX.play('learn'); toast(`${w.icon} ${w.name}`, TOUCH ? 'натисни Удар' : 'натисни G за удар'); magicCircle(P.pos, w.col, 2, 1.2); checkMissions(); renderArms(); save(); });
+  }
+  function openArms(on) { $('arms').classList.toggle('on', on); if (on) { closeOthers('arms'); renderArms(); SFX.play('ui'); } }
+
+  // ---- map ----
+  const MAPW = 180, MAPN = 256, base = document.createElement('canvas'); base.width = base.height = MAPN;
+  {
+    const x = base.getContext('2d'), img = x.createImageData(MAPN, MAPN), c = new THREE.Color();
+    const sea = new THREE.Color(0x3fb4d0), deep = new THREE.Color(0x2a8fb4), sand = new THREE.Color(0xf0d9a0), g1 = new THREE.Color(0x8fd56a), g2 = new THREE.Color(0x4f9e4c), rock = new THREE.Color(0xa7a3b0), snow = new THREE.Color(0xe9eef2), shadow = new THREE.Color(0x5b4a86);
+    for (let j = 0; j < MAPN; j++) for (let i = 0; i < MAPN; i++) {
+      const wx = (i / MAPN - 0.5) * MAPW, wz = (j / MAPN - 0.5) * MAPW, h = terrainH(wx, wz);
+      if (h < WATER) c.copy(sea).lerp(deep, clamp(-h / 5, 0, 1));
+      else if (h < 0.9) c.copy(sand);
+      else { c.copy(g1).lerp(g2, clamp((h - 2) / 9, 0, 1)).lerp(rock, sstep(10, 13, h)); if (h > 13.2) c.lerp(snow, 0.5); }
+      if (h >= WATER) { const sh = terrainH(wx - 1.5, wz - 1.5) - h; c.multiplyScalar(clamp(1 + sh * 0.12, 0.7, 1.2)); }
+      if (h >= WATER && inZone(wx, wz, 2)) c.lerp(shadow, 0.5);
+      const o = (i + j * MAPN) * 4; img.data[o] = c.r * 255; img.data[o + 1] = c.g * 255; img.data[o + 2] = c.b * 255; img.data[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  }
+  const stones = []; for (const a of cells.values()) for (const n of a) if (n.type === 'runestone') stones.push(n);
+  const w2m = (x, z, s) => [(x / MAPW + 0.5) * s, (z / MAPW + 0.5) * s];
+  function drawMarks(cx, s, zoom = 1, ox = 0, oy = 0) {   // ox, oy: map pixel at the canvas centre when zoomed
+    const T = (x, z) => { const [a, b] = w2m(x, z, s * zoom); return [a - ox * zoom + (zoom > 1 ? s / 2 : 0), b - oy * zoom + (zoom > 1 ? s / 2 : 0)]; };
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    const dot = (x, z, col, r) => { const [a, b] = T(x, z); cx.fillStyle = col; cx.beginPath(); cx.arc(a, b, r, 0, 7); cx.fill(); cx.strokeStyle = 'rgba(0,0,0,.45)'; cx.lineWidth = 1.5; cx.stroke(); };
+    const icon = (x, z, ch, sz) => { const [a, b] = T(x, z); cx.font = `${sz}px sans-serif`; cx.fillText(ch, a, b); };
+    // houses
+    for (const p of pieces) if (p.type === 'roof') { const [a, b] = T(p.x ?? p.i * CELL, p.z ?? p.j * CELL); cx.fillStyle = p.mine ? '#ff9a5c' : '#d9643a'; const q = CELL / MAPW * s * zoom; cx.fillRect(a - q / 2, b - q / 2, q, q); }
+    for (const n of stones) { if (learned.has(n.rune)) dot(n.x, n.z, '#' + new THREE.Color(RUNES[n.rune].col).getHexString(), 4 * Math.min(zoom, 2)); else icon(n.x, n.z, '❔', 9 * Math.min(zoom, 1.6)); }
+    for (const t of treasures) if (t.found) icon(t.x, t.z, '💰', 9 * Math.min(zoom, 1.6));
+    icon(npc.pos.x, npc.pos.z, '👵', 11 * Math.min(zoom, 1.4));
+    if (typeof PETS !== 'undefined') for (const [k, c] of Object.entries(PETS.C)) { if (PETS.riding() && c === PETS.mountC()) continue; icon(c.x, c.z, S.pets?.[k] ? c.K.icon : '🐾', 10 * Math.min(zoom, 1.4)); }
+    const m = MISSIONS.find((q) => !isDone(q) && q.where?.()); if (m) { const pl = m.where(); const [a, b] = T(pl.x, pl.z); const pulse = 1 + Math.sin(performance.now() / 250) * 0.25; cx.strokeStyle = '#ffd54a'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(a, b, 7 * pulse * Math.min(zoom, 1.5), 0, 7); cx.stroke(); }
+    if (zoom >= 1.5) for (const e of foes) if (!e.gone && !e.dummy) dot(e.x, e.z, '#7a3cff', e.big ? 4.5 : 2.6);
+    // her arrow
+    const [a, b] = T(P.pos.x, P.pos.z); cx.save(); cx.translate(a, b); cx.rotate(-P.yaw + Math.PI); cx.fillStyle = '#ff5f95'; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(0, -8); cx.lineTo(6, 6); cx.lineTo(0, 3); cx.lineTo(-6, 6); cx.closePath(); cx.fill(); cx.stroke(); cx.restore();
+  }
+  let mapOpen = false;
+  function openMap(on) {
+    mapOpen = on; $('mapp').classList.toggle('on', on);
+    if (on) { closeOthers('mapp'); SFX.play('ui'); $('places').innerHTML = PLACES.map((p) => `<span class="${S.visited.includes(p.k) ? 'v' : ''}">${S.visited.includes(p.k) ? '📍' : '❔'} ${S.visited.includes(p.k) ? p.name : '???'}</span>`).join(''); }
+  }
+  function drawBig() {
+    const c = $('mapc'), cx = c.getContext('2d'), s = c.width;
+    cx.clearRect(0, 0, s, s); cx.imageSmoothingEnabled = true; cx.drawImage(base, 0, 0, s, s);
+    cx.font = 'bold 12px Nunito, sans-serif'; cx.textAlign = 'center';
+    for (const pl of PLACES) { if (!S.visited.includes(pl.k) && pl.k !== 'shadow') continue; const [a, b] = w2m(pl.x, pl.z, s); cx.fillStyle = 'rgba(20,24,44,.7)'; const tw = cx.measureText(pl.name).width + 10; cx.fillRect(a - tw / 2, b + 9, tw, 16); cx.fillStyle = pl.k === 'shadow' ? '#d7b8ff' : '#fff'; cx.fillText(pl.name, a, b + 18); }
+    drawMarks(cx, s);
+    if (typeof GUIDE !== 'undefined' && GUIDE.pin) { const [a, b] = w2m(GUIDE.pin.x, GUIDE.pin.z, s); cx.font = '22px sans-serif'; cx.fillText('📍', a, b); }
+  }
+  let miniT = 0;
+  function drawMini() {
+    const c = $('minic'), cx = c.getContext('2d'), s = c.width, zoom = 3.2;
+    const [mx, my] = w2m(P.pos.x, P.pos.z, s);
+    cx.clearRect(0, 0, s, s); cx.save(); cx.beginPath(); cx.arc(s / 2, s / 2, s / 2 - 1, 0, 7); cx.clip();
+    cx.drawImage(base, s / 2 - mx * zoom, s / 2 - my * zoom, s * zoom, s * zoom);
+    drawMarks(cx, s, zoom, mx, my); cx.restore();
+    cx.strokeStyle = 'rgba(255,255,255,.75)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(s / 2, s / 2, s / 2 - 1, 0, 7); cx.stroke();
+    cx.fillStyle = '#fff'; cx.font = 'bold 10px sans-serif'; cx.fillText('С', s / 2, 8);
+  }
+  function placeSide() { const t = $('title').getBoundingClientRect(); $('side').style.top = (t.bottom + 6) + 'px'; }
+
+  // ---- shadow-hill motes ----
+  const motes = [];
+  for (let k = 0; k < 40; k++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x8a5cff, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); const a = rnd() * 6.28, r = rnd() * SHADOWZ.r; m.position.set(SHADOWZ.x + Math.cos(a) * r, 0, SHADOWZ.z + Math.sin(a) * r); m.userData.ph = rnd() * 6; m.scale.setScalar(0.35 + rnd() * 0.3); scene.add(m); motes.push(m); }
+
+  function update(dt) {
+    if (invul > 0) invul -= dt;
+    calm += dt; if (calm > CRAFT.regen() && S.hp < S.max) { S.hp++; calm = CRAFT.regen() * 2 / 3; renderHearts(); }
+    if (tapped.has('KeyG')) attack();
+    if (buffered > 0) { buffered -= dt; if (!P.act && P.cd <= 0) attack(); }
+    if (tapped.has('KeyM')) openMap(!mapOpen);
+    if (tapped.has('KeyJ')) openMissions(!missionsOpen);
+    if (tapped.has('KeyI')) openArms(!$('arms').classList.contains('on'));
+    if (tapped.has('Escape')) { openMap(false); openMissions(false); openArms(false); }
+    updateHeld(); updateFoes(dt); updateShots(dt); checkPlaces(dt);
+    for (const m of motes) { m.userData.ph += dt; m.position.y = terrainH(m.position.x, m.position.z) + 0.8 + Math.sin(m.userData.ph * 0.7) * 0.6 + 0.6; m.position.x += Math.sin(m.userData.ph * 0.4) * dt * 0.4; }
+    miniT -= dt; if (miniT <= 0) { miniT = 0.12; drawMini(); placeSide(); }
+    if (mapOpen) drawBig();
+  }
+  // ui wiring
+  $('bmap').onclick = () => openMap(!mapOpen); $('minic').onclick = () => openMap(true);
+  $('bmis').onclick = () => openMissions(!missionsOpen); $('barm').onclick = () => openArms(!$('arms').classList.contains('on'));
+  $('mapc').addEventListener('click', (e) => {   // tap the map: the fireflies will lead you there
+    const c = $('mapc'), r = c.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width - 0.5) * MAPW, z = ((e.clientY - r.top) / r.height - 0.5) * MAPW;
+    if (GUIDE.pin && Math.hypot(GUIDE.pin.x - x, GUIDE.pin.z - z) < 6) { GUIDE.pin = null; toast('📍 Целта е махната'); drawBig(); return; }
+    const pl = PLACES.find((q) => Math.hypot(q.x - x, q.z - z) < Math.max(8, q.r * 0.6));
+    GUIDE.pin = { x, z, name: pl ? pl.name : 'Отбелязаното място' }; toast('📍 Светулките ще те водят', 'докосни пак, за да махнеш целта'); SFX.play('ui'); drawBig();
+  });
+  $('mapclose').onclick = () => openMap(false); $('misclose').onclick = () => openMissions(false); $('armclose').onclick = () => openArms(false);
+  addEventListener('resize', placeSide);
+  renderHearts();
+  return {
+    S, WEAP, damage, update, spellHit, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
+    PLACES, state: () => S, held: () => held,
+    load: (s) => { if (!s) return; Object.assign(S, s); S.hp = clamp(S.hp, 1, S.max); renderHearts(); },
+  };
+})();
+
+
+// ---------------- pets and mounts ----------------
+// Soft fluffy creatures. What makes them feel alive (ideas from game-dev talks, all built here from scratch):
+// fur clumps that lean with acceleration, rim light through the fur, "whisker" feelers that steer around trees,
+// looking down before a drop and leaping if it is safe, popping in behind you only when the camera can't see,
+// and a mount that keeps trotting along a path on its own.
+const PETS = (() => {
+  // species: each wild animal is one of these, in one of three colourings (the third is rare)
+  const KINDS = {
+    fox: { what: 'светулкова лисица', icon: '🦊', food: { berries: 3 }, mount: false, len: 0.62, h: 0.42, speed: 7.5, follow: 2.6, scale: 1.25, shy: 1.0, night: true,
+      names: ['Искрица', 'Пламъчко', 'Лунка', 'Жарчо', 'Мъгла', 'Звездичка'], gift: ['fluff', 1],
+      hint: 'Лисиците живеят край езерото и в горите. Тичането ги плаши: приближи се бавно и спри.', perk: 'хапе сенките и надушва съкровища',
+      vars: [[0xf08a4c, 0xf6dfbd, 0xffe27a, 'огнена'], [0xb9c3d6, 0xf4f6ff, 0x9fe6ff, 'сребърна'], [0x6a58b0, 0xd9ccff, 0xb18cff, 'нощна']] },
+    moss: { what: 'мъхесто топче', icon: '🌿', food: { flowers: 2 }, mount: false, len: 0.5, h: 0.45, speed: 6.5, follow: 2.2, scale: 1.15, shy: 0.6,
+      names: ['Мъхчо', 'Детелинка', 'Кокиче', 'Пъпчо', 'Росица', 'Боровинка'], gift: ['fiber', 3],
+      hint: 'Мъхестите топчета са любопитни. Стой мирно и ще дойдат сами да те подушат.', perk: 'откъдето мине, никнат цветя; крие се зад теб от сенките',
+      vars: [[0x86c86a, 0x5c9d55, 0xffa6c8, 'зелено'], [0xf2a8c8, 0xd07aa5, 0xfff1a6, 'цъфнало'], [0xe8c35a, 0xc0952f, 0xffffff, 'златно']] },
+    deer: { what: 'облачен елен', icon: '🦌', food: { pumpkin: 1, berries: 3 }, mount: true, len: 2.1, h: 1.5, speed: 6, follow: 5, saddle: 1.86, scale: 1.45, shy: 1.4,
+      names: ['Облачко', 'Пухчо', 'Зорница', 'Снежко', 'Мечтан'], gift: ['fluff', 3],
+      hint: 'Облачните елени пасат на големите поляни. Много са плашливи: никакво тичане наблизо.', perk: 'можеш да го яздиш, носи те по пътеките',
+      vars: [[0xf1ecff, 0xd9ccff, 0, 'облачен'], [0xd9c4ff, 0xb89cff, 0, 'люляков'], [0xffe6b8, 0xffc27a, 0, 'зорен']] },
+  };
+  // where the wild ones live: id, species, home, colouring
+  const SPAWN = [['fox', 'fox', 26, -20, 0], ['fox2', 'fox', -30, 18, 1], ['fox3', 'fox', 50, -4, 2], ['moss', 'moss', -6, -46, 0], ['moss2', 'moss', 22, -38, 1], ['moss3', 'moss', -42, -22, 2], ['deer', 'deer', 34, 30, 0], ['deer2', 'deer', -22, 42, 1]];
+  const S = ADV.S; S.pets = S.pets || {}; S.pet = S.pet ?? null; S.trust = S.trust || {};
+  const rimU = { uRim: { value: new THREE.Color(0xfff2d6) }, uRimK: { value: 0.55 } };
+  function furMat(color) {
+    const m = new THREE.MeshToonMaterial({ color, gradientMap: grad });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uRim = rimU.uRim; sh.uniforms.uRimK = rimU.uRimK;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uRimK;')
+        .replace('#include <dithering_fragment>', 'float fr = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 2.2);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.15 + uRim * 0.35, 0.25) + uRim * fr * uRimK;\n#include <dithering_fragment>');
+    };
+    return m;
+  }
+  const blk = new THREE.MeshBasicMaterial({ color: 0x1b1626 }), wht = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const tuftGeo = new THREE.SphereGeometry(0.5, 8, 6); tuftGeo.scale(1, 1.5, 0.75); tuftGeo.translate(0, 0.45, 0);
+  function ball(r, mat, x, y, z, sx = 1, sy = 1, sz = 1) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; return m; }
+  function eyes(parent, x, y, z, r) { for (const s of [-1, 1]) { const e = ball(r, blk, s * x, y, z); e.castShadow = false; const hl = ball(r * 0.35, wht, s * x + r * 0.3, y + r * 0.35, z + r * 0.7); hl.castShadow = false; parent.add(e, hl); } }
+  // fur clumps over an ellipsoid; they belong to a group that leans with acceleration
+  function fluff(group, cx, cy, cz, rx, ry, rz, n, mat, size, back = 0.5) {
+    const im = new THREE.InstancedMesh(tuftGeo, mat, n), d = new THREE.Object3D(), up = new V3(0, 1, 0);
+    for (let k = 0; k < n; k++) {
+      const u = rnd() * 2 - 1, a = rnd() * 6.283, s = Math.sqrt(1 - u * u), nx = s * Math.cos(a), ny = u, nz = s * Math.sin(a);
+      if (ny < -0.55) { k--; continue; }
+      const nrm = new V3(nx, ny, nz).add(new V3(0, 0.15, -back)).normalize();
+      d.position.set(cx + nx * rx * 0.92, cy + ny * ry * 0.92, cz + nz * rz * 0.92);
+      d.quaternion.setFromUnitVectors(up, nrm); d.scale.setScalar(size * (0.7 + rnd() * 0.6)); d.updateMatrix(); im.setMatrixAt(k, d.matrix);
+    }
+    im.castShadow = true; group.add(im); return im;
+  }
+  function leg(parent, x, z, len, r, mat) { const pv = new THREE.Group(); pv.position.set(x, 0, z); const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); m.position.y = -len / 2; m.castShadow = true; pv.add(m); parent.add(pv); return pv; }
+
+  function build(kind, v = 0) {
+    const VC = KINDS[kind].vars[v];
+    const root = new THREE.Group(), body = new THREE.Group(), fur = new THREE.Group(); root.add(body); body.add(fur);
+    const c = { kind, root, body, fur, legs: [], ears: [], tail: null, head: null, glow: null };
+    if (kind === 'fox') {
+      const cream = furMat(VC[1]), ora = furMat(VC[0]);
+      body.position.y = 0.34; c.baseY = 0.34;
+      body.add(ball(0.26, ora, 0, 0.02, 0, 1, 0.85, 1.45), ball(0.2, cream, 0, -0.06, 0.12, 1, 0.8, 1.2));
+      const head = new THREE.Group(); head.position.set(0, 0.2, 0.36); body.add(head); c.head = head;
+      head.add(ball(0.19, ora, 0, 0, 0, 1.05, 0.95, 1), ball(0.13, cream, 0, -0.05, 0.1, 1.1, 0.8, 1));
+      const sn = ball(0.06, cream, 0, -0.04, 0.24, 1, 0.8, 1.4); head.add(sn); head.add(ball(0.028, blk, 0, -0.02, 0.32));
+      eyes(head, 0.085, 0.04, 0.16, 0.035);
+      for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * 0.11, 0.13, -0.02); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 8), ora); cone.position.y = 0.11; cone.castShadow = true; const inner = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.15, 6), cream); inner.position.set(0, 0.09, 0.025); e.add(cone, inner); e.rotation.z = -s * 0.25; head.add(e); c.ears.push(e); }
+      const tail = new THREE.Group(); tail.position.set(0, 0.05, -0.36); body.add(tail); c.tail = tail;
+      tail.add(ball(0.12, ora, 0, 0.06, -0.12, 1, 1, 1.4), ball(0.15, ora, 0, 0.14, -0.3, 1, 1, 1.3), ball(0.11, cream, 0, 0.22, -0.46, 1, 1, 1.2));
+      const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: VC[2], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.position.set(0, 0.24, -0.5); g.scale.setScalar(0.7); tail.add(g); c.glow = g;
+      fluff(fur, 0, 0.04, 0, 0.26, 0.22, 0.38, 46, ora, 0.09); fluff(fur, 0, 0.2, 0.36, 0.17, 0.16, 0.15, 16, ora, 0.07, 0.2);
+      for (const [x, z] of [[-0.12, 0.2], [0.12, 0.2], [-0.12, -0.2], [0.12, -0.2]]) c.legs.push(leg(body, x, z, 0.2, 0.045, cream));
+      c.legLen = 0.32;
+    } else if (kind === 'moss') {
+      const moss = furMat(VC[0]), dark = furMat(VC[1]), pink = furMat(VC[2]);
+      body.position.y = 0.38; c.baseY = 0.38;
+      body.add(ball(0.38, moss, 0, 0, 0, 1.05, 0.95, 1.05));
+      eyes(body, 0.13, 0.08, 0.33, 0.06);
+      body.add(ball(0.05, pink, -0.21, -0.02, 0.3, 1, 0.6, 0.5), ball(0.05, pink, 0.21, -0.02, 0.3, 1, 0.6, 0.5));
+      for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * 0.2, 0.3, 0); const leaf = ball(0.12, dark, 0, 0.12, 0, 0.45, 1.2, 0.2); e.add(leaf); e.rotation.z = -s * 0.5; body.add(e); c.ears.push(e); }
+      for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28; const f = ball(0.04, k % 2 ? pink : furMat(0xfff1a6), Math.cos(a) * 0.18, 0.34, Math.sin(a) * 0.18 - 0.05); body.add(f); }
+      fluff(fur, 0, 0, 0, 0.38, 0.36, 0.38, 70, moss, 0.1, 0.3);
+      const tail = new THREE.Group(); tail.position.set(0, -0.05, -0.36); tail.add(ball(0.09, dark, 0, 0, 0)); body.add(tail); c.tail = tail;
+      for (const [x, z] of [[-0.16, 0.12], [0.16, 0.12], [-0.16, -0.14], [0.16, -0.14]]) c.legs.push(leg(body, x, z, 0.12, 0.06, dark));
+      c.legLen = 0.27;
+    } else {
+      const wool = furMat(VC[0]), lil = furMat(VC[1]), hoof = toon(0x6d5a7a), ant = toon(0xe9dcc6);
+      body.position.y = 0.86; c.baseY = 0.86;
+      body.add(ball(0.55, wool, 0, 0, 0, 0.95, 0.85, 1.75), ball(0.48, wool, 0, 0.12, 0.55, 1, 1, 1));   // body and chest ruff
+      const neck = new THREE.Group(); neck.position.set(0, 0.35, 0.85); body.add(neck);
+      neck.add(ball(0.24, wool, 0, 0.18, 0.05, 1, 1.4, 1));
+      const head = new THREE.Group(); head.position.set(0, 0.62, 0.22); neck.add(head); c.head = head;
+      head.add(ball(0.22, wool, 0, 0, 0, 0.95, 0.95, 1.2), ball(0.13, lil, 0, -0.07, 0.24, 1, 0.85, 1.2), ball(0.04, blk, 0, -0.02, 0.38));
+      eyes(head, 0.13, 0.05, 0.14, 0.045);
+      for (const s of [-1, 1]) {
+        const e = new THREE.Group(); e.position.set(s * 0.2, 0.08, -0.04); e.add(ball(0.08, lil, s * 0.08, 0, 0, 1.6, 0.6, 0.6)); head.add(e); c.ears.push(e);
+        const a = new THREE.Group(); a.position.set(s * 0.1, 0.18, -0.02); head.add(a);
+        const seg = (p, len, rz, rx) => { const g = new THREE.Group(); g.rotation.set(rx, 0, rz); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, len, 6), ant); m.position.y = len / 2; m.castShadow = true; g.add(m); g.position.y = p.userData.len || 0; p.add(g); g.userData.len = len; return g; };
+        const a1 = seg(a, 0.34, -s * 0.5, -0.2), a2 = seg(a1, 0.26, -s * 0.35, -0.3), b1 = seg(a1, 0.18, s * 0.7, 0.2), a3 = seg(a2, 0.16, s * 0.5, 0);
+        for (const tip of [a3, b1, a2]) { const fl = ball(0.05, furMat(tip === a2 ? 0xffb3d9 : 0xfff1a6), 0, tip.userData.len, 0); tip.add(fl); const gs = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffd6f0, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); gs.scale.setScalar(0.3); gs.position.y = tip.userData.len; tip.add(gs); }
+      }
+      const tail = new THREE.Group(); tail.position.set(0, 0.15, -0.92); tail.add(ball(0.2, wool, 0, 0.05, -0.08, 1, 1.1, 1)); body.add(tail); c.tail = tail;
+      fluff(fur, 0, 0, 0, 0.53, 0.47, 0.95, 150, wool, 0.16); fluff(fur, 0, 0.12, 0.55, 0.46, 0.46, 0.46, 60, wool, 0.15, 0.2); fluff(neck, 0, 0.18, 0.05, 0.24, 0.32, 0.24, 30, wool, 0.11, 0.4);
+      // saddle: a soft woven blanket
+      const sad = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.5, 18, 1, true, -1.1, 2.2), toon(0xd8566f)); sad.rotation.z = Math.PI / 2; sad.rotation.y = Math.PI / 2; sad.scale.set(1, 1, 1); sad.position.set(0, 0.36, -0.05); sad.material.side = THREE.DoubleSide; sad.rotation.x = 0; body.add(sad); c.saddle = sad; sad.visible = false;
+      for (const [x, z] of [[-0.27, 0.58], [0.27, 0.58], [-0.27, -0.6], [0.27, -0.6]]) { const l = leg(body, x, z, 0.62, 0.11, wool); l.add(ball(0.2, wool, 0, -0.12, 0, 1, 1.3, 1)); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.12, 8), hoof); h.position.y = -0.8; l.add(h); c.legs.push(l); }
+      c.legLen = 0.9;
+    }
+    root.traverse((o) => { if (o.isMesh) o.userData.critter = c; });
+    scene.add(root); return c;
+  }
+
+
+  const C = {};
+  for (const [id, kind, hx0, hz0, v] of SPAWN) {
+    const K = KINDS[kind], rad = Math.max(0.3, K.len * 0.45); let [hx, hz] = findLand(hx0, hz0, 1.3);
+    for (let t = 0; t < 30 && blocked(hx, hz, terrainH(hx, hz), rad + 0.4); t++) [hx, hz] = findLand(hx0 + (rnd() - 0.5) * (4 + t), hz0 + (rnd() - 0.5) * (4 + t), 1.3);
+    const c = build(kind, v); c.id = id; c.rad = rad; c.kind = kind; c.K = K; c.v = v; c.home = [hx, hz];
+    c.x = hx; c.z = hz; c.y = terrainH(hx, hz); c.yaw = rnd() * 6.28; c.vel = new V3(); c.pv = new V3(); c.lean = new V3(); c.leanV = new V3();
+    c.phase = 0; c.sleep = false; c.vy = 0; c.air = false; c.biteT = 0; c.sniffT = 4; c.sniff = 0; c.state = 'roam'; c.stT = 0; c.goal = null; c.scare = 0; c.calm = 0; c.petCd = 0; c.trust = 0;
+    c.root.scale.setScalar(K.scale || 1);
+    // the trust hearts over a wild animal's head
+    const cv = document.createElement('canvas'); cv.width = 160; cv.height = 40; c.tcv = cv; c.ttex = new THREE.CanvasTexture(cv); c.ttex.colorSpace = THREE.SRGBColorSpace;
+    c.tsp = new THREE.Sprite(new THREE.SpriteMaterial({ map: c.ttex, transparent: true, depthWrite: false, depthTest: false })); c.tsp.scale.set(1.2, 0.3, 1); c.tsp.renderOrder = 5; c.tsp.visible = false; scene.add(c.tsp); c.tshown = -1;
+    C[id] = c;
+  }
+  const tamed = (id) => !!S.pets[id];
+  const nameOf = (id) => S.pets[id]?.name || C[id].K.names[0];
+  const mountC = () => (S.mount && C[S.mount]) || null;
+  const following = (id) => tamed(id) && (id === S.pet || (id === S.mount && !ride && S.mountOut !== false));
+  let ride = false;
+  const riding = () => ride;
+  let fixed = false;
+  function normalize() {   // older saves knew only one fox, one moss ball and one deer
+    fixed = true;
+    for (const [id, p] of Object.entries(S.pets)) { if (!C[id]) { delete S.pets[id]; continue; } p.kind = C[id].kind; if (!p.name) p.name = C[id].K.names[0]; if (p.bond === undefined) p.bond = 0; }
+    if (S.mount === undefined) S.mount = S.pets.deer ? 'deer' : null;
+    if (S.mountOut === undefined) S.mountOut = true;
+    for (const c of Object.values(C)) c.trust = S.trust[c.id] || 0;
+  }
+
+  function blocked(x, z, y, rad = 0.9) {
+    if (terrainH(x, z) < WATER + 0.25) return true;
+    if (near(x, z, rad, (n) => n.solid && !n.dead).length) return true;
+    for (const p of pieces) if (p.boxes.length && Math.hypot(p.x - x, p.z - z) < 1.3) return true;
+    return terrainH(x, z) - y > 1.1;
+  }
+  function steer(c, dx, dz, reach) {   // whiskers: try the wanted direction, then fan out left and right
+    const base = Math.atan2(dx, dz);
+    for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2]) {
+      const a = base + off, fx = Math.sin(a), fz = Math.cos(a);
+      let ok = true; for (const r of [reach * 0.5, reach]) if (blocked(c.x + fx * r, c.z + fz * r, c.y, c.rad)) { ok = false; break; }
+      if (ok) return a;
+    }
+    return null;
+  }
+  const frus = new THREE.Frustum(), pm = new THREE.Matrix4();
+  function onScreen(x, y, z) { pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frus.setFromProjectionMatrix(pm); return frus.containsPoint(new V3(x, y + 0.5, z)); }
+  function popBehind(c) {
+    for (let k = 0; k < 10; k++) {
+      const a = P.yaw + Math.PI + (rnd() - 0.5) * 1.6, r = 4 + rnd() * 3, x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r;
+      if (!blocked(x, z, terrainH(x, z)) && !onScreen(x, terrainH(x, z), z)) { c.x = x; c.z = z; c.y = terrainH(x, z); c.vel.set(0, 0, 0); return true; }
+    }
+    return false;
+  }
+  function isPath(x, z) {
+    if (Math.hypot(x, z) < 23 && Math.min(Math.abs(x - 1), Math.abs(z - 1)) < 1.1) return true;
+    for (const p of pieces) if (p.type === 'path' && Math.abs(p.x - x) < 1.05 && Math.abs(p.z - z) < 1.05) return true;
+    return false;
+  }
+  let autoT = 0, autoOn = false, lastDry = null;
+  function pathAssist(dt) {
+    P.autoDir = null;
+    if (!ride) return;
+    {   // at a gallop it leaps by itself over rocks, fences and streams in its way
+      const hs = Math.hypot(P.vel.x, P.vel.z);
+      if (hs > 5 && !P.air && !P.act) {
+        const f = new V3(P.vel.x / hs, 0, P.vel.z / hs), ax = P.pos.x + f.x * 1.8, az = P.pos.z + f.z * 1.8, bx = P.pos.x + f.x * 4.2, bz = P.pos.z + f.z * 4.2;
+        const wall = blocked(ax, az, P.pos.y, 0.5), wet = terrainH(ax, az) < WATER - 0.3 && terrainH(bx, bz) > WATER - 0.1;
+        if ((wall || wet) && !blocked(bx, bz, P.pos.y + 1, 0.5) && Math.abs(terrainH(bx, bz) - P.pos.y) < 2.2) { P.vel.y = 8.5; P.air = true; SFX.play('jump'); }
+      }
+    }
+    const moving = Math.hypot(P.vel.x, P.vel.z) > 2, inp = moveInput();
+    if (inp.lengthSq() > 0.01) { autoT = 0.8; autoOn = inp.length() > 0.9; return; }
+    autoT -= dt;
+    if (!autoOn || (!moving && autoT < 0)) return;   // only keeps going if you let go at a full run
+    if (!isPath(P.pos.x, P.pos.z)) return;
+    let best = null, bs = -1;
+    for (let off = -1.2; off <= 1.21; off += 0.2) {
+      const a = P.yaw + off, x = P.pos.x + Math.sin(a) * 3, z = P.pos.z + Math.cos(a) * 3;
+      if (!isPath(x, z) || blocked(x, z, P.pos.y)) continue;
+      const sc = 2 - Math.abs(off); if (sc > bs) { bs = sc; best = a; }
+    }
+    if (best !== null) P.autoDir = new V3(Math.sin(best), 0, Math.cos(best)).multiplyScalar(0.7);
+  }
+
+  function animate(c, dt, speed) {
+    const K = c.K;
+    c.phase += dt * (speed > 0.2 ? 3 + speed * (K.mount ? 1.1 : 2.2) : 0);
+    const amp = clamp(speed / K.speed, 0, 1) * (K.mount ? 0.7 : 0.9);
+    c.legs.forEach((l, i) => { const ph = c.phase + (i === 0 || i === 3 ? 0 : Math.PI) + (speed > K.speed * 0.8 ? (i < 2 ? 0 : 0.6) : 0); l.rotation.x = Math.sin(ph) * amp; });
+    const gal = K.mount ? clamp((speed - K.speed * 0.55) / (K.speed * 0.5), 0, 1) : 0;   // a big bounding gallop when it runs fast
+    const bob = Math.abs(Math.sin(c.phase)) * amp * (K.mount ? 0.08 + gal * 0.14 : 0.05);
+    const sit = c.sleep ? 1 : c.sitK || 0;
+    c.body.position.y = c.baseY + bob - sit * (K.mount ? 0.55 : 0.14);
+    if (K.mount) {
+      const air = ride && c === mountC() && P.air;
+      c.body.rotation.x = air ? clamp(-P.vel.y * 0.04, -0.3, 0.3) : Math.sin(c.phase) * 0.1 * gal;   // nose up on take-off, down on landing
+      if (air) c.legs.forEach((l, i) => { l.rotation.x = i < 2 ? -0.9 : 0.8; });   // stretched out in the leap
+      c.rideBob = bob; c.ridePitch = c.body.rotation.x; c.gal = gal;
+    }
+    c.legs.forEach((l) => { l.scale.y = 1 - sit * 0.55; });
+    const acc = c.vel.clone().sub(c.pv).divideScalar(Math.max(dt, 1e-3)); c.pv.copy(c.vel);
+    const f = fwdOf(c.yaw), side = new V3(f.z, 0, -f.x);
+    const tgt = new V3(-acc.dot(f) * 0.02, 0, acc.dot(side) * 0.02).clampLength(0, 0.25);
+    c.leanV.addScaledVector(tgt.sub(c.lean), 60 * dt).multiplyScalar(Math.pow(0.0008, dt)); c.lean.addScaledVector(c.leanV, dt);
+    c.fur.rotation.x = c.lean.x; c.fur.rotation.z = c.lean.z;
+    const now = performance.now();
+    if (c.tail) { c.tail.rotation.x = 0.4 * amp + c.lean.x * 2 + Math.sin(now / 300) * 0.08 - sit * 0.3; c.tail.rotation.y = Math.sin(now / (speed > 0.5 || c.happy > 0 ? 150 : 420)) * (0.25 + amp * 0.3 + (c.happy > 0 ? 0.35 : 0)) + c.lean.z * 3; }
+    const alert = c.state === 'alert' || c.state === 'flee' ? 1 : 0;
+    c.ears.forEach((e, i) => { e.rotation.x = -c.lean.x * 3 - amp * 0.3 + (c.sleep ? 0.5 : 0) - alert * 0.35; e.rotation.y = Math.sin(now / 700 + i) * 0.1 + (c.state === 'alert' ? Math.sin(now / 160 + i) * 0.15 : 0); });
+    if (c.head) c.head.rotation.x = c.sleep ? 0.45 : (c.sniff > 0 ? 0.5 + Math.sin(now / 90) * 0.06 : -amp * 0.1 - alert * 0.15);
+    if (c.glow) { const n = W.night; c.glow.material.opacity = 0.35 + n * 0.55 + Math.sin(now / 260) * 0.08; c.glow.scale.setScalar(0.5 + n * 0.5); }
+    c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.yaw;
+  }
+  function moveCreature(c, dt, tx, tz, wantSpeed) {
+    const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
+    let vx = 0, vz = 0;
+    if (wantSpeed > 0.05 && d > 0.3) {
+      const a = steer(c, dx / d, dz / d, Math.max(1.2, c.K.len * 1.5));
+      if (a !== null) { vx = Math.sin(a) * wantSpeed; vz = Math.cos(a) * wantSpeed; }
+    }
+    c.vel.x = lerp(c.vel.x, vx, Math.min(1, 6 * dt)); c.vel.z = lerp(c.vel.z, vz, Math.min(1, 6 * dt));
+    const sp = Math.hypot(c.vel.x, c.vel.z);
+    c.stuck = wantSpeed > 0.5 && d > 1 && sp < 0.2 ? (c.stuck || 0) + dt : 0;
+    if (sp > 0.1) c.yaw += angDiff(Math.atan2(c.vel.x, c.vel.z), c.yaw) * Math.min(1, 8 * dt);
+    const ax = c.x + c.vel.x * 0.35, az = c.z + c.vel.z * 0.35, here = terrainH(c.x, c.z), ahead = terrainH(ax, az);
+    if (!c.air && here - ahead > 5.5) { c.vel.x = c.vel.z = 0; }            // looks down: too deep, stop
+    else if (!c.air && here - ahead > 1.2 && sp > 1) { c.air = true; c.vy = 4.5; }   // a small drop: leap
+    c.x += c.vel.x * dt; c.z += c.vel.z * dt;
+    const g = groundAt(c.x, c.z, c.y + 0.3);
+    if (c.air) { c.vy -= 16 * dt; c.y += c.vy * dt; if (c.y <= g) { c.y = g; c.air = false; c.vy = 0; } }
+    else c.y = lerp(c.y, g, Math.min(1, 14 * dt));
+    return Math.hypot(c.vel.x, c.vel.z);
+  }
+  const face = (c, x, z, dt, k = 3) => { c.yaw += angDiff(Math.atan2(x - c.x, z - c.z), c.yaw) * Math.min(1, k * dt); };
+  const tameMul = () => 1 + (SYS.ml('tame') - 1) * 0.12;
+  function drawTrust(c) {
+    const v = Math.round(c.trust / 5); if (v === c.tshown) return; c.tshown = v;
+    const x = c.tcv.getContext('2d'); x.clearRect(0, 0, 160, 40);
+    x.fillStyle = 'rgba(30,26,40,.6)'; x.beginPath(); x.roundRect(2, 4, 156, 32, 16); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.18)'; x.beginPath(); x.roundRect(10, 14, 140, 12, 6); x.fill();
+    x.fillStyle = c.trust >= 50 ? '#ff7fb0' : '#ffc6dc'; x.beginPath(); x.roundRect(10, 14, 140 * c.trust / 100, 12, 6); x.fill();
+    x.font = '22px sans-serif'; x.textBaseline = 'middle'; x.fillText('💗', 128, 21);
+    c.ttex.needsUpdate = true;
+  }
+  // a wild animal: notices you by how fast you move, runs from running feet, grows curious when you stand still
+  function wild(c, dt) {
+    const K = c.K, dx = P.pos.x - c.x, dz = P.pos.z - c.z, d = Math.hypot(dx, dz);
+    let ps = Math.hypot(P.vel.x, P.vel.z); if (ride) ps *= 0.55;
+    c.scare -= dt; c.stT -= dt; c.petCd -= dt; c.sniff = Math.max(0, c.sniff - dt);
+    const sleepy = !K.night && W.night > 0.78;
+    const fearR = ps > 5.2 ? 12 * K.shy * (1 - c.trust / 140) : ps > 2.6 ? 3.4 * K.shy * Math.max(0, 1 - c.trust / 50) : 0;
+    if (c.state !== 'flee' && (c.scare > 0 || (d < fearR && c.trust < 90))) {
+      c.state = 'flee'; c.stT = 2.2 + rnd() * 1.5; c.sleep = false; c.trust = Math.max(0, c.trust - 6); c.calm = 0;
+      burst(new V3(c.x, c.y + K.h + 0.5, c.z), 0xffffff, 3, { up: 1.5, life: 0.5 });
+    }
+    let sp = 0;
+    if (c.state === 'flee') {
+      const L = d || 1, tx = c.x - dx / L * 9, tz = c.z - dz / L * 9;
+      sp = moveCreature(c, dt, tx, tz, K.speed * 1.05);
+      if (c.stT < 0 && (d > 9 || Math.hypot(P.vel.x, P.vel.z) < 0.4 || sp < 0.2) || c.stT < -6) { c.state = d > 9 ? 'roam' : 'alert'; c.calm = 0; }   // cornered or she stands still: it calms down
+    } else if (sleepy && d > 2.5 && c.trust < 60) {
+      c.state = 'sleep'; c.sleep = true; sp = moveCreature(c, dt, c.x, c.z, 0);
+      if (rnd() < dt * 0.6) burst(new V3(c.x, c.y + K.h + 0.3, c.z), 0xffffff, 1, { up: 0.4, life: 1.2, g: -0.3, size: 0.6 });
+    } else if (d < 9) {
+      c.sleep = false;
+      if (ps < 0.4) c.calm += dt; else c.calm = Math.max(0, c.calm - dt * 2);
+      if (c.calm > 0.8 && d < 6) c.trust = Math.min(Math.max(c.trust, 55), c.trust + dt * 3.5 * tameMul() / K.shy);
+      if (c.trust > 25 && c.calm > 1.5 && d > 1.3) { c.state = 'curious'; sp = moveCreature(c, dt, P.pos.x, P.pos.z, 1.3); }
+      else { c.state = 'alert'; sp = moveCreature(c, dt, c.x, c.z, 0); face(c, P.pos.x, P.pos.z, dt); if (d < 1.8) c.sniff = 0.5; }
+    } else {   // roam around home: wander, stop, sniff the grass
+      c.sleep = false; c.state = 'roam';
+      const [hx, hz] = c.home;
+      if (!c.goal || c.stT < 0) { const a = rnd() * 6.28, r = rnd() * 7; c.goal = findLand(hx + Math.cos(a) * r, hz + Math.sin(a) * r, 1.3); c.stT = 3 + rnd() * 5; c.graze = rnd() < 0.5; }
+      const gd = Math.hypot(c.goal[0] - c.x, c.goal[1] - c.z);
+      if (gd > 0.6 && Math.hypot(hx - c.x, hz - c.z) < 30) sp = moveCreature(c, dt, c.goal[0], c.goal[1], K.speed * 0.22);
+      else if (Math.hypot(hx - c.x, hz - c.z) >= 30) sp = moveCreature(c, dt, hx, hz, K.speed * 0.5);
+      else { sp = moveCreature(c, dt, c.x, c.z, 0); if (c.graze) c.sniff = 0.3; }
+    }
+    c.sitK = lerp(c.sitK || 0, c.state === 'alert' && c.trust > 40 ? 1 : 0, Math.min(1, 2 * dt));
+    // trust hearts
+    c.tsp.visible = d < 10 && (c.trust > 0 || d < 6);
+    if (c.tsp.visible) { drawTrust(c); c.tsp.position.set(c.x, c.y + (K.h + 0.55) * (K.scale || 1), c.z); }
+    if (fixed && Math.round(c.trust) !== Math.round(S.trust[c.id] || 0)) S.trust[c.id] = Math.round(c.trust);
+    return sp;
+  }
+  function follow(c, dt) {
+    const K = c.K, d = Math.hypot(P.pos.x - c.x, P.pos.z - c.z);
+    c.sleep = false; c.tsp.visible = false;
+    if ((d > 24 && !onScreen(c.x, c.y, c.z)) || (c.stuck > 2.5 && d > 4)) { popBehind(c); c.stuck = 0; }   // teleport in behind you when it is not being looked at
+    let threat = null, td = 7;
+    for (const e of ADV.foes) { if (e.gone || e.dummy) continue; const de = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); if (de < td) { td = de; threat = e; } }
+    let sp = 0;
+    if (threat && c.kind === 'fox') {   // the fox goes for the shadow
+      c.biteT -= dt; sp = moveCreature(c, dt, threat.x, threat.z, K.speed);
+      if (Math.hypot(threat.x - c.x, threat.z - c.z) < 1.1 && c.biteT <= 0) { c.biteT = 0.9; ADV.damage(threat, 0.6 * (1 + (S.pets[c.id].bond || 0) * 0.1), new V3(c.x, c.y, c.z), 'pet'); c.air = true; c.vy = 3; }
+    } else if (threat) {   // the others hide behind you, away from it
+      const ax = P.pos.x - threat.x, az = P.pos.z - threat.z, L = Math.hypot(ax, az) || 1;
+      sp = moveCreature(c, dt, P.pos.x + ax / L * 1.6, P.pos.z + az / L * 1.6, K.speed);
+      if (rnd() < dt * 4) c.yaw += (rnd() - 0.5) * 0.2;
+    } else {
+      const want = d > K.follow + 6 ? K.speed : d > K.follow + 1.5 ? K.speed * 0.6 : d > K.follow ? 1.8 : 0;
+      const behind = new V3(P.pos.x, 0, P.pos.z).addScaledVector(fwdOf(P.yaw), -K.follow * 0.35).addScaledVector(fwdOf(P.yaw + Math.PI / 2), (c.id === S.pet ? 1 : -1) * Math.max(1.6, K.follow * 0.6));   // beside her, not between her and the camera
+      if (want > 0) { sp = moveCreature(c, dt, behind.x, behind.z, want); c.idle = 0; }
+      else {   // while you stand around it potters about: sniffs, looks around, sits
+        c.idle = (c.idle || 0) + dt; c.stT -= dt;
+        if (c.idle > 4 && (!c.goal || c.stT < 0)) { const a = rnd() * 6.28; c.goal = [P.pos.x + Math.cos(a) * 2.5, P.pos.z + Math.sin(a) * 2.5]; c.stT = 3 + rnd() * 3; }
+        if (c.idle > 4 && c.goal && Math.hypot(c.goal[0] - c.x, c.goal[1] - c.z) > 0.5) sp = moveCreature(c, dt, c.goal[0], c.goal[1], 1.2);
+        else { sp = moveCreature(c, dt, c.x, c.z, 0); if (c.idle > 4) c.sniff = 0.3; else face(c, P.pos.x, P.pos.z, dt, 2); }
+      }
+    }
+    c.sitK = lerp(c.sitK || 0, sp < 0.3 && Math.hypot(P.vel.x, P.vel.z) < 0.3 && !c.sniff ? 1 : 0, Math.min(1, 2 * dt));
+    if (c.kind === 'fox') { c.sniffT -= dt; if (c.sniffT < 0) { c.sniffT = 6; const t = treasures.find((q) => !q.found && Math.hypot(q.x - c.x, q.z - c.z) < 28); if (t) { c.sniff = 1.5; const dir = new V3(t.x - c.x, 0, t.z - c.z).normalize(); for (let i = 1; i < 6; i++) burst(new V3(c.x + dir.x * i * 1.2, c.y + 0.3, c.z + dir.z * i * 1.2), 0xffe27a, 2, { up: 0.6, life: 1, add: true }); toast(`${K.icon} ${nameOf(c.id)} надушва нещо`, 'светлинките сочат натам'); } } }
+    if (c.kind === 'moss' && sp > 1) { c.flowerT = (c.flowerT || 0) - dt; if (c.flowerT < 0) { c.flowerT = 1.2; burst(new V3(c.x, c.y + 0.1, c.z), [0xffa6c8, 0xfff1a6, 0xb8a6ff][Math.floor(rnd() * 3)], 3, { up: 0.8, life: 0.9 }); if (rnd() < 0.12) give('flowers', 1); } }
+    return sp;
+  }
+  function rest(c, dt) {   // tamed but not out with you: stays home, sleeps at night
+    const [hx, hz] = c.home, d = Math.hypot(hx - c.x, hz - c.z);
+    c.tsp.visible = false;
+    if (c.stuck > 3 && !onScreen(c.x, c.y, c.z)) { c.x = hx; c.z = hz; c.y = terrainH(hx, hz); c.stuck = 0; }
+    const sp = moveCreature(c, dt, hx, hz, d > 2 ? c.K.speed * 0.5 : 0); c.sitK = lerp(c.sitK || 0, d < 2 ? 1 : 0, dt);
+    c.sleep = d < 2 && W.night > 0.6; return sp;
+  }
+
+  function update(dt) {
+    if (P.state === 'load') return;
+    if (!fixed) normalize();
+    const mc = mountC();
+    for (const c of Object.values(C)) {
+      c.happy = (c.happy || 0) - dt;
+      if (ride && c === mc) {   // she is on its back: it goes where she goes
+        c.x = P.pos.x; c.z = P.pos.z; c.y = P.pos.y; c.vel.copy(P.vel).setY(0); c.yaw = P.yaw; c.sleep = false; c.sitK = 0; c.tsp.visible = false;
+        animate(c, dt, Math.hypot(P.vel.x, P.vel.z)); continue;
+      }
+      const sp = !tamed(c.id) ? wild(c, dt) : following(c.id) ? follow(c, dt) : rest(c, dt);
+      animate(c, dt, sp);
+    }
+    pathAssist(dt);
+    const near = !!mc && (ride || Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 3.5);
+    document.body.classList.toggle('canride', near); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
+    if (tapped.has('KeyV') && near) toggleRide();
+    if (ride && !P.swim && !P.air && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.6)) lastDry = [P.pos.x, P.pos.z];
+    if (ride && (P.swim || BM.on)) toggleRide(false);
+    if (ride) { S.rode = (S.rode || 0) + Math.hypot(P.vel.x, P.vel.z) * dt; }
+    if (tapped.has('KeyP')) openPets(!$('pets').classList.contains('on'));
+  }
+  function toggleRide(on = !ride) {
+    const c = mountC(); if (!c) return;
+    if (on === ride) return;
+    ride = on; P.ride = on;
+    if (on) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 }); toast(`${c.K.icon} ${nameOf(c.id)}`, 'по пътеките върви сам'); }
+    else {
+      c.saddle.visible = false; autoOn = false;
+      if (lastDry && (P.swim || blocked(P.pos.x, P.pos.z, P.pos.y, 0.4))) { c.x = lastDry[0]; c.z = lastDry[1]; c.y = terrainH(c.x, c.z); } else { c.x = P.pos.x; c.z = P.pos.z; }
+      let off = null;
+      for (const a of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const s = new V3(Math.cos(P.yaw + a), 0, -Math.sin(P.yaw + a)).multiplyScalar(1.4); if (!blocked(P.pos.x + s.x, P.pos.z + s.z, P.pos.y, 0.4)) { off = s; break; } }
+      if (off) P.pos.add(off); P.vel.set(0, 3, 0); P.air = true; S.mountOut = true;
+    }
+    save();
+  }
+  function call(id) {   // whistle: it comes running, popping in behind you if it is far away
+    const c = C[id]; SFX.play('babble'); toast(`${c.K.icon} ${nameOf(id)} идва`, '');
+    if (c.K.mount) { if (ride) toggleRide(false); S.mount = id; S.mountOut = true; } else S.pet = id;
+    if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) > 20 && !onScreen(c.x, c.y, c.z)) popBehind(c);
+    renderPets(); save();
+  }
+  function hearts(c, n = 8) { burst(new V3(c.x, c.y + c.K.h * (c.K.scale || 1) + 0.3, c.z), 0xff8fb8, n, { up: 1.4, life: 0.9, add: true }); }
+  function feed(c) {
+    const K = c.K;
+    if (c.state === 'flee') { toast(`${K.icon} Избяга`, 'изчакай да се успокои и не тичай'); return; }
+    if (!has(K.food)) {
+      if (c.trust >= 50 && c.petCd <= 0) { c.petCd = 4; c.trust = Math.min(100, c.trust + 12 * tameMul()); hearts(c, 5); SFX.play('babble'); c.happy = 1.5; if (c.trust >= 100) tame(c); return; }
+      toast(`${K.icon} Иска ${costText(K.food)}`, c.trust >= 50 ? 'или почакай и го погали пак' : 'донеси храна'); SFX.play('no'); return;
+    }
+    pay(K.food); c.trust = Math.min(100, c.trust + 38 * tameMul()); c.sniff = 2; c.state = 'curious'; c.calm = 2; c.happy = 2;
+    hearts(c); SFX.play('pick'); SYS.mast('tame', 3);
+    if (c.trust >= 100) tame(c); else toast(`${K.icon} ${K.what[0].toUpperCase() + K.what.slice(1)} яде`, `доверие ${Math.round(c.trust)}% · стой мирно до него`);
+  }
+  function tame(c) {
+    const K = c.K, used = Object.values(S.pets).map((p) => p.name), name = K.names.find((n) => !used.includes(n)) || `${K.names[0]} ${Object.keys(S.pets).length + 1}`;
+    S.pets[c.id] = { t: Date.now(), kind: c.kind, name, bond: 0 }; delete S.trust[c.id]; c.tsp.visible = false;
+    if (K.mount && !S.mount) { S.mount = c.id; S.mountOut = true; } else if (!K.mount && !S.pet) S.pet = c.id;
+    const p = new V3(c.x, c.y + K.h, c.z);
+    burst(p, 0xff8fb8, 22, { up: 2, speed: 3, life: 1, add: true }); magicCircle(new V3(c.x, c.y, c.z), 0xff8fb8, K.mount ? 3 : 1.6, 1.4);
+    SFX.play('learn'); SYS.msg(`Опитоми ${K.vars[c.v][3]} ${K.what}!`, `Казва се ${name} · ${K.perk}`); SYS.gain(15); SYS.mast('tame', 10);
+    ADV.checkMissions(); renderPets(); save();
+  }
+  function brush(c) {
+    const p = S.pets[c.id], [item, n] = c.K.gift;
+    p.brushed = W.day; p.bond = Math.min(10, (p.bond || 0) + 1);
+    give(item, n); hearts(c, 10); c.happy = 3; c.air = true; c.vy = 3; SFX.play('pick');
+    toast(`${c.K.icon} ${p.name} е доволен`, `+${n} ${ITEMS[item][0]} · приятелство ${p.bond}/10`); save();
+  }
+  function consider(add) {
+    const mc = mountC();
+    for (const c of Object.values(C)) {
+      if (ride && c === mc) continue;
+      const K = c.K, r = K.mount ? 3.6 : 2.9;
+      if (!tamed(c.id)) { add(c, c.x, c.z, r, has(K.food) || c.trust < 50 ? `${K.icon} Нахрани (${costText(K.food)}) · 💗${Math.round(c.trust)}%` : `${K.icon} Погали · 💗${Math.round(c.trust)}%`, () => feed(c)); continue; }
+      const p = S.pets[c.id], nm = p.name;
+      if (p.brushed !== W.day) add(c, c.x, c.z, r, `${K.icon} Среши ${nm} (+${ITEMS[K.gift[0]][0]})`, () => brush(c));
+      else if (K.mount) add(c, c.x, c.z, r, `Яхни ${nm}`, () => { if (ride && S.mount !== c.id) toggleRide(false); S.mount = c.id; S.mountOut = true; toggleRide(true); });
+      else add(c, c.x, c.z, 1.8, `Погали ${nm}`, () => { hearts(c, 6); SFX.play('babble'); c.air = true; c.vy = 3; c.happy = 2; });
+    }
+  }
+  function scare(p, r) { for (const c of Object.values(C)) if (!tamed(c.id) && Math.hypot(c.x - p.x, c.z - p.z) < r) c.scare = 2.5; }
+  function renderPets() {
+    const mine = Object.keys(S.pets).filter((id) => C[id]);
+    let h = mine.map((id) => {
+      const c = C[id], K = c.K, p = S.pets[id], on = K.mount ? S.mount === id && S.mountOut !== false : S.pet === id;
+      return `<li class="${on ? 'eq' : ''}"><span class="ic">${K.icon}</span><div><b>${p.name} <button class="ren" data-r="${id}">✏️</button></b><small>${K.vars[c.v][3]} ${K.what} · ${K.perk}<br>приятелство ${'💗'.repeat(Math.ceil((p.bond || 0) / 2)) || '—'} ${p.brushed === W.day ? '· сресан днес' : '· може да се среши'}</small></div><button class="btn ${on ? 'alt' : ''}" data-c="${id}">${on ? (K.mount ? 'Прибери' : 'Почивка') : 'Повикай'}</button></li>`;
+    }).join('');
+    for (const [k, K] of Object.entries(KINDS)) {
+      const all = SPAWN.filter((s) => s[1] === k).length, got = mine.filter((id) => C[id].kind === k).length;
+      if (got < all) h += `<li><span class="ic">❔</span><div><b>${K.what[0].toUpperCase() + K.what.slice(1)} · диви ${all - got}</b><small>${K.hint} Храна: ${costText(K.food)}.</small></div></li>`;
+    }
+    $('plist').innerHTML = `<li class="tip"><small>Как се опитомява: върви бавно, спри до животното, нахрани го и стой мирно. 💗 над главата му е доверието. Тичане, удари и магия наблизо го плашат.</small></li>` + h;
+    $('plist').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
+      const id = b.dataset.c, K = C[id].K, on = K.mount ? S.mount === id && S.mountOut !== false : S.pet === id;
+      if (on) { if (K.mount) { if (ride) toggleRide(false); S.mountOut = false; } else S.pet = null; SFX.play('ui'); renderPets(); save(); } else call(id);
+    });
+    $('plist').querySelectorAll('[data-r]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.r, n = prompt('Ново име:', S.pets[id].name); if (n && n.trim()) { S.pets[id].name = n.trim().slice(0, 16); renderPets(); save(); } });
+  }
+  function openPets(on) { $('pets').classList.toggle('on', on); if (on) { closeOthers('pets'); renderPets(); SFX.play('ui'); } }
+  $('bpet').onclick = () => openPets(!$('pets').classList.contains('on')); $('petclose').onclick = () => openPets(false);
+  const adopt = (id) => { const c = C[id]; if (c && !tamed(id)) { c.trust = 100; tame(c); } };
+  return { C, KINDS, update, consider, riding, toggleRide, adopt, call, openPets, scare, mountC, tamed, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
+})();
+
+
+const HERO_MESH = [];
+const HERO_LOOK = ['0.32,0.62,0.98', '0.2,0.22,0.35', '1.0,0.82,0.70', '1.0,0.84,0.3'];
+const CRAFT = (() => {
+  const S = ADV.S; S.tools = S.tools || []; S.clothes = S.clothes || []; S.wear = S.wear ?? null; S.gear = S.gear || {};
+  const TOOLS = {
+    axe: { icon: '🪓', name: 'Желязна брадва', desc: 'дървото пада с 2 удара и дава +1 🪵', cost: { plank: 2, ingot: 2 }, shop: 'smith' },
+    pick: { icon: '⛏️', name: 'Кирка', desc: 'камъкът се троши по-бързо и дава +1 🪨', cost: { plank: 2, ingot: 2 }, shop: 'smith' },
+    can: { icon: '🚿', name: 'Голяма лейка', desc: 'полива и лехите до теб', cost: { plank: 2, glass: 1 }, shop: 'carp' },
+    saddle: { icon: '🐴', name: 'Меко седло', desc: 'еленът ти тича с 25% по-бързо', cost: { plank: 2, cloth: 2 }, shop: 'carp' },
+    yard: { icon: '🛢️', name: 'Мебели за двора', desc: 'в строенето: бъчва, сандък, пейка, сандъче с цветя', cost: { plank: 4 }, shop: 'carp' },
+    market: { icon: '⛺', name: 'Сергия и комин', desc: 'в строенето: пазарна сергия и комин', cost: { plank: 5, cloth: 1 }, shop: 'carp' },
+  };
+  const CLOTHES = {
+    forest: { icon: '🧥', name: 'Горска пелерина', desc: 'ходиш и тичаш с 15% по-бързо', cost: { cloth: 3, flowers: 2 }, suit: '0.36,0.72,0.45', belt: '0.9,0.62,0.3' },
+    sea: { icon: '🩱', name: 'Морски костюм', desc: 'плуваш 1,6 пъти по-бързо', cost: { cloth: 2, glass: 1 }, suit: '0.2,0.62,0.86', belt: '1.0,1.0,1.0' },
+    warm: { icon: '🧣', name: 'Пухкав шал', desc: 'сърцата се пълнят два пъти по-бързо', cost: { cloth: 2, fluff: 2 }, suit: '0.96,0.56,0.62', belt: '1.0,0.92,0.55' },
+    glow: { icon: '✨', name: 'Светулкова рокля', desc: 'около теб свети нощем', cost: { cloth: 3, glass: 1, shard: 2 }, suit: '0.99,0.87,0.5', belt: '0.72,0.5,1.0' },
+  };
+  const UNLOCK = { barrel: 'yard', crate: 'yard', bench: 'yard', planter: 'yard', stall: 'market', chimney: 'market' };
+  const SHOPS = {
+    smith: { who: 'Мирко', role: 'ковачът', icon: '🔨', title: 'Ковачницата на Мирко', at: [7.0, 3.35], work: [7.0, 2.45], anim: 'Melee_Hook', speed: 0.75,
+      look: ['0.52,0.36,0.26', '0.18,0.15,0.14', '0.93,0.72,0.58', '0.12,0.12,0.12'], hair: 0x3a2a22, beard: 0x3a2a22, tool: 'hammer',
+      say: ['Огънят е горещ, желязото чака!', 'Хубавото сечиво пести половината работа.', 'Сенките не обичат звъна на наковалнята.'] },
+    tailor: { who: 'Деси', role: 'шивачката', icon: '🧵', title: 'Шивачницата на Деси', at: [-6.2, 1.05], work: [-6.2, 1.9], anim: 'Farm_Harvest', speed: 0.6,
+      look: ['0.78,0.52,0.86', '0.35,0.22,0.3', '0.98,0.8,0.68', '1.0,0.95,0.7'], hair: 0x8a4a2a, bun: true, scarf: 0xffd36a,
+      say: ['Цветята стават бои, боите стават рокли!', 'С хубава дреха и пътят е по-лек.', 'Донеси ми цветя и ще те облека като принцеса.'] },
+    carp: { who: 'Тошо', role: 'дърводелецът', icon: '🪚', title: 'Дърводелната на Тошо', at: [1.6, 5.85], work: [1.6, 7.0], anim: 'TreeChopping_Loop', speed: 0.8,
+      look: ['0.45,0.66,0.38', '0.3,0.24,0.2', '0.95,0.76,0.62', '0.55,0.35,0.2'], hat: true, beard: 0xc06a2a, tool: 'axe',
+      say: ['Дърво до дърво — и става къща!', 'Хубав лък се прави от хубава дъска.', 'Направи си двор — бъчви, пейки, цветя.'] },
+    train: { who: 'Яра', role: 'учителката', icon: '🥋', title: 'Тренировъчната зала', at: [0.9, 11.9], work: [-2.2, 14.6], anim: 'Melee_Hook', speed: 0.55,
+      look: ['0.2,0.42,0.72', '0.12,0.14,0.22', '0.85,0.62,0.48', '0.95,0.85,0.4'], hair: 0x1c1a24, bun: true, scarf: 0x5fd4ff,
+      say: ['Всеки ден малко — и ставаш непобедима!', 'Удряй с цялото тяло, не само с ръката!', 'Магията слуша спокойното сърце.'] },
+  };
+  const TIER = [0, 1, 1.4, 1.9, 2.5], SPEC = [0, 0, 3, 6, 9];
+  const QN = ['Нормално', 'Добро', 'Отлично', 'Шедьовър'], QM = [1, 1.1, 1.25, 1.5], QC = ['#d6dae4', '#86f08a', '#6fc2ff', '#ffbf4a'];
+  const WSHOP = { sword: 'smith', crystal: 'smith', bow: 'carp', staff: 'carp' };
+  const SPECK = { smith: 'smith', carp: 'carp', tailor: 'tailor' };
+  const REFINE = { smith: [['ingot', { ore: 2, wood: 2 }]], carp: [['plank', { wood: 3 }]], tailor: [['cloth', { fiber: 3 }], ['cloth', { fluff: 2 }]] };
+  const gearOf = (k) => S.gear[k] || { t: 1, q: 0 };
+  const gearMul = (k) => { const g = gearOf(k); return TIER[g.t] * QM[g.q]; };
+  function upCost(k, t) {
+    const m = t - 1, c = k === 'sword' || k === 'crystal' ? { ingot: 2 * m, plank: m } : k === 'bow' ? { plank: 2 * m, cloth: m } : { plank: m, cloth: m, glass: 1 };
+    if (t >= 3) c.shard = t === 3 ? 1 : 3; return c;
+  }
+  function rollQ(shop) { const r = rnd() + (SYS.ml(shop) - 1) * 0.025; return r > 0.97 ? 3 : r > 0.82 ? 2 : r > 0.55 ? 1 : 0; }
+  const qTag = (q) => `<span style="color:${QC[q]}">${QN[q]}</span>`;
+  const V = [];
+  const ownedT = (k) => S.tools.includes(k);
+  const toolMesh = (kind) => {
+    const g = new THREE.Group(), wd = toon(0x8a5a32), ir = toon(0x55565e);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.5, 6), wd); h.position.y = 0.18; g.add(h);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(kind === 'axe' ? 0.05 : 0.2, 0.1, kind === 'axe' ? 0.2 : 0.08), ir); head.position.set(0, 0.42, kind === 'axe' ? 0.07 : 0); g.add(head);
+    g.rotation.x = Math.PI / 2; return g;
+  };
+  function spawn(model, clips) {
+    for (const [k, sh] of Object.entries(SHOPS)) {
+      const m = skClone(model);
+      m.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat(...sh.look); } });
+      { const sk = []; m.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
+      const g = new THREE.Group(); g.add(m); g.scale.setScalar(k === 'carp' ? 1.02 : 0.96); scene.add(g);
+      const [x, z] = sh.at; g.position.set(x, groundAt(x, z, 9), z);
+      const mixer = new THREE.AnimationMixer(m), acts = {}; for (const c of clips) acts[c.name] = mixer.clipAction(c);
+      const head = m.getObjectByName('Head'), neck = m.getObjectByName('neck_01'), hand = m.getObjectByName('hand_r');
+      const add = (geo, col, px, py, pz, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(geo, toon(col)); o.position.set(px, py, pz); o.scale.set(sx, sy, sz); o.castShadow = true; head.add(o); return o; };
+      if (sh.hair) add(new THREE.SphereGeometry(0.122, 16, 10), sh.hair, 0, 0.1, -0.012, 1, sh.bun ? 0.92 : 0.8, 1.08);
+      if (sh.bun) add(new THREE.SphereGeometry(0.075, 12, 8), sh.hair, 0, 0.17, -0.11);
+      if (sh.beard) add(new THREE.SphereGeometry(0.08, 10, 8), sh.beard, 0, -0.04, 0.07, 1.1, 0.8, 0.7);
+      if (sh.hat) { add(new THREE.CylinderGeometry(0.24, 0.24, 0.025, 18), 0xe8c56a, 0, 0.15, 0); add(new THREE.CylinderGeometry(0.1, 0.12, 0.12, 14), 0xe8c56a, 0, 0.21, 0); add(new THREE.CylinderGeometry(0.122, 0.122, 0.03, 14), 0xc0503a, 0, 0.18, 0); }
+      if (sh.scarf && neck) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 6, 16), toon(sh.scarf)); s.rotation.x = Math.PI / 2; neck.add(s); }
+      if (sh.tool && hand) { const t = toolMesh(sh.tool); hand.add(t); const ws = new V3(); hand.getWorldScale(ws); t.scale.setScalar(1 / (ws.x || 1)); }
+      const home = Math.atan2(sh.work[0] - x, sh.work[1] - z);
+      const sign = makeSign(sh); sign.position.set(x, groundAt(x, z, 9) + 2.55, z); scene.add(sign);
+      V.push({ k, sh, g, m, mixer, acts, cur: null, yaw: home, home, x, z, talkT: 0, sign });
+      g.rotation.y = home;
+    }
+  }
+  function makeSign(sh) {
+    const t = canvasTex(256, 64, (x) => { x.fillStyle = 'rgba(30,26,40,.72)'; x.beginPath(); x.roundRect(4, 6, 248, 52, 20); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(`${sh.icon} ${sh.who}`, 128, 33); });
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(1.6, 0.4, 1); return s;
+  }
+  function update(dt) {
+    for (const v of V) {
+      v.mixer.update(dt);
+      if (updateDemo(dt, v.k)) continue;
+      const dx = P.pos.x - v.x, dz = P.pos.z - v.z, d = Math.hypot(dx, dz);
+      v.talkT -= dt;
+      const near = d < 3.2 || v.talkT > 0;
+      const want = near ? Math.atan2(dx, dz) : v.home;
+      v.yaw += angDiff(want, v.yaw) * Math.min(1, 4 * dt); v.g.rotation.y = v.yaw;
+      const name = v.talkT > 0 ? 'Idle_TalkingPhone_Loop' : near ? 'Idle_FoldArms_Loop' : v.sh.anim;
+      if (v.cur !== name) { const a = v.acts[name], b = v.acts[v.cur]; if (a) { a.reset().play(); a.timeScale = name === v.sh.anim ? v.sh.speed : 1; if (b) a.crossFadeFrom(b, 0.35, false); } v.cur = name; }
+      v.sign.visible = d > 3.4 && d < 18; v.sign.position.y = v.g.position.y + 2.45 + Math.sin(performance.now() / 500 + v.x) * 0.04;
+      if (v.k === 'smith' && v.cur === v.sh.anim && Math.random() < dt * 1.3 && d < 18) burst(new V3(v.sh.work[0], v.g.position.y + 0.95, v.sh.work[1]), [0xffc04a, 0xff7a2a, 0xffffff], 5, { up: 2.2, life: 0.45, add: true, size: 0.35 });
+    }
+  }
+  function consider(add) { for (const v of V) add(v, v.x, v.z, 2.6, `${v.sh.icon} Говори с ${v.sh.who}`, () => openShop(v.k)); }
+  let shopK = null;
+  function rowT(k, t) {
+    const o = ownedT(k);
+    return `<li class="${o ? 'eq' : ''}"><span class="ic">${t.icon}</span><div><b>${t.name}</b><small>${t.desc}</small></div>${o ? '<button class="btn alt" disabled>Имаш го</button>' : `<button class="btn" data-t="${k}" ${has(t.cost) ? '' : 'disabled'}>Направи ${costText(t.cost)}</button>`}</li>`;
+  }
+  function renderShop() {
+    const sh = SHOPS[shopK]; if (!sh) return;
+    $('shopt').textContent = `${sh.icon} ${sh.title}`;
+    if (shopK === 'train') { $('slist').innerHTML = SYS.trainRows(); SYS.bindTrain($('slist')); return; }
+    const sk = SPECK[shopK], lv = SYS.ml(sk);
+    let h = `<li class="hd">${sh.who} учи и теб: ${{ smith: '🔨 Ковачество', carp: '🪚 Дърводелство', tailor: '🧵 Шивачество' }[shopK]} ур. ${lv} · T2 от ур. 3, T3 от ур. 6, T4 от ур. 9 · по-високо ниво = по-добро качество</li>`;
+    h += '<li class="hd">Обработи суровини</li>' + REFINE[shopK].map(([out, cost], i) => {
+      const n5 = Object.fromEntries(Object.entries(cost).map(([k, n]) => [k, n * 5]));
+      return `<li><span class="ic">${ITEMS[out][0]}</span><div><b>${ITEMS[out][1][0].toUpperCase() + ITEMS[out][1].slice(1)}</b><small>${costText(cost)} → 1 ${ITEMS[out][0]} · имаш ${inv[out]}</small></div><button class="btn" data-r="${i}" data-n="1" ${has(cost) ? '' : 'disabled'}>×1</button><button class="btn" data-r="${i}" data-n="5" ${has(n5) ? '' : 'disabled'}>×5</button></li>`;
+    }).join('');
+    const ws = Object.entries(ADV.WEAP).filter(([k]) => WSHOP[k] === shopK);
+    if (ws.length) h += '<li class="hd">Оръжия</li>' + ws.map(([k, w]) => {
+      const o = ADV.S.owned.includes(k), gg = gearOf(k), nt = gg.t + 1, uc = nt <= 4 ? upCost(k, nt) : null, can = uc && lv >= SPEC[nt];
+      if (!o) return `<li><span class="ic">${w.icon}</span><div><b>${w.name} · T1</b><small>${w.desc}</small></div><button class="btn" data-w="${k}" ${has(w.cost) ? '' : 'disabled'}>Направи ${costText(w.cost)}</button></li>`;
+      return `<li class="eq"><span class="ic">${w.icon}</span><div><b>${w.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(k).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small></div>${uc ? `<button class="btn" data-u="${k}" ${can && has(uc) ? '' : 'disabled'}>T${nt} ${costText(uc)}</button>` : ''}</li>`;
+    }).join('');
+    if (shopK === 'tailor') h += '<li class="hd">Дрехи</li>' + Object.entries(CLOTHES).map(([k, c]) => { const o = S.clothes.includes(k), on = S.wear === k; return `<li class="${on ? 'eq' : ''}"><span class="ic">${c.icon}</span><div><b>${c.name}</b><small>${c.desc}</small></div>${o ? `<button class="btn ${on ? 'alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>` : `<button class="btn" data-c="${k}" ${has(c.cost) ? '' : 'disabled'}>Уший ${costText(c.cost)}</button>`}</li>`; }).join('');
+    const ts = Object.entries(TOOLS).filter(([, t]) => t.shop === shopK);
+    if (ts.length) h += '<li class="hd">Сечива и неща</li>' + ts.map(([k, t]) => rowT(k, t)).join('');
+    $('slist').innerHTML = h;
+    const done = (icon, name, sub, xp = 6) => { SYS.mast(sk, xp); SYS.gain(3); SFX.play('learn'); toast(`${icon} ${name}`, sub); magicCircle(P.pos, 0xffd36a, 2, 1.2); ADV.checkMissions(); renderShop(); renderInv(); if (BM.on) renderBuild(); save(); };
+    $('slist').querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+      const [out, cost] = REFINE[shopK][+b.dataset.r], n = +b.dataset.n, c = Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v * n]));
+      if (!has(c)) { SFX.play('no'); return; } pay(c); give(out, n); SYS.mast(sk, 2 * n); SFX.play('pick'); burst(P.pos.clone().add(new V3(0, 1.2, 0)), 0xffd36a, 6, { up: 1, life: 0.5 }); renderShop(); save();
+    });
+    $('slist').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { const k = b.dataset.t, t = TOOLS[k]; if (!has(t.cost)) { SFX.play('no'); return; } pay(t.cost); S.tools.push(k); done(t.icon, t.name, t.desc); });
+    $('slist').querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { const k = b.dataset.w, w = ADV.WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; done(w.icon, `${w.name} · ${QN[q]}`, TOUCH ? 'натисни Удар' : 'натисни G за удар', 8); });
+    $('slist').querySelectorAll('[data-u]').forEach((b) => b.onclick = () => {
+      const k = b.dataset.u, w = ADV.WEAP[k], nt = gearOf(k).t + 1, uc = upCost(k, nt);
+      if (!has(uc) || SYS.ml(sk) < SPEC[nt]) { SFX.play('no'); return; }
+      pay(uc); const q = Math.max(rollQ(sk), gearOf(k).q || 0); S.gear[k] = { t: nt, q }; ADV.S.eq = k;
+      if (q >= 2) SYS.msg(`${w.icon} ${QN[q]} изработка!`, `${w.name} T${nt} · сила ×${gearMul(k).toFixed(2)}`);
+      done(w.icon, `${w.name} T${nt} · ${QN[q]}`, `сила ×${gearMul(k).toFixed(2)}`, 8 * nt);
+    });
+    $('slist').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { const k = b.dataset.c, c = CLOTHES[k]; if (!has(c.cost)) { SFX.play('no'); return; } pay(c.cost); S.clothes.push(k); S.wear = k; dress(); done(c.icon, c.name, c.desc); });
+    $('slist').querySelectorAll('[data-wear]').forEach((b) => b.onclick = () => { const k = b.dataset.wear; S.wear = S.wear === k ? null : k; dress(); SFX.play('pick'); renderShop(); save(); });
+  }
+  function openShop(k) {
+    const on = !!k; shopK = k; $('shop').classList.toggle('on', on);
+    if (on) { closeOthers('shop'); const v = V.find((q) => q.k === k); v.talkT = 3.5; say(v.sh.say[Math.random() * v.sh.say.length | 0], v.sh.who, v.g.position); SFX.play('ui'); renderShop(); openChat(k, v.g.position); }
+  }
+  $('shopclose').onclick = () => openShop(null);
+  // what she wears
+  let glowL = null;
+  function dress() {
+    const c = CLOTHES[S.wear];
+    const mat = bodyMat(c ? c.suit : HERO_LOOK[0], HERO_LOOK[1], HERO_LOOK[2], c ? c.belt : HERO_LOOK[3]);
+    for (const o of HERO_MESH) o.material = mat;
+    if (S.wear === 'glow' && !glowL) { glowL = new THREE.PointLight(0xffe08a, 0, 9, 1.6); scene.add(glowL); }
+  }
+  function tick() { if (glowL) { glowL.intensity = S.wear === 'glow' ? W.night * 14 : 0; glowL.position.set(P.pos.x, P.pos.y + 1.4, P.pos.z); } }
+  return {
+    SHOPS, TOOLS, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); tick(); }, consider, openShop, dress, has: ownedT,
+    locked: (type) => UNLOCK[type] && !ownedT(UNLOCK[type]),
+    walkMul: () => S.wear === 'forest' ? 1.15 : 1, swimMul: () => S.wear === 'sea' ? 1.6 : 1, rideMul: () => ownedT('saddle') ? 1.25 : 1, regen: () => S.wear === 'warm' ? 3 : 6,
+    shopOpen: () => !!shopK,
+  };
+})();
+
+// ---------------- the System: level, stats, mastery, daily quest, the training hall ----------------
+const SYS = (() => {
+  const S = ADV.S;
+  const fresh = () => ({ lvl: 1, xp: 0, pts: 0, st: { str: 5, agi: 5, int: 5, vit: 5 }, m: {}, daily: { day: -1 }, drills: {} });
+  const sys = () => { if (!S.sys) S.sys = fresh(); return S.sys; };
+  const MAST = { fist: ['👊', 'Юмруци'], sword: ['🗡️', 'Меч'], bow: ['🏹', 'Лък'], staff: ['🪄', 'Жезъл'], magic: ['✨', 'Магия'], chop: ['🪓', 'Дърварство'], mine: ['⛏️', 'Копаене'], tame: ['🐾', 'Опитомяване'], smith: ['🔨', 'Ковачество'], carp: ['🪚', 'Дърводелство'], tailor: ['🧵', 'Шивачество'] };
+  const MDESC = { fist: '+6% удар с ръце', sword: '+6% удар с меч', bow: '+6% стрели', staff: '+6% жезъл', magic: '+6% магии', chop: '+6% шанс за още дърва', mine: '+6% шанс за още камък и руда', tame: '+12% доверие', smith: 'по-високи нива и по-добро качество', carp: 'по-високи нива и по-добро качество', tailor: 'по-високи нива и по-добро качество' };
+  const STATS = { str: ['💪', 'Сила', 'юмруци и меч'], agi: ['🏃', 'Ловкост', 'лък и бързина'], int: ['🔮', 'Интелект', 'магия и жезъл'], vit: ['❤️', 'Издръжливост', '+1 сърце на 2 точки'] };
+  const TITLES = [[1, 'Новачка'], [3, 'Чирак'], [6, 'Пазителка'], [10, 'Ловец на сенки'], [15, 'Майсторка на руните'], [22, 'Светулкова кралица']];
+  const need = (l) => 20 + l * 15, mneed = (l) => 8 + l * 6;
+  const ml = (k) => sys().m[k]?.l || 1;
+  const title = () => TITLES.filter(([l]) => sys().lvl >= l).pop()[1];
+  function msg(head, text = '') { const m = $('sysmsg'); m.innerHTML = `<b>[ СИСТЕМА ]</b><span>${head}</span>${text ? `<small>${text}</small>` : ''}`; m.classList.remove('on'); void m.offsetWidth; m.classList.add('on'); SFX.play('learn'); }
+  function apply() { const s = sys(); S.max = 5 + Math.floor((s.st.vit - 5) / 2); S.hp = Math.min(S.hp, S.max); ADV.renderHearts(); }
+  function gain(n) {
+    const s = sys(); s.xp += n; let up = false;
+    while (s.xp >= need(s.lvl)) { s.xp -= need(s.lvl); s.lvl++; s.pts += 3; up = true; }
+    if (up) { apply(); S.hp = S.max; ADV.renderHearts(); msg(`Ниво нагоре! Ниво ${s.lvl}`, `+3 точки за показатели (📊) · ${title()}`); magicCircle(P.pos, 0x5fd4ff, 3, 1.5); shockRing(P.pos, 0x5fd4ff, 5, 0.7); }
+    renderStatus();
+  }
+  function mast(k, n) {
+    const s = sys(), m = s.m[k] = s.m[k] || { l: 1, x: 0 }; m.x += n; let up = false;
+    while (m.x >= mneed(m.l)) { m.x -= mneed(m.l); m.l++; up = true; }
+    if (up) msg(`${MAST[k][0]} ${MAST[k][1]} — ниво ${m.l}`, MDESC[k]);
+    renderStatus();
+  }
+  const statMul = (v) => 1 + (sys().st[v] - 5) * 0.07;
+  const mMul = (k) => 1 + (ml(k) - 1) * 0.06;
+  function dmgMul(src) { const st = src === 'fist' || src === 'sword' ? 'str' : src === 'bow' ? 'agi' : 'int'; return statMul(st) * mMul(src); }
+  const speedMul = () => 1 + Math.min(0.25, (sys().st.agi - 5) * 0.015);
+  // ---- floating damage numbers ----
+  const nums = [];
+  for (let k = 0; k < 12; k++) { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const t = new THREE.CanvasTexture(cv); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false })); sp.renderOrder = 6; sp.visible = false; scene.add(sp); nums.push({ cv, t, sp, life: 0, v: 0 }); }
+  let numI = 0;
+  function dmgNum(e, n, col = '#fff4b0') {
+    const o = nums[numI++ % nums.length], x = o.cv.getContext('2d'); x.clearRect(0, 0, 128, 64);
+    x.font = 'bold 40px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 7; x.strokeStyle = 'rgba(30,20,50,.85)'; const s = n >= 10 ? Math.round(n) : n.toFixed(1); x.strokeText(s, 64, 34); x.fillStyle = col; x.fillText(s, 64, 34);
+    o.t.needsUpdate = true; o.sp.visible = true; o.life = 0.9; o.v = 1.6; o.sp.scale.set(1.1, 0.55, 1); o.sp.position.set(e.x + (rnd() - 0.5) * 0.5, e.y + (e.dummy ? e.hy + 0.9 : 1.2 * (e.sc || 1) + 0.4), e.z + (rnd() - 0.5) * 0.5);
+  }
+  // ---- daily quest ----
+  const DQ = [['hit', 'Удари 40 пъти (чучело или сянка)', 40], ['cast', 'Направи 6 магии', 6], ['run', 'Пробягай 400 м', 400], ['drill', 'Една тренировка при Яра', 1]];
+  function daily() {
+    const s = sys();
+    if (s.daily.day !== W.day) { const first = s.daily.day === -1; s.daily = { day: W.day, hit: 0, cast: 0, run: 0, drill: 0, done: false }; if (P.state === 'play' && !first) msg('Пристигна ежедневното задание', 'Тренировка за сила · виж 📊'); }
+    return s.daily;
+  }
+  function checkDaily() {
+    const d = daily(); if (d.done) return;
+    if (DQ.every(([k, , n]) => d[k] >= n)) { d.done = true; const s = sys(); s.pts += 3; gain(40); S.hp = S.max; ADV.renderHearts(); msg('Ежедневното задание е изпълнено!', '+3 точки · +40 опит · пълни сърца'); }
+  }
+  function onHit(src, n, e) {
+    const d = daily(); d.hit++;
+    if (MAST[src]) mast(src, e.dummy ? 1 : 2);
+    gain(e.dummy ? 0.5 : 2); dmgNum(e, n, e.dummy ? '#fff4b0' : '#ffb0d8');
+    if (drill) drillHit(src, e);
+    checkDaily();
+  }
+  function onCast() { const d = daily(); d.cast++; mast('magic', 0.5); checkDaily(); renderStatus(); }
+  // ---- the training hall, south of the square ----
+  const HALL = { x: -2, z: 14 };
+  function buildHall() {
+    const g = new THREE.Group(); scene.add(g);
+    const Y = (x, z) => terrainH(x, z), cy = Y(HALL.x, HALL.z);
+    for (const n of near(HALL.x, HALL.z + 0.5, 7.5, (n) => n.solid && !n.dead)) { n.dead = true; n.removed = true; unindex(n); n.type === 'tree' ? setTree(n) || hide(stumps, n.i) : setRock(n); }   // clear the yard
+    { const geo = new THREE.PlaneGeometry(11, 9.5, 22, 19).rotateX(-Math.PI / 2), p = geo.attributes.position;   // the sandy yard follows the ground
+      for (let i = 0; i < p.count; i++) p.setY(i, Y(HALL.x + p.getX(i), HALL.z + p.getZ(i)) + 0.05);
+      geo.computeVertexNormals(); const m = new THREE.Mesh(geo, toon(0xe8d3a2)); m.position.set(HALL.x, 0, HALL.z); m.receiveShadow = true; g.add(m); }
+    // the pavilion: thick posts, stone floor, blue slate roof
+    const pv = new THREE.Group(); pv.position.set(HALL.x, Y(HALL.x, 10.6), 10.6); g.add(pv);
+    tbox(5.2, 0.4, 3.0, 0, 0.0, 0, M.brick, pv); tbox(5.0, 0.08, 2.8, 0, 0.22, 0, M.plank, pv);
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(0.3, 3.0, 0.3, a * 2.3, 1.7, b * 1.2, M.timber, pv);
+    for (const b of [-1, 1]) tbox(5.0, 0.26, 0.3, 0, 3.2, b * 1.2, M.timber, pv);
+    for (const s of [-1, 1]) { const r = tbox(5.8, 0.2, 2.3, 0, 3.75, s * 0.95, M.slate, pv, 1.25); r.rotation.x = s * 0.55; }
+    tbox(5.9, 0.24, 0.26, 0, 4.35, 0, M.timber, pv);
+    const sg = canvasTex(256, 64, (x) => { x.fillStyle = '#8a5634'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#ffe9b0'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('⚔ ЗАЛА ⚔', 128, 34); });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5), new THREE.MeshBasicMaterial({ map: sg })); sign.position.set(0, 3.05, 1.37); pv.add(sign); const sb = sign.clone(); sb.rotation.y = Math.PI; sb.position.z = -1.37; pv.add(sb);
+    // weapon rack
+    tbox(1.6, 0.12, 0.2, 1.2, 1.0, -1.0, M.timber, pv); tbox(1.6, 0.12, 0.2, 1.2, 1.6, -1.0, M.timber, pv);
+    for (let k = 0; k < 4; k++) { const w = tbox(0.06, 1.3, 0.06, 0.6 + k * 0.4, 1.25, -0.9, k % 2 ? M.iron : M.timber, pv); w.rotation.z = 0.1; }
+    lantern(pv, -2.3, 2.6, 1.45, 0.9); lantern(pv, 2.3, 2.6, 1.45, 0.9);
+    // rope fence around the yard, open towards the village
+    for (let k = 0; k < 22; k++) {
+      const a = k / 22 * 6.283; if (Math.abs(Math.sin(a)) > 0.93 && Math.cos(a) < 0.5 && Math.sin(a) < 0) continue;
+      const x = HALL.x + Math.cos(a) * 5.4, z = HALL.z + 0.3 + Math.sin(a) * 4.6; if (z < 11.6) continue;
+      tbox(0.16, 1.0, 0.16, x, Y(x, z) + 0.5, z, M.timber, g);
+      const a2 = (k + 1) / 22 * 6.283, x2 = HALL.x + Math.cos(a2) * 5.4, z2 = HALL.z + 0.3 + Math.sin(a2) * 4.6; if (z2 < 11.6) continue;
+      const r = cyl(0.025, 0.025, Math.hypot(x2 - x, z2 - z), (x + x2) / 2, (Y(x, z) + Y(x2, z2)) / 2 + 0.85, (z + z2) / 2, M.rope, g, 4); r.rotation.z = Math.PI / 2; r.rotation.y = -Math.atan2(z2 - z, x2 - x);
+    }
+    // straw dummies
+    for (const [x, z] of [[-5.2, 14.2], [-3.4, 15.8], [-1.0, 16.2]]) {
+      const d = new THREE.Group(); cyl(0.07, 0.08, 1.7, 0, 0.85, 0, M.timber, d, 8);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.75, 12), new THREE.MeshToonMaterial({ color: 0xe8c86a, gradientMap: grad, emissive: 0x000000 })); body.position.y = 1.05; body.castShadow = true; d.add(body);
+      for (const y of [0.8, 1.3]) cyl(0.31, 0.31, 0.05, 0, y, 0, M.rope, d, 12);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), body.material); head.position.y = 1.62; head.castShadow = true; d.add(head);
+      tbox(1.0, 0.1, 0.1, 0, 1.3, 0, M.timber, d);
+      g.add(d); ADV.addDummy('straw', x, z, d, body, 1.1);
+    }
+    // archery targets at the far end
+    const ringT = canvasTex(128, 128, (x) => { const c = ['#ffffff', '#e94b4b', '#ffffff', '#e94b4b', '#ffd24a']; for (let i = 0; i < 5; i++) { x.fillStyle = c[i]; x.beginPath(); x.arc(64, 64, 62 - i * 12, 0, 7); x.fill(); } });
+    for (const [x, z] of [[1.4, 17.2], [-0.4, 17.9]]) {
+      const t = new THREE.Group(); for (const s of [-1, 1]) { const l = tbox(0.08, 1.6, 0.08, s * 0.4, 0.75, 0.1, M.timber, t); l.rotation.z = s * 0.2; }
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.12, 24), [new THREE.MeshToonMaterial({ color: 0xcfae78, gradientMap: grad, emissive: 0 }), new THREE.MeshToonMaterial({ map: ringT, gradientMap: grad, emissive: 0 }), new THREE.MeshToonMaterial({ color: 0xcfae78, gradientMap: grad })]);
+      disc.rotation.x = Math.PI / 2; disc.position.y = 1.15; disc.castShadow = true; t.add(disc); t.rotation.y = Math.atan2(HALL.x - x, 11 - z);
+      g.add(t); ADV.addDummy('target', x, z, t, disc, 1.15);
+    }
+    // the magic crystal
+    { const x = -5.8, z = 16.6, c = new THREE.Group(); tbox(0.9, 0.5, 0.9, 0, 0.25, 0, M.brick, c); cyl(0.3, 0.38, 0.5, 0, 0.7, 0, M.brick, c, 8);
+      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshToonMaterial({ color: 0x9a7cff, gradientMap: grad, emissive: 0x5a3cff, emissiveIntensity: 0.6 })); cr.scale.y = 1.6; cr.position.y = 1.7; c.add(cr);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb18cff, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(2); gl.position.y = 1.7; c.add(gl);
+      g.add(c); const e = ADV.addDummy('crystal', x, z, c, cr, 1.7); e.baseE = 0x5a3cff; e.baseEI = 0.6; }
+    g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
+    for (const [x, z, r] of [[HALL.x - 2.3, 9.4, 0.25], [HALL.x + 2.3, 9.4, 0.25], [HALL.x - 2.3, 11.8, 0.25], [HALL.x + 2.3, 11.8, 0.25]]) addNode({ type: 'deco', x, z, y: terrainH(x, z), r, solid: true });
+  }
+  buildHall();
+  // ---- drills with Yara ----
+  const DRILLS = {
+    fist: { icon: '👊', name: 'Юмруци', text: '15 удара с ръце по чучелата за 45 сек', need: 15, time: 45, src: ['fist'], dummy: 'straw', st: 'str' },
+    sword: { icon: '🗡️', name: 'Меч', text: '15 удара с меч по чучелата за 45 сек', need: 15, time: 45, src: ['sword'], dummy: 'straw', st: 'str', req: () => ['sword', 'crystal'].includes(S.eq), reqT: 'вземи меч (⚔)' },
+    bow: { icon: '🏹', name: 'Стрелба', text: '6 попадения в мишените за 50 сек', need: 6, time: 50, src: ['bow', 'staff'], dummy: 'target', st: 'agi', req: () => ['bow', 'staff'].includes(S.eq), reqT: 'вземи лък или жезъл (⚔)' },
+    magic: { icon: '✨', name: 'Магия', text: '4 магии в кристала за 75 сек', need: 4, time: 75, src: ['magic'], dummy: 'crystal', st: 'int' },
+  };
+  let drill = null;
+  function startDrill(k) {
+    if (drill) { toast(`${DRILLS[drill.k].icon} Вече тренираш`, 'довърши тази тренировка'); return; }
+    const D = DRILLS[k]; if (D.req && !D.req()) { toast(`${D.icon} Първо ${D.reqT}`, ''); SFX.play('no'); return; }
+    if (k === 'fist' && ADV.S.eq) { ADV.S.eq = null; toast('👊 Оръжието е прибрано', 'тренираш с ръце'); }
+    const go = () => { drill = { k, n: 0, t: D.time }; msg(`Тренировка: ${D.name}`, D.text); renderDrill(); };
+    CRAFT.openShop(null);
+    if (!DEMO.seen.has('d' + k) && startLesson(drillLesson(k, go), 'd' + k)) return;
+    go();
+  }
+  function drillHit(src, e) { const D = DRILLS[drill.k]; if (!D.src.includes(src) || e.dummy !== D.dummy) return; drill.n++; renderDrill(); if (drill.n >= D.need) finishDrill(true); }
+  function finishDrill(ok) {
+    const D = DRILLS[drill.k], k = drill.k, s = sys(); drill = null; $('drillhud').classList.remove('on');
+    if (!ok) { msg('Времето изтече', 'Яра казва: „Още веднъж! По-бързо!“'); return; }
+    const first = s.drills[k] !== W.day; s.drills[k] = W.day;
+    if (first) { s.st[D.st]++; apply(); }
+    daily().drill++; gain(first ? 25 : 8); mast(D.src[0], first ? 10 : 4); checkDaily();
+    msg('Тренировката е успешна!', first ? `+1 ${STATS[D.st][1]} · +25 опит` : '+8 опит (точката за днес вече е взета)'); save();
+  }
+  function renderDrill() { if (!drill) return; const D = DRILLS[drill.k]; const h = $('drillhud'); h.classList.add('on'); h.innerHTML = `${D.icon} <b>${drill.n}/${D.need}</b> · ${Math.ceil(drill.t)} с`; }
+  function trainRows() {
+    const s = sys();
+    return `<li class="hd">Всяка тренировка веднъж на ден дава +1 точка в показател. Чучелата и мишените не отвръщат.</li>` + Object.entries(DRILLS).map(([k, D]) => {
+      const done = s.drills[k] === W.day;
+      return `<li class="${done ? 'eq' : ''}"><span class="ic">${D.icon}</span><div><b>${D.name}</b><small>${D.text}<br>награда: +1 ${STATS[D.st][1]}${done ? ' (взета днес)' : ''}</small></div><button class="btn" data-dr="${k}">${drill?.k === k ? 'Тече…' : 'Започни'}</button></li>`;
+    }).join('') + `<li><span class="ic">📊</span><div><b>Статус</b><small>ниво, показатели и ежедневно задание</small></div><button class="btn alt" data-stat="1">Отвори</button></li>`;
+  }
+  function bindTrain(root) { root.querySelectorAll('[data-dr]').forEach((b) => b.onclick = () => startDrill(b.dataset.dr)); root.querySelectorAll('[data-stat]').forEach((b) => b.onclick = () => { CRAFT.openShop(null); openStatus(true); }); }
+  // ---- the status window ----
+  function renderStatus() {
+    if (!$('status').classList.contains('on')) return;
+    const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
+    $('stbody').innerHTML = `<div style="display:flex;gap:6px;margin:2px 0 8px"><button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+      <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
+      <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
+      <h3>Показатели ${s.pts ? `<em>свободни точки: ${s.pts}</em>` : ''}</h3>
+      <ul class="stl">${Object.entries(STATS).map(([k, [ic, nm, ds]]) => `<li><span>${ic} ${nm}</span><b>${s.st[k]}</b><small>${ds}</small>${s.pts ? `<button data-st="${k}">+</button>` : ''}</li>`).join('')}</ul>
+      <h3>Ежедневно задание ${d.done ? '<em>изпълнено ✅</em>' : '<em>награда: +3 точки</em>'}</h3>
+      <ul class="dq">${DQ.map(([k, t, n]) => `<li class="${d[k] >= n ? 'ok' : ''}">${d[k] >= n ? '☑' : '☐'} ${t}<b>${Math.min(n, Math.floor(d[k]))}/${n}</b></li>`).join('')}</ul>
+      <h3>Майсторство</h3>
+      <ul class="msl">${Object.entries(MAST).map(([k, [ic, nm]]) => { const m = s.m[k] || { l: 1, x: 0 }; return `<li><span>${ic} ${nm}</span><b>ур. ${m.l}</b>${pr(m.x, mneed(m.l))}</li>`; }).join('')}</ul>`;
+    $('stbody').querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { const s2 = sys(); if (s2.pts < 1) return; s2.st[b.dataset.st]++; s2.pts--; apply(); SFX.play('pick'); renderStatus(); save(); });
+  }
+  function openStatus(on) { $('status').classList.toggle('on', on); if (on) { closeOthers('status'); renderStatus(); SFX.play('ui'); } }
+  // carry your village to another device or browser: a code with the whole save
+  document.addEventListener('click', async (ev) => {
+    const b = ev.target.closest?.('#svout,#svin'); if (!b) return;
+    if (b.id === 'svout') {
+      save(); const all = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); all[k] = localStorage.getItem(k); }
+      const code = 'FV1:' + btoa(unescape(encodeURIComponent(JSON.stringify(all))));
+      const ta = $('svcode'); ta.value = code; ta.style.display = 'block'; ta.select();
+      try { await navigator.clipboard.writeText(code); toast('💾 Записът е копиран', 'постави го в другата игра с „Зареди запис“'); }
+      catch { try { document.execCommand('copy'); toast('💾 Записът е копиран', 'ако не стане – задръж върху кода и „Copy“'); } catch { toast('Задръж върху кода и избери „Copy“', ''); } }
+    } else {
+      const ta = $('svcode'); let code = ta.value.trim();
+      if (!code.startsWith('FV1:')) { try { code = (await navigator.clipboard.readText()).trim(); } catch {} }
+      if (!code.startsWith('FV1:')) { ta.value = ''; ta.style.display = 'block'; ta.placeholder = 'Постави кода тук и натисни пак „Зареди запис“'; ta.focus(); return; }
+      if (!code.startsWith('FV1:')) { toast('Няма код на запис', 'първо натисни „Копирай записа“ в другата игра'); return; }
+      try { const all = JSON.parse(decodeURIComponent(escape(atob(code.slice(4).trim())))); SAVE_OFF = true; localStorage.clear(); for (const [k, v] of Object.entries(all)) localStorage.setItem(k, v); toast('📥 Записът е зареден', 'играта се отваря отново…'); setTimeout(() => location.reload(), 900); }
+      catch { toast('Кодът не става', 'копирай го пак'); }
+    }
+  });
+  $('bst').onclick = () => openStatus(!$('status').classList.contains('on')); $('stclose').onclick = () => openStatus(false);
+  let lastDay = -1;
+  function update(dt) {
+    if (P.state !== 'play') return;
+    if (lastDay !== W.day) { lastDay = W.day; daily(); apply(); }
+    const hs = Math.hypot(P.vel.x, P.vel.z); if (hs > 3 && !P.ride && !P.swim) { const d = daily(); const before = d.run; d.run += hs * dt; if (Math.floor(before / 50) !== Math.floor(d.run / 50)) { checkDaily(); renderStatus(); } }
+    if (drill) { drill.t -= dt; renderDrill(); if (drill.t <= 0) finishDrill(false); }
+    for (const o of nums) if (o.life > 0) { o.life -= dt; o.sp.position.y += o.v * dt; o.v *= Math.pow(0.2, dt); o.sp.material.opacity = Math.min(1, o.life * 2.5); if (o.life <= 0) o.sp.visible = false; }
+    if (tapped.has('KeyU')) openStatus(!$('status').classList.contains('on'));
+  }
+  return { ml, mast, gain, msg, dmgMul, speedMul, onHit, onCast, update, trainRows, bindTrain, openStatus, renderStatus, apply, HALL, drilling: () => !!drill, drillN: () => drill?.n || 0, drillKind: () => drill ? DRILLS[drill.k].dummy : null, startDrill };
+})();
+
+// roofs and walls between the camera and her get out of the way
+const cutV = new V3();
+function segHitsBox(a, b, box) {   // does the segment a-b pass through the box?
+  let t0 = 0, t1 = 1;
+  for (const ax of ['x', 'y', 'z']) {
+    const d = b[ax] - a[ax];
+    if (Math.abs(d) < 1e-6) { if (a[ax] < box.min[ax] || a[ax] > box.max[ax]) return false; continue; }
+    let ta = (box.min[ax] - a[ax]) / d, tb = (box.max[ax] - a[ax]) / d; if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false;
+  }
+  return true;
+}
+const roomLight = new THREE.PointLight(0xffc98a, 0, 8, 1.4); scene.add(roomLight);   // one warm light that follows her into whichever house she enters
+let eyeY = null, povT = 0;
+function segT(a, b, box) {   // fraction along a-b where it enters the box, or null
+  let t0 = 0, t1 = 1;
+  for (const ax of ['x', 'y', 'z']) {
+    const d = b[ax] - a[ax];
+    if (Math.abs(d) < 1e-6) { if (a[ax] < box.min[ax] || a[ax] > box.max[ax]) return null; continue; }
+    let ta = (box.min[ax] - a[ax]) / d, tb = (box.max[ax] - a[ax]) / d; if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return null;
+  }
+  return t0 > 0 ? t0 : null;
+}
+function cutaway(dt = 0.016) {
+  if (roofDirty) fitRoofs();
+  const cam = camera.position, head = P.pos.clone().add(new V3(0, 1.3, 0));
+  const ci = Math.round(P.pos.x / CELL), cj = Math.round(P.pos.z / CELL);
+  for (const h of houses) {
+    const inside = h.cells.has(`${ci},${cj}`) && P.pos.y < h.base + 2.4;
+    const hides = !inside && CAM.mode !== 'first' && segHitsBox(cam, head, h.box);
+    const want = (inside && CAM.mode !== 'first') || hides;
+    h.cut = want ? 0.3 : Math.max(0, h.cut - dt);   // a little hysteresis so it does not flicker
+    const open = h.cut > 0;
+    if (open === h.open) continue;
+    h.open = open;
+    for (const r of h.roofs) r.g.visible = !open;
+    for (const c of h.chim) c.visible = !open;
+    if (!open) for (const w of h.walls) for (const ch of w.g.children) ch.visible = true;
+  }
+  { let inH = null; for (const h of houses) if (h.cells.has(`${ci},${cj}`) && P.pos.y < h.base + 2.4) inH = h;
+    if (inH) roomLight.position.set(inH.c.x, inH.base + 2.0, inH.c.z);
+    roomLight.intensity = lerp(roomLight.intensity, inH ? 6 : 0, Math.min(1, 4 * dt)); }
+  for (const h of houses) {
+    if (!h.open) continue;
+    const vx = cam.x - h.c.x, vz = cam.z - h.c.z, vl = Math.hypot(vx, vz) || 1;
+    for (const w of h.walls) {   // the walls between camera and room drop to knee height: a dollhouse view
+      const wx = w.x - h.c.x, wz = w.z - h.c.z, wl = Math.hypot(wx, wz) || 1, front = (wx * vx + wz * vz) / (wl * vl) > 0.2;
+      for (const ch of w.g.children) if (ch.userData.upper) ch.visible = !front;
+    }
+  }
+  // free-standing walls that are not part of a house: hide the ones that block the view
+  const ax = cam.x, az = cam.z, bx = P.pos.x, bz = P.pos.z, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+  for (const p of pieces) {
+    if (p.house || !(p.type === 'wall' || p.type === 'window' || p.type === 'door')) continue;
+    const t = clamp(((p.x - ax) * dx + (p.z - az) * dz) / L2, 0, 1), d = Math.hypot(ax + dx * t - p.x, az + dz * t - p.z);
+    p.g.visible = CAM.mode === 'first' || !(d < 1.25 && t > 0.02 && t < 0.97 && Math.hypot(p.x - bx, p.z - bz) > 0.5 && cam.y < p.base + 4.5);
+  }
+}
+
+// ---------------- camera, loop ----------------
+const camTarget = new V3();
+let last = performance.now(), clock = 0;
+const perf = { sum: 0, n: 0 };
+function watchPerf(raw) {
+  perf.sum += raw; perf.n++; if (perf.sum < 2) return;
+  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0;
+  $('fps').textContent = `${Math.round(1 / avg)} FPS`;
+  // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
+  const floor = Math.min(devicePixelRatio, 1.25), now = performance.now();
+  if (now - (perf.lastChange || 0) < 8000) return;   // change quality rarely, so the picture does not pump
+  perf.lastChange = now;
+  if (avg > 1 / 24 && pixScale > floor) { pixScale = Math.max(floor, pixScale - 0.25); renderer.setPixelRatio(pixScale); }
+  else if (avg < 1 / 45 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
+  else if (avg > 1 / 12 && renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; sunL.castShadow = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
+}
+function loop(now) {
+  const raw = Math.min(0.1, (now - last) / 1000); last = now;
+  watchPerf(raw);
+  updateDraw(raw);
+  if (!window.__cz?.hold) frame(raw * (DR.on ? 0.3 : 1));
+  requestAnimationFrame(loop);
+}
+function frame(dt, draw = true) {
+  const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
+  for (let i = 0; i < n; i++) { clock += sdt; update(sdt); }
+  updateWorld(dt, clock); updateProj(dt); updateFX(dt); ADV.update(dt); PETS.update(dt); CRAFT.update(dt); SYS.update(dt); tapped.clear(); updateNPC(dt); updateFireflies(clock);
+  mixer.update(dt);
+  anchor.position.copy(rootBone.position).negate(); anchor.position.y = 0;
+  player.position.copy(P.pos); player.rotation.y = P.yaw; if (P.ride) player.position.y += PETS.saddle();
+  {   // the rider moves with her animal: leans into the gallop, banks into turns, rocks with each bound
+    const m = P.ride ? PETS.rideFx() : null, turn = angDiff(P.yaw, P.lastYaw ?? P.yaw) / Math.max(dt, 1e-3); P.lastYaw = P.yaw;
+    const wantX = m ? 0.18 + (m.gal || 0) * 0.22 + (m.ridePitch || 0) * 0.8 : 0, wantZ = m ? clamp(-turn * 0.08, -0.3, 0.3) : 0;
+    player.rotation.x = lerp(player.rotation.x, wantX, Math.min(1, 8 * dt)); player.rotation.z = lerp(player.rotation.z, wantZ, Math.min(1, 6 * dt));
+  }
+  bubbleMesh.visible = P.bubble > 0; if (bubbleMesh.visible) bubbleMesh.position.copy(P.pos).add(new V3(0, 0.95, 0));
+  if (headBone) headBone.scale.setScalar(CAM.mode === 'first' ? 0.001 : 1);
+  for (const h of hair) (h.mesh || h).visible = CAM.mode !== 'first';
+  for (const o of HERO_MESH) { o.visible = CAM.mode !== 'first'; if (o.userData.ink) o.userData.ink.visible = o.visible; }   // through her eyes: no body or ink shell in front of the lens
+  scene.updateMatrixWorld();
+  updateHair(dt);
+  updateGhost(); updateAim(dt);
+  if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : sel.length ? sel : ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
+  { let fd = 0; for (const q of pieces) if (q.type === 'fire' && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1) }); }
+  // camera: follow behind her when she moves and nobody is turning the camera
+  const hs = Math.hypot(P.vel.x, P.vel.z);
+  if ((BM.on || P.ride) && CAM.mode === 'first') setCamMode('third');
+  if (CAM.mode !== 'first' && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, 0.9 * dt);
+  camTarget.lerp(new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : 1.5), P.pos.z), Math.min(1, 8 * dt));
+  const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist, 6.5) : camDist;
+  if (BM.on && !dragging && performance.now() - lastMouse > 1500) camPitch = lerp(camPitch, Math.max(camPitch, 0.62), Math.min(1, 2 * dt));
+  camDistNow = lerp(camDistNow, want, Math.min(1, 4 * dt));
+  const dir = new V3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+  if (CAM.mode === 'first') {   // through her eyes: the body turns with the view, the head is hidden
+    if (!P.act) P.yaw = camYaw + Math.PI;
+    eyeY = lerp(eyeY ?? P.pos.y, P.pos.y, Math.min(1, 6 * dt));
+    camera.position.set(P.pos.x, eyeY + 1.52, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12);
+    camera.lookAt(camera.position.clone().sub(dir));
+    if ((povT = (povT || 0) + 1) % 3 === 0) {   // the dot aims: whatever is under it is her target
+      const r = pickWorld(innerWidth / 2, innerHeight / 2); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); }
+      ptr.obj = r?.obj || null; ptr.foe = null;
+      const cd = camera.getWorldDirection(new V3()); let bt = 30;
+      for (const e of ADV.foes) { if (e.gone || ADV.wrongDummy(e)) continue; const a = ADV.foeAim(e).sub(camera.position), t = a.dot(cd); if (t < 0.3 || t > bt) continue; if (a.addScaledVector(cd, -t).length() < 0.55 * e.sc + 0.35) { bt = t; ptr.foe = e; ptr.p.copy(ADV.foeAim(e)); } }
+      $('xhair').classList.toggle('hot', !!(ptr.foe || ptr.obj));
+    }
+  } else {
+    let dist = camDistNow;
+    for (const p of pieces) {   // indoors the camera slides in front of walls instead of going through them
+      if (!p.boxes.length || (p.house && p.house.open) || Math.abs(p.x - camTarget.x) > dist + 2 || Math.abs(p.z - camTarget.z) > dist + 2) continue;
+      for (const b of p.boxes) { const t = segT(camTarget, camTarget.clone().addScaledVector(dir, dist), b); if (t !== null) dist = Math.max(0.8, dist * t - 0.25); }
+    }
+    camera.position.copy(camTarget).addScaledVector(dir, dist);
+    const gy = Math.max(terrainH(camera.position.x, camera.position.z), WATER) + 0.5; if (camera.position.y < gy) camera.position.y = gy;
+    camera.lookAt(camTarget);
+  }
+  for (const c of Object.values(PETS.C)) {   // a pet between the lens and her steps out of the picture
+    if (!c.root) continue; if (PETS.riding() && c === PETS.mountC()) { c.root.visible = true; continue; } const r = c.root.position, a = camera.position, b = camTarget;
+    const ab = b.clone().sub(a), L2 = ab.lengthSq(), t = L2 ? clamp(r.clone().setY(r.y + 0.5).sub(a).dot(ab) / L2, 0, 1) : 0, d = a.clone().addScaledVector(ab, t).distanceTo(r.clone().setY(r.y + 0.5));
+    c.root.visible = !(CAM.mode !== 'first' && ((t < 0.97 && d < 1.4 + 0.9 * (c.K.scale || 1)) || r.distanceTo(a) < 3.4));
+  }
+  for (const g of [npc.g, ...CRAFT.V.map((v) => v.g)]) {   // villagers step out of the shot too, so she is never hidden behind them
+    if (!g) continue; const r = g.position.clone().setY(g.position.y + 1), a = camera.position, ab = camTarget.clone().sub(a), L2 = ab.lengthSq();
+    const t = L2 ? clamp(r.clone().sub(a).dot(ab) / L2, 0, 1) : 0, d = a.clone().addScaledVector(ab, t).distanceTo(r);
+    const hide = CAM.mode !== 'first' && ((t < 0.85 && d < 1.35) || g.position.distanceTo(a) < 1.8);
+    g.visible = !hide; if (g.userData.ink) g.userData.ink.visible = !hide;
+  }
+  cutaway(dt);
+  if (CAM.mode === 'first') shakeA *= 0.3;
+  if (shakeA > 0.002) { camera.position.x += (Math.random() - 0.5) * shakeA; camera.position.y += (Math.random() - 0.5) * shakeA; camera.position.z += (Math.random() - 0.5) * shakeA; shakeA *= Math.pow(0.004, dt); }
+  sky.position.copy(camera.position);
+  const L = W.lightDir || new V3(0, 1, 0);
+  { const sn = 36 / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
+    sunL.target.position.set(tx, P.pos.y, tz); sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
+  blob.position.set(P.pos.x, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.2) + 0.03, P.pos.z); blob.visible = !renderer.shadowMap.enabled && !P.swim;
+  // ui timers
+  toastT -= dt; if (toastT < 0 && $('toast').innerHTML) $('toast').innerHTML = '';
+  sayT -= dt; if (sayT < 0) $('say').classList.remove('on');
+  const hr = Math.floor(W.t * 24), mn = Math.floor((W.t * 24 - hr) * 6) * 10;
+  const ct = `Ден ${W.day} · ${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')} ${W.night > 0.5 ? '🌙' : '☀️'}`;
+  if ($('clock').textContent !== ct) $('clock').textContent = ct;
+  saveT += dt; if (saveT > 20) { saveT = 0; save(); }
+  if (qi < QUESTS.length && QUESTS[qi].started && (clock * 2 | 0) !== ((clock - dt) * 2 | 0)) renderQuest();
+  if (draw) renderer.render(scene, camera);
+}
+
+// debug handle for automated checks
+window.__cz = { DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, terrainH, pieceBase, SFX, fxo, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk,
+  step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt, i === n - 1); },
+  setCam(y, p, d) { if (d) camDist = d; camYaw = y; if (p !== undefined) camPitch = p; },
+  hold: false,
+  sim(hold, secs, taps = {}) { keys.clear(); hold.forEach((k) => keys.add(k)); const log = []; let ls = '';
+    for (let i = 0; i < Math.round(secs * 60); i++) { const t = i / 60; for (const [k, at] of Object.entries(taps)) for (const a of [].concat(at)) if (Math.abs(t - a) < 1 / 120) pressed.add(k);
+      this.step(1); const s = `${P.act?.name || ''}|${P.air ? 'air' : P.swim ? 'swim' : 'ground'}`; if (s !== ls) { log.push(`${t.toFixed(2)} ${s} (${P.pos.x.toFixed(1)},${P.pos.y.toFixed(1)},${P.pos.z.toFixed(1)})`); ls = s; } }
+    keys.clear(); return log.join('\n'); },
+};
