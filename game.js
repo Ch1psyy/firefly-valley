@@ -28,7 +28,9 @@ const fbm = (x, z) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < 4; i++) {
 
 // ---------------- renderer ----------------
 const WEAK = (navigator.hardwareConcurrency || 4) <= 2 || (navigator.deviceMemory || 8) <= 2;
-const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+let TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;   // "she is playing with touch right now": setTouch flips it when a finger, a mouse or a key shows up
+const TEST = new URLSearchParams(location.search).get('test') === '1';   // ?test=1: a separate save with every rune and plenty of everything
+const LS = (k) => TEST ? k + '_test' : k;   // the test world keeps its own tutorial, lesson, auto and camera memory too
 const renderer = new THREE.WebGLRenderer({ antialias: !WEAK, powerPreference: 'high-performance' });
 let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
 const pixMax = pixScale;
@@ -315,6 +317,12 @@ const RUNES = {
   growth: { name: 'Растеж', icon: '🌿', col: 0x7ee06a },
   earth: { name: 'Земя', icon: '🪨', col: 0xc99a62 },
   wind: { name: 'Вятър', icon: '🍃', col: 0xd8f4ff },
+  lightning: { name: 'Мълния', icon: '⚡', col: 0xffe53b, far: true },
+  light: { name: 'Светлина', icon: '☀️', col: 0xfff2b8, far: true },
+  space: { name: 'Космос', icon: '🌌', col: 0x7b7dff, far: true },
+  ice: { name: 'Лед', icon: '❄️', col: 0x8ff5ea, far: true },
+  shadow: { name: 'Сянка', icon: '🌙', col: 0xa070ff, far: true },
+  time: { name: 'Време', icon: '⏳', col: 0xff7fbf, far: true },
 };
 function findLand(x, z, minH = 1.2) {
   for (let r = 0; r < 30; r += 1.5) for (let a = 0; a < 6.28; a += 0.5) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (terrainH(px, pz) > minH && slopeAt(px, pz) < 0.5) return [px, pz]; }
@@ -458,9 +466,11 @@ function makePiece(type, i, j, r, mine = true) {
 function removePiece(p) { if (p.type === 'roof' || p.type === 'floor') roofDirty = true;
   if (p.steps) scene.remove(p.steps); scene.remove(p.g); pieces.splice(pieces.indexOf(p), 1); if (p.cropMesh) scene.remove(p.cropMesh); if (p.light) { scene.remove(p.light); } }
 function boxesNear(x, z, r) { const out = []; for (const p of pieces) if (p.boxes.length && Math.abs(p.x - x) < r + 1.2 && Math.abs(p.z - z) < r + 1.2) out.push(...p.boxes); return out; }
+const FLOES = [];   // ice on the water, made by magic, melts after a while
 function groundAt(x, z, y) {          // terrain, or a floor, path or bed you can step onto
   let g = terrainH(x, z);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
+  for (const f of FLOES) if (Math.abs(x - f.x) < f.r && Math.abs(z - f.z) < f.r && f.top <= y + 0.55) g = Math.max(g, f.top);
   for (const p of pieces) if (p.ramp && Math.abs(x - p.x) < 2.5 && Math.abs(z - p.z) < 2.5) {   // door stairs
     const dx = x - p.x, dz = z - p.z, along = dx * p.out.x + dz * p.out.z, side = Math.abs(dx * p.out.z - dz * p.out.x);
     if (along > 0 && along < p.ramp.len && side < 0.7) { const h = p.base - p.ramp.drop * along / p.ramp.len; if (h <= y + 0.55) g = Math.max(g, h); }
@@ -494,8 +504,9 @@ function setCrop(p) {
 }
 function growCrops(dt) {
   for (const p of pieces) if (p.type === 'bed' && p.crop && p.crop.stage < 3) {
-    p.crop.t += dt * (p.crop.watered ? 2.2 : 1);
-    if (p.crop.t >= CROP_TIME / 3) { p.crop.t = 0; p.crop.stage++; p.crop.watered = false; setCrop(p); }
+    p.crop.t += dt * (p.crop.watered ? 2.2 : 1) * (p.crop.sun > 0 ? 2 : 1) * (p.crop.fast > 0 ? 4 : 1);
+    if (p.crop.sun > 0) p.crop.sun -= dt; if (p.crop.fast > 0) p.crop.fast -= dt;
+    if (p.crop.t >= CROP_TIME / 3) { p.crop.t = 0; p.crop.stage++; if (p.crop.frost > 0) p.crop.frost--; else p.crop.watered = false; setCrop(p); }
   }
 }
 
@@ -585,6 +596,13 @@ const SFX = (() => {
     wind: () => { hiss(1.3, { f: 400, to: 1800, q: 3, v: 0.25, a: 0.4 }); hiss(1.0, { at: 0.3, f: 1500, to: 500, q: 4, v: 0.14, a: 0.3 }); },
     bubble: () => { for (let i = 0; i < 5; i++) tone(300 + i * 120, 0.12, { at: i * 0.07, v: 0.1, to: 900 + i * 200 }); },
     splash: () => hiss(0.4, { f: 1500, to: 500, v: 0.25 }),
+    thunder: () => { hiss(0.05, { f: 6000, ft: 'highpass', v: 0.35 }); tone(1800, 0.06, { type: 'square', to: 200, v: 0.16 }); tone(70, 0.9, { type: 'triangle', to: 38, v: 0.45, at: 0.05, echo: true }); hiss(1.1, { f: 260, ft: 'lowpass', v: 0.4, at: 0.05, a: 0.02 }); for (let i = 0; i < 5; i++) hiss(0.02, { at: 0.12 + Math.random() * 0.5, f: 4000, ft: 'highpass', v: 0.12 }); },
+    light: () => { [0, 2, 4, 7].forEach((n, i) => tone(pent[n] * 2, 0.9, { at: i * 0.04, v: 0.07, a: 0.08, echo: true })); tone(1568, 1.2, { v: 0.05, a: 0.3, echo: true }); hiss(0.7, { f: 7000, ft: 'highpass', v: 0.035, a: 0.25 }); },
+    space: () => { tone(220, 0.45, { to: 55, v: 0.25 }); hiss(0.45, { f: 1800, to: 200, q: 3, v: 0.12, a: 0.3 }); hiss(0.06, { f: 6000, q: 4, v: 0.2, at: 0.5 }); tone(90, 0.5, { type: 'triangle', to: 40, v: 0.35, at: 0.55, echo: true }); tone(1760, 0.12, { at: 0.66, v: 0.05, echo: true }); tone(2349, 0.12, { at: 0.74, v: 0.04, echo: true }); },
+    ice: () => { tone(2400, 0.05, { type: 'triangle', to: 1200, v: 0.15 }); for (let i = 0; i < 6; i++) tone(3000 + Math.random() * 2500, 0.05, { at: 0.03 + i * 0.035, type: 'triangle', v: 0.07, echo: true }); hiss(0.5, { f: 5200, ft: 'highpass', v: 0.1, a: 0.02 }); tone(160, 0.25, { to: 90, v: 0.2 }); },
+    shadow: () => { tone(196, 0.9, { to: 147, v: 0.16, a: 0.15, echo: true }); tone(294, 0.7, { to: 220, v: 0.08, a: 0.2, at: 0.1, echo: true }); hiss(0.9, { f: 500, to: 180, ft: 'lowpass', v: 0.12, a: 0.3 }); },
+    time: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 1200 : 900, 0.03, { type: 'square', v: 0.06, at: i * 0.09 }); tone(440, 0.7, { type: 'triangle', to: 880, v: 0.1, a: 0.05, echo: true }); tone(1318, 0.8, { at: 0.55, v: 0.07, echo: true }); },
+    warp: () => { hiss(0.3, { f: 400, to: 3000, q: 4, v: 0.14, a: 0.2 }); tone(660, 0.3, { to: 1320, v: 0.08, echo: true }); },
   };
   return {
     play(name, pos, arg) {
@@ -958,7 +976,7 @@ const streakTex = canvasTex(64, 64, (x) => {
   for (let i = 0; i < 4; i++) { x.globalAlpha = 0.5 + (i % 2) * 0.4; x.lineWidth = 3 + (i % 3) * 2; x.beginPath(); x.moveTo(i * 16 + 4, 64); x.lineTo(i * 16 + 30, 0); x.stroke(); }
   x.globalCompositeOperation = 'destination-in'; const g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
 });
-const addMat = (color, map, o = {}) => { const m = new THREE.MeshBasicMaterial({ color, map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o }); m.userData.temp = true; return m; };
+const addMat = (color, map, o = {}) => { const m = new THREE.MeshBasicMaterial({ color, map: map || null, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o }); m.userData.temp = true; return m; };
 const tmpGeo = (g) => { g.userData.temp = true; return g; };
 const groundY = (x, z) => Math.max(groundAt(x, z, 99), WATER);
 const fxo = [];
@@ -1019,6 +1037,184 @@ const flashes = [0].map(() => { const l = new THREE.PointLight(0xffffff, 0, 16, 
 let flashI = 0, shakeA = 0;
 function flash(p, color, power = 30) { const l = flashes[flashI++ % flashes.length]; l.color.set(color); l.position.set(p.x, p.y + 1.2, p.z); l.intensity = power; l.userData.p = power; }
 function shake(a, p) { const k = p ? clamp(1 - Math.hypot(p.x - P.pos.x, p.z - P.pos.z) / 25, 0, 1) : 1; shakeA = Math.max(shakeA, a * k); }
+// ---------------- more magic: bolts, ray flashes, domes, light beams, void discs, ice crystals, falling stars ----------------
+// Every element is a few simple shapes layered: one dark layer so it reads on bright grass, one bright layer, one pop of white.
+const tile = (t, rx = 1, ry = 1) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t; };
+const texCopy = (t, rx = 1, ry = 1) => { const c = t.clone(); tile(c, rx, ry); c.needsUpdate = true; c.userData.temp = true; return c; };
+const inkMat = (color, map, o = {}) => { const m = new THREE.MeshBasicMaterial({ color, map: map || null, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o }); m.userData.temp = true; return m; };
+const noiseTex = tile(canvasTex(128, 128, (x, S) => {   // soft blobs that tile: the one noise every eroding effect shares
+  x.fillStyle = '#000'; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 46; i++) { const px = rnd() * S, py = rnd() * S, r = 10 + rnd() * 18;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (px + ox + r < 0 || px + ox - r > S || py + oy + r < 0 || py + oy - r > S) continue; const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r); g.addColorStop(0, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px + ox - r, py + oy - r, r * 2, r * 2); } }
+}));
+const hexTex = tile(canvasTex(256, 222, (x, Wd, Hd) => {   // honeycomb lines for shields
+  x.strokeStyle = '#fff'; x.lineWidth = 3; x.shadowColor = '#fff'; x.shadowBlur = 4; const s = Wd / 4 / Math.sqrt(3), w = Wd / 4, h = Hd / 4;
+  for (let r = -1; r < 6; r++) for (let c = -1; c < 6; c++) { const cx = c * w + (r & 1 ? w / 2 : 0), cy = r * h; x.beginPath(); for (let k = 0; k < 7; k++) { const a = k * Math.PI / 3 + Math.PI / 6; x[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * s, cy + Math.sin(a) * s); } x.stroke(); }
+}));
+const rayTex = canvasTex(128, 128, (x, S) => {   // a burst of uneven wedges: the one-frame impact flash
+  x.translate(S / 2, S / 2); const g = x.createRadialGradient(0, 0, 0, 0, 0, S / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g;
+  for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832 + rnd() * 0.2, w = 0.03 + rnd() * 0.11, L = S / 2 * (0.55 + rnd() * 0.45); x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a - w) * L, Math.sin(a - w) * L); x.lineTo(Math.cos(a + w) * L, Math.sin(a + w) * L); x.fill(); }
+  const c = x.createRadialGradient(0, 0, 0, 0, 0, S * 0.2); c.addColorStop(0, 'rgba(255,255,255,1)'); c.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = c; x.beginPath(); x.arc(0, 0, S * 0.2, 0, 6.2832); x.fill();
+});
+const starTex = canvasTex(128, 128, (x, S) => {   // a four-point glint with long thin arms
+  x.translate(S / 2, S / 2); x.fillStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 8;
+  const arm = (L, w) => { x.beginPath(); x.moveTo(-L, 0); x.quadraticCurveTo(0, -w, L, 0); x.quadraticCurveTo(0, w, -L, 0); x.fill(); };
+  arm(60, 5); x.rotate(Math.PI / 2); arm(44, 5); x.rotate(Math.PI / 4); x.globalAlpha = 0.6; arm(20, 4); x.rotate(Math.PI / 2); arm(20, 4);
+});
+const inkRingTex = canvasTex(256, 256, (x, S) => {   // brushed arcs with tapered ends, for space and shadow
+  x.translate(S / 2, S / 2); x.strokeStyle = '#fff'; x.lineCap = 'round';
+  for (const [R, w, n] of [[112, 11, 3], [84, 8, 4], [56, 6, 3]]) for (let k = 0; k < n; k++) { const a0 = k / n * 6.2832 + rnd() * 0.6, len = 6.2832 / n * (0.55 + rnd() * 0.3);
+    for (let i = 0; i < 24; i++) { const t = i / 24, a = a0 + t * len; x.lineWidth = Math.max(0.6, w * Math.pow(Math.sin(Math.PI * t), 0.6)); x.beginPath(); x.arc(0, 0, R, a, a + len / 24 + 0.01); x.stroke(); } }
+});
+const holeTex = canvasTex(128, 128, (x, S) => { const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.6, 'rgba(255,255,255,1)'); g.addColorStop(0.86, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); });
+const starsTex = canvasTex(128, 128, (x, S) => {   // a little night sky seen through a hole
+  for (let i = 0; i < 46; i++) { const a = rnd() * 6.2832, r = Math.sqrt(rnd()) * S * 0.44, px = S / 2 + Math.cos(a) * r, py = S / 2 + Math.sin(a) * r, s = 0.6 + rnd() * rnd() * 2.6; x.globalAlpha = 0.5 + rnd() * 0.5; x.fillStyle = i % 5 ? '#fff' : '#9fd8ff'; x.beginPath(); x.arc(px, py, s, 0, 6.2832); x.fill(); }
+});
+const godTex = canvasTex(64, 64, (x, S) => {   // vertical streaks, bright at the ground, gone at the top: light falling from the sky
+  for (let i = 0; i < 11; i++) { x.globalAlpha = 0.25 + rnd() * 0.6; x.fillStyle = '#fff'; const px = rnd() * S, w = 2 + rnd() * 7; x.fillRect(px, 0, w, S); x.fillRect(px - S, 0, w, S); }
+  x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.45, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,1)'); x.fillStyle = g; x.fillRect(0, 0, S, S);
+});
+let hitStop = 0;
+const hitstop = (s = 0.07) => { hitStop = Math.max(hitStop, s); };   // a few frozen frames on a heavy hit: this is where the weight comes from
+const later = (t, fn) => addFx(new THREE.Object3D(), Math.max(0.001, t), (o, u) => { if (u >= 1 && !o.userData.done) { o.userData.done = 1; fn(); } });   // game time, so it waits while the game is paused
+const sprite = (map, color, o = {}) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o })); s.material.userData.temp = true; return s; };
+function rays(p, color = 0xffffff, size = 5, life = 0.2) {   // flash of wedges, shown on stepped frames like a drawn effect
+  const s = sprite(rayTex, color, { rotation: Math.random() * 6.2832 }); s.position.copy(p);
+  return addFx(s, life, (o, u) => { const q = Math.floor(u * 3) / 3; o.scale.setScalar(size * (0.6 + 0.4 * q)); o.material.opacity = 1 - q * 0.9; });
+}
+function glint(p, color = 0xffffff, size = 2, life = 0.5, delay = 0) {   // a four-point star that opens and turns
+  const s = sprite(starTex, color); s.position.copy(p);
+  return addFx(s, life, (o, u) => { const k = Math.sin(Math.PI * Math.min(1, u * 1.1)); o.scale.set(size * k * 1.5, size * k, 1); o.material.rotation = u * 1.2; o.material.opacity = Math.min(1, k * 1.6); }, delay);
+}
+function boltPts(a, b, jag, n) {
+  const d = b.clone().sub(a), L = d.length() || 1, s = new V3().crossVectors(d, new V3(0, 1, 0)); if (s.lengthSq() < 1e-4) s.set(1, 0, 0); s.normalize();
+  const w = new V3().crossVectors(s, d).normalize(), k = jag * Math.min(1, L / 5), out = [a.clone()];
+  for (let i = 1; i < n; i++) { const u = i / n, e = Math.sin(Math.PI * u) * 0.75 + 0.25; out.push(a.clone().addScaledVector(d, u).addScaledVector(s, (Math.random() - 0.5) * 2 * k * e).addScaledVector(w, (Math.random() - 0.5) * 2 * k * e)); }
+  out.push(b.clone()); return out;
+}
+function ribbon(lines, w) {   // flat strips that face the camera, all lines in one mesh
+  const pos = [], idx = [], t = new V3(), c = new V3(), q = new V3(); let base = 0;
+  for (const pts of lines) { const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      t.copy(pts[Math.min(n - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]); c.copy(camera.position).sub(pts[i]); q.crossVectors(t, c); if (q.lengthSq() < 1e-8) q.set(1, 0, 0);
+      q.normalize().multiplyScalar(w * 0.5 * (i === 0 || i === n - 1 ? 0.25 : 1));
+      pos.push(pts[i].x + q.x, pts[i].y + q.y, pts[i].z + q.z, pts[i].x - q.x, pts[i].y - q.y, pts[i].z - q.z);
+      if (i < n - 1) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    base += n * 2; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return tmpGeo(g);
+}
+function bolt(a, b, color = 0xbfdcff, life = 0.3, w = 0.2, o = {}) {   // a jagged lightning strip that redraws itself a few times, then is gone
+  const n = o.n ?? clamp(Math.round(a.distanceTo(b)), 4, 12), jag = o.jag ?? 0.8, forks = o.fork ?? 1;
+  const g = new THREE.Group(), glow = new THREE.Mesh(tmpGeo(new THREE.BufferGeometry()), addMat(color, null, { opacity: 0.6 })), core = new THREE.Mesh(tmpGeo(new THREE.BufferGeometry()), addMat(0xffffff));
+  glow.frustumCulled = core.frustumCulled = false; g.add(glow, core);
+  const redraw = () => {
+    const main = boltPts(a, b, jag, n), lines = [main];
+    for (let f = 0; f < forks; f++) { const from = main[1 + (Math.random() * (main.length - 2) | 0)], to = from.clone().add(new V3((Math.random() - 0.5) * 3.2, -(0.5 + Math.random() * 1.8), (Math.random() - 0.5) * 3.2)); lines.push(boltPts(from, to, jag * 0.5, 4)); }
+    glow.geometry.dispose(); core.geometry.dispose(); glow.geometry = ribbon(lines, w * 3.2); core.geometry = ribbon(lines, w);
+  };
+  redraw(); let lastS = 0;
+  return addFx(g, life, (ob, u) => { const s = Math.floor(u * life * 18); if (s !== lastS) { lastS = s; if (s % 2 === 0) redraw(); } const k = (s % 2 ? 0.4 : 1) * (u < 0.55 ? 1 : 1 - (u - 0.55) / 0.45); core.material.opacity = k; glow.material.opacity = 0.6 * k; }, o.delay || 0);
+}
+function skyBolt(p, color = 0xbfdcff, s = 1, delay = 0) {   // a faint leader first, then the strike, then the afterglow
+  const hit = new V3(p.x, groundY(p.x, p.z) + 0.05, p.z), top = hit.clone().add(new V3((Math.random() - 0.5) * 5, 15, (Math.random() - 0.5) * 5));
+  bolt(top, hit, color, 0.1, 0.05 * s, { fork: 0, jag: 0.5, delay });
+  later(delay + 0.09, () => {
+    bolt(top, hit, color, 0.36, 0.26 * s, { fork: 2, jag: 1.3, n: 12 }); rays(hit.clone().setY(hit.y + 0.7), 0xffffff, 6.5 * s, 0.2); flash(hit, color, 36); shake(0.3 * s, hit);
+    shockRing(hit, color, 3.4 * s, 0.4); burst(hit.clone().setY(hit.y + 0.3), [0xffffff, color], 14, { up: 2.4, speed: 6, life: 0.4, g: 9, add: true, size: 0.8 });
+    burst(hit.clone().setY(hit.y + 0.2), [0xb9a6e8, 0x6d74b8], 5, { up: 1.2, speed: 1, life: 1.1, g: -0.8, grow: 3, size: 1.2 }); SFX.play('thunder', hit);
+  });
+}
+const DOMEG = (() => { const g = new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + uv.getY(i) * 0.6); return g; })();
+function dome(p, color, r = 3, life = 0.8, o = {}) {   // a shell that pops up fast, shows drifting bands, and is eaten away by growing holes
+  const g = new THREE.Group(); g.position.set(p.x, o.y ?? groundY(p.x, p.z), p.z);
+  const tex = texCopy(noiseTex, 2, 3), dark = new THREE.Color(color).multiplyScalar(0.3);
+  const mk = (c, side) => { const m = new THREE.Mesh(DOMEG, new THREE.MeshBasicMaterial({ color: c, alphaMap: tex, alphaTest: 0.22, side })); m.material.userData.temp = true; g.add(m); return m; };
+  const back = mk(dark, THREE.BackSide), front = mk(color, THREE.FrontSide), glow = new THREE.Mesh(DOMEG, addMat(color, tex, { opacity: 0.3 })); glow.scale.setScalar(1.05); g.add(glow);
+  return addFx(g, life, (ob, u, dt) => {
+    const q = o.smooth ? u : Math.floor(u * life * 12) / (life * 12), s = r * (1 - Math.pow(1 - Math.min(1, q / 0.22), 3));
+    ob.scale.set(s, s * (o.flat ?? 1), s); back.material.alphaTest = front.material.alphaTest = 0.22 + 0.76 * q * q; tex.offset.x += dt * 0.5; tex.offset.y -= dt * 0.3; ob.rotation.y += dt * 2; glow.material.opacity = 0.3 * (1 - q);
+  }, o.delay || 0);
+}
+function beam(p, color = 0xfff2b0, h = 13, r = 1, life = 1.0, delay = 0) {   // a thin line from the sky, then it opens into a shaft with slow rays, then thins away
+  const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z), p.z);
+  const tex = texCopy(godTex, 3, 1);
+  const core = new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(0.14, 0.2, h, 8, 1, true).translate(0, h / 2, 0)), addMat(0xffffff));
+  const body = new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(1, 1.25, h, 18, 1, true).translate(0, h / 2, 0)), addMat(color, tex, { opacity: 0.8 }));
+  const soft = new THREE.Mesh(body.geometry, addMat(color, fadeTex, { opacity: 0.35 })); soft.scale.set(0.6, 1, 0.6);
+  const pool = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), addMat(color, glowTex)); pool.position.y = 0.12;
+  g.add(body, soft, core, pool);
+  return addFx(g, life, (ob, u, dt) => {
+    const open = u < 0.12 ? 0.08 : u < 0.3 ? 0.08 + 0.92 * (1 + 0.25 * Math.sin((u - 0.12) / 0.18 * Math.PI)) * smooth((u - 0.12) / 0.18) : u < 0.7 ? 1 : 1 - smooth((u - 0.7) / 0.3) * 0.94;
+    const w = r * open; body.scale.set(w, 1, w); soft.scale.set(w * 0.6, 1, w * 0.6); pool.scale.set(w * 4.2, 1, w * 4.2);
+    const a = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3; body.material.opacity = 0.8 * a; soft.material.opacity = 0.35 * a; core.material.opacity = Math.min(1, a * 1.4); pool.material.opacity = 0.8 * a;
+    tex.offset.x += dt * 0.12; body.rotation.y += dt * 0.5;
+  }, delay);
+}
+function voidDisc(p, r = 4, life = 1.3, color = 0x8f7bff) {   // a hole in the world: it opens with a snap, then slowly closes while everything spirals in
+  const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z) + 0.09, p.z);
+  const flat = (mat, y, s = 1) => { const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(2 * s, 2 * s).rotateX(-Math.PI / 2)), mat); m.position.y = y; m.renderOrder = 3; g.add(m); return m; };
+  const hole = flat(inkMat(0x06071c, holeTex), 0), stars = flat(addMat(0xcfe8ff, starsTex), 0.01, 0.9), ink = flat(inkMat(0x0b1030, inkRingTex), 0.02, 1.25), ring = flat(addMat(color, inkRingTex), 0.03, 1.05);
+  return addFx(g, life, (ob, u, dt) => {
+    const s = u < 0.14 ? r * (u / 0.14) * (1 + 0.35 * Math.sin(u / 0.14 * Math.PI)) : r * (1 - 0.7 * smooth((u - 0.14) / 0.86));
+    ob.scale.set(s, 1, s); ink.rotation.y += dt * 6; ring.rotation.y -= dt * 4; stars.rotation.y += dt * 0.6;
+    const a = u > 0.88 ? 1 - (u - 0.88) / 0.12 : 1; hole.material.opacity = a; ink.material.opacity = a; ring.material.opacity = a; stars.material.opacity = a * (0.6 + 0.4 * Math.sin(u * 40));
+    if (Math.random() < dt * 26) { const an = Math.random() * 6.2832, rr = s * (0.9 + Math.random() * 0.5), q = new V3(g.position.x + Math.cos(an) * rr, g.position.y + 0.2 + Math.random() * 0.8, g.position.z + Math.sin(an) * rr); const f = gl[gli = (gli + 1) % GLN]; f.m.visible = true; f.m.position.copy(q); f.m.material.color.set(Math.random() < 0.5 ? color : 0xffffff); f.v.set(-Math.cos(an) * rr * 2.2 - Math.sin(an) * 2.5, -0.4, -Math.sin(an) * rr * 2.2 + Math.cos(an) * 2.5); f.life = f.max = 0.42; f.g = 0; f.grow = -0.6; f.s0 = 0.34; f.m.scale.setScalar(f.s0); }
+  });
+}
+const ICEG = new THREE.OctahedronGeometry(0.34, 0).scale(1, 2.6, 1).translate(0, 0.74, 0);
+function crystals(p, n = 7, r = 1.3, life = 3, color = 0xbff2ff) {   // ice shoots up with a little overshoot, stands, then breaks into glitter
+  const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z) - 0.12, p.z);
+  const m = new THREE.MeshToonMaterial({ color, emissive: 0x4aa8d8, emissiveIntensity: 0.4, gradientMap: grad, transparent: true, opacity: 0.9 }); m.userData.temp = true;
+  for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + Math.random() * 0.6, rr = i === 0 ? 0 : r * (0.5 + Math.random() * 0.55), s = new THREE.Mesh(ICEG, m);
+    s.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr); s.rotation.set((Math.random() - 0.5) * 0.4 + (i ? Math.sin(a) * 0.3 : 0), Math.random() * 6, (Math.random() - 0.5) * 0.4 - (i ? Math.cos(a) * 0.3 : 0));
+    s.userData.h = i === 0 ? 1.5 : 0.55 + Math.random() * 0.7; s.userData.d = i ? 0.02 + Math.random() * 0.06 : 0; s.castShadow = true; g.add(s); }
+  let broke = false;
+  return addFx(g, life, (ob, u) => {
+    for (const s of ob.children) { const v = clamp((u - s.userData.d) / (0.22 / life), 0, 1), e = v < 1 ? v * (1 + Math.sin(v * Math.PI) * 0.4) : 1, k = u > 0.9 ? 1 - (u - 0.9) / 0.1 : 1; s.scale.set(0.5 + 0.5 * e, Math.max(0.001, s.userData.h * e * k), 0.5 + 0.5 * e); }
+    if (u > 0.9 && !broke) { broke = true; burst(new V3(ob.position.x, ob.position.y + 0.8, ob.position.z), [0xffffff, color, 0x8fd8ff], 16, { up: 2, speed: 4, life: 0.6, g: 9, size: 0.8 }); SFX.play('mine', ob.position); }
+  });
+}
+function starfall(p, color, dur, cb, from) {   // a bright orb falls slowly, then fast: the wait is the warning
+  const s = sprite(glowTex, color), to = new V3(p.x, groundY(p.x, p.z) + 0.3, p.z), a = from || new V3(p.x - 6, to.y + 16, p.z - 3);
+  s.position.copy(a);
+  return addFx(s, dur, (o, u) => { const e = u * u * u; o.position.lerpVectors(a, to, e); o.scale.setScalar(1.4 + e * 1.6); if (Math.random() < 0.8) burst(o.position, [color, 0xffffff], 1, { up: 0, speed: 0.6, life: 0.4, g: 0, add: true, size: 0.9 }); if (u >= 1 && !o.userData.done) { o.userData.done = 1; cb?.(to); } });
+}
+function boom(p, pal = [0xfff2a0, 0xffa030, 0xe8452a], s = 1) {   // a round, friendly explosion: one white frame, a short warm core, soft puffs that cool to lavender
+  const q = new V3(p.x, groundY(p.x, p.z) + 0.5, p.z);
+  rays(q, 0xfff6d0, 6 * s, 0.18); flash(q, pal[1], 30); shake(0.3 * s, q);
+  burst(q, pal, 8, { up: 1.5, speed: 2.4 * s, life: 0.3, g: 0, grow: 1.5, add: true, size: 1.8 * s });
+  burst(q, [pal[0], pal[1]], 9, { up: 0.2, speed: 8 * s, life: 0.35, g: 0, add: true, size: 0.5 });
+  burst(q, [0xb9a6e8, 0x9a8fd8, 0x6d74b8], 9, { up: 1.6, speed: 2.2 * s, life: 1.3, g: -0.6, grow: 2.6, size: 1.7 * s, spread: 1.2 });
+  shockRing(q, pal[1], 3.4 * s, 0.5);
+}
+const clockTex = canvasTex(256, 256, (x, S) => { x.translate(S / 2, S / 2); x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, 118, 0, 6.2832); x.stroke(); x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 100, 0, 6.2832); x.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832, big = i % 3 === 0; x.lineWidth = big ? 7 : 4; x.beginPath(); x.moveTo(Math.cos(a) * (big ? 78 : 90), Math.sin(a) * (big ? 78 : 90)); x.lineTo(Math.cos(a) * 106, Math.sin(a) * 106); x.stroke(); } });
+const slashTex = canvasTex(256, 256, (x, S) => { x.translate(S / 2, S / 2); x.strokeStyle = '#fff'; x.lineCap = 'round'; x.shadowColor = '#fff'; x.shadowBlur = 6; for (let k = 0; k < 3; k++) for (let i = 0; i < 30; i++) { const t = i / 30, a = k * 2.094 + t * 1.5; x.lineWidth = Math.max(0.6, 16 * Math.pow(t, 1.5)); x.globalAlpha = 0.25 + 0.75 * t; x.beginPath(); x.arc(0, 0, 104 - 12 * t, a, a + 0.06); x.stroke(); } });
+function clockDisc(p, color = 0xff7fbf, r = 3.4, life = 1.4, dir = 1) {   // a clock face on the ground that ticks in steps; dir 0 = the hands stand still
+  const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z) + 0.1, p.z);
+  const flat = (mat, w) => { const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(w, w).rotateX(-Math.PI / 2)), mat); m.renderOrder = 3; g.add(m); return m; };
+  const ink = flat(inkMat(0x5a1e46, clockTex, { opacity: 0.7 }), 2.08), face = flat(addMat(color, clockTex), 2);
+  const hand = (len, w) => { const h = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(w, len).rotateX(-Math.PI / 2).translate(0, 0.02, -len / 2)), addMat(0xffffff)); g.add(h); return h; };
+  const big = hand(0.8, 0.05), small = hand(0.5, 0.08); small.rotation.y = 2.1;
+  return addFx(g, life, (o, u) => {
+    const t = u * life, s = r * (t < 0.15 ? 0.6 + 0.45 * t / 0.15 : t < 0.3 ? 1.05 - 0.05 * (t - 0.15) / 0.15 : 1); o.scale.set(s, 1, s);
+    face.rotation.y = ink.rotation.y = -dir * Math.floor(t / 0.09) * 0.131;
+    const e = 1 - Math.pow(1 - Math.min(1, t / 0.7), 3); big.rotation.y = -dir * e * Math.PI * 4; small.rotation.y = 2.1 - dir * e * Math.PI / 1.5;
+    const a = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1; face.material.opacity = a; ink.material.opacity = 0.7 * a; big.material.opacity = small.material.opacity = a;
+  });
+}
+function shadePool(p, r = 3.4, life = 1.8) {   // a soft dark pool: it swells quietly, no flash
+  const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z) + 0.08, p.z);
+  const hole = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)), inkMat(0x120a26, holeTex, { opacity: 0.85 })); hole.renderOrder = 3;
+  const rim = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.95, 1.04, 48).rotateX(-Math.PI / 2)), addMat(0xa070ff)); rim.position.y = 0.02; g.add(hole, rim);
+  return addFx(g, life, (o, u) => { const s = r * (u < 0.2 ? smooth(u / 0.2) * (1 + 0.12 * Math.sin(u / 0.2 * Math.PI)) : 1); o.scale.set(Math.max(0.01, s), 1, Math.max(0.01, s)); rim.material.opacity = u > 0.5 ? Math.max(0, 1 - (u - 0.5) / 0.25) : 1; hole.material.opacity = 0.85 * (u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1); });
+}
+function starScythe() {   // a turning slash of starlight around her: for when the shadows are all around
+  const g = new THREE.Group(), mk = (mat, y) => { const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(6.6, 6.6).rotateX(-Math.PI / 2)), mat); m.position.y = y; m.renderOrder = 3; g.add(m); return m; };
+  const ink = mk(inkMat(0x070a24, inkRingTex), 0), sl = mk(addMat(0xffffff, slashTex), 0.03);
+  addFx(g, 0.5, (o, u, dt) => { o.position.set(P.pos.x, P.pos.y + 0.3, P.pos.z); sl.rotation.y = -(1 - Math.pow(1 - u, 3)) * Math.PI * 4; ink.rotation.y += dt * 3; const s = u < 0.2 ? 0.5 + 0.6 * u / 0.2 : 1.1 - 0.1 * Math.min(1, (u - 0.2) / 0.2); o.scale.set(s, 1, s); const a = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4; sl.material.opacity = a; ink.material.opacity = a * 0.8; });
+  ADV.blast(P.pos, 3.5, 1.6); shockRing(P.pos, 0x6fe6ff, 4.5, 0.4); glint(P.pos.clone().setY(P.pos.y + 1), 0xffffff, 2.5, 0.35); SFX.play('wind'); SFX.play('warp'); shake(0.15);
+}
 function elementFX(e, p, s = 1) {
   const up = p.clone(); up.y = groundY(p.x, p.z) + 0.3;
   if (e === 'fire') {
@@ -1040,6 +1236,26 @@ function elementFX(e, p, s = 1) {
   } else if (e === 'wind') {
     tornado(p, 0xb8e4ff, 4.5 * s, 1.7);
     burst(up, [0xbfe8ff, 0x9fd8ff], 14 * s | 0, { up: 2.5, speed: 6.5, life: 0.9, g: 0, add: true, size: 0.8 }); SFX.play('wind', p);
+  } else if (e === 'lightning') {   // pops of one or two frames and a hard stop
+    skyBolt(p, 0xffe53b, s); hitstop(0.05);
+    for (let i = 0; i < 3; i++) { const a = new V3(p.x + (Math.random() - 0.5) * 2.4 * s, up.y, p.z + (Math.random() - 0.5) * 2.4 * s); bolt(a, a.clone().add(new V3((Math.random() - 0.5) * 2, 0.2 + Math.random() * 0.6, (Math.random() - 0.5) * 2)), 0xb9a8ff, 0.3, 0.06, { fork: 0, jag: 0.4, n: 4, delay: 0.2 + i * 0.07 }); }
+  } else if (e === 'light') {   // slow in, slow out, a floaty settle
+    beam(p, 0xfff2b8, 13, 1.1 * s, 1.2); rays(up.clone().setY(up.y + 0.5), 0xfff0b0, 4.5 * s, 0.2); shockRing(p, 0xffffff, 3.4 * s, 0.6, 0.12);
+    burst(up, [0xfff2b8, 0xffffff], 16 * s | 0, { up: 1.6, speed: 0.6, life: 1.3, g: -0.6, add: true, spread: 2.4, size: 0.9 });
+    for (let i = 0; i < 4; i++) glint(up.clone().add(new V3((Math.random() - 0.5) * 4 * s, 0.4 + Math.random() * 1.8, (Math.random() - 0.5) * 4 * s)), 0xfff6d8, 1.4, 0.4, 0.2 + i * 0.15);
+    SFX.play('light', p);
+  } else if (e === 'space') {   // a long pull inward, a tiny bright pop
+    voidDisc(p, 3.8 * s, 1.25, 0x7b7dff); SFX.play('space', p);
+    later(0.5, () => { pillar(p, 0xffffff, 4, 0.07, 0.16); rays(up.clone().setY(up.y + 0.4), 0xcfe8ff, 4 * s, 0.16); glint(up.clone().setY(up.y + 0.6), 0xffffff, 3 * s, 0.4); shockRing(p, 0x6fe6ff, 4.2 * s, 0.35); burst(up, [0xffffff, 0x6fe6ff, 0x7b7dff], 18 * s | 0, { up: 1, speed: 5, life: 0.5, g: 0, add: true }); shake(0.18 * s, p); });
+  } else if (e === 'ice') {   // one crisp pop, then stillness
+    crystals(p, 7, 1.4 * s, 2.6); shockRing(p, 0x8ff5ea, 3.6 * s, 0.45);
+    burst(up, [0xffffff, 0x8ff5ea, 0xbfeaff], 14 * s | 0, { up: 2, speed: 4, life: 0.6, g: 9, size: 0.7 });
+    burst(up.clone().setY(up.y + 2), 0xffffff, 8, { up: 0.2, speed: 0.8, life: 1.6, g: 0.8, add: true, spread: 2.6, size: 0.6 }); SFX.play('ice', p);
+  } else if (e === 'shadow') {   // quiet and soft
+    shadePool(p, 3.4 * s, 1.9); burst(up, [0xa070ff, 0xd9c8ff], 12 * s | 0, { up: 1.2, speed: 0.8, life: 1.2, g: -0.5, add: true, spread: 2.6, size: 0.7 }); SFX.play('shadow', p);
+  } else if (e === 'time') {   // stepped, like clockwork
+    clockDisc(p, 0xff7fbf, 3.4 * s, 1.5); for (let i = 0; i < 3; i++) shockRing(p, 0xff7fbf, 3.4 * s, 0.5, i * 0.12);
+    burst(up.clone().setY(up.y + 2.2), [0xffe0a8, 0xff7fbf], 14, { up: 0, speed: 0.4, life: 1.1, g: 5, spread: 0.25, size: 0.5 }); SFX.play('time', p);
   }
 }
 function impactFX(runes, p, pw = 1) {
@@ -1077,7 +1293,7 @@ function pickWorld(cx, cy) {   // march the ray over the height field; stop at a
   return null;
 }
 const ptrValid = (max = 18) => ptr.ok && Math.hypot(ptr.p.x - P.pos.x, ptr.p.z - P.pos.z) < max && (ptr.src === 'mouse' || performance.now() - ptr.t < 15000);
-const reticleTarget = () => { const f = ADV.aimFoe(18, ptrValid() ? ptr.p : null); return f ? ADV.foeAim(f) : ptrValid() ? ptr.p.clone() : aimPoint(); };
+const reticleTarget = () => { const f = ADV.aimFoe(18, ptrValid() ? ptr.p : null, AIM.on); return f ? ADV.foeAim(f) : ptrValid() ? ptr.p.clone() : aimPoint(); };
 function aimLabel(p) {
   if (near(p.x, p.z, 1.6, (n) => n.type === 'tree' && !n.dead && !n.fall).length) return 'дърво';
   if (near(p.x, p.z, 1.6, (n) => n.type === 'tree' && n.dead && !n.removed).length) return 'пън';
@@ -1086,11 +1302,16 @@ function aimLabel(p) {
   if (near(p.x, p.z, 1.5, (n) => n.type === 'rock' && !n.dead).length) return 'камък';
   const h = terrainH(p.x, p.z); return h < WATER - 0.1 ? 'вода' : h < 1.3 ? 'пясък' : 'трева';
 }
-function updateAim(dt) {
-  const show = sel.length > 0 && !BM.on && !P.swim && !$('book').classList.contains('on');
+const aimXY = () => CAM.mode === 'first' || PL.on || TOUCH ? [innerWidth / 2, innerHeight / 2] : ptr.mx >= 0 ? [ptr.mx, ptr.my] : null;   // the dot in the middle aims, a free mouse aims where it points
+function pickAim() { const a = aimXY(), r = a && pickWorld(a[0], a[1]); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now();
+  if (CAM.mode !== 'first' && a[0] === innerWidth / 2) { const dx = ptr.p.x - P.pos.x, dz = ptr.p.z - P.pos.z, d = Math.hypot(dx, dz); if (d > 10) { ptr.p.x = P.pos.x + dx / d * 10; ptr.p.z = P.pos.z + dz / d * 10; ptr.p.y = groundY(ptr.p.x, ptr.p.z); } } } }   // from behind her the middle of the screen looks far over her head: keep the throw where she can see it
+function updateAim(dt) {   // the circle and the arc exist only while she holds a spell ready to throw
+  const sp = AIM.on ? HB.slots[AIM.slot] : null;
+  if (AIM.on && (!sp || sp.k !== 'spell' || AIM.slot !== HB.i || BM.on || P.swim || panelOpen())) aimOff();
+  const show = AIM.on;
   aimRet.visible = arcPts.visible = show; if (!show) return;
-  if (!TOUCH && ptr.mx >= 0) { const r = pickWorld(ptr.mx, ptr.my); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; } }
-  const t = reticleTarget(), c = runeColor(sel);
+  pickAim();
+  const t = reticleTarget(), c = runeColor(sp.runes);
   aimRet.material.color.copy(c); aimRet.position.set(t.x, groundY(t.x, t.z) + 0.08, t.z); aimRet.rotation.y += dt * 1.2;
   const s = 2.1 + Math.sin(clock * 5) * 0.15; aimRet.scale.set(s, 1, s); aimRet.material.color.lerp(new THREE.Color(0xffffff), 0.25);
   const a = P.pos.clone().add(new V3(0, 1.6, 0)), d = t.clone().sub(a), T = clamp(d.length() / 13, 0.35, 1.1), vy = d.y / T + 6 * T;
@@ -1174,6 +1395,12 @@ const FINDS = {
   grow_crop: 'Бързо растеж в лехата', regrow: 'Пън става дърво', rock: 'Камък от земята', stepstone: 'Камък във водата', windjump: 'Вятърен скок',
   mist: 'Утринна мъгла', rain: 'Дъждовен облак', sapling: 'Ново дърво', firewhirl: 'Огнен вихър', clay: 'Глина', bubble: 'Летящ мехур', sandstorm: 'Пясъкът сочи съкровище',
   glass: 'Стъкло от пясък', fireflower: 'Огнено цвете', seedwind: 'Вятър със семена', treasure: 'Намерено съкровище',
+  bolt: 'Гръм от ясно небе', bolt_rock: 'Мълния цепи камък: руда', bolt_tree: 'Гръмнато дърво', sunbeam: 'Слънчев лъч над лехите', clearmist: 'Слънце през мъглата', glint: 'Блясък в пясъка', wisp: 'Светулков фенер',
+  space: 'Звезден кладенец', pocket: 'Звезден джоб: събира всичко наоколо', rift: 'Звездна врата', ice: 'Скреж по тревата', iceplate: 'Ледена плоча във водата', savetree: 'Спасено от огъня дърво', frost: 'Скреж в лехите', frostberry: 'Замръзнали боровинки',
+  shadow: 'Сенчеста локва', lullaby: 'Приспивна сянка', shade: 'Сенчесто кътче', peace: 'Сянката си тръгна с мир', time: 'Тик-так', rewind: 'Времето се връща', grown: 'Пораснало за миг', fastclock: 'Бърз часовник',
+  storm: 'Гръмотевична буря', fieldforge: 'Походна ковачница', ward: 'Светъл купол', rainbow: 'Дъга над долината', goldcrop: 'Златна реколта', icebridge: 'Леден мост', snow: 'Снежна вихрушка', hotspring: 'Топъл извор',
+  meteor: 'Звезден камък от небето', fireworks: 'Заря', eclipse: 'Затъмнение', beacon: 'Маяк', seasons: 'Сезоните минават', dawn: 'Изгрев', dusk: 'Здрач', void: 'Празнота', timestop: 'Спрян миг',
+  stormrun: 'Буреносен бяг', starscythe: 'Звезден сърп', starharvest: 'Звездна жътва', magnet: 'Магнитен камък', aurora: 'Северно сияние', fireflypath: 'Светулкова пътека', mix: 'Две руни наведнъж',
 };
 const found = new Set();
 function discover(k) {
@@ -1192,12 +1419,12 @@ function closeOthers(keep) {   // one dialog at a time
   if (keep !== 'pets') PETS.openPets(false); if (keep !== 'status') SYS.openStatus(false); if (keep !== 'shop') CRAFT.openShop(null);
 }
 const QUESTS = [
-  { title: 'Дърва за огнището', say: 'Добре дошла в долината, мила! Огнището ми изстина. Ще ми донесеш ли 5 дърва? Застани до дърво и натисни ' + KB('E', 'Действие') + '.', goal: 'Донеси 5 дърва на Баба Роза', need: () => inv.wood >= 5, prog: () => `${Math.min(inv.wood, 5)}/5 🪵`, take: { wood: 5 },
+  { title: 'Дърва за огнището', get say() { return 'Добре дошла в долината, мила! Огнището ми изстина. Ще ми донесеш ли 5 дърва? Застани до дърво и натисни ' + KB('десен бутон или F', 'Действие') + '.'; }, goal: 'Донеси 5 дърва на Баба Роза', need: () => inv.wood >= 5, prog: () => `${Math.min(inv.wood, 5)}/5 🪵`, take: { wood: 5 },
     done: 'Благодаря! Ето ти семена за тикви. Цветята по поляните също дават семена.', reward: () => give('seeds', 4) },
   { title: 'Светещите камъни', say: 'В четирите краища на долината и на най-високия хълм свети по един камък. Казват, че който ги докосне, научава стара руна. Намери поне един!', goal: 'Намери и докосни светещ камък', need: () => learned.size >= 1, prog: () => `${learned.size}/1 руна`,
-    done: 'Научи руна! Натисни ' + KB('Q', 'Магия') + ' и нарисувай руната (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.' },
-  { title: 'Първа градина', say: 'Време е за градина. Влез в строене (' + KB('B', 'Строй') + '), сложи леха и засади семената в нея с ' + KB('E', 'Действие') + '.', goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
-    done: 'Прекрасно! Поливай я (' + KB('E', 'Действие') + ') и тиквата ще порасне по-бързо.' },
+    get done() { return 'Научи руна! Натисни ' + KB('Q', 'Магия') + ', нарисувай руната и я запази в лентата (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.'; } },
+  { title: 'Първа градина', get say() { return 'Време е за градина. Влез в строене (' + KB('B', 'Строй') + '), сложи леха и засади семената в нея с ' + KB('десен бутон или F', 'Действие') + '.'; }, goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
+    get done() { return 'Прекрасно! Поливай я (' + KB('десен бутон или F', 'Действие') + ') и тиквата ще порасне по-бързо.'; } },
   { title: 'Голямата тиква', say: 'Донеси ми една тиква, когато узрее. Ще ти дам нещо, което ще ти трябва за прозорци.', goal: 'Донеси 1 тиква на Баба Роза', need: () => inv.pumpkin >= 1, prog: () => `${Math.min(inv.pumpkin, 1)}/1 🎃`, take: { pumpkin: 1 },
     done: 'Каква тиква! Вземи две парчета стъкло. Стъкло се прави и от пясък, ако знаеш как…', reward: () => give('glass', 2) },
   { title: 'Малки открития', say: 'Руните се смесват. Две руни заедно правят нещо съвсем ново. Направи 6 открития в книгата.', goal: 'Смеси руни: 6 открития', need: () => found.size >= 6, prog: () => `${Math.min(found.size, 6)}/6 открития`,
@@ -1208,8 +1435,11 @@ const QUESTS = [
     done: 'Колко е уютно! Вече си истинска съседка.' },
   { title: 'Светлина в нощта', say: 'Нощем светулките търсят огън. Построй огнище и го запали с руна, когато се стъмни.', need: () => pieces.some((p) => p.mine && p.type === 'fire' && p.lit) && W.night > 0.5, prog: () => (W.night > 0.5 ? 'нощ е' : 'изчакай нощта'),
     done: 'Виж ги как танцуват! Остана само едно…' },
-  { title: 'Всички руни', say: 'Намери и петте светещи камъка. Тогава долината ще те познава.', need: () => learned.size >= 5, prog: () => `${learned.size}/5 руни`,
-    done: 'Ти си пазителката на долината. Продължавай да откриваш. Казват, че в пясъка спят съкровища.' },
+  { title: 'Всички руни', say: 'Намери и петте светещи камъка. Тогава долината ще те познава.', need: () => BASE_RUNES.every((r) => learned.has(r)), prog: () => `${BASE_RUNES.filter((r) => learned.has(r)).length}/5 руни`,
+    done: 'Ти си пазителката на долината. Продължавай да откриваш. Казват, че в пясъка спят съкровища… а далеч от селото светят и други камъни.' },
+  { title: 'Далечните руни', say: 'Старите хора разправят за още шест камъка, далеч от селото: мълния на източния бряг, светлина на северната поляна, космос в далечния североизток, лед зад езерото, сянка в Сенчестите хълмове и време на южния плаж. Намери ги.', goal: 'Намери шестте далечни камъка',
+    need: () => Object.keys(RUNES).every((r) => learned.has(r)), prog: () => `${Object.keys(RUNES).filter((r) => RUNES[r].far && learned.has(r)).length}/6 далечни руни`,
+    done: 'Единайсет руни! Никой в долината не е знаел толкова. Смесвай ги: всяка двойка крие нещо свое.', reward: () => { give('shard', 5); give('glass', 3); } },
 ];
 let qi = 0, sayT = 0;
 function talk() {
@@ -1228,8 +1458,97 @@ let sayAt = null;
 function say(t, who = npc.name, at = npc.pos) { SFX.play('babble'); const s = $('say'); s.innerHTML = `<b>${who}:</b> ${t}`; s.classList.add('on'); sayT = 7 + t.length / 40; sayAt = at; }
 
 // ---------------- magic ----------------
-let sel = [];
+let sel = [];   // only the buffer of the rune panels; a spell she can throw lives in a hotbar slot
 const spellKey = (r) => [...r].sort().join('+');
+const SELF = new Set(['wind', 'water+wind', 'lightning+wind', 'space+wind']);   // these act on her own body: no aiming, they go off on the press
+// ---------------- hotbar: nine slots; hand, the weapons she owns, saved spells ----------------
+const HB = { slots: [{ k: 'hand' }, null, null, null, null, null, null, null, null], i: 0, eq: null, own: null };
+const AIM = { on: false, slot: -1 };   // on only while the primary action is held with a spell slot
+const hbSpell = () => { const s = HB.slots[HB.i]; return s && s.k === 'spell' ? s : null; };
+const spellIcons = (r) => r.map((k) => RUNES[k].icon).join('');
+function hbSync() {   // every owned weapon has a slot, nothing she does not own keeps one
+  const own = ADV.S.owned;
+  HB.slots.forEach((s, i) => { if (s && s.k === 'weapon' && !own.includes(s.id)) HB.slots[i] = null; });
+  if (!HB.slots.some((s) => s && s.k === 'hand')) HB.slots[Math.max(0, HB.slots.indexOf(null))] = { k: 'hand' };
+  for (const id of own) if (ADV.WEAP[id] && !HB.slots.some((s) => s && s.k === 'weapon' && s.id === id)) {
+    let e = HB.slots.indexOf(null); if (e < 0) e = HB.slots.map((s) => s.k).lastIndexOf('spell');
+    if (e >= 0) HB.slots[e] = { k: 'weapon', id };
+  }
+}
+function hbLoad(hb) {   // old saves have no hotbar: they get the default one with the weapon they held
+  if (hb && Array.isArray(hb.slots)) {
+    HB.slots = Array.from({ length: 9 }, (_, i) => {
+      const s = hb.slots[i]; if (!s || typeof s !== 'object') return null;
+      if (s.k === 'hand') return { k: 'hand' };
+      if (s.k === 'weapon' && typeof s.id === 'string') return { k: 'weapon', id: s.id };
+      if (s.k === 'spell' && Array.isArray(s.runes)) { const r = [...new Set(s.runes.filter((x) => RUNES[x]))].slice(0, 2); return r.length ? { k: 'spell', runes: r, power: clamp(+s.power || 1, 0.8, 1.3) } : null; }
+      return null;
+    });
+    for (let i = 0, seen = false; i < 9; i++) if (HB.slots[i] && HB.slots[i].k === 'hand') { if (seen) HB.slots[i] = null; seen = true; }
+    HB.i = clamp(hb.i | 0, 0, 8);
+  }
+  hbSync();
+  if (!hb) { const k = HB.slots.findIndex((s) => s && s.k === 'weapon' && s.id === ADV.S.eq); HB.i = k >= 0 ? k : 0; }
+}
+function hbSelect(i, quiet) {
+  if (AIM.on && i !== HB.i) aimOff();
+  HB.i = i; const s = HB.slots[i], S = ADV.S;
+  if (!s || s.k === 'hand') S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell slot leaves what she holds alone, so the staff keeps helping
+  HB.eq = S.eq; renderHotbar(); if (!quiet) SFX.play('ui');
+}
+function hbRemove(i) {
+  const s = HB.slots[i]; if (!s || s.k !== 'spell') return;
+  if (AIM.on && AIM.slot === i) aimOff();
+  HB.slots[i] = null; renderHotbar(); SFX.play('remove'); toast(`${spellIcons(s.runes)} махната`, 'магията вече не е в лентата'); save();
+}
+function hbTick() {   // weapons bought, taken or put away elsewhere show up in the bar
+  const S = ADV.S, sig = S.owned.join();
+  if (sig !== HB.own) { HB.own = sig; hbSync(); renderHotbar(); }
+  if (S.eq !== HB.eq) {
+    HB.eq = S.eq; const k = HB.slots.findIndex((s) => s && (S.eq ? s.k === 'weapon' && s.id === S.eq : s.k === 'hand')), c = HB.slots[HB.i];
+    if (k >= 0 && (S.eq || (c && c.k === 'weapon'))) { if (AIM.on) aimOff(); HB.i = k; }
+    renderHotbar();
+  }
+}
+function renderHotbar() {
+  const el = $('hotbar'); if (!el) return;
+  el.innerHTML = HB.slots.map((s, i) => {
+    const ic = !s ? '' : s.k === 'hand' ? '✋' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.icon || '?') : spellIcons(s.runes);
+    const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.runes.map((r) => RUNES[r].name).join(' + ');
+    const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
+    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ''}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${ic}</span><i>${i + 1}</i></button>`;
+  }).join('');
+  const b = document.querySelector('.tb.wp'), s = HB.slots[HB.i];   // the touch button does what the selected slot does
+  if (b) b.textContent = s && s.k === 'spell' ? `${spellIcons(s.runes)} Хвърли` : s && s.k === 'weapon' ? `${ADV.WEAP[s.id]?.icon || ''} Удар` : 'Удар';
+}
+function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same pair never takes two slots
+  if (!sel.length) return -1;
+  const runes = [...sel], key = spellKey(runes); sel = []; DR.fresh = true; DR.powers = {};
+  let i = HB.slots.findIndex((s) => s && s.k === 'spell' && spellKey(s.runes) === key);
+  if (i >= 0) { if (pw) HB.slots[i].power = pw; }
+  else {
+    const c = HB.slots[HB.i]; i = !c ? HB.i : HB.slots.indexOf(null);   // a free slot first: a new spell never quietly replaces another
+    if (i < 0) i = c.k === 'spell' ? HB.i : HB.slots.map((s) => s && s.k).lastIndexOf('spell');
+    if (i < 0) return -1;
+    HB.slots[i] = { k: 'spell', runes, power: pw || 1 };
+  }
+  hbSelect(i, true); save();
+  toast(`${spellIcons(runes)} в слот ${i + 1}`, SELF.has(key) ? (TOUCH ? 'натисни бутона: действа веднага' : 'ляв бутон: действа веднага') : (TOUCH ? 'задръж бутона, прицели се, пусни' : 'задръж ляв бутон, прицели се, пусни'));
+  return i;
+}
+function aimOff() {
+  if (!AIM.on) return; AIM.on = false; aimRet.visible = arcPts.visible = false; document.body.classList.remove('aiming');
+  if (TOUCH && CAM.mode !== 'first') ptr.ok = false;   // the centre pick was only for this aim; build taps must not inherit it
+}
+function primary(down) {   // the main action of the selected slot: a blow, or hold to aim a spell and let go to throw it
+  const s = hbSpell();
+  if (!down) { if (AIM.on) { const ok = s && AIM.slot === HB.i; pickAim(); const t = reticleTarget(); aimOff(); if (ok) startCast(t); } return; }
+  if (P.state !== 'play' || BM.on || panelOpen()) return;
+  if (!s) { ADV.attack(); return; }
+  if (P.swim) return;
+  if (SELF.has(spellKey(s.runes))) { startCast(); return; }
+  AIM.on = true; AIM.slot = HB.i; document.body.classList.add('aiming'); pickAim();
+}
 const proj = { m: null, on: false, p: new V3(), v: new V3(), runes: [], t: 0 };
 {
   proj.m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -1239,13 +1558,15 @@ const proj = { m: null, on: false, p: new V3(), v: new V3(), runes: [], t: 0 };
   proj.m.visible = false; scene.add(proj.m);
 }
 function runeColor(r) { const c = new THREE.Color(RUNES[r[0]].col); if (r[1]) c.lerp(new THREE.Color(RUNES[r[1]].col), 0.5); return c; }
-function startCast(target) {
-  if (!sel.length) { openDraw(true); return; }
-  if (P.cd > 0 || P.act) return;
-  const runes = [...sel];
-  const k = spellKey(runes);
+function startCast(target, sp = hbSpell()) {   // throws the spell saved in the selected hotbar slot
+  if (!sp || P.cd > 0 || P.act) return;
+  const runes = [...sp.runes], pw = sp.power || 1;
+  const k = spellKey(runes); P.castR = runes;
   // spells that act on her own body need no throw
-  if (k === 'wind' || k === 'water+wind') SYS.onCast();
+  if (k === 'wind' || k === 'water+wind' || k === 'lightning+wind' || k === 'space+wind') SYS.onCast();
+  if (k === 'lightning+wind') { DEMO.casts++; MG.haste = 8; magicCircle(P.pos, RUNES.lightning.col, 2.4, 1); const ft = P.pos.clone().setY(P.pos.y + 0.2); for (let j = 0; j < 3; j++) bolt(ft.clone().add(new V3((Math.random() - 0.5) * 3, 3 + Math.random() * 2, (Math.random() - 0.5) * 3)), ft, 0xffe53b, 0.3, 0.12, { fork: 0, delay: j * 0.05 });
+    shockRing(P.pos, 0xffe53b, 3.5, 0.5); SFX.play('thunder'); SFX.play('wind'); ADV.blast(P.pos, 3, 1.2, { stun: 0.5 }); discover('stormrun'); toast('Буреносен бяг', 'тичаш като вятъра за малко'); P.cd = 2; return; }
+  if (k === 'space+wind') { DEMO.casts++; starScythe(); discover('starscythe'); P.cd = 1.6; return; }
   if (k === 'wind') { magicCircle(P.pos, RUNES.wind.col, 2.2, 0.9); startAct('Jump_Start', 0.25, { end: () => { P.vel.copy(fwdOf(P.yaw).multiplyScalar(9)); P.vel.y = 9.5; P.air = true; tornado(P.pos, 0xe8f6ff, 2.6, 0.9, () => P.pos.clone().add(new V3(0, -0.6, 0))); shockRing(P.pos, 0xffffff, 3.5, 0.6); burst(P.pos.clone().add(new V3(0, 0.3, 0)), 0xffffff, 18, { up: 1, speed: 5, life: 0.6, g: 0, add: true }); SFX.play('wind'); discover('windjump'); } }); P.cd = 1; return; }
   if (k === 'water+wind') { P.bubble = 7; P.vel.y = 2.2; magicCircle(P.pos, 0x9fe6ff, 2.4, 1.2); burst(P.pos.clone().add(new V3(0, 1, 0)), [0x9fe6ff, 0xffffff], 20, { up: 1, speed: 3, life: 0.9, g: -1, add: true }); SFX.play('bubble'); discover('bubble'); toast('Летящ мехур', 'плувай във въздуха'); P.cd = 2; return; }
   const foe = ADV.aimFoe(18, target || (ptrValid() ? ptr.p : null));
@@ -1256,7 +1577,7 @@ function startCast(target) {
   startAct('Spell_Simple_Shoot', 0.8, { at: 0.5, speed: 0.75, face: dd > 0.5 ? faceTo(tgt.x, tgt.z) : undefined, hit: () => {
     SFX.play('throw'); P.charge = 0;
     if (proj.on) { proj.on = false; resolveSpell(proj.runes, proj.p.clone(), proj.power); }
-    proj.on = true; proj.foe = foe; proj.runes = runes; SYS.onCast(); proj.t = 0; proj.power = (DR.power || 1) * ADV.spellPower();
+    proj.on = true; proj.foe = foe; proj.runes = runes; SYS.onCast(); proj.t = 0; proj.power = pw * ADV.spellPower();
     proj.p.copy(P.pos).add(new V3(0, 1.6, 0)).addScaledVector(fwdOf(P.yaw), 0.4);
     const d = tgt.clone().sub(proj.p), T = clamp(d.length() / 13, 0.35, 1.1);
     proj.v.set(d.x / T, d.y / T + 0.5 * 12 * T, d.z / T);
@@ -1301,8 +1622,11 @@ const nearest = (list, p) => list.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z
 function resolveSpell(runes, p, power = 1) {
   DEMO.casts++;
   ADV.spellHit(runes, p, power);
-  const k = spellKey(runes), c = runeColor(runes).getHex();
   impactFX(runes, p, power);
+  // a pair with no recipe of its own: both runes do their own thing at the same spot
+  if (worldSpell(spellKey(runes), p, power) === false && runes.length > 1) { for (const e of runes) worldSpell(e, p, power * 0.8); discover('mix'); }
+}
+function worldSpell(k, p, power) {
   const tree = nearest(near(p.x, p.z, 1.8, (n) => n.type === 'tree' && !n.dead && !n.fall), p);
   const stump = nearest(near(p.x, p.z, 1.8, (n) => n.type === 'tree' && n.dead && !n.removed), p);
   const bed = nearest(pieces.filter((q) => q.type === 'bed' && Math.hypot(q.x - p.x, q.z - p.z) < 1.8), p);
@@ -1336,7 +1660,7 @@ function resolveSpell(runes, p, power = 1) {
   } else if (k === 'earth+wind') {
     burst(p, [0xe8d29a, 0xd4b878], 24, { up: 1, speed: 5, life: 1.2, g: 1 });
     const t = nearest(treasures.filter((q) => !q.open), p);
-    if (t && Math.hypot(t.x - p.x, t.z - p.z) < 5) { t.g.visible = true; t.found = true; toast('Пясъкът откри сандък!', 'отвори го с ' + KB('E', 'Действие')); }
+    if (t && Math.hypot(t.x - p.x, t.z - p.z) < 5) { t.g.visible = true; t.found = true; toast('Пясъкът откри сандък!', 'отвори го с ' + KB('десен бутон или F', 'Действие')); }
     else if (t) { const a = Math.atan2(t.x - p.x, t.z - p.z), d = Math.round(Math.hypot(t.x - p.x, t.z - p.z)); toast('Пясъкът сочи…', `${compass(a)}, на около ${d} м`); arrowTo(p, a); }
     discover('sandstorm');
   } else if (k === 'earth+fire') {
@@ -1348,6 +1672,310 @@ function resolveSpell(runes, p, power = 1) {
   } else if (k === 'growth+wind') {
     give('seeds', 3); for (let j = 0; j < 10; j++) reviveFlower(p.x + (rnd() - 0.5) * 6, p.z + (rnd() - 0.5) * 6);
     burst(p, [0xffffff, 0xfff3b0], 20, { up: 2, speed: 4, life: 1.5, g: 0.5 }); toast('Вятър със семена', '+3 🌱'); discover('seedwind');
+  } else return newSpell(k, p, power, { tree, stump, bed, fire, wet, sandy });
+}
+// ---------------- more runes: lightning, light, space, ice, shadow, time ----------------
+// A spell may leave something behind for a while (a ward, a wisp, a hot spring, a storm, star doors). Those live in ZONES.
+const BASE_RUNES = ['fire', 'water', 'growth', 'earth', 'wind'];
+const wantStone = (n) => n.type === 'runestone' && !learned.has(n.rune) && (!RUNES[n.rune].far || BASE_RUNES.every((r) => learned.has(r)));   // the five near stones first, the far ones after
+const ZONES = [], MG = { heal: 0, haste: 0, skip: null, starDay: 0 };
+const ZCAP = { wisp: 3, floe: 26 };
+function disposeFx(g) { g.traverse((o) => { if (o.geometry?.userData.temp) o.geometry.dispose(); if (o.material?.userData.temp) { if (o.material.map?.userData.temp) o.material.map.dispose(); if (o.material.alphaMap?.userData.temp) o.material.alphaMap.dispose(); o.material.dispose(); } }); }
+function endZone(z, quiet) {
+  const i = ZONES.indexOf(z); if (i < 0) return; ZONES.splice(i, 1);
+  if (z.kind === 'floe') { const k = FLOES.indexOf(z); if (k >= 0) FLOES.splice(k, 1); }
+  if (!quiet && z.kind === 'ward') { shockRing(z, 0xfff2b8, z.r * 1.5, 0.5); burst(new V3(z.x, z.y + 1, z.z), [0xfff2b8, 0xffffff], 14, { up: 1.5, speed: 5, life: 0.6, g: 4, add: true }); }
+  if (z.g) { scene.remove(z.g); disposeFx(z.g); }
+}
+function zone(kind, p, r, t, g, o = {}) {
+  const z = { kind, x: p.x, z: p.z, y: o.y ?? groundY(p.x, p.z), r, t, t0: t, g, ...o };
+  if (g) { g.position.set(z.x, z.y, z.z); scene.add(g); }
+  ZONES.push(z); const same = ZONES.filter((q) => q.kind === kind); while (same.length > (ZCAP[kind] ?? 1)) endZone(same.shift(), true);
+  return z;
+}
+const flatMesh = (mat, w, y = 0) => { const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(w, w).rotateX(-Math.PI / 2)), mat); m.position.y = y; m.renderOrder = 3; return m; };
+const tempMat = (m) => { m.userData.temp = true; return m; };
+function healHeart(n = 1) {   // every heal shares one short timer, so stacked spells cannot make her untouchable
+  const S = ADV.S; if (S.hp >= S.max || MG.heal > 0) return false;
+  S.hp = Math.min(S.max, S.hp + n); MG.heal = 1.5; ADV.renderHearts();
+  burst(P.pos.clone().add(new V3(0, 1.4, 0)), [0xff8fb0, 0xffffff, 0xfff2b8], 9, { up: 1.6, speed: 1, life: 0.9, g: -1, add: true }); SFX.play('pick'); return true;
+}
+function pushFoes(c, r, force) { for (const e of ADV.foes) { if (e.gone || e.dummy) continue; const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); if (d < r) e.kb.set(dx / (d || 1) * force, 0, dz / (d || 1) * force); } }
+function revive(n) {   // a spent thing is back at once
+  n.respawn = 0;
+  if (n.type === 'tree') regrowTree(n, true);
+  else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } }
+  pillar(n, 0xffd0e6, 2.6, 0.4, 0.7);
+}
+function gatherNode(n) {   // pick it without walking there; returns what it gave
+  if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3); return ['berries', 3]; }
+  if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1); give('fiber', 1); return ['flowers', 1]; }
+  if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); return ['clay', 3]; }
+  return null;
+}
+function reap(q, replant) {
+  const n = q.crop.gold ? 2 : 1; q.crop = null; give('pumpkin', n); give('seeds', 1); stats.harvest++;
+  if (replant && inv.seeds > 0) { give('seeds', -1); q.crop = { stage: 0, t: 0, watered: true }; }
+  setCrop(q); return n;
+}
+function splitRock(n) {
+  n.dead = true; n.respawn = 150; setRock(n); SFX.play('crumble', n);
+  const ore = 1 + (Math.hypot(n.x, n.z) > 45 ? 1 : 0); give('stone', 2); give('ore', ore); toast(`+2 🪨 +${ore} 🔶`, 'мълнията разцепи камъка');
+  burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6, 0xffe53b], 14, { up: 3, speed: 4, life: 0.7 });
+}
+function wisp(at) {   // a little lantern of light that shadows do not like
+  const g = new THREE.Group(), s = sprite(glowTex, 0xfff2b8); s.scale.setScalar(1.8); s.position.y = 1.6;
+  const core = new THREE.Mesh(tmpGeo(new THREE.IcosahedronGeometry(0.16, 1)), tempMat(new THREE.MeshBasicMaterial({ color: 0xfffbe6 }))); core.position.y = 1.6;
+  g.add(s, core, flatMesh(addMat(0xfff2b8, glowTex, { opacity: 0.2 }), 11, 0.08));
+  return zone('wisp', at, 6, 90, g);
+}
+function riftDisc(r) {
+  const g = new THREE.Group(); g.add(flatMesh(inkMat(0x06071c, holeTex), 2, 0.07), flatMesh(addMat(0xcfe8ff, starsTex), 1.8, 0.08), flatMesh(addMat(0x7b7dff, inkRingTex), 2.3, 0.09));
+  g.scale.set(r, 1, r); return g;
+}
+function starDoors(at) {   // two doors: step into one, come out of the other
+  const dir = new V3(at.x - P.pos.x, 0, at.z - P.pos.z).normalize(), a = new V3(P.pos.x + dir.x * 1.9, 0, P.pos.z + dir.z * 1.9); a.y = groundY(a.x, a.z);
+  const g = new THREE.Group(), d1 = riftDisc(0.95), d2 = riftDisc(0.95); d2.position.set(at.x - a.x, groundY(at.x, at.z) - a.y, at.z - a.z); g.add(d1, d2);
+  shockRing(a, 0x7b7dff, 2, 0.4); glint(a.clone().setY(a.y + 1), 0xcfe8ff, 2, 0.5);
+  return zone('doors', a, 1, 14, g, { b: new V3(at.x, groundY(at.x, at.z), at.z), cd: 0.5, d1, d2 });
+}
+const FLOEG = new THREE.CylinderGeometry(1.2, 1.05, 0.16, 7).translate(0, -0.02, 0);
+const FLOEM = new THREE.MeshToonMaterial({ color: 0xd8fbff, emissive: 0x4aa8d8, emissiveIntensity: 0.25, gradientMap: grad, transparent: true, opacity: 0.92 });
+function floe(x, z, t, delay = 0) {
+  if (terrainH(x, z) > WATER - 0.05) return null;
+  const m = new THREE.Mesh(FLOEG, FLOEM); m.rotation.y = Math.random() * 6; m.scale.set(0.01, 1, 0.01); m.receiveShadow = true;
+  const f = zone('floe', { x, z }, 1.15, t + delay, m, { y: WATER + 0.02, top: WATER + 0.08, delay }); FLOES.push(f); return f;
+}
+function floes(at, n) { let k = 0; if (floe(at.x, at.z, 45)) k++; for (let i = 0; i < n - 1; i++) { const a = i / (n - 1) * 6.2832; if (floe(at.x + Math.cos(a) * 2.05, at.z + Math.sin(a) * 2.05, 45, 0.04 * (i + 1))) k++; } return k; }
+function iceBridge(at) {
+  const d = new V3(at.x - P.pos.x, 0, at.z - P.pos.z), L = Math.min(18, d.length()), n = Math.ceil(L / 1.7); d.normalize(); let k = 0;
+  for (let i = 1; i <= n; i++) if (floe(P.pos.x + d.x * i * 1.7, P.pos.z + d.z * i * 1.7, 60, i * 0.04)) k++;
+  return k;
+}
+function ward(at, power) {   // a dome of light: shadows cannot come in, and nothing can hurt her inside
+  const g = new THREE.Group(), tex = texCopy(hexTex, 6, 2);
+  const soft = new THREE.Mesh(DOMEG, tempMat(new THREE.MeshBasicMaterial({ color: 0xfff2b8, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide })));
+  const hex = new THREE.Mesh(DOMEG, addMat(0xfff2b8, tex, { opacity: 0.25 })); hex.scale.setScalar(1.005);
+  const ring = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.96, 1.03, 48).rotateX(-Math.PI / 2)), addMat(0xffffff)); ring.position.y = 0.07;
+  g.add(soft, hex, ring); g.scale.setScalar(0.01);
+  magicCircle(at, 0xfff2b8, 4.6 * power * 1.05, 2.4);
+  return zone('ward', at, 4.6 * power, 20, g, { hex, tex, flash: 1, heal: 0 });
+}
+function wardBlocks(from) {   // called when something tries to hurt her
+  const z = ZONES.find((q) => q.kind === 'ward' && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < q.r); if (!z) return false;
+  z.flash = 1; const d = new V3(from.x - z.x, 0, from.z - z.z).normalize(), hp = new V3(z.x + d.x * z.r, z.y + 1, z.z + d.z * z.r);
+  rays(hp, 0xffffff, 3, 0.18); burst(hp, [0xffb060, 0xffffff], 8, { speed: 3, life: 0.35, g: 6, add: true }); SFX.play('mine', hp); pushFoes(z, z.r + 1.5, 12); return true;
+}
+function rainbow(a, b) {
+  const mid = new V3((a.x + b.x) / 2, 0, (a.z + b.z) / 2), R = clamp(Math.hypot(b.x - a.x, b.z - a.z) / 2, 5, 22), g = new THREE.Group();
+  [0xff6b6b, 0xffb347, 0xfff27a, 0x7ee06a, 0x6fb8ff].forEach((c, i) => { const m = new THREE.Mesh(tmpGeo(new THREE.TorusGeometry(R + 0.9 - i * 0.36, 0.2, 5, 36, Math.PI)), tempMat(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, fog: false }))); g.add(m); });
+  g.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+  return zone('rainbow', mid, R, 34, g, { y: Math.min(groundY(a.x, a.z), groundY(b.x, b.z)) - 0.3 });
+}
+function hotSpring(at) {
+  const g = new THREE.Group(), w = new THREE.Mesh(tmpGeo(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2)), tempMat(new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.78, depthWrite: false }))); w.position.y = 0.07; w.renderOrder = 3;
+  const rim = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.95, 1.12, 24).rotateX(-Math.PI / 2)), tempMat(new THREE.MeshToonMaterial({ color: 0xb8a890, gradientMap: grad }))); rim.position.y = 0.06;
+  g.add(w, rim, flatMesh(addMat(0xffb070, glowTex, { opacity: 0.35 }), 3, 0.09)); g.scale.set(2.3, 1, 2.3);
+  return zone('spring', at, 2.3, 45, g, { heal: 0, heals: 0, rip: 0 });
+}
+function snowfall(at, power) {
+  const g = new THREE.Group(), white = tempMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad }));
+  g.add(flatMesh(inkMat(0xffffff, holeTex, { opacity: 0 }), 2, 0.06)); g.children[0].scale.set(8 * power, 1, 8 * power);
+  const man = new THREE.Group(); [[0.42, 0.36], [0.3, 0.94], [0.2, 1.36]].forEach(([r, y]) => { const b = new THREE.Mesh(tmpGeo(new THREE.IcosahedronGeometry(r, 1)), white); b.position.y = y; b.castShadow = true; man.add(b); });
+  const nose = new THREE.Mesh(tmpGeo(new THREE.ConeGeometry(0.045, 0.2, 5).rotateX(Math.PI / 2)), tempMat(new THREE.MeshToonMaterial({ color: 0xff8a3a, gradientMap: grad }))); nose.position.set(0, 1.38, 0.26); man.add(nose);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(tmpGeo(new THREE.SphereGeometry(0.03, 6, 5)), tempMat(new THREE.MeshBasicMaterial({ color: 0x1a1a22 }))); e.position.set(s * 0.07, 1.44, 0.17); man.add(e); }
+  man.scale.setScalar(0.01); man.rotation.y = Math.atan2(P.pos.x - at.x, P.pos.z - at.z); g.add(man);
+  tornado(at, 0xffffff, 5, 1.4);
+  return zone('snow', at, 8 * power, 70, g, { man });
+}
+function storm(at, power) { rains.push({ x: at.x, z: at.z, t: 9 }); return zone('storm', at, 8, 9, null, { next: 0.7, power }); }
+function beacon(at) {
+  const g = new THREE.Group(), tex = texCopy(godTex, 2, 1);
+  g.add(new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(0.1, 0.16, 42, 8, 1, true).translate(0, 21, 0)), addMat(0xffffff)), new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(0.5, 0.8, 42, 12, 1, true).translate(0, 21, 0)), addMat(0xfff2b8, tex, { opacity: 0.5, fog: false })), flatMesh(addMat(0xfff2b8, glowTex, { opacity: 0.6 }), 5, 0.1));
+  g.children[0].material.fog = false;
+  return zone('beacon', at, 3, 300, g, { tex });
+}
+function shade(at) {
+  const g = new THREE.Group(); g.add(flatMesh(inkMat(0x1a1030, holeTex, { opacity: 0 }), 2, 0.06)); g.children[0].scale.set(6, 1, 6);
+  return zone('shade', at, 6, 40, g, { tick: 0 });
+}
+function aurora(at) {   // ribbons low over the horizon, far ahead of her, so they are inside the picture without tilting the camera
+  const g = new THREE.Group(), ribs = [], d = new V3(at.x - P.pos.x, 0, at.z - P.pos.z); if (d.lengthSq() < 0.01) d.set(0, 0, -1); d.normalize();
+  [0x8ff5ea, 0xa070ff, 0xfff2b8].forEach((c, k) => { const tex = texCopy(godTex, 9, 1), m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(150, 9, 36, 1)), addMat(c, tex, { opacity: 0, fog: false })); m.position.set(d.x * (85 + k * 9), 10 + k * 3.2, d.z * (85 + k * 9)); m.rotation.y = Math.atan2(d.x, d.z); g.add(m); ribs.push({ m, tex, k, base: Float32Array.from(m.geometry.attributes.position.array) }); });
+  g.add(flatMesh(addMat(0x8ff5ea, glowTex, { opacity: 0 }), 18, 0.09));
+  return zone('aurora', at, 70, 45, g, { ribs, heal: 0 });
+}
+function rocket(from, h, col, delay) {
+  const s = sprite(glowTex, col), a = from.clone(), b = from.clone().add(new V3((Math.random() - 0.5) * 3, h, (Math.random() - 0.5) * 3)); s.position.copy(a);
+  addFx(s, 0.55, (o, u) => { o.position.lerpVectors(a, b, 1 - Math.pow(1 - u, 2)); o.scale.setScalar(0.9); if (Math.random() < 0.7) burst(o.position, [col, 0xffffff], 1, { up: -0.5, speed: 0.4, life: 0.4, g: 2, add: true, size: 0.7 });
+    if (u >= 1 && !o.userData.done) { o.userData.done = 1; rays(b, 0xffffff, 7, 0.2); glint(b, col, 4, 0.6); flash(b, col, 12); burst(b, [col, 0xffffff, col], 22, { up: 0.5, speed: 9, life: 1.2, g: 3, add: true, size: 1.1, spread: 0.2 }); SFX.play('discover', b); SFX.play('throw', b); } }, delay);
+}
+const eclipseTex = canvasTex(128, 128, (x, S) => { x.translate(S / 2, S / 2); const g = x.createRadialGradient(0, 0, 44, 0, 0, 62); g.addColorStop(0, 'rgba(160,220,255,.9)'); g.addColorStop(1, 'rgba(120,140,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, 62, 0, 6.2832); x.fill(); x.fillStyle = '#03040e'; x.beginPath(); x.arc(0, 0, 46, 0, 6.2832); x.fill(); x.strokeStyle = '#eaffff'; x.lineWidth = 2.5; x.beginPath(); x.arc(0, 0, 47, 0, 6.2832); x.stroke(); });
+function eclipse(at, power) {   // the slowest and biggest spell: a silent black sun, then the rings
+  const c = at.clone().setY(at.y + 3.7), s = new THREE.Sprite(tempMat(new THREE.SpriteMaterial({ map: eclipseTex, transparent: true, depthWrite: false }))); s.position.copy(c);
+  ADV.blast(at, 6.5 * power, 0, { root: 1.1 }); voidDisc(at, 6 * power, 1.1, 0x6fe6ff);
+  addFx(s, 1.05, (o, u) => { const k = u < 0.2 ? u / 0.2 : u > 0.9 ? 1 - (u - 0.9) / 0.1 : 1; o.scale.setScalar(4.4 * k * (1 + 0.03 * Math.sin(u * 60))); });
+  later(0.95, () => { rays(c, 0xffffff, 12, 0.22); flash(at, 0x9fd0ff, 40); shake(0.5, at); hitstop(0.08); [0x7b7dff, 0x6fe6ff, 0xffffff].forEach((col, i) => shockRing(at, col, 7.5 * power, 0.45, i * 0.04)); burst(c, [0xffffff, 0x6fe6ff, 0x7b7dff], 30, { up: 0, speed: 9, life: 0.7, g: 2, add: true }); SFX.play('thunder', at); ADV.blast(at, 6.5 * power, 3 * power, { stun: 1 }); });
+}
+function skipTo(target) { const left = ((target - W.t) % 1 + 1) % 1; if (left < 0.03 || left > 0.97) return false; MG.skip = { left, rate: left / 2.5 }; return true; }
+function newSpell(k, p, power, c) {   // what the six far runes do to the world; false when this pair has no recipe of its own
+  const at = new V3(p.x, groundY(p.x, p.z), p.z), inR = (q, r) => Math.hypot(q.x - p.x, q.z - p.z) < r, beds = (r) => pieces.filter((q) => q.type === 'bed' && q.crop && inR(q, r));
+  const nearHer = (r) => inR(P.pos, r);
+  switch (k) {
+    case 'lightning': {
+      const rock = nearest(near(p.x, p.z, 2, (n) => n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9), p);
+      if (rock) { splitRock(rock); discover('bolt_rock'); }
+      else if (c.tree) { fell(c.tree, Math.atan2(c.tree.x - P.pos.x, c.tree.z - P.pos.z)); give('wood', 3); give('coal', 1); toast('+3 🪵 +1 ⚫', 'гръмнато дърво'); discover('bolt_tree'); }
+      else if (c.fire && !c.fire.lit) { lightFire(c.fire, true); discover('campfire'); }
+      else discover('bolt');
+      return true; }
+    case 'light': {
+      const bs = beds(3.2).filter((q) => q.crop.stage < 3), chest = nearest(treasures.filter((t) => !t.open && !t.found && inR(t, 16)), p);
+      if (bs.length) { for (const q of bs) { q.crop.sun = 60; glint(new V3(q.x, q.base + 0.9, q.z), 0xfff2b8, 1.6, 0.7, Math.random() * 0.3); } discover('sunbeam'); toast('Слънчев лъч', 'лехите растат двойно по-бързо за минута'); }
+      else if (mistT > 0) { mistT = 0; discover('clearmist'); toast('Слънце през мъглата', 'мъглата се вдигна'); }
+      else if (chest && inR(chest, 5)) { chest.g.visible = true; chest.found = true; glint(new V3(chest.x, chest.y + 1, chest.z), 0xffe9a0, 3, 0.9); discover('glint'); toast('Светлината откри сандък!', 'отвори го с ' + KB('десен бутон или F', 'Действие')); }
+      else if (chest) { beam(chest, 0xffe9a0, 12, 0.45, 5); const a = Math.atan2(chest.x - p.x, chest.z - p.z); arrowTo(p, a); discover('glint'); toast('Нещо блести…', `${compass(a)}, на около ${Math.round(Math.hypot(chest.x - p.x, chest.z - p.z))} м`); }
+      else { wisp(at); discover('wisp'); }
+      if (nearHer(3.8 * power)) healHeart();
+      return true; }
+    case 'space': {
+      const loot = near(p.x, p.z, 5, (n) => !n.dead && (n.type === 'flower' && (n.grow ?? 1) > 0.9 || n.type === 'bush' || n.type === 'clay')).slice(0, 8), ripe = beds(5).filter((q) => q.crop.stage >= 3);
+      if (loot.length + ripe.length >= 2) {
+        const got = {}; for (const n of loot) { const r = gatherNode(n); if (r) { got[r[0]] = (got[r[0]] || 0) + r[1]; burst(new V3(n.x, n.y + 0.5, n.z), [0x7b7dff, 0xffffff], 3, { up: 2.5, speed: 1, life: 0.6, g: 0, add: true }); } }
+        for (const q of ripe) got.pumpkin = (got.pumpkin || 0) + reap(q);
+        toast('Звезден джоб', Object.entries(got).map(([i, n]) => `+${n} ${ITEMS[i][0]}`).join(' ')); discover('pocket'); renderQuest(); save();
+      } else if (!c.wet && !nearHer(4)) { starDoors(at); discover('rift'); toast('Звездна врата', 'стъпи в едната и излез от другата'); }
+      else discover('space');
+      return true; }
+    case 'ice': {
+      const bush = nearest(near(p.x, p.z, 2, (n) => n.type === 'bush' && !n.dead), p), bs = beds(3.2).filter((q) => q.crop.stage < 3);
+      if (c.wet) { floes(at, 7); discover('iceplate'); toast('Ледена плоча', 'можеш да ходиш по нея, докато не се стопи'); }
+      else if (c.tree && c.tree.burn > 0) { c.tree.burn = 0; discover('savetree'); toast('Спасено дърво', 'ледът угаси огъня'); }
+      else if (c.fire && c.fire.lit) { lightFire(c.fire, false); discover('ice'); }
+      else if (bs.length) { for (const q of bs) { q.crop.watered = true; q.crop.frost = 2; setCrop(q); } discover('frost'); toast('Скреж', 'топи се бавно: лехите остават полети по-дълго'); }
+      else if (bush) { bush.dead = true; bush.respawn = 70; setBush(bush); give('berries', 5); toast('+5 🫐', 'замръзнали боровинки'); discover('frostberry'); }
+      else discover('ice');
+      return true; }
+    case 'shadow': {
+      const n = PETS.lull(p, 4.6 * power, 10);
+      if (n) { discover('lullaby'); toast('Приспивна сянка', 'животинчето задряма: приближи се тихо'); }
+      else if (W.night < 0.5 && !c.wet) { shade(at); discover('shade'); toast('Сенчесто кътче', 'животните идват да дремнат на сянка'); }
+      else discover('shadow');
+      return true; }
+    case 'time': {
+      const spent = near(p.x, p.z, 4.5, (n) => n.respawn > 0 && !n.removed && n.rew !== W.day && ['tree', 'rock', 'bush', 'flower'].includes(n.type)).slice(0, 4), grow = growing.filter((n) => inR(n, 4.5)), bs = beds(4.5).filter((q) => q.crop.stage < 3);
+      if (spent.length) { for (const n of spent) { revive(n); n.rew = W.day; } discover('rewind'); toast('Времето се връща', `${spent.length} неща пак са тук`); }
+      else if (grow.length) { for (const n of grow) n.grow = Math.max(n.grow ?? 1, 0.96); discover('grown'); toast('Пораснало за миг', ''); }
+      else if (bs.length) { for (const q of bs) q.crop.fast = 30; discover('fastclock'); toast('Бърз часовник', 'лехите бързат половин минута'); }
+      else discover('time');
+      return true; }
+    case 'lightning+water': storm(at, power); discover('storm'); toast('Гръмотевична буря', 'облакът полива и гърми'); return true;
+    case 'fire+lightning': {
+      const n = Math.min(3, Math.floor(inv.ore / 2)); boom(at, [0xffffff, 0xffd24a, 0xff7a2a], 0.8);
+      if (n) { give('ore', -2 * n); give('ingot', n); toast(`+${n} 🔩`, 'походна ковачница: рудата се стопи без дърва'); } else toast('Походна ковачница', 'трябват ти поне 2 руда 🔶 в торбата');
+      discover('fieldforge'); return true; }
+    case 'earth+light': ward(at, power); discover('ward'); toast('Светъл купол', 'сенките не могат да влязат'); return true;
+    case 'light+water': {
+      const t = nearest(treasures.filter((q) => !q.open && !q.found && inR(q, 45)), p), d = new V3(at.x - P.pos.x, 0, at.z - P.pos.z).normalize(), b = t ? new V3(t.x, 0, t.z) : new V3(at.x - d.z * 6.5, 0, at.z + d.x * 6.5);   // no chest near: the arch stands across her view, so she sees all of it
+      rainbow(t ? at : new V3(at.x + d.z * 6.5, 0, at.z - d.x * 6.5), b);
+      if (t) { t.g.visible = true; t.found = true; toast('Дъгата свършва при сандък!', `${compass(Math.atan2(t.x - p.x, t.z - p.z))}, на около ${Math.round(Math.hypot(t.x - p.x, t.z - p.z))} м`); }
+      else { for (let j = 0; j < 6; j++) reviveFlower(b.x + (rnd() - 0.5) * 4, b.z + (rnd() - 0.5) * 4); toast('Дъга над долината', 'в края ѝ поникнаха цветя'); }
+      healHeart(); discover('rainbow'); return true; }
+    case 'growth+light': {
+      const bs = beds(5);
+      if (bs.length) { for (const q of bs) { if (q.crop.stage < 3) { q.crop.stage++; q.crop.t = 0; } q.crop.gold = true; setCrop(q); glint(new V3(q.x, q.base + 0.9, q.z), 0xffd24a, 1.8, 0.7, Math.random() * 0.4); } toast('Златна реколта', 'тези лехи ще дадат двойно'); }
+      else if (!c.wet) { for (let j = 0; j < 8; j++) reviveFlower(p.x + Math.cos(j * 0.785) * 2.2, p.z + Math.sin(j * 0.785) * 2.2); give('seeds', 2); toast('Златна поляна', '+2 🌱'); }
+      if (nearHer(4.6)) healHeart(); discover('goldcrop'); return true; }
+    case 'ice+water': { const n = iceBridge(at); if (!n) floes(at, 5); discover('icebridge'); toast('Леден мост', n ? 'върви по леда, преди да се стопи' : 'хвърли го над вода'); return true; }
+    case 'ice+wind': snowfall(at, power); discover('snow'); toast('Снежна вихрушка', 'вали сняг… и някой се появи'); return true;
+    case 'fire+ice': if (c.wet) return false; hotSpring(at); discover('hotspring'); toast('Топъл извор', 'влез да си починеш'); return true;
+    case 'earth+space': {
+      if (c.wet) return false;
+      starfall(at, 0xcfe8ff, 0.55, () => { boom(at, [0xffffff, 0x9fd0ff, 0x7b7dff], 1.1); hitstop(0.07); ADV.blast(at, 4.4 * power, 2.6 * power, { stun: 1.5 }); const r = addRock(at.x, at.z, 0.8); if (r) { r.grow = 0.01; growing.push(r); }
+        if (MG.starDay !== W.day) { MG.starDay = W.day; give('shard', 1); toast('Звезден камък', '+1 🔮 падна от небето'); } });
+      P.cd = Math.max(P.cd, 2.4); discover('meteor'); return true; }
+    case 'fire+space': {
+      const cols = [...learned].map((r) => RUNES[r].col); for (let j = 0; j < 4; j++) rocket(at.clone().setY(at.y + 0.5), 11 + j * 1.5, cols[(j * 3) % cols.length], j * 0.28);
+      if (MG.fwDay !== W.day) { MG.fwDay = W.day; healHeart(); } discover('fireworks'); toast('Заря!', 'цялата долина гледа нагоре'); return true; }
+    case 'light+space': eclipse(at, power); P.cd = Math.max(P.cd, 3.2); discover('eclipse'); return true;
+    case 'light+lightning': beacon(at); discover('beacon'); toast('Маяк', 'стълб от светлина, който се вижда отдалеч'); return true;
+    case 'growth+time': {
+      let n = 0; for (const q of beds(5)) if (q.crop.stage < 3) { q.crop.stage = 3; q.crop.t = 0; setCrop(q); n++; }
+      for (const g of growing) if (inR(g, 6)) { g.grow = Math.max(g.grow ?? 1, 0.96); n++; }
+      for (const s of near(p.x, p.z, 6, (s) => s.respawn > 0 && !s.removed && s.rew !== W.day && ['tree', 'rock', 'bush', 'flower'].includes(s.type)).slice(0, 6)) { revive(s); s.rew = W.day; n++; }
+      discover('seasons'); toast('Сезоните минават', n ? 'всичко зелено наоколо порасна' : 'тук няма какво да расте'); return true; }
+    case 'light+time': if (skipTo(0.275)) toast('Изгрев', 'нощта си отива'); else toast('Изгрев', 'вече е утро'); healHeart(); discover('dawn'); return true;
+    case 'shadow+time': if (skipTo(0.8)) toast('Здрач', 'светулките излизат'); else toast('Здрач', 'вече е нощ'); discover('dusk'); return true;
+    case 'shadow+space': { voidDisc(at, 4.4 * power, 1.6, 0xa070ff); const n = ADV.blast(at, 4.6 * power, 2 * power, { swallow: true, root: 3, pull: true }); discover('void'); if (n) toast('Празнота', 'малките сенки потънаха в нея'); return true; }
+    case 'space+time': { clockDisc(P.pos, 0xff7fbf, 7, 4, 0); ADV.blast(P.pos, 16, 0, { stun: 4 }); PETS.lull(P.pos, 16, 4); P.cd = Math.max(P.cd, 5); discover('timestop'); toast('Спрян миг', 'за четири секунди всичко стои'); return true; }
+    case 'growth+space': {
+      let n = 0, w = 0; for (const q of beds(8)) { if (q.crop.stage >= 3) n += reap(q, true); else if (!q.crop.watered) { q.crop.watered = true; setCrop(q); w++; } }
+      discover('starharvest'); toast('Звездна жътва', n ? `+${n} 🎃 и лехите са засети пак` : w ? 'лехите са полети' : 'няма зрели лехи наоколо'); if (n) { renderQuest(); save(); } return true; }
+    case 'earth+lightning': {
+      const rs = near(p.x, p.z, 9, (n) => n.type === 'rock' && !n.dead && n.mag !== W.day).slice(0, 5); const top = at.clone().setY(at.y + 2.2);
+      rs.forEach((n, i) => { n.mag = W.day; bolt(new V3(n.x, n.y + 0.4, n.z), top, 0xffe53b, 0.3, 0.1, { fork: 0, delay: i * 0.07 }); }); if (rs.length) give('ore', rs.length);
+      discover('magnet'); toast('Магнитен камък', rs.length ? `+${rs.length} 🔶 излезе от камъните` : 'наоколо няма камъни с руда за днес'); return true; }
+    case 'ice+light': aurora(at); discover('aurora'); toast('Северно сияние', 'сърцата ти се пълнят, докато свети'); return true;
+    case 'light+wind': {
+      const st = nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 400), ch = nearest(treasures.filter((q) => !q.open), p), t = st || ch;
+      if (t) { const a = Math.atan2(t.x - p.x, t.z - p.z); arrowTo(p, a); for (let j = 0; j < 14; j++) burst(new V3(p.x + Math.sin(a) * j * 1.2, groundY(p.x, p.z) + 1 + Math.sin(j) * 0.4, p.z + Math.cos(a) * j * 1.2), [0xfff2b8, 0xc8ff8a], 2, { up: 0.3, speed: 0.6, life: 1.2 + j * 0.12, g: -0.2, add: true });
+        toast('Светулките сочат…', `${st ? 'светещ камък' : 'сандък'}: ${compass(a)}, на около ${Math.round(Math.hypot(t.x - p.x, t.z - p.z))} м`); }
+      else toast('Светулките танцуват', 'вече намери всичко в долината');
+      discover('fireflypath'); return true; }
+  }
+  return false;
+}
+function updateMagic(dt) {
+  MG.heal -= dt;
+  if (MG.haste > 0) { MG.haste -= dt; if (Math.random() < dt * 16 && Math.hypot(P.vel.x, P.vel.z) > 2) burst(P.pos.clone().setY(P.pos.y + 0.3), [0xffe53b, 0xffffff], 1, { up: 0.6, speed: 1, life: 0.35, g: 0, add: true, size: 0.7 }); }
+  if (MG.skip) { const st = Math.min(MG.skip.left, dt * MG.skip.rate); W.t += st; if (W.t >= 1) { W.t -= 1; W.day++; } MG.skip.left -= st; if (MG.skip.left <= 1e-5) MG.skip = null; }
+  for (let i = ZONES.length - 1; i >= 0; i--) {
+    const z = ZONES[i]; z.t -= dt; const age = z.t0 - z.t, dP = Math.hypot(P.pos.x - z.x, P.pos.z - z.z), inP = dP < z.r && Math.abs(P.pos.y - z.y) < 3, fade = clamp(Math.min(age / 0.5, z.t / 0.9), 0, 1);
+    if (z.kind === 'floe') { const a = age - z.delay; z.g.visible = a > 0; const k = clamp(a / 0.22, 0, 1) * (1 + 0.25 * Math.sin(clamp(a / 0.22, 0, 1) * Math.PI)) * clamp(z.t / 1.2, 0, 1); z.g.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); if (a > 0 && !z.pop) { z.pop = 1; if (dP < 30) { burst(new V3(z.x, WATER + 0.3, z.z), [0xffffff, 0x8ff5ea], 4, { up: 1.5, speed: 2, life: 0.5, size: 0.6 }); SFX.play('mine', z); } } }
+    else if (z.kind === 'wisp') { z.g.children[0].position.y = z.g.children[1].position.y = 1.6 + Math.sin(clock * 2.6 + z.x) * 0.15; z.g.children[0].material.opacity = fade; z.g.children[1].scale.setScalar(fade); z.g.children[2].material.opacity = 0.22 * fade * (0.35 + 0.65 * W.night); pushFoes(z, z.r, 5); }
+    else if (z.kind === 'ward') {
+      const s = z.r * clamp(age / 0.25, 0, 1) * (1 + 0.06 * Math.sin(clamp(age / 0.4, 0, 1) * Math.PI)) * (z.t < 0.3 ? z.t / 0.3 : 1); z.g.scale.setScalar(Math.max(0.01, s));
+      z.flash = Math.max(0, z.flash - dt * 2.2); z.hex.material.opacity = 0.16 + 0.8 * z.flash; z.tex.offset.x += dt * 0.02; z.g.children[0].material.opacity = 0.08 + 0.1 * z.flash; pushFoes(z, z.r + 0.5, 9);
+      if (inP) { z.heal += dt; if (z.heal > 5) { z.heal = 0; healHeart(); } }
+      if (Math.random() < dt * 5) { const a = Math.random() * 6.2832; burst(new V3(z.x + Math.cos(a) * z.r, z.y + 0.1, z.z + Math.sin(a) * z.r), 0xfff2b8, 1, { up: 0.8, speed: 0.1, life: 1.1, g: -0.4, add: true, size: 0.5 }); }
+    }
+    else if (z.kind === 'doors') {
+      for (const d of [z.d1, z.d2]) { d.children[1].rotation.y += dt * 0.6; d.children[2].rotation.y -= dt * 2.5; const s = 0.95 * clamp(age / 0.22, 0, 1) * (1 + 0.1 * Math.sin(clamp(age / 0.3, 0, 1) * Math.PI)) * clamp(z.t / 0.25, 0, 1); d.scale.set(Math.max(0.01, s), 1, Math.max(0.01, s)); }
+      z.cd -= dt;
+      if (z.cd <= 0 && !P.act) for (const [from, to] of [[z, z.b], [z.b, z]]) if (Math.hypot(P.pos.x - from.x, P.pos.z - from.z) < 0.85 && Math.abs(P.pos.y - from.y) < 1.6) {
+        rays(new V3(from.x, from.y + 1, from.z), 0xcfe8ff, 4, 0.2); P.pos.set(to.x, to.y + 0.05, to.z); P.vel.set(0, 0, 0); camTarget.set(to.x, to.y + 1.5, to.z); z.cd = 1.6;
+        rays(new V3(to.x, to.y + 1, to.z), 0xcfe8ff, 5, 0.22); shockRing(to, 0x7b7dff, 3, 0.45); glint(new V3(to.x, to.y + 1.2, to.z), 0xffffff, 3, 0.5); SFX.play('warp'); break;
+      }
+    }
+    else if (z.kind === 'rainbow') { const k = clamp(age / 1.2, 0, 1) * clamp(z.t / 2.5, 0, 1); z.g.children.forEach((m, j) => { m.material.opacity = 0.62 * clamp(k * 5 - j * 0.6, 0, 1) * (k < 1 && z.t > 2.5 ? 1 : k); }); }
+    else if (z.kind === 'spring') {
+      z.g.children[0].material.opacity = 0.78 * fade; z.g.children[2].material.opacity = 0.35 * fade;
+      if (Math.random() < dt * 7) burst(new V3(z.x + (Math.random() - 0.5) * 3, z.y + 0.2, z.z + (Math.random() - 0.5) * 3), 0xffffff, 1, { up: 0.9, speed: 0.3, life: 1.6, g: -0.5, grow: 3, size: 0.9 });
+      z.rip -= dt; if (z.rip <= 0) { z.rip = 1.3; shockRing(z, 0xdff6ff, 1.8, 1.1); }
+      if (inP && z.heals < 3) { z.heal += dt; if (z.heal > 2 && healHeart()) { z.heal = 0; z.heals++; } }
+    }
+    else if (z.kind === 'snow') {
+      z.g.children[0].material.opacity = 0.5 * clamp(age / 3, 0, 1) * clamp(z.t / 4, 0, 1);
+      const mk = clamp((age - 1.2) / 0.5, 0, 1); z.man.scale.setScalar(Math.max(0.01, mk * (1 + 0.25 * Math.sin(mk * Math.PI)) * clamp(z.t / 1, 0, 1)));
+      if (age < 20) { for (let j = 0; j < 2; j++) if (Math.random() < dt * 22) { const a = Math.random() * 6.2832, r = Math.sqrt(Math.random()) * z.r; burst(new V3(z.x + Math.cos(a) * r, z.y + 6 + Math.random() * 2, z.z + Math.sin(a) * r), 0xffffff, 1, { up: -2.4, speed: 0.5, life: 2.4, g: 0.6, size: 0.45 }); }
+        for (const e of ADV.foes) if (!e.gone && !e.dummy && Math.hypot(e.x - z.x, e.z - z.z) < z.r) { e.slow = Math.max(e.slow, 0.4); e.slowK = 0.5; } }
+    }
+    else if (z.kind === 'storm') {
+      z.next -= dt;
+      if (z.next <= 0) { z.next = 1.5; const fs = ADV.foes.filter((e) => !e.gone && !e.dummy && Math.hypot(e.x - z.x, e.z - z.z) < z.r), f = fs[Math.random() * fs.length | 0], a = Math.random() * 6.2832, r = Math.random() * z.r * 0.8;
+        const q = f ? new V3(f.x, 0, f.z) : new V3(z.x + Math.cos(a) * r, 0, z.z + Math.sin(a) * r); skyBolt(q, 0xffe53b, 0.8); later(0.09, () => ADV.blast(q, 2.6, 1.2 * z.power, { stun: 0.6 })); }
+    }
+    else if (z.kind === 'beacon') { z.tex.offset.x += dt * 0.1; z.g.children[1].material.opacity = 0.45 * fade * (0.8 + 0.2 * Math.sin(clock * 3)); z.g.children[0].material.opacity = fade; z.g.children[2].material.opacity = 0.6 * fade; }
+    else if (z.kind === 'shade') {
+      z.g.children[0].material.opacity = 0.5 * fade; z.tick -= dt; if (z.tick <= 0) { z.tick = 1; PETS.lull(z, z.r, 1.6); }
+      if (Math.random() < dt * 4) burst(new V3(z.x + (Math.random() - 0.5) * 9, z.y + 0.4 + Math.random(), z.z + (Math.random() - 0.5) * 9), [0xd8ff8a, 0xfff2a0], 1, { up: 0.3, speed: 0.5, life: 1.6, g: -0.1, add: true, size: 0.6 });
+    }
+    else if (z.kind === 'aurora') {
+      for (const rb of z.ribs) { const pos = rb.m.geometry.attributes.position; for (let j = 0; j < pos.count; j++) { const x = rb.base[j * 3]; pos.setY(j, rb.base[j * 3 + 1] + Math.sin(x * 0.09 + clock * 0.7 + rb.k * 2) * 1.6); pos.setZ(j, Math.sin(x * 0.05 + clock * 0.45 + rb.k) * 6); } pos.needsUpdate = true; rb.tex.offset.x += dt * 0.02 * (rb.k + 1); rb.m.material.opacity = 0.5 * clamp(age / 3, 0, 1) * clamp(z.t / 4, 0, 1) * (0.5 + 0.5 * W.night); }
+      z.g.children[3].material.opacity = 0.22 * clamp(age / 2, 0, 1) * clamp(z.t / 4, 0, 1) * (0.75 + 0.25 * Math.sin(clock * 1.3));
+      z.heal += dt; if (z.heal > 6) { z.heal = 0; healHeart(); }
+    }
+    if (z.t <= 0) endZone(z);
   }
 }
 const compass = (a) => ['на север', 'на североизток', 'на изток', 'на югоизток', 'на юг', 'на югозапад', 'на запад', 'на северозапад'][((Math.round((Math.PI - a) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -1383,76 +2011,120 @@ function makeTreasures() {
 
 // ---------------- input ----------------
 const keys = new Set(), pressed = new Set(), tapped = new Set();
+const KEYMAP = { KeyF: 'Use', F5: 'KeyC' };   // "use" is the right mouse button, F and the big touch button; F5 turns the camera like C
+let lastW = -9;
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  if (!keys.has(e.code)) pressed.add(e.code);
-  keys.add(e.code);
-  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  setTouch(false);
+  const code = KEYMAP[e.code] || e.code;
+  if (!keys.has(code)) { pressed.add(code); if (code === 'KeyW') { const n = performance.now(); if (n - lastW < 280) P.sprint = true; lastW = n; } }   // W twice runs too: Ctrl+W would close the tab
+  keys.add(code);
+  if (['Space', 'ArrowUp', 'ArrowDown', 'F5'].includes(e.code) || (e.ctrlKey && !e.shiftKey && !e.altKey && /^(Key[^R]|Digit)/.test(e.code))) e.preventDefault();   // Ctrl is "run": no save, bookmark or find dialogs while she runs
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
-const cvs = renderer.domElement;
-const CAM = { mode: 'third' };   // always start behind her; 👁 switches to her eyes for this visit only
-const pitchMin = () => CAM.mode === 'first' ? -1.2 : -0.2, pitchMax = () => CAM.mode === 'first' ? 1.2 : 1.25;
-function setCamMode(m) {
-  if (m === 'first' && (BM.on || P.ride)) m = 'third';
-  if (m === CAM.mode) return; CAM.mode = m; localStorage.setItem('cozy_cam', m);
-  document.body.classList.toggle('pov', m === 'first'); camera.fov = m === 'first' ? 62 : 60; camera.near = m === 'first' ? 0.05 : 0.1; camera.updateProjectionMatrix();
-  if (m === 'first') camPitch = 0.05; else { camDist = Math.max(camDist, 4); camPitch = 0.32; }
-  toast(m === 'first' ? '👁 През нейните очи' : '🎥 Камера отзад', '');
+addEventListener('keyup', (e) => { const code = KEYMAP[e.code] || e.code; keys.delete(code); if (code === 'KeyW') P.sprint = false; });
+addEventListener('blur', () => { aimOff(); mouseG = false; keys.clear(); pressed.delete('KeyG'); P.sprint = false; });
+addEventListener('beforeunload', (e) => { if (P.state === 'play' && (keys.has('ControlLeft') || keys.has('ControlRight'))) { save(); e.preventDefault(); e.returnValue = ''; } });   // the browser cannot be stopped from closing on Ctrl+W, only made to ask
+function setTouch(on) {   // one device at a time: the last finger, mouse or key decides which controls and texts she sees
+  if (on === TOUCH) return; TOUCH = on; document.body.classList.toggle('touch', on);
+  if (on) { if (PL.on) document.exitPointerLock(); } else { P.joy = null; joyMag = 0; }
+  if (P.state === 'play') { tutShow(); renderQuest(); }
 }
-if (CAM.mode === 'first') { CAM.mode = 'third'; setTimeout(() => setCamMode('first'), 1500); }
-let camYaw = 0, camPitch = TOUCH ? 0.4 : 0.32, camDist = TOUCH ? 4.8 : 6, camDistNow = TOUCH ? 4.8 : 6, dragging = false, lastMouse = 0, lx = 0, ly = 0;
-let downAt = null;
-cvs.addEventListener('mousedown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; cvs.style.cursor = 'grabbing'; downAt = [e.clientX, e.clientY, performance.now()]; });
-addEventListener('mouseup', (e) => {
-  dragging = false; cvs.style.cursor = 'grab';
-  if (downAt && !TOUCH && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 450) worldTap(e.clientX, e.clientY);
-  downAt = null;
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') setTouch(false); }, true);
+addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') setTouch(false); }, true);
+const cvs = renderer.domElement;
+const CAMS = ['first', 'third', 'front'];   // her eyes, behind her, in front of her looking back; F5 or 👁 goes round
+const CAM = { mode: CAMS.includes(localStorage.getItem(LS('cozy_cam'))) ? localStorage.getItem(LS('cozy_cam')) : 'first' };   // a new player starts through her eyes
+const PL = { on: false, bad: !cvs.requestPointerLock };   // pointer lock: the mouse turns the view without dragging
+const panelOpen = () => DR.on || $('book').classList.contains('on') || !!document.querySelector('.dlg.on');
+const pitchMin = () => CAM.mode === 'first' ? -1.2 : -0.2, pitchMax = () => CAM.mode === 'first' ? 1.2 : 1.25;
+function camLook() { const f = CAM.mode === 'first'; document.body.classList.toggle('pov', f); camera.fov = f ? 62 : 60; camera.near = f ? 0.05 : 0.1; camera.updateProjectionMatrix(); }
+function setCamMode(m) {
+  if (m !== 'third' && (BM.on || P.ride)) m = 'third';
+  if (m === CAM.mode) return; const was = CAM.mode; CAM.mode = m; localStorage.setItem(LS('cozy_cam'), m); camLook();
+  if (m === 'front') camYaw = P.yaw; else if (was === 'front') camYaw = P.yaw + Math.PI;   // she keeps facing the way she did, the camera goes round her
+  if (m === 'first') camPitch = 0.05; else { camDist = Math.max(camDist, 4); if (was === 'first') camPitch = 0.32; }
+  toast(m === 'first' ? '👁 През нейните очи' : m === 'front' ? '🙂 Камера отпред' : '🎥 Камера отзад', '');
+}
+const camNext = () => setCamMode(CAMS[(CAMS.indexOf(CAM.mode) + 1) % 3]);
+camLook();
+let camYaw = 0, camPitch = CAM.mode === 'first' ? 0.05 : TOUCH ? 0.4 : 0.32, camDist = TOUCH ? 4.8 : 6, camDistNow = TOUCH ? 4.8 : 6, dragging = false, lastMouse = 0, lx = 0, ly = 0;
+let downAt = null, mouseG = false, wheelT = 0, lockAsk = 0, lockFail = 0;   // mouseG: the left button is holding the primary action (KeyG)
+const dropG = () => { if (mouseG) { mouseG = false; keys.delete('KeyG'); } };
+function lockTry() {   // where the lock is refused (no API, a sandboxed frame) nothing happens and drag-to-look stays
+  if (PL.bad || PL.on || TOUCH) return;
+  try { lockAsk = performance.now(); const p = cvs.requestPointerLock(); if (p && p.catch) p.catch(() => { lockAsk = 0; if (++lockFail >= 3) PL.bad = true; }); } catch (e) { PL.bad = true; lockAsk = 0; }
+}
+document.addEventListener('pointerlockchange', () => {
+  PL.on = document.pointerLockElement === cvs; document.body.classList.toggle('locked', PL.on);
+  lockAsk = 0; if (PL.on) lockFail = -9; dragging = false; downAt = null; aimOff(); dropG(); pressed.delete('KeyG');   // the click that took the pointer does nothing else; Esc while aiming is "never mind"
 });
-cvs.addEventListener('mouseleave', () => { ptr.mx = -1; if (ptr.src === 'mouse') ptr.ok = false; });
-function worldTap(x, y) {
-  const r = pickWorld(x, y); if (!r) return false;
-  if (BM.on) {
-    const again = ptr.ok && Math.hypot(r.p.x - ptr.p.x, r.p.z - ptr.p.z) < 1.0 && performance.now() - ptr.t < 4000;
-    ptr.p.copy(r.p); ptr.ok = true; ptr.src = TOUCH ? 'tap' : 'mouse'; ptr.t = performance.now();
-    if (!TOUCH || again) { updateGhost(); placeAtTarget(); } else SFX.play('ui');
-    return true;
-  }
-  if (sel.length && !P.swim && !$('book').classList.contains('on')) { startCast(r.p); return true; }
-  return false;
+cvs.addEventListener('contextmenu', (e) => e.preventDefault());
+cvs.addEventListener('mousedown', (e) => {
+  if (TOUCH) return;
+  if (e.button === 2) { if (AIM.on) { aimOff(); dropG(); } else pressed.add('Use'); return; }   // right button: use, or "never mind" while aiming
+  if (e.button !== 0) return;
+  if (PL.on) { if (BM.on) worldTap(); else { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); } return; }
+  dragging = true; lx = e.clientX; ly = e.clientY; cvs.style.cursor = 'grabbing'; downAt = [e.clientX, e.clientY, performance.now()];
+  if (panelOpen()) return;
+  lockTry();
+  const s = hbSpell(); if (s && !BM.on && !SELF.has(spellKey(s.runes))) { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); }   // no lock: hold still to aim at the mouse; a drag is a look, not a throw
+});
+addEventListener('mouseup', (e) => {
+  if (e.button !== 0) return;
+  const d = downAt; dragging = false; downAt = null; cvs.style.cursor = 'grab';
+  if (mouseG) { dropG(); return; }   // update() sees the key gone and throws
+  if (d && !TOUCH && !PL.on && !(lockAsk && performance.now() - lockAsk < 600) && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6 && performance.now() - d[2] < 450) { if (BM.on) worldTap(e.clientX, e.clientY); else if (!panelOpen()) pressed.add('KeyG'); }
+});
+cvs.addEventListener('mouseleave', () => { ptr.mx = -1; if (ptr.src === 'mouse' && !PL.on) ptr.ok = false; });
+function worldTap(x, y) {   // build mode: put the piece where she points (the screen centre while the pointer is locked)
+  if (PL.on || x === undefined) { x = innerWidth / 2; y = innerHeight / 2; }
+  const r = pickWorld(x, y); if (!r || !BM.on) return false;
+  const again = ptr.ok && Math.hypot(r.p.x - ptr.p.x, r.p.z - ptr.p.z) < 1.0 && performance.now() - ptr.t < 4000;
+  ptr.p.copy(r.p); ptr.ok = true; ptr.src = TOUCH ? 'tap' : 'mouse'; ptr.t = performance.now();
+  if (!TOUCH || again) { updateGhost(); placeAtTarget(); } else SFX.play('ui');
+  return true;
 }
 addEventListener('mousemove', (e) => {
-  if (!TOUCH && e.target === cvs) { ptr.mx = e.clientX; ptr.my = e.clientY; if (BM.on) { const r = pickWorld(e.clientX, e.clientY); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } } }
+  if (TOUCH) return;
+  if (PL.on) { camYaw -= clamp(e.movementX, -300, 300) * 0.0025; camPitch = clamp(camPitch + clamp(e.movementY, -300, 300) * 0.002, pitchMin(), pitchMax()); lastMouse = performance.now(); return; }
+  if (e.target === cvs) { ptr.mx = e.clientX; ptr.my = e.clientY; if (BM.on) { const r = pickWorld(e.clientX, e.clientY); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } } }
   if (!dragging) return;
+  if (mouseG && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) { aimOff(); dropG(); }
   camYaw -= (e.clientX - lx) * 0.005; camPitch = clamp(camPitch + (e.clientY - ly) * 0.004, pitchMin(), pitchMax()); lx = e.clientX; ly = e.clientY; lastMouse = performance.now();
 });
-cvs.addEventListener('wheel', (e) => { zoomBy(e.deltaY * 0.005); e.preventDefault(); }, { passive: false });
+cvs.addEventListener('wheel', (e) => {   // locked: the wheel walks the hotbar; free: it zooms
+  e.preventDefault();
+  if (!PL.on) { zoomBy(e.deltaY * 0.005); return; }
+  const n = performance.now(); if (n - wheelT < 60 || P.state !== 'play') return; wheelT = n;
+  if (BM.on) { const L = Object.keys(PIECES).filter((k) => !CRAFT.locked(k)); BM.type = L[(L.indexOf(BM.type) + (e.deltaY > 0 ? 1 : L.length - 1)) % L.length]; makeGhost(); renderBuild(); SFX.play('ui'); }   // the build bar cannot be clicked without a cursor
+  else hbSelect((HB.i + (e.deltaY > 0 ? 1 : 8)) % 9);
+}, { passive: false });
 function zoomBy(d) {   // zoom in close enough and you are looking through her eyes
   if (CAM.mode === 'first') { if (d > 0.15) { setCamMode('third'); camDist = 2.5; } return; }
   camDist = clamp(camDist + d, 1.2, 14); if (camDist < 1.6 && d < 0) setCamMode('first');
 }
 let joyMag = 0;
-if (TOUCH) {
-  document.body.classList.add('touch');
+{   // the touch controls always exist and always listen; body.touch decides whether they show
+  document.body.classList.toggle('touch', TOUCH);
   const ui = document.createElement('div'); ui.id = 'touchui';
   ui.innerHTML = `<div id="joy"><div id="knob"></div></div>
-    <button data-k="KeyE" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
-    <button data-k="KeyQ" class="tb">Магия</button><button data-k="KeyB" class="tb">Строй</button><button data-k="KeyF" class="tb">Хвърли</button>
+    <button data-k="Use" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
+    <button data-k="KeyQ" class="tb">Магия</button><button data-k="KeyB" class="tb">Строй</button>
     <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
   document.body.appendChild(ui);
   const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob');
-  let jid = null, j0 = null, cid = null, c0 = null, pid = null, p0 = null, pinchD = 0; const taps = {};
-  const tpos = {};
+  let jid = null, j0 = null, cid = null, c0 = null, pid = null, p0 = null, pinchD = 0, wp = null; const taps = {}, hsT = {};
   const setDir = (dx, dy) => {
     const m = Math.hypot(dx, dy), r = 55, k = Math.min(1, m / r), ax = m ? dx / m : 0, ay = m ? dy / m : 0;
     knob.style.transform = `translate(${ax * k * r}px,${ay * k * r}px)`;
     joyMag = k < 0.2 ? 0 : k; P.joy = k < 0.2 ? null : [ax, ay];
   };
   addEventListener('touchstart', (e) => {
+    setTouch(true);
     for (const t of e.changedTouches) {
       const el = t.target;
-      if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; continue; }
+      if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; if (b.classList.contains('wp')) wp = { id: t.identifier, x: t.clientX, y: t.clientY, lx: t.clientX, ly: t.clientY }; continue; }
+      if (el.closest?.('.hs')) { const id = t.identifier, i = +el.closest('.hs').dataset.i; hsT[id] = { i, lp: setTimeout(() => { if (hsT[id]) { hsT[id].done = true; hbRemove(i); } }, 600) }; continue; }   // tap: select; long press: take the spell out
       if (el.closest?.('.panel') || el.closest?.('#draw') || el.closest?.('#chat') || el.closest?.('#tut')) continue;
       taps[t.identifier] = [t.clientX, t.clientY, performance.now()];
       if (t.clientX < innerWidth * 0.45 && jid === null) { jid = t.identifier; j0 = [t.clientX, t.clientY]; joy.style.left = (t.clientX - 70) + 'px'; joy.style.top = (t.clientY - 70) + 'px'; joy.classList.add('live'); }
@@ -1467,20 +2139,34 @@ if (TOUCH) {
       if (t.identifier === pid) p0 = [t.clientX, t.clientY];
       if (t.identifier === cid) { if (pid === null) { camYaw -= (t.clientX - c0[0]) * 0.007; camPitch = clamp(camPitch + (t.clientY - c0[1]) * 0.005, pitchMin(), pitchMax()); } c0 = [t.clientX, t.clientY]; lastMouse = performance.now(); }
       if (pid !== null && (t.identifier === pid || t.identifier === cid)) { const d = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); zoomBy((pinchD - d) * 0.025); pinchD = d; }
+      if (wp && t.identifier === wp.id && AIM.on) {   // the thumb that holds the spell also turns the view a little; sliding well off the button is "never mind"
+        if (Math.hypot(t.clientX - wp.x, t.clientY - wp.y) > 60) aimOff();
+        else { camYaw -= (t.clientX - wp.lx) * 0.007; camPitch = clamp(camPitch + (t.clientY - wp.ly) * 0.005, pitchMin(), pitchMax()); lastMouse = performance.now(); }
+        wp.lx = t.clientX; wp.ly = t.clientY;
+      }
     }
     if (!e.target.closest?.('.panel') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut')) e.preventDefault();
   }, { passive: false });
   const end = (e) => {
     for (const t of e.changedTouches) {
       const tp = taps[t.identifier]; delete taps[t.identifier];
-      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) < 14 && performance.now() - tp[2] < 380 && (BM.on || sel.length)) worldTap(t.clientX, t.clientY);
+      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) < 14 && performance.now() - tp[2] < 380 && BM.on) worldTap(t.clientX, t.clientY);
       if (t.identifier === jid) { jid = null; setDir(0, 0); joy.classList.remove('live'); }
       if (t.identifier === cid) { cid = pid; c0 = p0; pid = null; }
       else if (t.identifier === pid) pid = null;
+      if (wp && t.identifier === wp.id) { if (e.type === 'touchcancel') aimOff(); wp = null; }
+      const h = hsT[t.identifier]; if (h) { clearTimeout(h.lp); delete hsT[t.identifier]; if (!h.done && e.type === 'touchend' && P.state === 'play') hbSelect(h.i); }
       ui.querySelectorAll('.tb.on').forEach((b) => { if (b._tid === t.identifier) { keys.delete(b.dataset.k); b.classList.remove('on'); } });
     }
   };
   addEventListener('touchend', end); addEventListener('touchcancel', end);
+  const hb = $('hotbar');
+  if (hb) {
+    hb.addEventListener('mousedown', (e) => e.preventDefault());   // a click must not leave the focus on a slot, or Space would press it
+    hb.addEventListener('click', (e) => { const b = e.target.closest('.hs'); if (b && P.state === 'play') hbSelect(+b.dataset.i); });
+    hb.addEventListener('contextmenu', (e) => { e.preventDefault(); const b = e.target.closest('.hs'); if (b) hbRemove(+b.dataset.i); });
+  }
+  if (TEST) { const l = document.createElement('div'); l.id = 'testlab'; l.textContent = 'ТЕСТОВ СВЯТ'; document.body.appendChild(l); }
 }
 
 // ---------------- UI ----------------
@@ -1493,7 +2179,7 @@ function renderQuest() {
   const q = QUESTS[qi];
   document.body.classList.toggle('free', !q);
   if (!q) { $('quest').innerHTML = `<h2>Свободна игра</h2>Открития: ${found.size}/${Object.keys(FINDS).length}`; return; }
-  $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? 'Действие' : 'E'}). Тя е до къщичката в селото.`;
+  $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? 'Действие' : 'десен бутон или F'}). Тя е до къщичката в селото.`;
 }
 function renderBook() {
   $('runes').innerHTML = Object.entries(RUNES).map(([k, r]) => `<button class="rune ${learned.has(k) ? '' : 'locked'} ${sel.includes(k) ? 'sel' : ''}" data-r="${k}" ${learned.has(k) ? '' : 'disabled'}>${learned.has(k) ? r.icon : '?'}<small>${learned.has(k) ? r.name + ' ' + GLYPH[k] : 'неизвестна'}</small></button>`).join('');
@@ -1503,13 +2189,13 @@ function renderBook() {
 }
 $('runes').addEventListener('click', (e) => { const b = e.target.closest('.rune'); if (!b || b.disabled) return; SFX.play('ui'); const r = b.dataset.r; sel = sel.includes(r) ? sel.filter((x) => x !== r) : [...sel, r].slice(-2); renderBook(); });
 const openBook = (on) => { $('book').classList.toggle('on', on); if (on) { renderBook(); if (BM.on) setBuild(false); } SFX.play('ui'); };
-$('castbtn').onclick = () => { openBook(false); document.body.classList.toggle('casting', sel.length > 0); if (sel.length) toast(sel.map((r) => RUNES[r].icon).join(' + '), TOUCH ? 'натисни Хвърли' : 'натисни F, за да хвърлиш'); };
-$('clearbtn').onclick = () => { sel = []; renderBook(); document.body.classList.remove('casting'); };
+$('castbtn').onclick = () => { saveSpell(); openBook(false); };   // the picked runes go into a hotbar slot
+$('clearbtn').onclick = () => { sel = []; renderBook(); };
 $('closebtn').onclick = () => openBook(false);
 
 // ---------------- drawn runes: draw the sign with a finger or the mouse and it becomes a rune ----------------
-const GLYPH = { fire: '▲', water: '〰', growth: '●', earth: '■', wind: '🌀' };
-const GLYPH_NAME = { fire: 'триъгълник', water: 'вълна', growth: 'кръг', earth: 'квадрат', wind: 'спирала' };
+const GLYPH = { fire: '▲', water: '〰', growth: '●', earth: '■', wind: '🌀', lightning: 'ϟ', light: '★', space: '∞', ice: 'V', shadow: '☾', time: '⌛' };
+const GLYPH_NAME = { fire: 'триъгълник', water: 'вълна', growth: 'кръг', earth: 'квадрат', wind: 'спирала', lightning: 'зигзаг отгоре надолу', light: 'звезда с една черта', space: 'легнала осмица', ice: 'буквата V', shadow: 'полумесец като буквата С', time: 'пясъчен часовник' };
 const RN = 48;
 const pdist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function resample(src, n = RN) {
@@ -1533,15 +2219,24 @@ const RTPL = (() => {
   const poly = (vs) => { const out = []; for (let i = 0; i < vs.length - 1; i++) for (let k = 0; k < 16; k++) { const u = k / 16; out.push([vs[i][0] + (vs[i + 1][0] - vs[i][0]) * u, vs[i][1] + (vs[i + 1][1] - vs[i][1]) * u]); } out.push(vs[vs.length - 1]); return out; };
   const closed = (V) => { const out = []; for (let s = 0; s < V.length; s++) for (const dir of [1, -1]) { const seq = []; for (let k = 0; k <= V.length; k++) seq.push(V[((s + dir * k) % V.length + V.length) % V.length]); out.push(poly(seq)); } return out; };
   const wave = (per, dx, ph) => Array.from({ length: 64 }, (_, i) => { const u = i / 63; return [dx * (u * 2 - 1) * 1.6, ph * Math.sin(u * Math.PI * per) * 0.5]; });
+  const open2 = (V) => [poly(V), poly([...V].reverse())], mir = (V) => V.map(([x, y]) => [-x, y]);
+  const lemn = (n, a0, dir) => Array.from({ length: n }, (_, i) => { const t = a0 + dir * i / (n - 1) * 6.2832; return [Math.sin(t), Math.sin(t) * Math.cos(t) * 0.9]; });
+  const BOLT = [[0.45, -1], [-0.5, 0.05], [0.5, -0.05], [-0.45, 1]], STAR = Array.from({ length: 5 }, (_, i) => { const a = i * 4 * Math.PI / 5 - Math.PI / 2; return [Math.cos(a), Math.sin(a)]; });
   const T = {
     fire: closed([[0, -1], [0.87, 0.5], [-0.87, 0.5]]),
     earth: closed([[-1, -1], [1, -1], [1, 1], [-1, 1]]),
     growth: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [circ(48, k * 0.785, 1), circ(48, k * 0.785, -1)]),
     wind: [0, 1, 2, 3].flatMap((k) => [1, -1].flatMap((d) => [circ(72, k * 1.57, d, 2.25, 0.08, 1), circ(72, k * 1.57, d, 2.25, 1, 0.08), circ(72, k * 1.57, d, 1.75, 0.12, 1), circ(72, k * 1.57, d, 1.75, 1, 0.12)])),
     water: [2, 3, 4].flatMap((per) => [1, -1].flatMap((dx) => [1, -1].map((ph) => wave(per, dx, ph)))),
+    lightning: [...open2(BOLT), ...open2(mir(BOLT))],
+    light: closed(STAR),
+    space: [0, 1.5708, 3.1416, 4.7124].flatMap((a) => [lemn(64, a, 1), lemn(64, a, -1)]),
+    ice: open2([[-0.8, -0.9], [0, 0.9], [0.8, -0.9]]),
+    shadow: [circ(48, 0.9, 1, 0.714), circ(48, -0.9, -1, 0.714), mir(circ(48, 0.9, 1, 0.714)), mir(circ(48, -0.9, -1, 0.714))],
+    time: closed([[-0.75, -1], [0.75, -1], [-0.75, 1], [0.75, 1]]),
   };
   const out = []; for (const [rune, list] of Object.entries(T)) for (const pts of list) out.push({ rune, p: normShape(pts) });
-  out.show = { fire: T.fire[0], earth: T.earth[0], growth: T.growth[0], wind: T.wind[0], water: T.water[2] };
+  out.show = { fire: T.fire[0], earth: T.earth[0], growth: T.growth[0], wind: T.wind[0], water: T.water[2], lightning: T.lightning[0], light: T.light[0], space: T.space[2], ice: T.ice[0], shadow: T.shadow[0], time: T.time[0] };
   return out;
 })();
 function recognize(src) {
@@ -1549,11 +2244,13 @@ function recognize(src) {
   const c = normShape(src); let best = null;
   let corners = 0, last = -9; for (let i = 3; i < RN - 3; i++) { const a1 = Math.atan2(c[i][1] - c[i - 3][1], c[i][0] - c[i - 3][0]), a2 = Math.atan2(c[i + 3][1] - c[i][1], c[i + 3][0] - c[i][0]); let d = Math.abs(a2 - a1); if (d > Math.PI) d = 2 * Math.PI - d; if (d > 0.95 && i - last > 4) { corners++; last = i; } }
   let y0 = 9, y1 = -9; for (const q of c) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
-  const pen = { growth: corners >= 3 ? 0.14 : 0, earth: corners < 3 ? 0.14 : 0, fire: corners < 2 ? 0.12 : corners >= 3 ? 0.08 : 0, water: y1 - y0 < 0.3 ? 0.25 : 0, wind: 0 };
+  const gap = Math.hypot(c[0][0] - c[RN - 1][0], c[0][1] - c[RN - 1][1]);   // how far the end of the stroke is from its start: closed signs end where they began
+  const pen = { growth: (corners >= 3 ? 0.14 : 0) + (gap > 0.95 ? 0.16 : 0), earth: corners < 3 ? 0.14 : 0, fire: corners < 2 ? 0.12 : corners >= 3 ? 0.08 : 0, water: y1 - y0 < 0.3 ? 0.25 : 0, wind: 0,
+    lightning: corners < 2 ? 0.12 : 0, light: corners < 3 ? 0.14 : 0, space: gap > 1.0 ? 0.14 : 0, ice: (corners !== 1 ? 0.1 : 0) + (gap < 0.8 ? 0.16 : 0), shadow: (gap < 0.85 ? 0.22 : 0) + (corners >= 2 ? 0.12 : 0), time: corners < 2 ? 0.12 : 0 };
   for (const t of RTPL) for (let a = -0.35; a <= 0.351; a += 0.07) {
     const ca = Math.cos(a), sa = Math.sin(a); let d = 0;
-    for (let i = 0; i < RN; i++) { const x = c[i][0] * ca - c[i][1] * sa, y = c[i][0] * sa + c[i][1] * ca; d += Math.hypot(x - t.p[i][0], y - t.p[i][1]); }
-    d = d / RN + pen[t.rune]; if (!best || d < best.d) best = { rune: t.rune, d, corners };
+    for (let i = 0; i < RN; i++) { const x = c[i][0] * ca - c[i][1] * sa - t.p[i][0], y = c[i][0] * sa + c[i][1] * ca - t.p[i][1]; d += Math.sqrt(x * x + y * y); }
+    d = d / RN + (pen[t.rune] || 0); if (!best || d < best.d) best = { rune: t.rune, d, corners };
   }
   best.score = 1 - best.d / 1.4142; return best;
 }
@@ -1573,9 +2270,9 @@ function renderDrawSel() { $('dcast').style.display = sel.length ? '' : 'none'; 
 function openDraw(on) {
   if (on === DR.on) return;
   DR.on = on; $('draw').classList.toggle('on', on); document.body.classList.toggle('drawing', on);
-  if (on) { if (BM.on) setBuild(false); openBook(false); sizeDraw(); renderGuide(); DR.fresh = true; DR.idle = 0; DR.pts = null; renderDrawSel();
-    drawMsg(learned.size ? 'Нарисувай руна' : 'Още не знаеш руни', learned.size ? 'една или две, после Хвърли' : 'докосни светещ камък в долината'); SFX.play('charge'); }
-  else { DR.pts = null; document.body.classList.toggle('casting', sel.length > 0); if (sel.length) toast(sel.map((r) => RUNES[r].icon).join(' + '), TOUCH ? 'докосни мястото или Хвърли' : 'клик на мястото или F'); }
+  if (on) { if (BM.on) setBuild(false); openBook(false); aimOff(); sizeDraw(); renderGuide(); sel = []; DR.powers = {}; DR.fresh = true; DR.idle = 0; DR.pts = null; renderDrawSel();
+    drawMsg(learned.size ? 'Нарисувай руна' : 'Още не знаеш руни', learned.size ? 'една или две, после Запази' : 'докосни светещ камък в долината'); SFX.play('charge'); }
+  else DR.pts = null;
 }
 function strokeDone() {
   const pts = DR.pts; DR.pts = null; if (!pts) return;
@@ -1598,7 +2295,7 @@ function strokeDone() {
 function updateDraw(dt) {
   if (!DR.on || !drawCtx) return;
   if (!DR.pts) DR.idle += dt;
-  if (sel.length && !DR.fresh && DR.idle > (sel.length === 2 ? 1.5 : 2.4)) { openDraw(false); return; }
+  if (sel.length && !DR.fresh && DR.idle > (sel.length === 2 ? 1.5 : 2.4)) { saveSpell(DR.power); openDraw(false); return; }   // left alone, the drawn runes save themselves
   DR.msgT -= dt; $('drawsel').style.opacity = clamp(DR.msgT, 0, 1);
   const x = drawCtx; x.clearRect(0, 0, innerWidth, innerHeight);
   const line = (pts, col, a, w) => { if (pts.length < 2) return; x.globalAlpha = a; x.strokeStyle = col; x.shadowColor = col; x.shadowBlur = 18; x.lineWidth = w; x.lineJoin = x.lineCap = 'round'; x.beginPath(); pts.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](q[0], q[1])); x.stroke(); x.shadowBlur = 0; x.lineWidth = w * 0.35; x.strokeStyle = '#fff'; x.stroke(); };
@@ -1612,10 +2309,10 @@ function updateDraw(dt) {
   c.addEventListener('pointermove', (e) => { if (!DR.pts) return; const l = DR.pts[DR.pts.length - 1]; if (Math.hypot(e.clientX - l[0], e.clientY - l[1]) > 2) DR.pts.push([e.clientX, e.clientY]); if (rnd() < 0.3) SFX.play('ui'); });
   const up = () => strokeDone();
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', () => { DR.pts = null; });
-  $('dclose').onclick = () => openDraw(false);
+  $('dclose').onclick = () => { sel = []; openDraw(false); };
   $('dbook').onclick = () => { openDraw(false); openBook(true); };
-  $('dclear').onclick = () => { sel = []; DR.fresh = true; DR.powers = {}; renderDrawSel(); drawMsg('Нарисувай руна'); document.body.classList.remove('casting'); };
-  $('dcast').onclick = () => { openDraw(false); P.cd = 0; startCast(); };
+  $('dclear').onclick = () => { sel = []; DR.fresh = true; DR.powers = {}; renderDrawSel(); drawMsg('Нарисувай руна'); };
+  $('dcast').onclick = () => { saveSpell(DR.power); openDraw(false); };
   addEventListener('resize', () => { if (DR.on) sizeDraw(); });
 }
 
@@ -1643,7 +2340,7 @@ function setBuild(on) {
   const big = document.querySelector('.tb.big'), bb = document.querySelector('.tb[data-k=KeyB]');
   if (big) big.textContent = on ? 'Сложи' : 'Действие'; if (bb) bb.textContent = on ? 'Готово' : 'Строй';
   cellMark.visible = edgeMark.visible = false;
-  if (on) { renderBuild(); makeGhost(); if (sel.length) { sel = []; document.body.classList.remove('casting'); } toast('Строене', TOUCH ? 'докосни земята, където искаш да строиш' : 'посочи с мишката и кликни'); }
+  if (on) { renderBuild(); makeGhost(); aimOff(); toast('Строене', TOUCH ? 'докосни земята, където искаш да строиш' : 'посочи и кликни · колелце: какво да строиш'); }
   else if (BM.ghost) { scene.remove(BM.ghost); BM.ghost = null; }
   SFX.play('ui');
 }
@@ -1775,23 +2472,23 @@ function water(p) {
   startAct('Farm_Watering', 1.8, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('splash', p); p.crop.watered = true; setCrop(p); if (CRAFT.has('can')) for (const q of pieces) if (q.crop && q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 3) { q.crop.watered = true; setCrop(q); burst(new V3(q.x, q.base + 0.5, q.z), 0x6fd8ff, 8, { up: 1.5, life: 0.6 }); } burst(new V3(p.x, p.base + 0.5, p.z), 0x6fd8ff, 14, { up: 1.5, life: 0.6 }); } });
 }
 function harvest(p) {
-  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); SFX.play('discover'); p.crop = null; setCrop(p); give('pumpkin', 1); give('seeds', 1 + (rnd() < 0.5)); stats.harvest++; toast('+1 🎃'); renderQuest(); save(); } });
+  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); SFX.play('discover'); const gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p); give('pumpkin', gold); give('seeds', 1 + (rnd() < 0.5)); stats.harvest++; toast(`+${gold} 🎃`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
 }
 
 // ---------------- player update ----------------
 const R = 0.32, G = 15;
 // ---------------- auto mode: she fights and gathers by herself while you rest your thumbs ----------------
-const AUTO = { on: localStorage.getItem('cozy_auto') === '1', t: 0, moved: -9, manual: -9, walk: null, goal: null };
+const AUTO = { on: localStorage.getItem(LS('cozy_auto')) === '1', t: 0, moved: -9, manual: -9, walk: null, goal: null };
 const AUTO_GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'clay']);
 function setAuto(on) {
-  AUTO.on = on; localStorage.setItem('cozy_auto', on ? '1' : '0'); AUTO.walk = null;
+  AUTO.on = on; localStorage.setItem(LS('cozy_auto'), on ? '1' : '0'); AUTO.walk = null;
   const b = document.querySelector('.tb.au'); if (b) b.classList.toggle('on', on);
   toast(on ? '🤖 Авто: ВКЛ' : '🤖 Авто: ИЗКЛ', on ? 'сама удря сенките и събира' : 'ти командваш');
 }
 function updateAuto(dt) {
   if (AUTO.cls !== AUTO.on) { const b = document.querySelector('.tb.au'); if (b) { b.classList.toggle('on', AUTO.on); AUTO.cls = AUTO.on; } }
   AUTO.walk = null; if (!AUTO.on) return;
-  if (clock - AUTO.moved < 0.8 || clock - AUTO.manual < 1.5 || BM.on || P.swim || P.air || sel.length || document.querySelector('.dlg.on')) return;
+  if (clock - AUTO.moved < 0.8 || clock - AUTO.manual < 1.5 || BM.on || P.swim || P.air || AIM.on || document.querySelector('.dlg.on')) return;
   const S = ADV.S, ranged = S.eq === 'bow' || S.eq === 'staff';
   let foe = null, fd = 9;
   for (const e of ADV.foes) { if (e.gone || (e.dummy && SYS.drillKind() !== e.dummy)) continue; const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); if (d < fd) { fd = d; foe = e; } }
@@ -1827,13 +2524,14 @@ function destinations() {
   const L = [{ k: 'square', name: 'Площада', x: 0, z: 2 }, { k: 'rosa', name: 'Къщата на Баба Роза', x: -5, z: -1.8 }];
   for (const [k, sh] of Object.entries(CRAFT.SHOPS)) if (sh.at) L.push({ k, name: sh.title || sh.who, x: sh.at[0], z: sh.at[1] });
   for (const p of ADV.PLACES) if (p.k !== 'village') L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
-  const st = nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 400); if (st) L.push({ k: 'rune', name: 'Светещ камък', x: st.x, z: st.z });
+  const st = nearestNode(wantStone, 400); if (st) L.push({ k: 'rune', name: 'Светещ камък', x: st.x, z: st.z });
+  const bc = ZONES.find((z) => z.kind === 'beacon'); if (bc) L.push({ k: 'beacon', name: 'Моят маяк', x: bc.x, z: bc.z });
   return L;
 }
 const CHAT = { id: null, pos: null, t: 0, mem: {}, busy: false, calls: 0, lastCall: -9, sample: undefined };
 (async () => { try { CHAT.sample = window.claude?.use ? await window.claude.use('sample') : null; } catch (e) { CHAT.sample = null; } })();
 function openChat(id, pos) {
-  CHAT.id = id; CHAT.pos = pos; CHAT.t = 30; document.body.classList.add('chatting');
+  CHAT.id = id; CHAT.pos = pos; CHAT.t = 30; document.body.classList.add('chatting'); if (PL.on) document.exitPointerLock();   // the chips need a cursor
   const el = $('chat'), P0 = PERSONA[id]; if (!el || !P0) return;
   el.innerHTML = '';
   const chip = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = (e) => { e.stopPropagation(); fn(); }; el.appendChild(b); return b; };
@@ -1921,7 +2619,7 @@ function updateChat(dt) {
   const p = CHAT.pos; if (CHAT.t <= 0 || (p && Math.hypot(P.pos.x - p.x, P.pos.z - p.z) > 6)) closeChat();
 }
 // ---------------- lessons: a villager shows you first, then it is your turn ----------------
-const DEMO = { L: null, a: null, phase: null, t: 0, fxT: 0, props: [], seen: new Set(JSON.parse(localStorage.getItem('cozy_demo') || '[]')), casts: 0 };
+const DEMO = { L: null, a: null, phase: null, t: 0, fxT: 0, props: [], seen: new Set(JSON.parse(localStorage.getItem(LS('cozy_demo')) || '[]')), casts: 0 };
 function actorOf(who) {
   const o = who === 'rosa' ? npc : CRAFT.V.find((v) => v.k === who); if (!o?.g) return null;
   const rosa = who === 'rosa', nm = rosa ? 'Баба Роза' : o.sh.who;
@@ -1933,7 +2631,7 @@ function actorOf(who) {
 }
 function demoProp(mesh, x, z, y) { mesh.position.set(x, y ?? terrainH(x, z), z); scene.add(mesh); DEMO.props.push(mesh); return mesh; }
 const nearTree = () => nearestNode((n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9, 40);
-const nearStone = () => nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 400);
+const nearStone = () => nearestNode(wantStone, 400);
 const mineCount = () => pieces.filter((p) => p.mine).length;
 const spotNear = (a, d = 2.5) => { const f = fwdOf(Math.atan2(P.pos.x - a.x, P.pos.z - a.z) + 0.9); return { x: a.x + f.x * d, z: a.z + f.z * d }; };
 // each lesson: where to go, how long to show it, what it looks like, and how she knows you did it
@@ -1953,7 +2651,7 @@ function questLesson(i) {
       go: 'Ела, да ти покажа как расте тиква.', show: 'Поливаш всеки ден… и когато узрее, я откъсваш ето така!', turn: 'Сега ти – поливай лехата си, а когато тиквата узрее, обери я.', base: () => inv.pumpkin || 0, done: (b) => (inv.pumpkin || 0) > b,
       fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.6, s.z); if (t < 1.6) { burst(g, 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } else { if (!DEMO.pump) DEMO.pump = demoProp(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), toon(0xff9a3a)), s.x, s.z, terrainH(s.x, s.z) + 0.22); DEMO.pump.position.y += 0.02; burst(g, 0xffc04a, 3, { up: 1.5, life: 0.4 }); } } }; },
     4: () => ({ tgt: { ...spotNear(npc, 2), name: 'Тук' }, stand: 0, anim: 'Spell_Simple_Shoot', dur: 3.4, here: true,
-      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни „Магия“ и нарисувай руна.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
+      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни „Магия“, нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
       fx: (t, a) => { const f = fwdOf(a.o.yaw), p = new V3(a.x + f.x * 1.6, terrainH(a.x, a.z) + 1.1, a.z + f.z * 1.6); magicCircle(p.clone().setY(p.y - 1.05), t < 1.7 ? 0xff8ad8 : 0x8ad8ff, 1.6, 0.8); burst(p, [0xff8ad8, 0x8ad8ff, 0xfff27a], 6, { up: 1.5, life: 0.6, add: true }); SFX.play(t < 1.7 ? 'charge' : 'discover'); } }),
     5: () => { const s = spotNear(npc, 3); return { tgt: { ...s, name: 'Тук' }, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
       go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни „Строй“ и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
@@ -1972,7 +2670,7 @@ function drillLesson(k, start) {
   const e = ADV.foes.filter((f) => f.dummy === kind && !f.gone).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
   if (!e) return null;
   const txt = { fist: ['Гледай: краката здраво, юмрукът напред – раз, два!', 'Сега ти – натисни „Удар“ до чучелото!'], sword: ['Мечът следва тялото – замах отляво, замах отдясно.', 'Твой ред – удряй с меча!'],
-    bow: ['Цели се спокойно… пусни… в центъра!', 'Сега ти – стреляй по мишената с „Удар“!'], magic: ['Рисуваш руната и я пращаш право в кристала.', 'Сега ти – „Магия“ и нарисувай руна към кристала!'] }[k];
+    bow: ['Цели се спокойно… пусни… в центъра!', 'Сега ти – стреляй по мишената с „Удар“!'], magic: ['Рисуваш руната и я пращаш право в кристала.', 'Сега ти – избери магия от лентата и я хвърли в кристала!'] }[k];
   const far = k === 'bow' || k === 'magic';
   return { who: 'train', tgt: { x: e.x, z: e.z, name: 'Чучелото' }, stand: far ? 6 : 1.2, anim: D[0], anim2: D[1], dur: 4, ts: 1,
     go: 'Чакай – първо гледай мен.', show: txt[0], turn: txt[1], base: () => 0, done: () => (SYS.drillN?.() || 0) >= 1, praise: 'Браво! Продължавай така!', onShown: start, quick: true,
@@ -1986,7 +2684,7 @@ function startLesson(L, key) {
   if (a.o === npc && P.ride && !L.here) a.say('Слез от животното, мила, и гледай.');
   DEMO.L = L; DEMO.a = a; DEMO.key = key; DEMO.home = { x: a.x, z: a.z }; DEMO.phase = L.here ? 'show' : 'go'; DEMO.t = 0; DEMO.fxT = 0; DEMO.far = 0; DEMO.b0 = null;
   if (!L.here) a.say(L.go); else a.say(L.show);
-  if (key) { DEMO.seen.add(key); localStorage.setItem('cozy_demo', JSON.stringify([...DEMO.seen])); }
+  if (key) { DEMO.seen.add(key); localStorage.setItem(LS('cozy_demo'), JSON.stringify([...DEMO.seen])); }
   a.o.demo = true; return true;
 }
 function endLesson(silent) {
@@ -2052,7 +2750,7 @@ function guideTarget() {
   const q = QUESTS[qi]; if (!q) return null;
   if (!q.started || q.need()) return { x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' };
   if (qi === 0) { const n = nearestNode((n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: 'Дърво' }; }
-  if (qi === 1 || qi === 7) { const n = nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 400); return n && { x: n.x, z: n.z, name: 'Светещ камък' }; }
+  if (qi === 1 || qi === 7 || qi === 8) { const n = nearestNode(wantStone, 400); return n && { x: n.x, z: n.z, name: 'Светещ камък' }; }
   if (qi === 3) { const b = pieces.find((p) => p.mine && p.type === 'bed' && p.crop); return b && { x: b.x, z: b.z, name: 'Лехата' }; }
   return null;
 }
@@ -2075,18 +2773,18 @@ function updateGuide(dt) {
   if (GUIDE.pin && t && d < 3) { toast('📍 Пристигна!', GUIDE.pin.name || ''); GUIDE.pin = null; }
 }
 // ---------------- tutorial: learn by playing ----------------
-const TUT = { i: localStorage.getItem('cozy_tut') === '99' ? 99 : 0, s0: null, yaw0: 0, look: 0, w0: 0, foe: null, a0: null };
+const TUT = { i: localStorage.getItem(LS('cozy_tut')) === '99' ? 99 : 0, s0: null, yaw0: 0, look: 0, w0: 0, foe: null, a0: null };
 const TUT_STEPS = [
   { title: 'Разходка', touch: 'Плъзни левия кръг, за да вървиш.', keys: 'Ходи с W A S D.', start: () => { TUT.s0 = P.pos.clone(); }, done: () => P.pos.distanceTo(TUT.s0) > 6 },
-  { title: 'Огледай се', touch: 'Плъзни с пръст по дясната половина, за да завъртиш камерата.', keys: 'Влачи с мишката, за да завъртиш камерата.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { TUT.look += Math.abs(camYaw - TUT.yaw0); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
-  { title: 'Дърва', touch: 'Светулките водят до дърво. Застани до него и натисни „Отсечи“.', keys: 'Светулките водят до дърво. Застани до него и натисни E.', start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2,
+  { title: 'Огледай се', touch: 'Плъзни с пръст по дясната половина, за да завъртиш камерата.', keys: 'Кликни в играта и мърдай мишката, за да се огледаш. Esc пуска мишката.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { TUT.look += Math.abs(camYaw - TUT.yaw0); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
+  { title: 'Дърва', touch: 'Светулките водят до дърво. Застани до него и натисни „Отсечи“.', keys: 'Светулките водят до дърво. Застани до него и натисни десен бутон или F.', start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2,
     target: () => { const n = nearestNode((n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: 'Дърво' }; } },
-  { title: 'Баба Роза', touch: 'Иди при Баба Роза и натисни „Говори“. Тя ще ти даде задачи.', keys: 'Иди при Баба Роза и натисни E.', done: () => QUESTS[0].started || qi > 0, target: () => ({ x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' }) },
-  { title: 'Строене', touch: 'Натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“.', keys: 'Натисни B, избери нещо и кликни на земята.', start: () => { if (inv.wood < 4) give('wood', 4 - inv.wood); }, done: () => pieces.some((p) => p.mine) },
-  { title: 'Битка', touch: 'Сянка! Натисни „Удар“ – тя сама се цели в най-близката.', keys: 'Сянка! Натисни G – тя сама се цели в най-близката.',
+  { title: 'Баба Роза', touch: 'Иди при Баба Роза и натисни „Говори“. Тя ще ти даде задачи.', keys: 'Иди при Баба Роза и натисни десен бутон или F.', done: () => QUESTS[0].started || qi > 0, target: () => ({ x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' }) },
+  { title: 'Строене', touch: 'Натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“.', keys: 'Натисни B, избери с колелцето и кликни на земята.', start: () => { if (inv.wood < 4) give('wood', 4 - inv.wood); }, done: () => pieces.some((p) => p.mine) },
+  { title: 'Битка', touch: 'Сянка! Натисни „Удар“ – тя сама се цели в най-близката.', keys: 'Сянка! Удряй с ляв бутон – тя сама се цели в най-близката.',
     start: () => { const f = fwdOf(P.yaw); TUT.foe = ADV.spawnFoe(P.pos.x + f.x * 6, P.pos.z + f.z * 6); if (TUT.foe) TUT.foe.born = 1; }, done: () => !TUT.foe || TUT.foe.gone, target: () => TUT.foe && !TUT.foe.gone ? { x: TUT.foe.x, z: TUT.foe.z, name: 'Сянка' } : null },
   { title: 'Авто', touch: 'Натисни „🤖 Авто“ – тя сама ще събира и ще се бие. Натисни пак, за да спре.', keys: 'Натисни T – тя сама ще събира и ще се бие. Пак T, за да спре.', start: () => { TUT.a0 = AUTO.on; }, done: () => AUTO.on !== TUT.a0 },
-  { title: 'През нейните очи', touch: 'Натисни 👁. Точката в средата цели: каквото е под нея, това удряш или събираш.', keys: 'Натисни C. Точката в средата цели: каквото е под нея, това удряш или събираш.', done: () => CAM.mode === 'first' },
+  { title: 'Камера', touch: 'Натисни 👁: през очите ѝ, отзад, отпред. Точката в средата цели.', keys: 'Натисни F5 (или C): през очите ѝ, отзад, отпред. Точката в средата цели.', start: () => { TUT.c0 = CAM.mode; }, done: () => CAM.mode !== TUT.c0 },
 ];
 TUT.target = () => { const st = TUT_STEPS[TUT.i]; return st?.target ? st.target() : null; };
 function tutShow() {
@@ -2096,7 +2794,7 @@ function tutShow() {
   el.querySelector('span').textContent = TOUCH ? st.touch : st.keys;
 }
 setTimeout(() => { const b = $('tutskip'); if (b) b.onclick = (e) => { e.stopPropagation(); tutEnd(); toast('Обучението е пропуснато'); }; }, 0);
-function tutEnd() { TUT.i = 99; localStorage.setItem('cozy_tut', '99'); tutShow(); }
+function tutEnd() { TUT.i = 99; localStorage.setItem(LS('cozy_tut'), '99'); tutShow(); }
 function updateTut() {
   const st = TUT_STEPS[TUT.i]; if (!st || P.state === 'load') return;
   if (!st.started) { st.started = true; st.start?.(); tutShow(); }
@@ -2113,6 +2811,7 @@ function moveInput() {
 }
 function moveInputRaw() {
   const f = new V3(Math.sin(camYaw), 0, Math.cos(camYaw)).negate(), r = new V3(f.z, 0, -f.x);
+  if (CAM.mode === 'front') { f.negate(); r.negate(); }   // the camera looks back at her: forward is where she faces, not where the lens points
   if (P.joy) return f.multiplyScalar(-P.joy[1]).add(r.multiplyScalar(-P.joy[0]));
   const v = new V3();
   if (keys.has('KeyW') || keys.has('ArrowUp')) v.add(f);
@@ -2139,20 +2838,24 @@ function pushOut(p) {
 }
 function update(dt) {
   P.cd = Math.max(0, P.cd - dt);
-  if (pressed.has('KeyQ')) openDraw(!DR.on);
-  if (pressed.has('KeyC')) setCamMode(CAM.mode === 'first' ? 'third' : 'first');
+  if (pressed.has('KeyQ')) { if (DR.on) saveSpell(DR.power); openDraw(!DR.on); }
+  if (pressed.has('KeyC')) camNext();
+  for (let n = 0; n < 9; n++) if (pressed.has('Digit' + (n + 1))) hbSelect(n);
+  hbTick();
+  if (pressed.has('KeyE')) SYS.openStatus(!$('status').classList.contains('on'));   // E will open the inventory once there is one
+  if (pressed.has('KeyG')) primary(true);   // KeyG is the primary action: left mouse button, the touch button, G
+  if (AIM.on && !keys.has('KeyG')) primary(false);
   if (pressed.has('KeyT')) setAuto(!AUTO.on);
   updateTut(); updateGuide(dt); updateChat(dt);
-  if (pressed.has('KeyG') || pressed.has('KeyE')) AUTO.manual = clock;
+  if (pressed.has('KeyG') || pressed.has('Use')) AUTO.manual = clock;
   updateAuto(dt);
   if (pressed.has('KeyK')) openBook(!$('book').classList.contains('on'));
   if (pressed.has('KeyB')) setBuild(!BM.on);
-  if (pressed.has('Escape')) { openBook(false); setBuild(false); }
+  if (pressed.has('Escape')) { openBook(false); setBuild(false); aimOff(); }
   if (BM.on && pressed.has('KeyR')) BM.rot = (BM.rot + 1) % 4;
   if (BM.on && pressed.has('KeyX')) removeAtTarget();
-  if (pressed.has('KeyF') && !BM.on) startCast();
-  if (pressed.has('KeyX') && !BM.on && sel.length) { sel = []; document.body.classList.remove('casting'); }
-  if (pressed.has('KeyE')) {
+  if (pressed.has('KeyX') && !BM.on && !panelOpen()) hbRemove(HB.i);
+  if (pressed.has('Use')) {
     if (BM.on) placeAtTarget();
     else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) t.fn(); }
   }
@@ -2166,9 +2869,10 @@ function update(dt) {
   const inp = P.act ? new V3() : moveInput();
   if (!P.act && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
   const mag = P.joy ? joyMag : inp.length();
-  const run = P.joy ? joyMag > 0.92 : keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const sneak = P.sneak = !P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !P.swim && !P.ride && !P.air;
+  const run = P.joy ? joyMag > 0.92 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint);
   const walk = P.joy && joyMag < 0.55;
-  const speed = (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul()) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
+  const speed = (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : sneak ? 1.98 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
   const want = inp.clone().normalize().multiplyScalar(mag ? speed : 0);
   const k = P.air ? 2.5 : 12;
   P.vel.x = lerp(P.vel.x, want.x, Math.min(1, k * dt)); P.vel.z = lerp(P.vel.z, want.z, Math.min(1, k * dt));
@@ -2204,16 +2908,16 @@ function update(dt) {
     if (P.ride) play('Crouch_Idle_Loop', { fade: 0.2 });
     else if (P.swim) play(hs > 0.4 ? 'Swim_Fwd_Loop' : 'Swim_Idle_Loop', { fade: 0.3 });
     else if (P.air) { if (curName !== 'Jump_Start' || cur.time > 0.25) play('Jump_Loop', { fade: 0.2 }); }
-    else if (hs < 0.3) play('Idle_Loop', { fade: 0.25 });
+    else if (hs < 0.3) play(P.sneak && actions.Crouch_Idle_Loop ? 'Crouch_Idle_Loop' : 'Idle_Loop', { fade: 0.25 });
     else if (hs < 2.8) play('Walk_Loop', { speed: hs / 1.6, fade: 0.25 });
     else if (hs < 5.6) play('Jog_Fwd_Loop', { speed: hs / 4.2, fade: 0.25 });
     else play('Sprint_Loop', { speed: hs / 6.5, fade: 0.25 });
   }
   // hint
   let h = '', verb = '';
-  if (BM.on) h = `${PIECES[BM.type].name} ${costText(PIECES[BM.type].cost)} · ${TOUCH ? 'докосни мястото, после Сложи' : 'клик или E: сложи · R: завърти · X: махни'}`;
-  else if (sel.length && !P.air) h = `${sel.map((r) => RUNES[r].icon).join('+')} → ${updateAim.label || '…'} · ${TOUCH ? 'Хвърли или докосни мястото' : 'F или клик: хвърли'}`;
-  else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'E: '}${t.label}`; verb = t ? t.label.split(' ')[0].replace(/[^\p{L}]/gu, '') : ''; }
+  if (BM.on) h = `${PIECES[BM.type].name} ${costText(PIECES[BM.type].cost)} · ${TOUCH ? 'докосни мястото, после Сложи' : 'клик: сложи · колелце: избор · R: завърти · X: махни'}`;
+  else if (AIM.on) h = `${spellIcons(HB.slots[AIM.slot]?.runes || [])} → ${updateAim.label || '…'} · ${TOUCH ? 'пусни: хвърляш · плъзни встрани: отказ' : 'пусни: хвърляш · десен бутон: отказ'}`;
+  else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'десен бутон / F: '}${t.label}`; verb = t ? t.label.split(' ')[0].replace(/[^\p{L}]/gu, '') : ''; }
   if ($('hint').textContent !== h) $('hint').textContent = h;
   if (TOUCH && !BM.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && verb.length <= 9 ? verb : 'Действие'; if (big && big.textContent !== tx) big.textContent = tx; }   // the big button says what it will do
   for (const k of pressed) tapped.add(k); pressed.clear();
@@ -2299,24 +3003,25 @@ function updateHair(dt) {
 }
 
 // ---------------- save ----------------
-const SAVE = 'firefly-valley-v1';
+const SAVE = TEST ? 'firefly-valley-test' : 'firefly-valley-v1';
 let SAVE_OFF = false;
 let saveT = 0;
 function save() {
   try {
     if (SAVE_OFF) return;
+    hbTick();
     localStorage.setItem(SAVE, JSON.stringify({ inv, learned: [...learned], found: [...found], qi, started: QUESTS[qi]?.started, t: W.t, day: W.day, pos: P.pos.toArray(), stats,
-      pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), adv: ADV.state() }));
+      pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), adv: ADV.state(), hb: { i: HB.i, slots: HB.slots } }));
   } catch (e) { /* storage may be blocked */ }
 }
 function loadSave() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return; }
-  if (!s) return;
+  if (!s) { if (TEST) { for (const r of Object.keys(RUNES)) learned.add(r); for (const k of Object.keys(inv)) inv[k] = 99; } return; }   // a fresh test world starts rich; the real game never does
   Object.assign(inv, s.inv); s.learned.forEach((r) => learned.add(r)); s.found.forEach((f) => found.add(f)); qi = s.qi; if (QUESTS[qi]) QUESTS[qi].started = s.started;
   W.t = s.t; W.day = s.day; P.pos.fromArray(s.pos); Object.assign(stats, s.stats || {});
   for (const [type, i, j, r, crop, lit, stone] of s.pieces) { const p = makePiece(type, i, j, r, true); if (stone) { p.g.position.y = WATER - 0.02; p.top = WATER + 0.03; p.stone = true; } if (crop) { p.crop = crop; setCrop(p); } if (lit) lightFire(p, true); }
   for (const f of pieces.filter((q) => q.type === 'floor' && q.mine)) relevel(f.i, f.j);
-  ADV.load(s.adv);
+  ADV.load(s.adv); try { hbLoad(s.hb); } catch (e) { console.warn(e); }
   (s.chests || []).forEach((o, k) => { if (o && treasures[k]) { treasures[k].open = treasures[k].found = true; treasures[k].g.visible = true; } });
 }
 
@@ -2424,6 +3129,7 @@ genNature();
 await buildStep(0.45);
 const RS = [['water', LAKE.x - 9, LAKE.z + 12], ['growth', -38, 34], ['earth', 30, 42], ['fire', -50, -38]];
 { let best = [0, 0, -99]; for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) { const h = terrainH(x, z); if (h > best[2] && Math.hypot(x, z) > 30) best = [x, z, h]; } RS.push(['wind', best[0], best[1]]); }
+RS.push(['lightning', 70, 6], ['light', 4, -74], ['space', 42, -60], ['ice', 60, -22], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 4, 70]);
 for (const [r, x, z] of RS) makeRunestone(r, x, z);
 makeTreasures();
 await buildStep(0.65);
@@ -2459,8 +3165,8 @@ assetsP.then(async ([hero, mine]) => {
   CRAFT.spawn(model, clips);
   $('mute').textContent = SFX.muted ? '🔇' : '🔊';
   $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
-  loadSave(); CRAFT.dress();
-  if (!QUESTS[qi]?.started && qi === 0) toast('Добре дошла в долината!', TOUCH ? 'иди при Баба Роза и натисни Действие' : 'иди при Баба Роза и натисни E');
+  loadSave(); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);
+  if (!QUESTS[qi]?.started && qi === 0) toast('Добре дошла в долината!', TOUCH ? 'иди при Баба Роза и натисни Действие' : 'иди при Баба Роза: десен бутон или F');
   renderInv(); renderQuest(); renderBook();
   P.pos.y = groundAt(P.pos.x, P.pos.z, 99); P.state = 'play';
   play('Idle_Loop');
@@ -2509,6 +3215,7 @@ const ADV = (() => {
   function renderHearts() { const h = $('hearts'); if (h) h.innerHTML = Array.from({ length: S.max }, (_, i) => `<i class="${i < S.hp ? '' : 'e'}">${i < S.hp ? '❤️' : '🤍'}</i>`).join(''); }
   function hurt(n, from) {
     if (invul > 0 || P.state === 'load') return;
+    if (wardBlocks(from)) { invul = 0.4; return; }   // inside a dome of light nothing reaches her
     if (!P.ride && !P.swim && !P.act) startAct('Hit_Chest', 0.35, { speed: 1 });
     S.hp = Math.max(0, S.hp - n); invul = 1.1; calm = 0; renderHearts();
     const d = new V3(P.pos.x - from.x, 0, P.pos.z - from.z).normalize(); P.vel.x = d.x * 7; P.vel.z = d.z * 7; P.vel.y = 4; P.air = true;
@@ -2563,12 +3270,14 @@ const ADV = (() => {
     for (const s of [-1, 1]) { const e = new THREE.Mesh(eyeGeo, eyeMat); e.position.set(s * 0.17, 0.55, 0.4); e.scale.set(1, 1.5, 0.6); g.add(e); }
     const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x7a3cff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); aura.scale.setScalar(2.2); aura.position.y = 0.4;
     g.add(body, aura); const sc = big ? 2.3 : 0.8 + rnd() * 0.35; g.scale.setScalar(0.01); scene.add(g);
-    const e = { g, body, aura, x, z, y: terrainH(x, z), vy: 0, hp: big ? 9 : 3, max: big ? 9 : 3, big, sc, born: 0, t: rnd() * 6, hit: 0, stun: 0, slow: 0, root: 0, kb: new V3(), cd: 0, wander: rnd() * 6.28, gone: false };
+    const e = { g, body, aura, x, z, y: terrainH(x, z), vy: 0, hp: big ? 9 : 3, max: big ? 9 : 3, big, sc, born: 0, t: rnd() * 6, hit: 0, stun: 0, slow: 0, root: 0, blind: 0, sleep: 0, frozen: 0, kb: new V3(), cd: 0, wander: rnd() * 6.28, gone: false };
     foes.push(e); burst(new V3(x, e.y + 0.6, z), 0x7a3cff, 12, { up: 1.4, speed: 2, life: 0.8, add: true }); return e;
   }
   function damage(e, n, from, kind, src) {
     if (e.hp <= 0 && !e.dummy) return;
     if (src) n *= SYS.dmgMul(src);
+    if (e.sleep > 0) { e.sleep = 0; if (e.big) n *= 2; }   // a hit wakes it; a sleeping giant takes it twice as hard
+    if (e.frozen > 0 && n > 0.05) { e.frozen = 0; n *= 1.5; burst(new V3(e.x, e.y + 0.6 * e.sc, e.z), [0xffffff, 0x8ff5ea], 8, { up: 2, speed: 4, life: 0.5, size: 0.7 }); }   // frozen things are brittle
     if (e.dummy) {   // training targets: they wobble and flash, never break, never hit back
       e.hit = 0.2; e.wob = 1; e.mat.emissive.setHex(0xffffff); e.mat.emissiveIntensity = 0.7;
       burst(new V3(e.x, e.y + e.hy, e.z), e.dummy === 'crystal' ? [0xb18cff, 0xffffff] : e.dummy === 'target' ? [0xffffff, 0xe94b4b] : [0xf2d27a, 0xc99a3a], 8, { up: 1.5, speed: 3, life: 0.5, add: e.dummy === 'crystal' });
@@ -2585,11 +3294,11 @@ const ADV = (() => {
   function addDummy(kind, x, z, g, mesh, hy) {
     const y = terrainH(x, z); g.position.set(x, y, z);
     const mat = Array.isArray(mesh.material) ? mesh.material[1] : mesh.material;
-    const e = { dummy: kind, g, body: mesh, mat, x, z, y, hy, sc: hy / 0.45, hp: 99, max: 99, big: false, t: rnd() * 6, hit: 0, wob: 0, stun: 0, slow: 0, root: 0, kb: new V3(), cd: 0, vy: 0, gone: false, baseE: 0, baseEI: 0 };
+    const e = { dummy: kind, g, body: mesh, mat, x, z, y, hy, sc: hy / 0.45, hp: 99, max: 99, big: false, t: rnd() * 6, hit: 0, wob: 0, stun: 0, slow: 0, root: 0, blind: 0, sleep: 0, frozen: 0, kb: new V3(), cd: 0, vy: 0, gone: false, baseE: 0, baseEI: 0 };
     foes.push(e); addNode({ type: 'deco', x, z, y, r: 0.35, solid: true }); return e;
   }
   function tickDummy(e, dt) {
-    e.t += dt; e.stun = e.slow = e.root = 0; e.kb.set(0, 0, 0);
+    e.t += dt; e.stun = e.slow = e.root = e.blind = e.sleep = e.frozen = 0; e.kb.set(0, 0, 0);
     if (e.hit > 0) { e.hit -= dt; if (e.hit <= 0) { e.mat.emissive.setHex(e.baseE); e.mat.emissiveIntensity = e.baseEI; } }
     e.wob = Math.max(0, e.wob - dt * 2.5); e.g.rotation.x = Math.sin(e.t * 22) * 0.14 * e.wob;
     if (e.dummy === 'crystal') { e.body.rotation.y += dt * 1.2; e.body.position.y = 1.7 + Math.sin(e.t * 2) * 0.12; }
@@ -2599,7 +3308,7 @@ const ADV = (() => {
     const p = new V3(e.x, e.y + 0.6 * e.sc, e.z);
     burst(p, 0x7a3cff, e.big ? 40 : 18, { up: 2, speed: 5, life: 0.9, add: true }); burst(p, 0xfff1a6, 6, { up: 2, speed: 3, life: 0.7, add: true });
     shockRing(new V3(e.x, e.y, e.z), 0xa77bff, e.big ? 5 : 2.4, 0.5); SFX.play('crumble', p); if (e.big) { shake(0.4); flash(p, 0xa77bff, 20); }
-    const n = e.big ? 4 : 1; give('shard', n); toast(`+${n} 🔮`, e.big ? 'Голямата сянка изчезна!' : 'сенчест кристал'); checkMissions(); save();
+    const n = e.big ? 4 : 1; give('shard', n); toast(`+${n} 🔮`, e.big ? 'Голямата сянка изчезна!' : kind === 'peace' ? 'сянката си тръгна с мир' : 'сенчест кристал'); checkMissions(); save();
   }
   let spawnT = 0;
   function updateFoes(dt) {
@@ -2621,11 +3330,15 @@ const ADV = (() => {
       const dP = Math.hypot(px - e.x, pz - e.z);
       if (!e.gone && (dP > 60 || (!night && !inZone(e.x, e.z, 8) && dP > 6))) { e.gone = true; burst(new V3(e.x, e.y + 0.5, e.z), 0x7a3cff, 8, { up: 1, life: 0.6, add: true }); }
       if (e.gone) { e.g.scale.multiplyScalar(Math.pow(0.002, dt)); if (e.g.scale.x < 0.03) { scene.remove(e.g); e.body.material.dispose(); e.aura.material.dispose(); foes.splice(k, 1); } else e.g.position.y += dt * 1.5; continue; }
-      e.born = Math.min(1, e.born + dt * 2); e.t += dt; e.cd -= dt; e.stun -= dt; e.slow -= dt; e.root -= dt;
+      e.born = Math.min(1, e.born + dt * 2); e.t += dt; e.cd -= dt; e.stun -= dt; e.slow -= dt; e.root -= dt; e.blind -= dt; e.frozen -= dt; if (e.slow <= 0) e.slowK = 0;
+      if (e.sleep > 0) {   // asleep: it does nothing, and a small one left in peace simply drifts away
+        e.sleep -= dt; if (rnd() < dt * 1.6) burst(new V3(e.x, e.y + 1.1 * e.sc, e.z), 0xd9c8ff, 1, { up: 0.7, speed: 0.2, life: 1.1, g: -0.3, add: true, size: 0.8 });
+        if (e.sleep <= 0 && !e.big) { discover('peace'); kill(e, 'peace'); continue; }
+      }
       if (e.hit > 0) { e.hit -= dt; if (e.hit <= 0) { e.body.material.emissive.setHex(0x24104a); e.body.material.emissiveIntensity = 0.5; } }
-      let vx = 0, vz = 0; const sp = (e.big ? 2.2 : 3.1) * (e.slow > 0 ? 0.4 : 1);
-      const chase = dP < (e.big ? 20 : 14) && Math.hypot(px, pz) > 20 && P.state !== 'load';
-      if (e.stun <= 0 && e.root <= 0) {
+      let vx = 0, vz = 0; const sp = (e.big ? 2.2 : 3.1) * (e.slow > 0 ? (e.slowK || 0.4) : 1);
+      const chase = dP < (e.big ? 20 : 14) && Math.hypot(px, pz) > 20 && P.state !== 'load' && !(e.blind > 0);
+      if (e.stun <= 0 && e.root <= 0 && !(e.sleep > 0)) {
         if (chase) { vx = (px - e.x) / dP * sp; vz = (pz - e.z) / dP * sp; }
         else { e.wander += (rnd() - 0.5) * dt * 2; vx = Math.cos(e.wander) * sp * 0.35; vz = Math.sin(e.wander) * sp * 0.35; }
       }
@@ -2633,17 +3346,19 @@ const ADV = (() => {
       let nx = e.x + (vx + e.kb.x) * dt, nz = e.z + (vz + e.kb.z) * dt;
       if (terrainH(nx, nz) < 0.4 || Math.hypot(nx, nz) < 20) { nx = e.x; nz = e.z; e.wander += Math.PI; }
       e.x = nx; e.z = nz;
-      const gy = terrainH(e.x, e.z), hop = e.stun > 0 || e.root > 0 ? 0 : Math.abs(Math.sin(e.t * (e.big ? 4 : 6.5))) * (chase ? 0.45 : 0.2);
+      const gy = terrainH(e.x, e.z), hop = e.stun > 0 || e.root > 0 || e.sleep > 0 ? 0 : Math.abs(Math.sin(e.t * (e.big ? 4 : 6.5))) * (chase ? 0.45 : 0.2);
       e.vy -= 18 * dt; e.y = Math.max(gy, e.y + e.vy * dt); if (e.y <= gy) e.vy = 0;
       e.g.position.set(e.x, e.y + hop * e.sc, e.z); e.g.scale.setScalar(e.sc * e.born * (1 + (e.hit > 0 ? 0.15 : 0)));
       e.body.scale.set(1 + hop * 0.25, 0.82 - hop * 0.3, 1 + hop * 0.25);
       if (dP > 0.01) e.g.rotation.y = Math.atan2(px - e.x, pz - e.z);
       e.aura.material.opacity = 0.35 + Math.sin(e.t * 3) * 0.15 + (e.root > 0 ? 0 : 0);
+      e.body.material.color.setHex(e.frozen > 0 ? 0x9fe8ff : e.sleep > 0 ? 0x2a2350 : 0x3b2a63); if (e.sleep > 0) e.body.scale.set(1.12, 0.62, 1.12);
+      if (e.blind > 0 && rnd() < dt * 5) burst(new V3(e.x, e.y + 0.9 * e.sc, e.z), 0xfff2b8, 1, { up: 0.4, speed: 1.5, life: 0.4, g: 0, add: true, size: 0.6 });
       if (e.root > 0 && rnd() < dt * 6) burst(new V3(e.x, e.y + 0.2, e.z), 0x7ee06a, 1, { up: 1, life: 0.6 });
       if (e.slow > 0 && rnd() < dt * 6) burst(new V3(e.x, e.y + 0.6, e.z), 0x4cc9ff, 1, { up: 0.5, life: 0.5, add: true });
       if (rnd() < dt * 3) burst(new V3(e.x + (rnd() - 0.5) * 0.6 * e.sc, e.y + 0.8 * e.sc, e.z + (rnd() - 0.5) * 0.6 * e.sc), 0x6a3cff, 1, { up: 0.6, life: 0.9, g: -0.5, add: true, size: 0.6 });
       const reach = 0.55 * e.sc + 0.45;
-      if (dP < reach && Math.abs(P.pos.y - e.y) < 1.6 && e.cd <= 0 && e.stun <= 0) { e.cd = 1.2; hurt(e.big ? 2 : 1, e); }
+      if (dP < reach && Math.abs(P.pos.y - e.y) < 1.6 && e.cd <= 0 && e.stun <= 0 && !(e.sleep > 0) && !(e.blind > 0)) { e.cd = 1.2; hurt(e.big ? 2 : 1, e); }
     }
   }
 
@@ -2661,7 +3376,7 @@ const ADV = (() => {
     addFx(holder, 0.28, (o, u) => { m.material.opacity = 0.85 * (1 - u); m.rotation.z = -0.8 + u * 1.6; o.scale.setScalar(0.8 + u * 0.4); });
   }
   // the shadow (or training target) she means: near the pointer, else in front of her, else close by
-  function aimFoe(maxD, nearP) {
+  function aimFoe(maxD, nearP, strict) {   // strict: she is aiming by hand, so only a shadow close to her aim point pulls the throw
     let best = null, bs = 1e9;
     for (const e of foes) {
       if (e.gone || wrongDummy(e)) continue;
@@ -2671,7 +3386,7 @@ const ADV = (() => {
       else { if (d > 10 && a > 1.0) continue; s = d + a * 4; }
       if (s < bs) { bs = s; best = e; }
     }
-    if (!best && nearP && TOUCH) return aimFoe(maxD, null);
+    if (!best && nearP && TOUCH && !strict) return aimFoe(maxD, null);
     return best;
   }
   const foeAim = (e) => new V3(e.x, e.y + (e.dummy ? e.hy : 0.45 * e.sc), e.z);
@@ -2733,17 +3448,49 @@ const ADV = (() => {
       }
     }
   }
-  // spells hurt shadows: fire burns, water slows, growth roots, earth stuns, wind throws
+  // spells hurt shadows: fire burns, water slows, growth roots, earth stuns, wind throws,
+  // lightning jolts and jumps on, light blinds, space pulls together, ice freezes, shadow puts to sleep, time slows almost to a stop
+  const POW = { fire: 2.2, lightning: 1.6, light: 1.5, space: 1.4, ice: 0.8, time: 0.5, shadow: 0 };
   function spellHit(runes, p, power) {
-    if (typeof PETS !== 'undefined') PETS.scare(p, 9);
-    const R = (runes.length > 1 ? 4.2 : 3.4) * power, staff = S.eq === 'staff' ? 1.8 : 1;
+    const has = (r) => runes.includes(r), combo = runes.length > 1, fresh = runes.some((r) => RUNES[r].far);
+    if (typeof PETS !== 'undefined' && !runes.every((r) => r === 'shadow' || r === 'time' || r === 'light')) PETS.scare(p, 9);
+    const R = (combo ? 4.2 : 3.4) * power + (has('space') ? 1.6 : 0), staff = S.eq === 'staff' ? 1.8 : 1, hit = [];
+    const mul = Math.max(...runes.map((r) => POW[r] ?? 1)) * (combo && fresh ? 1.15 : 1);
     for (const e of foes) {
       if (e.gone) continue; const d = Math.hypot(e.x - p.x, e.z - p.z); if (d > R + 0.4 * e.sc) continue;
-      if (runes.includes('water')) e.slow = 4; if (runes.includes('growth')) e.root = 3; if (runes.includes('earth')) e.stun = 2;
-      if (runes.includes('wind')) { e.kb.set(e.x - p.x, 0, e.z - p.z).normalize().multiplyScalar(14); e.vy = 8; }
-      const dmg = (runes.includes('fire') ? 2.2 : 1) * power * staff;
-      damage(e, dmg, p, runes.includes('fire') ? 'fire' : 'spell', 'magic');
+      const wet = e.slow > 0, half = e.big ? 0.5 : 1;   // the big one shakes things off twice as fast
+      if (has('water')) e.slow = 4; if (has('growth')) e.root = 3; if (has('earth')) e.stun = 2;
+      if (has('wind')) { e.kb.set(e.x - p.x, 0, e.z - p.z).normalize().multiplyScalar(14); e.vy = 8; }
+      if (has('time')) { e.slow = Math.max(e.slow, 5); e.slowK = 0.25; }
+      if (has('lightning')) e.stun = Math.max(e.stun, wet ? 1.4 : 0.8);   // wet things carry the shock
+      if (has('light')) e.blind = 3 * half;
+      if (mul > 0 || e.dummy) damage(e, Math.max(mul, 0.01) * (has('lightning') && wet ? 1.5 : 1) * power * staff, p, has('fire') ? 'fire' : 'spell', 'magic');
+      if (e.gone) continue;
+      if (has('wind')) { e.kb.set(e.x - p.x, 0, e.z - p.z).normalize().multiplyScalar(14); e.vy = 8; }
+      if (has('ice')) { e.stun = Math.max(e.stun, 2.5 * half); e.frozen = e.stun; e.slow = Math.max(e.slow, e.stun + 3); }
+      if (has('shadow') && !e.dummy) e.sleep = Math.max(e.sleep || 0, 4 * half);
+      if (has('space')) { e.kb.set(p.x - e.x, 0, p.z - e.z).multiplyScalar(e.big ? 2 : 3.9); e.vy = 3; e.stun = Math.max(e.stun, 1.1); }
+      hit.push(e);
     }
+    if (has('lightning')) {   // the bolt jumps to up to three more shadows, weaker each time
+      let prev = hit[0] ? foeAim(hit[0]) : new V3(p.x, groundY(p.x, p.z) + 0.6, p.z); const seen = new Set(hit), D = [1.1, 0.8, 0.55];
+      for (let j = 0; j < 3; j++) {
+        let best = null, bd = 6.5; for (const e of foes) { if (e.gone || seen.has(e)) continue; const d = Math.hypot(e.x - prev.x, e.z - prev.z); if (d < bd) { bd = d; best = e; } }
+        if (!best) break; seen.add(best); const q = foeAim(best); bolt(prev, q, 0xffe53b, 0.24, 0.12, { fork: 0, delay: 0.06 * (j + 1) }); best.stun = Math.max(best.stun, 0.6); damage(best, D[j] * power * staff, prev, 'spell', 'magic'); prev = q;
+      }
+    }
+  }
+  function blast(p, R, dmg, o = {}) {   // a plain round hit for the spells that strike later or more than once
+    const staff = S.eq === 'staff' ? 1.8 : 1; let n = 0;
+    for (const e of [...foes]) {
+      if (e.gone) continue; const d = Math.hypot(e.x - p.x, e.z - p.z); if (d > R + 0.4 * e.sc) continue; n++;
+      if (o.swallow && !e.big && !e.dummy) { burst(new V3(e.x, e.y + 0.5, e.z), [0xa070ff, 0x7b7dff], 8, { up: -1, speed: 2, life: 0.5, add: true }); kill(e, 'spell'); continue; }
+      if (dmg > 0 || e.dummy) damage(e, Math.max(dmg, 0.01) * staff, p, o.kind || 'spell', 'magic'); if (e.gone) continue;
+      const half = e.big ? 0.5 : 1;
+      if (o.stun) e.stun = Math.max(e.stun, o.stun * half); if (o.root) e.root = Math.max(e.root, o.root * half); if (o.slow) e.slow = Math.max(e.slow, o.slow); if (o.blind) e.blind = o.blind * half;
+      if (o.pull) e.kb.set(p.x - e.x, 0, p.z - e.z).multiplyScalar(e.big ? 2 : 3.9);
+    }
+    return n;
   }
   const spellPower = () => (S.eq === 'staff' ? 1.3 : 1);
 
@@ -2776,7 +3523,7 @@ const ADV = (() => {
       return `<li class="${eq ? 'eq' : ''}"><span class="ic">${w.icon}</span><div><b>${w.name}</b><small>${w.desc}</small></div>${o ? `<button class="btn ${eq ? 'alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи'}</button>` : `<small class="where">${k === 'bow' || k === 'staff' ? '🪚 направи при дърводелеца Тошо' : '🔨 изкови при ковача Мирко'}<br>${costText(w.cost)}</small>`}</li>`;
     }).join('');
     $('alist').querySelectorAll('[data-eq]').forEach((b) => b.onclick = () => { S.eq = S.eq === b.dataset.eq ? null : b.dataset.eq; SFX.play('pick'); renderArms(); save(); });
-    $('alist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { const k = b.dataset.mk, w = WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); S.owned.push(k); S.eq = k; SFX.play('learn'); toast(`${w.icon} ${w.name}`, TOUCH ? 'натисни Удар' : 'натисни G за удар'); magicCircle(P.pos, w.col, 2, 1.2); checkMissions(); renderArms(); save(); });
+    $('alist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { const k = b.dataset.mk, w = WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); S.owned.push(k); S.eq = k; SFX.play('learn'); toast(`${w.icon} ${w.name}`, TOUCH ? 'натисни Удар' : 'ляв бутон: удар'); magicCircle(P.pos, w.col, 2, 1.2); checkMissions(); renderArms(); save(); });
   }
   function openArms(on) { $('arms').classList.toggle('on', on); if (on) { closeOthers('arms'); renderArms(); SFX.play('ui'); } }
 
@@ -2846,7 +3593,6 @@ const ADV = (() => {
   function update(dt) {
     if (invul > 0) invul -= dt;
     calm += dt; if (calm > CRAFT.regen() && S.hp < S.max) { S.hp++; calm = CRAFT.regen() * 2 / 3; renderHearts(); }
-    if (tapped.has('KeyG')) attack();
     if (buffered > 0) { buffered -= dt; if (!P.act && P.cd <= 0) attack(); }
     if (tapped.has('KeyM')) openMap(!mapOpen);
     if (tapped.has('KeyJ')) openMissions(!missionsOpen);
@@ -2870,7 +3616,7 @@ const ADV = (() => {
   addEventListener('resize', placeSide);
   renderHearts();
   return {
-    S, WEAP, damage, update, spellHit, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
+    S, WEAP, damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
     PLACES, state: () => S, held: () => held,
     load: (s) => { if (!s) return; Object.assign(S, s); S.hp = clamp(S.hp, 1, S.max); renderHearts(); },
   };
@@ -3135,15 +3881,19 @@ const PETS = (() => {
   function wild(c, dt) {
     const K = c.K, dx = P.pos.x - c.x, dz = P.pos.z - c.z, d = Math.hypot(dx, dz);
     let ps = Math.hypot(P.vel.x, P.vel.z); if (ride) ps *= 0.55;
-    c.scare -= dt; c.stT -= dt; c.petCd -= dt; c.sniff = Math.max(0, c.sniff - dt);
+    c.scare -= dt; c.stT -= dt; c.petCd -= dt; c.sniff = Math.max(0, c.sniff - dt); if (c.lull > 0) { c.lull -= dt; c.scare = 0; }
     const sleepy = !K.night && W.night > 0.78;
     const fearR = ps > 5.2 ? 12 * K.shy * (1 - c.trust / 140) : ps > 2.6 ? 3.4 * K.shy * Math.max(0, 1 - c.trust / 50) : 0;
-    if (c.state !== 'flee' && (c.scare > 0 || (d < fearR && c.trust < 90))) {
+    if (c.state !== 'flee' && !(c.lull > 0) && (c.scare > 0 || (d < fearR && c.trust < 90))) {
       c.state = 'flee'; c.stT = 2.2 + rnd() * 1.5; c.sleep = false; c.trust = Math.max(0, c.trust - 6); c.calm = 0;
       burst(new V3(c.x, c.y + K.h + 0.5, c.z), 0xffffff, 3, { up: 1.5, life: 0.5 });
     }
     let sp = 0;
-    if (c.state === 'flee') {
+    if (c.lull > 0) {   // lulled by a shadow spell: a short nap, and it trusts her a little more when she is gentle about it
+      c.state = 'sleep'; c.sleep = true; sp = moveCreature(c, dt, c.x, c.z, 0);
+      if (d < 6 && ps < 3) c.trust = Math.min(Math.max(c.trust, 45), c.trust + dt * 2.5 * tameMul() / K.shy);
+      if (rnd() < dt * 0.9) burst(new V3(c.x, c.y + K.h + 0.3, c.z), 0xd9c8ff, 1, { up: 0.4, life: 1.2, g: -0.3, add: true, size: 0.7 });
+    } else if (c.state === 'flee') {
       const L = d || 1, tx = c.x - dx / L * 9, tz = c.z - dz / L * 9;
       sp = moveCreature(c, dt, tx, tz, K.speed * 1.05);
       if (c.stT < 0 && (d > 9 || Math.hypot(P.vel.x, P.vel.z) < 0.4 || sp < 0.2) || c.stT < -6) { c.state = d > 9 ? 'roam' : 'alert'; c.calm = 0; }   // cornered or she stands still: it calms down
@@ -3292,6 +4042,7 @@ const PETS = (() => {
     }
   }
   function scare(p, r) { for (const c of Object.values(C)) if (!tamed(c.id) && Math.hypot(c.x - p.x, c.z - p.z) < r) c.scare = 2.5; }
+  function lull(p, r, t = 10) { let n = 0; for (const c of Object.values(C)) if (!tamed(c.id) && Math.hypot(c.x - p.x, c.z - p.z) < r) { c.lull = Math.max(c.lull || 0, t); c.scare = 0; n++; } return n; }   // shadow magic: it naps and does not run
   function renderPets() {
     const mine = Object.keys(S.pets).filter((id) => C[id]);
     let h = mine.map((id) => {
@@ -3312,7 +4063,7 @@ const PETS = (() => {
   function openPets(on) { $('pets').classList.toggle('on', on); if (on) { closeOthers('pets'); renderPets(); SFX.play('ui'); } }
   $('bpet').onclick = () => openPets(!$('pets').classList.contains('on')); $('petclose').onclick = () => openPets(false);
   const adopt = (id) => { const c = C[id]; if (c && !tamed(id)) { c.trust = 100; tame(c); } };
-  return { C, KINDS, update, consider, riding, toggleRide, adopt, call, openPets, scare, mountC, tamed, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
+  return { C, KINDS, update, consider, riding, toggleRide, adopt, call, openPets, scare, lull, mountC, tamed, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
 })();
 
 
@@ -3443,7 +4194,7 @@ const CRAFT = (() => {
       if (!has(c)) { SFX.play('no'); return; } pay(c); give(out, n); SYS.mast(sk, 2 * n); SFX.play('pick'); burst(P.pos.clone().add(new V3(0, 1.2, 0)), 0xffd36a, 6, { up: 1, life: 0.5 }); renderShop(); save();
     });
     $('slist').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { const k = b.dataset.t, t = TOOLS[k]; if (!has(t.cost)) { SFX.play('no'); return; } pay(t.cost); S.tools.push(k); done(t.icon, t.name, t.desc); });
-    $('slist').querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { const k = b.dataset.w, w = ADV.WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; done(w.icon, `${w.name} · ${QN[q]}`, TOUCH ? 'натисни Удар' : 'натисни G за удар', 8); });
+    $('slist').querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { const k = b.dataset.w, w = ADV.WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; done(w.icon, `${w.name} · ${QN[q]}`, TOUCH ? 'натисни Удар' : 'ляв бутон: удар', 8); });
     $('slist').querySelectorAll('[data-u]').forEach((b) => b.onclick = () => {
       const k = b.dataset.u, w = ADV.WEAP[k], nt = gearOf(k).t + 1, uc = upCost(k, nt);
       if (!has(uc) || SYS.ml(sk) < SPEC[nt]) { SFX.play('no'); return; }
@@ -3752,13 +4503,14 @@ function loop(now) {
   const raw = Math.min(0.1, (now - last) / 1000); last = now;
   watchPerf(raw);
   updateDraw(raw);
-  if (!window.__cz?.hold) frame(raw * (DR.on ? 0.3 : 1));
+  let slow = DR.on ? 0.3 : 1; if (hitStop > 0) { hitStop -= raw; slow *= 0.05; }
+  if (!window.__cz?.hold) frame(raw * slow);
   requestAnimationFrame(loop);
 }
 function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
   for (let i = 0; i < n; i++) { clock += sdt; update(sdt); }
-  updateWorld(dt, clock); updateProj(dt); updateFX(dt); ADV.update(dt); PETS.update(dt); CRAFT.update(dt); SYS.update(dt); tapped.clear(); updateNPC(dt); updateFireflies(clock);
+  updateWorld(dt, clock); updateProj(dt); updateMagic(dt); updateFX(dt); ADV.update(dt); PETS.update(dt); CRAFT.update(dt); SYS.update(dt); tapped.clear(); updateNPC(dt); updateFireflies(clock);
   mixer.update(dt);
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = 0;
   player.position.copy(P.pos); player.rotation.y = P.yaw; if (P.ride) player.position.y += PETS.saddle();
@@ -3774,13 +4526,15 @@ function frame(dt, draw = true) {
   scene.updateMatrixWorld();
   updateHair(dt);
   updateGhost(); updateAim(dt);
-  if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : sel.length ? sel : ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
+  if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
   { let fd = 0; for (const q of pieces) if (q.type === 'fire' && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1) }); }
   // camera: follow behind her when she moves and nobody is turning the camera
   const hs = Math.hypot(P.vel.x, P.vel.z);
-  if ((BM.on || P.ride) && CAM.mode === 'first') setCamMode('third');
-  if (CAM.mode !== 'first' && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, 0.9 * dt);
-  camTarget.lerp(new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : 1.5), P.pos.z), Math.min(1, 8 * dt));
+  if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
+  if (PL.on && panelOpen()) document.exitPointerLock();   // every panel needs the cursor back
+  if (CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, 0.9 * dt);
+  P.sneakK = lerp(P.sneakK || 0, P.sneak ? 1 : 0, Math.min(1, 10 * dt));   // sneaking: eyes and camera a quarter of a metre lower
+  camTarget.lerp(new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : 1.5) - 0.25 * P.sneakK, P.pos.z), Math.min(1, 8 * dt));
   const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist, 6.5) : camDist;
   if (BM.on && !dragging && performance.now() - lastMouse > 1500) camPitch = lerp(camPitch, Math.max(camPitch, 0.62), Math.min(1, 2 * dt));
   camDistNow = lerp(camDistNow, want, Math.min(1, 4 * dt));
@@ -3788,16 +4542,10 @@ function frame(dt, draw = true) {
   if (CAM.mode === 'first') {   // through her eyes: the body turns with the view, the head is hidden
     if (!P.act) P.yaw = camYaw + Math.PI;
     eyeY = lerp(eyeY ?? P.pos.y, P.pos.y, Math.min(1, 6 * dt));
-    camera.position.set(P.pos.x, eyeY + 1.52, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12);
+    camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12);
     camera.lookAt(camera.position.clone().sub(dir));
-    if ((povT = (povT || 0) + 1) % 3 === 0) {   // the dot aims: whatever is under it is her target
-      const r = pickWorld(innerWidth / 2, innerHeight / 2); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); }
-      ptr.obj = r?.obj || null; ptr.foe = null;
-      const cd = camera.getWorldDirection(new V3()); let bt = 30;
-      for (const e of ADV.foes) { if (e.gone || ADV.wrongDummy(e)) continue; const a = ADV.foeAim(e).sub(camera.position), t = a.dot(cd); if (t < 0.3 || t > bt) continue; if (a.addScaledVector(cd, -t).length() < 0.55 * e.sc + 0.35) { bt = t; ptr.foe = e; ptr.p.copy(ADV.foeAim(e)); } }
-      $('xhair').classList.toggle('hot', !!(ptr.foe || ptr.obj));
-    }
   } else {
+    if (CAM.mode === 'front' && !P.act) P.yaw = camYaw;   // she faces the lens
     let dist = camDistNow;
     for (const p of pieces) {   // indoors the camera slides in front of walls instead of going through them
       if (!p.boxes.length || (p.house && p.house.open) || Math.abs(p.x - camTarget.x) > dist + 2 || Math.abs(p.z - camTarget.z) > dist + 2) continue;
@@ -3818,6 +4566,15 @@ function frame(dt, draw = true) {
     const hide = CAM.mode !== 'first' && ((t < 0.85 && d < 1.35) || g.position.distanceTo(a) < 1.8);
     g.visible = !hide; if (g.userData.ink) g.userData.ink.visible = !hide;
   }
+  if (CAM.mode === 'first' || PL.on) {   // the dot in the middle aims: whatever is under it is her target
+    if ((povT = (povT || 0) + 1) % 3 === 0) {
+      const r = pickWorld(innerWidth / 2, innerHeight / 2); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); }
+      ptr.obj = r?.obj || null; ptr.foe = null;
+      const cd = camera.getWorldDirection(new V3()); let bt = 30;
+      if (CAM.mode === 'first') for (const e of ADV.foes) { if (e.gone || ADV.wrongDummy(e)) continue; const a = ADV.foeAim(e).sub(camera.position), t = a.dot(cd); if (t < 0.3 || t > bt) continue; if (a.addScaledVector(cd, -t).length() < 0.55 * e.sc + 0.35) { bt = t; ptr.foe = e; ptr.p.copy(ADV.foeAim(e)); } }
+      $('xhair').classList.toggle('hot', !!(ptr.foe || ptr.obj));
+    }
+  } else if (ptr.obj || ptr.foe) { ptr.obj = ptr.foe = null; $('xhair').classList.remove('hot'); }
   cutaway(dt);
   if (CAM.mode === 'first') shakeA *= 0.3;
   if (shakeA > 0.002) { camera.position.x += (Math.random() - 0.5) * shakeA; camera.position.y += (Math.random() - 0.5) * shakeA; camera.position.z += (Math.random() - 0.5) * shakeA; shakeA *= Math.pow(0.004, dt); }
@@ -3838,7 +4595,9 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, terrainH, pieceBase, SFX, fxo, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk,
+window.__cz = { aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch,
+  primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
+  terrainH, pieceBase, SFX, fxo, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt, i === n - 1); },
   setCam(y, p, d) { if (d) camDist = d; camYaw = y; if (p !== undefined) camPitch = p; },
   hold: false,
