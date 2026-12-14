@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797211421';
+import { icon } from './icons.js?v=1797211548';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -2390,11 +2390,11 @@ function updateDraw(dt) {
 // ---------------- kit houses: a blueprint she places and confirms, then builds in five stages ----------------
 // Collision, floors and costs live here (numbers from kit/kit.json), so nothing in play waits for the models to load.
 const KIT = {
-  house: { name: 'Малка къща', file: 'assets/kit/house_small_full.glb', hx: 2.5, hz: 2, front: 1, door: { x: -1.25, w: 0.7 },
+  house: { name: 'Малка къща', file: 'assets/kit/house_small_full.gltf.json', hx: 2.5, hz: 2, front: 1, door: { x: -1.25, w: 0.7 },
     cost: [{ stone: 12, wood: 4 }, { wood: 12 }, { clay: 6, wood: 4, stone: 4 }, { wood: 6, clay: 4 }, { plank: 4, glass: 2, stone: 4 }],
     walls: [[-2.5, 1.8, -1.8, 2, 0.2, 2.8], [-0.7, 1.8, 2.5, 2, 0.2, 2.8], [-2.5, -2, 2.5, -1.8, 0.2, 2.8], [-1.8, 1.8, -0.7, 2, 2.35, 2.8]],   // x0, z0, x1, z1, y0, y1 in house space
     side: { E: 1, W: -1 }, last: [[-1.9, -1.85, -1.3, -1.2, 0.2, 5]], sock: { E: [4, 0], W: [-4, 2] } },   // sock: where an extension sits (x) and its extra quarter turns
-  ext: { name: 'Пристройка', file: 'assets/kit/ext_small_full.glb', hx: 1.5, hz: 1.5, front: 0,
+  ext: { name: 'Пристройка', file: 'assets/kit/ext_small_full.gltf.json', hx: 1.5, hz: 1.5, front: 0,
     cost: [{ stone: 6, wood: 2 }, { wood: 7 }, { clay: 4, wood: 2 }, { wood: 3, clay: 3 }, { plank: 2, glass: 1 }],
     walls: [[-1.5, 1.3, 1.5, 1.5, 0.2, 2.8], [-1.5, -1.5, 1.5, -1.3, 0.2, 2.8], [1.3, -1.5, 1.5, 1.5, 0.2, 2.8]] },
 };
@@ -2455,7 +2455,7 @@ function extSockets() {   // free sides of her houses where an extension can sti
 const KITM = {};
 function loadKit(kind) {
   const k = KITM[kind] || (KITM[kind] = {});
-  if (!k.p) k.p = new Promise((res) => { try { loader.load(KIT[kind].file, (g) => { k.scene = g.scene; res(g.scene); }, undefined, (e) => { console.warn('kit model', kind, e); k.failed = true; res(null); }); } catch (e) { console.warn(e); k.failed = true; res(null); } });
+  if (!k.p) k.p = loadModel(KIT[kind].file, 'k').then((g) => { k.scene = g.scene; return g.scene; }, (e) => { console.warn('kit model', kind, e); k.failed = true; return null; });   // the same CSP-safe path as the heroine: JSON in, GLB parsed in memory
   return k.p;
 }
 function siteMat(s, name) {   // the game's toon look in the kit's colours; one set per house so each can be cut open on its own
@@ -3543,8 +3543,8 @@ async function loadJSON(url, k = 'c') {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; prog[k] = Math.min(1, got / n); showProg(); }
   return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
 }
-async function loadModel(url) {
-  const g = await loadJSON(url, 'a');
+async function loadModel(url, k = 'a') {
+  const g = await loadJSON(url, k);
   const raw = atob(g.buffers[0].uri.split(',')[1]); delete g.buffers[0].uri;
   const bin = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
   const js = new TextEncoder().encode(JSON.stringify(g)), jl = (js.length + 3) & ~3, bl = (bin.length + 3) & ~3;
