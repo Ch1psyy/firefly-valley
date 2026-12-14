@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { icon } from './icons.js?v=1797211421';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -310,6 +311,38 @@ function genNature() {
   }
 }
 
+// ---------------- small things on the ground: bare hands are enough for these ----------------
+let gseed = 90217;
+const grnd = () => { gseed = (gseed * 48271) % 2147483647; return gseed / 2147483647; };   // their own dice: the old world must stay exactly where the saves expect it
+const GK = { twig: { label: 'Вземи клонката', n: 96 }, pebble: { label: 'Вземи камъчето', n: 84 }, herb: { label: 'Откъсни билката', n: 64 }, mushroom: { label: 'Откъсни гъбата', n: 56 } };
+function setGround(n) { const m = GK[n.kind].m; if (n.dead) hide(m, n.i); else place(m, n.i, n.x, n.y, n.z, n.yaw, n.s); }
+function addGround(k, x, z) {
+  const K = GK[k]; if (K.m.count >= K.n) return null;
+  const h = terrainH(x, z); if (h < 0.35 || h > 17 || slopeAt(x, z) > 0.8 || Math.hypot(x, z) < 5.5) return null;
+  if (near(x, z, 0.75, (q) => q.type === 'ground' || (q.solid && q.type !== 'tree' && q.type !== 'rock')).length || pieces.some((q) => Math.abs(q.x - x) < 1.5 && Math.abs(q.z - z) < 1.5)) return null;
+  const n = addNode({ type: 'ground', kind: k, i: K.m.count++, x, z, y: h + 0.01, yaw: grnd() * 6.28, s: 0.95 + grnd() * 0.45 });
+  setGround(n); return n;
+}
+function genGround() {
+  const part = (g, hex) => { g = g.index ? g.toNonIndexed() : g; const c = new THREE.Color(hex), a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+  const mat = toon(0xffffff, { flatShading: true, vertexColors: true });
+  const GEO = {
+    twig: [part(new THREE.CylinderGeometry(0.03, 0.04, 0.72, 5).rotateZ(Math.PI / 2).translate(0, 0.04, 0), 0x8a5d3b), part(new THREE.CylinderGeometry(0.02, 0.028, 0.34, 5).rotateZ(Math.PI / 2).rotateY(0.8).translate(0.14, 0.05, -0.12), 0xa0714a), part(new THREE.CylinderGeometry(0.018, 0.024, 0.26, 5).rotateZ(Math.PI / 2).rotateY(-0.7).translate(-0.16, 0.05, -0.09), 0x7a5230)],
+    pebble: [part(new THREE.DodecahedronGeometry(0.12, 0).scale(1.2, 0.6, 1).translate(0, 0.05, 0), 0xc3c7d3), part(new THREE.DodecahedronGeometry(0.085, 0).scale(1, 0.65, 1.1).translate(0.17, 0.035, 0.08), 0x9aa0ae), part(new THREE.DodecahedronGeometry(0.06, 0).scale(1, 0.7, 1).translate(-0.05, 0.03, 0.16), 0xdcdde4)],
+    herb: [0, 1, 2, 3, 4].map((k) => part(new THREE.ConeGeometry(0.05, 0.3, 4).translate(0, 0.15, 0).rotateZ(0.5).rotateY(k * 1.256), 0x3f9a4e)).concat([part(new THREE.ConeGeometry(0.04, 0.36, 4).translate(0, 0.18, 0), 0x5cb85a), part(new THREE.SphereGeometry(0.04, 5, 4).translate(0, 0.38, 0), 0xc9a2ff), part(new THREE.SphereGeometry(0.03, 5, 4).translate(0.12, 0.27, 0.02), 0xc9a2ff)]),
+    mushroom: [part(new THREE.CylinderGeometry(0.035, 0.045, 0.16, 6).translate(0, 0.08, 0), 0xf3ead8), part(new THREE.SphereGeometry(0.12, 8, 5, 0, 6.283, 0, 1.6).scale(1, 0.75, 1).translate(0, 0.14, 0), 0xe0523f), part(new THREE.CylinderGeometry(0.022, 0.028, 0.1, 5).translate(0.14, 0.05, 0.05), 0xf3ead8), part(new THREE.SphereGeometry(0.07, 7, 4, 0, 6.283, 0, 1.6).scale(1, 0.75, 1).translate(0.14, 0.09, 0.05), 0xe86a4a)],
+  };
+  for (const k of Object.keys(GK)) { GK[k].n = Math.round(GK[k].n * (WEAK ? 0.65 : 1)); GK[k].m = kind(mergeGeometries(GEO[k]), mat, GK[k].n, { shadow: false }); }
+  const byHome = (t) => nodes.filter((n) => n.type === t && !n.removed).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  const trees = byHome('tree'), rocks = byHome('rock'), pickOf = (list) => list[Math.floor(grnd() * grnd() * list.length)];   // the nearer to the village, the likelier
+  const around = (k, list, d0, d1, cnt) => { for (let c = 0, t = 0; c < cnt && t < cnt * 8 && list.length; t++) { const n = pickOf(list), a = grnd() * 6.28, d = (n.r || 0.4) + d0 + grnd() * d1; if (addGround(k, n.x + Math.cos(a) * d, n.z + Math.sin(a) * d)) c++; } };
+  const ring = (k, r0, r1, cnt, ok) => { for (let c = 0, t = 0; c < cnt && t < cnt * 30; t++) { const a = grnd() * 6.28, r = r0 + Math.sqrt(grnd()) * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r; if ((!ok || ok(x, z)) && addGround(k, x, z)) c++; } };
+  ring('twig', 7, 20, 16, land); ring('pebble', 7, 20, 14, land); ring('herb', 8, 22, 8, land);   // a new player finds her first axe a few steps from the square
+  around('twig', trees, 0.6, 1.7, GK.twig.n); around('mushroom', trees, 0.45, 1.0, GK.mushroom.n);
+  around('pebble', rocks, 0.4, 1.3, Math.round(GK.pebble.n * 0.5)); ring('pebble', 24, 104, GK.pebble.n, (x, z) => terrainH(x, z) < 1.3);   // the rest lie on the sand
+  ring('herb', 10, 88, GK.herb.n, (x, z) => land(x, z) && fbm(x * 0.03 + 50, z * 0.03) < 0.42);   // herbs like the open meadows
+}
+
 // ---------------- runestones: touch one to learn its rune ----------------
 const RUNES = {
   fire: { name: 'Огън', icon: '🔥', col: 0xff7a3c },
@@ -365,43 +398,58 @@ const PIECES = {
 const LAYER = { floor: 'ground', path: 'ground', bed: 'obj', fire: 'obj', lamp: 'obj', roof: 'roof', barrel: 'obj', crate: 'obj', bench: 'obj', planter: 'obj', stall: 'obj', chimney: 'obj' };
 const OBOX = { barrel: [0.42, 0.42, 1.0], crate: [0.42, 0.42, 0.8], bench: [0.9, 0.32, 0.6], planter: [0.7, 0.32, 0.5], stall: [1.05, 0.7, 1.0], chimney: [0.55, 0.55, 6] };
 const pieces = [];   // {type, i, j, r, g, boxes:[], top, mine}
+const SITES = [];    // staged kit houses: {id, kind, x, z, y, rot, stage, got, parent, socket}
 const box = (w, h, d, x, y, z, m, g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
 const WOOD = toon(0xd59a62), DARK = toon(0x8f5f3c), STONE = toon(0xa9aebb, { flatShading: true }), CLAY = toon(0xdc6d4f, { flatShading: true }), SOIL = toon(0x6e4a32);
 const GLASS = new THREE.MeshPhongMaterial({ color: 0xaee8ff, transparent: true, opacity: 0.45, shininess: 120 });
 const LAMPM = new THREE.MeshToonMaterial({ color: 0xffd98a, emissive: 0xffb84a, emissiveIntensity: 0.2, gradientMap: grad });
 const cornersMax = (x, z, r = 0.95) => Math.max(terrainH(x, z), terrainH(x - r, z - r), terrainH(x + r, z - r), terrainH(x - r, z + r), terrainH(x + r, z + r));
-function floorLevel(i, j) {   // a new floor sits level with the floor next to it, else on the highest corner of its cell
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const cornersMin = (x, z, r = 0.95) => Math.min(terrainH(x, z), terrainH(x - r, z - r), terrainH(x + r, z - r), terrainH(x - r, z + r), terrainH(x + r, z + r));
+const floorOf = (i, j, mine) => pieces.find((p) => p.type === 'floor' && p.i === i && p.j === j && (mine === undefined || !!p.mine === mine));   // her floors and the village floors never level each other
+const objYaw = (r) => (r % 2) * Math.PI / 2 + (r >= 4 ? Math.PI : 0);   // r 0..3 keep what old saves show; 4 and 5 are the two new facings
+function floorLevel(i, j, mine = true) {   // a new floor sits level with the same owner's floor next to it, else on the highest corner of its cell
   let lvl = cornersMax(i * CELL, j * CELL);
-  for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const f = pieces.find((p) => p.type === 'floor' && p.i === i + a && p.j === j + b); if (f) lvl = Math.max(lvl, f.base); }
+  for (const [a, b] of N4) { const f = floorOf(i + a, j + b, mine); if (f) lvl = Math.max(lvl, f.base); }
   return lvl;
 }
 function shiftPiece(q, d) { q.base += d; if (q.top !== undefined) q.top += d; q.g.position.y += d; for (const b of q.boxes) { b.min.y += d; b.max.y += d; } if (q.light) q.light.position.y += d; }
-function relevel(i, j) {   // every floor joined to this one moves up to the highest of them, and the walls and roofs on them follow
-  const comp = [], seen = new Set(), stack = [[i, j]];
-  while (stack.length) { const [a, b] = stack.pop(), k = a + ',' + b; if (seen.has(k)) continue; seen.add(k); const f = pieces.find((q) => q.type === 'floor' && q.i === a && q.j === b); if (!f) { seen.delete(k); continue; } comp.push(f); stack.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]); }
-  if (comp.length < 2) return;
-  const lvl = Math.max(...comp.map((f) => f.base));
-  for (const f of comp) if (f.base < lvl - 1e-3) shiftPiece(f, lvl - f.base);
-  for (const q of pieces) {
-    if (q.type === 'floor' || q.type === 'path' || q.stone) continue;
-    const on = seen.has(q.i + ',' + q.j) || (PIECES[q.type].edge && (() => { const e = edgePos(q.i, q.j, q.r); return seen.has(e.i2 + ',' + e.j2); })());
-    if (!on) continue;
-    const nb = pieceBase(q.type, q.i, q.j, q.r); if (Math.abs(nb - q.base) > 1e-3) shiftPiece(q, nb - q.base);
+function relevel() {   // each group of her joined floors sits on the highest natural corner of the group and what stands on or against a floor follows: the same result whatever the order, so a reload changes nothing
+  const fl = new Map(); for (const p of pieces) if (p.type === 'floor' && p.mine) fl.set(p.i + ',' + p.j, p);
+  const seen = new Set();
+  for (const [k, f0] of fl) {
+    if (seen.has(k)) continue; seen.add(k);
+    const comp = [], st = [f0];
+    while (st.length) { const f = st.pop(); comp.push(f); for (const [a, b] of N4) { const kk = (f.i + a) + ',' + (f.j + b); if (fl.has(kk) && !seen.has(kk)) { seen.add(kk); st.push(fl.get(kk)); } } }
+    const lvl = Math.max(...comp.map((f) => cornersMax(f.x, f.z)));
+    for (const f of comp) if (Math.abs(f.base - lvl) > 1e-3) shiftPiece(f, lvl - f.base);
   }
+  for (const q of [...pieces].sort((a, b) => (a.type === 'roof') - (b.type === 'roof'))) {   // roofs last: a roof off a floor copies its wall's new height
+    if (!q.mine || q.type === 'floor' || q.type === 'path' || q.stone) continue;
+    const nb = pieceBase(q.type, q.i, q.j, q.r, true); if (Math.abs(nb - q.base) > 1e-3) shiftPiece(q, nb - q.base);
+  }
+  roofDirty = true;
 }
-function pieceBase(type, i, j, r) {
+function pieceBase(type, i, j, r, mine = true) {
   if (PIECES[type].edge) {
-    const e = edgePos(i, j, r), fl = [pieces.find((q) => q.i === i && q.j === j && q.type === 'floor'), pieces.find((q) => q.i === e.i2 && q.j === e.j2 && q.type === 'floor')].filter(Boolean);
+    const e = edgePos(i, j, r), fl = [floorOf(i, j, mine), floorOf(e.i2, e.j2, mine)].filter(Boolean);
     if (fl.length) return Math.max(...fl.map((f) => f.top));
     const ax = e.rot ? 0 : 0.95, az = e.rot ? 0.95 : 0;
     return Math.max(terrainH(e.x, e.z), terrainH(e.x - ax, e.z - az), terrainH(e.x + ax, e.z + az));
   }
   const x = i * CELL, z = j * CELL;
-  if (type === 'floor') return floorLevel(i, j);
+  if (type === 'floor') return floorLevel(i, j, mine);
   if (type === 'path') return terrainH(x, z);
   const f = pieces.find((q) => q.i === i && q.j === j && (q.type === 'floor' || q.type === 'path'));
   if (f) return f.top;
-  return type === 'roof' ? terrainH(x, z) : cornersMax(x, z, 0.7) - 0.05;
+  if (type === 'roof') {   // no floor under it: it hangs level with the wall on its edge, so it joins the roof next door
+    const ks = [0, 1, 2, 3].map((k) => edgePos(i, j, k).key), ws = pieces.filter((q) => q.key && q.type !== 'fence' && !!q.mine === mine && ks.includes(q.key));
+    if (ws.length) return Math.max(...ws.map((q) => q.base));
+    const nf = N4.map(([a, b]) => floorOf(i + a, j + b, mine)).filter(Boolean);
+    return nf.length ? Math.max(...nf.map((q) => q.top)) : terrainH(x, z);
+  }
+  const hy = siteFloorAt(x, z); if (hy !== null) return hy;
+  return cornersMax(x, z, 0.7) - 0.05;
 }
 const cellBase = (i, j) => { const f = pieces.find((p) => p.i === i && p.j === j && (p.type === 'floor' || p.type === 'path')); return f ? f.top : terrainH(i * CELL, j * CELL); };
 function edgePos(i, j, r) {   // r: 0 = +z side, 1 = +x side, 2 = -z side, 3 = -x side of cell (i, j)
@@ -441,7 +489,7 @@ function makePiece(type, i, j, r, mine = true) {
   if (['wall', 'window', 'door', 'floor', 'path', 'fence'].includes(type)) bakeGroup(g);
   if (PIECES[type].edge) {
     const e = edgePos(i, j, r); p.key = e.key;
-    const base = pieceBase(type, i, j, r);
+    const base = pieceBase(type, i, j, r, mine);
     g.position.set(e.x, base, e.z); g.rotation.y = e.rot; p.x = e.x; p.z = e.z; p.base = base;
     const along = e.rot ? 'z' : 'x';
     const addB = (a0, a1, h0, h1) => p.boxes.push(along === 'x' ? new THREE.Box3(new V3(e.x + a0, base + h0, e.z - 0.12), new V3(e.x + a1, base + h1, e.z + 0.12)) : new THREE.Box3(new V3(e.x - 0.12, base + h0, e.z + a0), new V3(e.x + 0.12, base + h1, e.z + a1)));
@@ -450,8 +498,8 @@ function makePiece(type, i, j, r, mine = true) {
     if (type === 'door') { addB(-1.05, -0.64, -0.6, 2.65); addB(0.64, 1.05, -0.6, 2.65); }   // a wide, easy doorway
   } else {
     const x = i * CELL, z = j * CELL;
-    const base = pieceBase(type, i, j, r);
-    g.position.set(x, base, z); g.rotation.y = (r % 2) * Math.PI / 2; p.x = x; p.z = z; p.base = base;
+    const base = pieceBase(type, i, j, r, mine);
+    g.position.set(x, base, z); g.rotation.y = objYaw(r); p.x = x; p.z = z; p.base = base;
     p.top = base + ({ floor: 0.2, path: 0.05, bed: 0.16 }[type] ?? 0);
     if (type === 'floor') p.boxes.push(new THREE.Box3(new V3(x - 1, base - 3.4, z - 1), new V3(x + 1, p.top - 0.5, z + 1)));   // a raised floor is a wall from below
     if (type === 'fire') p.lit = false;
@@ -465,12 +513,13 @@ function makePiece(type, i, j, r, mine = true) {
 }
 function removePiece(p) { if (p.type === 'roof' || p.type === 'floor') roofDirty = true;
   if (p.steps) scene.remove(p.steps); scene.remove(p.g); pieces.splice(pieces.indexOf(p), 1); if (p.cropMesh) scene.remove(p.cropMesh); if (p.light) { scene.remove(p.light); } }
-function boxesNear(x, z, r) { const out = []; for (const p of pieces) if (p.boxes.length && Math.abs(p.x - x) < r + 1.2 && Math.abs(p.z - z) < r + 1.2) out.push(...p.boxes); return out; }
+function boxesNear(x, z, r) { const out = []; for (const p of pieces) if (p.boxes.length && Math.abs(p.x - x) < r + 1.2 && Math.abs(p.z - z) < r + 1.2) out.push(...p.boxes); for (const s of SITES) if (s.boxes && Math.abs(s.x - x) < r + 4 && Math.abs(s.z - z) < r + 4) out.push(...s.boxes); return out; }
 const FLOES = [];   // ice on the water, made by magic, melts after a while
 function groundAt(x, z, y) {          // terrain, or a floor, path or bed you can step onto
   let g = terrainH(x, z);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
   for (const f of FLOES) if (Math.abs(x - f.x) < f.r && Math.abs(z - f.z) < f.r && f.top <= y + 0.55) g = Math.max(g, f.top);
+  for (const s of SITES) if (s.stage > 0 && Math.abs(x - s.x) < 7 && Math.abs(z - s.z) < 7) { const h = siteGround(s, x, z); if (h !== null && h <= y + 0.55) g = Math.max(g, h); }
   for (const p of pieces) if (p.ramp && Math.abs(x - p.x) < 2.5 && Math.abs(z - p.z) < 2.5) {   // door stairs
     const dx = x - p.x, dz = z - p.z, along = dx * p.out.x + dz * p.out.z, side = Math.abs(dx * p.out.z - dz * p.out.x);
     if (along > 0 && along < p.ramp.len && side < 0.7) { const h = p.base - p.ramp.drop * along / p.ramp.len; if (h <= y + 0.55) g = Math.max(g, h); }
@@ -828,7 +877,7 @@ function findHouses() {   // a house = 4-connected floor cells; walls, doors, wi
   for (const p of pieces) {
     p.house = null;
     let h = null;
-    if (p.type === 'roof' || p.type === 'floor') h = houses.find((q) => q.cells.has(`${p.i},${p.j}`));
+    if (p.type === 'roof' || p.type === 'floor') h = houses.find((q) => q.cells.has(`${p.i},${p.j}`)) || (p.type === 'roof' && houses.find((q) => N4.some(([a, b]) => q.cells.has(`${p.i + a},${p.j + b}`)) && Math.abs(q.base - p.base) < 0.15)) || null;
     else if (p.type === 'wall' || p.type === 'window' || p.type === 'door') { const e = edgePos(p.i, p.j, p.r); h = houses.find((q) => q.cells.has(`${p.i},${p.j}`) || q.cells.has(`${e.i2},${e.j2}`)); }
     if (!h) continue; p.house = h;
     if (p.type === 'roof') h.roofs.push(p); else if (p.type !== 'floor') h.walls.push(p);
@@ -1386,8 +1435,17 @@ let hair = [];
 const npc = { name: 'Баба Роза', pos: new V3(-3, 0, -1.2), yaw: 0, g: null, mixer: null, acts: {}, talkT: 0 };
 
 // ---------------- inventory, discoveries, quests ----------------
-const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['🪵', 'дърва'], stone: ['🪨', 'камъни'], berries: ['🫐', 'боровинки'], flowers: ['🌸', 'цветя'], seeds: ['🌱', 'семена'], pumpkin: ['🎃', 'тикви'], clay: ['🟫', 'глина'], glass: ['🔷', 'стъкло'], coal: ['⚫', 'въглен'], ore: ['🔶', 'руда'], fiber: ['🧶', 'влакна'], fluff: ['☁️', 'пух'], plank: ['📏', 'дъски'], ingot: ['🔩', 'слитъци'], cloth: ['🧵', 'плат'] };
+const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['🪵', 'дърва'], stone: ['🪨', 'камъни'], berries: ['🫐', 'боровинки'], flowers: ['🌸', 'цветя'], seeds: ['🌱', 'семена'], pumpkin: ['🎃', 'тикви'], clay: ['🟫', 'глина'], glass: ['🔷', 'стъкло'], coal: ['⚫', 'въглен'], ore: ['🔶', 'руда'], fiber: ['🧶', 'влакна'], fluff: ['☁️', 'пух'], plank: ['📏', 'дъски'], ingot: ['🔩', 'слитъци'], cloth: ['🧵', 'плат'], twig: ['🍂', 'клонки'], pebble: ['⚪', 'камъчета'], herb: ['🌿', 'билки'], mushroom: ['🍄', 'гъби'] };
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
+const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
+const KNOWN = new Set(['axe0', 'pick0']);   // recipe ids she knows; the two stone tools are basic knowledge
+const EMO = { hand: '✋', coin: '🪙', heart: '❤️', lock: '🔒', unknown: '❔', axe0: '🪓', pick0: '⛏️' };
+function emo(key) {   // the old emoji of a thing: what shows when icons.js has no drawing for the key
+  try { const k = key.slice(key.indexOf('_') + 1); return EMO[key] || ITEMS[key]?.[0] || (key.startsWith('tool_') ? CRAFT.TOOLS[k]?.icon : key.startsWith('w_') ? ADV.WEAP[k]?.icon : key.startsWith('c_') ? CRAFT.CLOTHES[k]?.icon : key.startsWith('r_') ? RUNES[k]?.icon : key.startsWith('b_') ? '🧱' : '') || '❔'; } catch (e) { return '❔'; }
+}
+const ic = (key, size = 28) => icon(key, size) || `<span class="em" style="font-size:${Math.round(size * 0.8)}px">${emo(key)}</span>`;
+const EMO_RE = new RegExp('(\\d ?)(' + Object.values(ITEMS).map((v) => v[0]).join('|') + ')', 'gu'), EMO_KEY = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v[0], k]));
+const emoIc = (t, size = 22) => String(t).replace(EMO_RE, (m, d, e) => d + ic(EMO_KEY[e], size));   // "+3 🪵" in a message becomes the drawn icon
 const stats = { harvest: 0, felled: 0 };
 const learned = new Set();
 const FINDS = {
@@ -1407,19 +1465,26 @@ function discover(k) {
   if (!FINDS[k] || found.has(k)) return;
   found.add(k); toast('Ново откритие!', FINDS[k]); setTimeout(() => SFX.play('discover'), 350); renderBook(); save();
 }
-function give(k, n) { inv[k] = Math.max(0, inv[k] + n); renderInv(k); }
+function give(k, n) { inv[k] = Math.max(0, (inv[k] || 0) + n); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (BAG.on) BAG.dirty = true; }
+const INVT = {}, BAG = { on: false, dirty: false, sel: null }; let invN = 0;
 const has = (cost) => Object.entries(cost).every(([k, n]) => inv[k] >= n);
 const pay = (cost) => Object.entries(cost).forEach(([k, n]) => give(k, -n));
-const costText = (cost) => Object.entries(cost).map(([k, n]) => `${n}${ITEMS[k][0]}`).join(' ');
+const costText = (cost) => Object.entries(cost).map(([k, n]) => `${n}${ITEMS[k][0]}`).join(' ');   // plain text: the hint line and labels
+const costHTML = (cost, size = 16) => Object.entries(cost).map(([k, n]) => `<span class="cq${inv[k] >= n ? '' : ' no'}">${n}${ic(k, size)}</span>`).join(' ');
+const Cap = (t) => t[0].toUpperCase() + t.slice(1);
+// "2 от 5 дъски" for every ingredient: green when she has enough, red when short
+const reqHTML = (cost, size = 18) => Object.entries(cost).map(([k, n]) => `<span class="rqi ${inv[k] >= n ? 'ok' : 'no'}">${ic(k, size)} ${Math.min(inv[k], 999)} от ${n} ${ITEMS[k][1]}</span>`).join('');
 
 const KB = (key, btn) => TOUCH ? btn : key;
 document.querySelectorAll('.dlg > .x').forEach((x) => x.parentNode.prepend(x));   // ✕ first, so it stays pinned while the list scrolls
 function closeOthers(keep) {   // one dialog at a time
   if (keep !== 'mapp') ADV.openMap(false); if (keep !== 'missions') ADV.openMissions(false); if (keep !== 'arms') ADV.openArms(false);
-  if (keep !== 'pets') PETS.openPets(false); if (keep !== 'status') SYS.openStatus(false); if (keep !== 'shop') CRAFT.openShop(null);
+  if (keep !== 'pets') PETS.openPets(false); if (keep !== 'status') SYS.openStatus(false); if (keep !== 'shop') CRAFT.openShop(null); if (keep !== 'bag' && BAG.on) CRAFT.openInv(false); if (keep !== 'site') openSite(null);
 }
 const QUESTS = [
-  { title: 'Дърва за огнището', get say() { return 'Добре дошла в долината, мила! Огнището ми изстина. Ще ми донесеш ли 5 дърва? Застани до дърво и натисни ' + KB('десен бутон или F', 'Действие') + '.'; }, goal: 'Донеси 5 дърва на Баба Роза', need: () => inv.wood >= 5, prog: () => `${Math.min(inv.wood, 5)}/5 🪵`, take: { wood: 5 },
+  { title: 'Дърва за огнището', get say() { return 'Добре дошла в долината, мила! Огнището ми изстина. Ще ми донесеш ли 5 дърва? За дърво трябва брадва: събери от земята 3 клонки и 2 камъчета, отвори раницата (' + KB('E', '🎒') + ') и си направи каменна брадва. После застани до дърво и натисни ' + KB('десен бутон или F', 'Действие') + '.'; },
+    get goal() { return CRAFT.axe() || inv.wood >= 5 ? 'Донеси 5 дърва на Баба Роза' : inv.twig >= 3 && inv.pebble >= 2 ? `Отвори раницата (${KB('E', '🎒')}) и направи каменна брадва` : 'Събери 3 клонки и 2 камъчета за каменна брадва'; },
+    need: () => inv.wood >= 5, prog: () => `${CRAFT.axe() || inv.wood >= 5 ? '' : `клонки ${Math.min(inv.twig, 3)}/3 · камъчета ${Math.min(inv.pebble, 2)}/2 · `}дърва ${Math.min(inv.wood, 5)}/5`, take: { wood: 5 },
     done: 'Благодаря! Ето ти семена за тикви. Цветята по поляните също дават семена.', reward: () => give('seeds', 4) },
   { title: 'Светещите камъни', say: 'В четирите краища на долината и на най-високия хълм свети по един камък. Казват, че който ги докосне, научава стара руна. Намери поне един!', goal: 'Намери и докосни светещ камък', need: () => learned.size >= 1, prog: () => `${learned.size}/1 руна`,
     get done() { return 'Научи руна! Натисни ' + KB('Q', 'Магия') + ', нарисувай руната и я запази в лентата (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.'; } },
@@ -1513,13 +1578,13 @@ function hbTick() {   // weapons bought, taken or put away elsewhere show up in 
 function renderHotbar() {
   const el = $('hotbar'); if (!el) return;
   el.innerHTML = HB.slots.map((s, i) => {
-    const ic = !s ? '' : s.k === 'hand' ? '✋' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.icon || '?') : spellIcons(s.runes);
+    const pic = !s ? '' : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
     const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.runes.map((r) => RUNES[r].name).join(' + ');
     const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
-    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ''}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${ic}</span><i>${i + 1}</i></button>`;
+    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ''}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i></button>`;
   }).join('');
   const b = document.querySelector('.tb.wp'), s = HB.slots[HB.i];   // the touch button does what the selected slot does
-  if (b) b.textContent = s && s.k === 'spell' ? `${spellIcons(s.runes)} Хвърли` : s && s.k === 'weapon' ? `${ADV.WEAP[s.id]?.icon || ''} Удар` : 'Удар';
+  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : 'Удар';
 }
 function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same pair never takes two slots
   if (!sel.length) return -1;
@@ -1588,7 +1653,7 @@ function startCast(target, sp = hbSpell()) {   // throws the spell saved in the 
 function aimPoint() {   // the nearest thing in front of her worth hitting, else the ground 8 m ahead
   const fw = fwdOf(P.yaw); let best = null, bs = 1e9;
   for (const n of near(P.pos.x, P.pos.z, 11)) {
-    if (n.type === 'flower' || n.type === 'runestone' || n.dead && n.type !== 'tree') continue;
+    if (n.type === 'flower' || n.type === 'ground' || n.type === 'runestone' || n.dead && n.type !== 'tree') continue;
     const d = new V3(n.x - P.pos.x, 0, n.z - P.pos.z), L = d.length(); if (L < 1.2) continue;
     const a = Math.acos(clamp(d.dot(fw) / L, -1, 1)); if (a > 0.45) continue;
     const s = L + a * 8; if (s < bs) { bs = s; best = new V3(n.x, n.y + (n.type === 'tree' && !n.dead ? 1.2 : 0.3), n.z); }
@@ -1645,7 +1710,7 @@ function worldSpell(k, p, power) {
     else if (stump) { regrowTree(stump, true); discover('regrow'); }
     else if (!wet) { for (let j = 0; j < 7; j++) { const a = j * 0.9, r = 0.6 + rnd() * 1.4; reviveFlower(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); } discover('bloom'); }
   } else if (k === 'earth') {
-    if (wet) { const s = makePiece('path', Math.round(p.x / CELL), Math.round(p.z / CELL), 0, true); s.g.position.y = WATER - 0.02; s.top = WATER + 0.03; s.stone = true; discover('stepstone'); }
+    if (wet) { const ci = Math.round(p.x / CELL), cj = Math.round(p.z / CELL); if (!pieces.some((q) => q.i === ci && q.j === cj && LAYER[q.type] === 'ground') && !siteBlocks(ci * CELL, cj * CELL, false)) { const s = makePiece('path', ci, cj, 0, true); s.g.position.y = WATER - 0.02; s.top = WATER + 0.03; s.stone = true; } discover('stepstone'); }
     else { const r = addRock(p.x, p.z, 0.7); if (r) { r.grow = 0.01; growing.push(r); } discover('rock'); }
   } else if (k === 'fire+water') { mistT = 25; discover('mist'); toast('Утринна мъгла', 'спуска се над долината'); }
   else if (k === 'growth+water') { rains.push({ x: p.x, z: p.z, t: 8 }); discover('rain'); }
@@ -1704,13 +1769,14 @@ function pushFoes(c, r, force) { for (const e of ADV.foes) { if (e.gone || e.dum
 function revive(n) {   // a spent thing is back at once
   n.respawn = 0;
   if (n.type === 'tree') regrowTree(n, true);
-  else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } }
+  else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'ground') setGround(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } }
   pillar(n, 0xffd0e6, 2.6, 0.4, 0.7);
 }
 function gatherNode(n) {   // pick it without walking there; returns what it gave
   if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3); return ['berries', 3]; }
   if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1); give('fiber', 1); return ['flowers', 1]; }
   if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); return ['clay', 3]; }
+  if (n.type === 'ground') { n.dead = true; n.respawn = 220; setGround(n); give(n.kind, 1); return [n.kind, 1]; }
   return null;
 }
 function reap(q, replant) {
@@ -1839,7 +1905,7 @@ function newSpell(k, p, power, c) {   // what the six far runes do to the world;
       if (nearHer(3.8 * power)) healHeart();
       return true; }
     case 'space': {
-      const loot = near(p.x, p.z, 5, (n) => !n.dead && (n.type === 'flower' && (n.grow ?? 1) > 0.9 || n.type === 'bush' || n.type === 'clay')).slice(0, 8), ripe = beds(5).filter((q) => q.crop.stage >= 3);
+      const loot = near(p.x, p.z, 5, (n) => !n.dead && (n.type === 'flower' && (n.grow ?? 1) > 0.9 || n.type === 'bush' || n.type === 'clay' || n.type === 'ground')).slice(0, 8), ripe = beds(5).filter((q) => q.crop.stage >= 3);
       if (loot.length + ripe.length >= 2) {
         const got = {}; for (const n of loot) { const r = gatherNode(n); if (r) { got[r[0]] = (got[r[0]] || 0) + r[1]; burst(new V3(n.x, n.y + 0.5, n.z), [0x7b7dff, 0xffffff], 3, { up: 2.5, speed: 1, life: 0.6, g: 0, add: true }); } }
         for (const q of ripe) got.pumpkin = (got.pumpkin || 0) + reap(q);
@@ -2061,33 +2127,35 @@ document.addEventListener('pointerlockchange', () => {
 cvs.addEventListener('contextmenu', (e) => e.preventDefault());
 cvs.addEventListener('mousedown', (e) => {
   if (TOUCH) return;
-  if (e.button === 2) { if (AIM.on) { aimOff(); dropG(); } else pressed.add('Use'); return; }   // right button: use, or "never mind" while aiming
+  if (e.button === 2) { if (AIM.on) { aimOff(); dropG(); } else if (!BM.on && !BP.on) pressed.add('Use'); return; }   // right button: use, or "never mind" while aiming
   if (e.button !== 0) return;
-  if (PL.on) { if (BM.on) worldTap(); else { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); } return; }
+  if (PL.on) { if (BP.on) return; if (BM.on) worldTap(); else { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); } return; }
   dragging = true; lx = e.clientX; ly = e.clientY; cvs.style.cursor = 'grabbing'; downAt = [e.clientX, e.clientY, performance.now()];
   if (panelOpen()) return;
-  lockTry();
-  const s = hbSpell(); if (s && !BM.on && !SELF.has(spellKey(s.runes))) { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); }   // no lock: hold still to aim at the mouse; a drag is a look, not a throw
+  if (!BP.on) lockTry();
+  const s = hbSpell(); if (s && !BM.on && !BP.on && !SELF.has(spellKey(s.runes))) { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); }   // no lock: hold still to aim at the mouse; a drag is a look, not a throw
 });
 addEventListener('mouseup', (e) => {
   if (e.button !== 0) return;
   const d = downAt; dragging = false; downAt = null; cvs.style.cursor = 'grab';
   if (mouseG) { dropG(); return; }   // update() sees the key gone and throws
-  if (d && !TOUCH && !PL.on && !(lockAsk && performance.now() - lockAsk < 600) && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6 && performance.now() - d[2] < 450) { if (BM.on) worldTap(e.clientX, e.clientY); else if (!panelOpen()) pressed.add('KeyG'); }
+  if (d && !TOUCH && !PL.on && !(lockAsk && performance.now() - lockAsk < 600) && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6 && performance.now() - d[2] < 450) { if (BM.on || BP.on) worldTap(e.clientX, e.clientY); else if (!panelOpen()) pressed.add('KeyG'); }
 });
 cvs.addEventListener('mouseleave', () => { ptr.mx = -1; if (ptr.src === 'mouse' && !PL.on) ptr.ok = false; });
 function worldTap(x, y) {   // build mode: put the piece where she points (the screen centre while the pointer is locked)
   if (PL.on || x === undefined) { x = innerWidth / 2; y = innerHeight / 2; }
-  const r = pickWorld(x, y); if (!r || !BM.on) return false;
-  const again = ptr.ok && Math.hypot(r.p.x - ptr.p.x, r.p.z - ptr.p.z) < 1.0 && performance.now() - ptr.t < 4000;
+  const r = pickWorld(x, y); if (!r || !(BM.on || BP.on)) return false;
   ptr.p.copy(r.p); ptr.ok = true; ptr.src = TOUCH ? 'tap' : 'mouse'; ptr.t = performance.now();
-  if (!TOUCH || again) { updateGhost(); placeAtTarget(); } else SFX.play('ui');
+  if (BP.on) { if (!BP.pin) { BP.pt = { x: r.p.x, z: r.p.z }; BP.hold = true; } SFX.play('ui'); return true; }   // a blueprint is only ever aimed by a tap; its own button places it
+  if (!TOUCH) { placeAtTarget(); return true; }
+  const k = buildTarget().k;   // phone: the first tap shows the ghost, a second tap on that same cell and edge places; after a placement the next tap aims again
+  if (BM.aim === k && ptr.t - BM.aimT < 12000) placeAtTarget(); else { BM.aim = k; BM.aimT = ptr.t; SFX.play('ui'); }
   return true;
 }
 addEventListener('mousemove', (e) => {
   if (TOUCH) return;
   if (PL.on) { camYaw -= clamp(e.movementX, -300, 300) * 0.0025; camPitch = clamp(camPitch + clamp(e.movementY, -300, 300) * 0.002, pitchMin(), pitchMax()); lastMouse = performance.now(); return; }
-  if (e.target === cvs) { ptr.mx = e.clientX; ptr.my = e.clientY; if (BM.on) { const r = pickWorld(e.clientX, e.clientY); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } } }
+  if (e.target === cvs) { ptr.mx = e.clientX; ptr.my = e.clientY; if (BM.on || BP.on) { const r = pickWorld(e.clientX, e.clientY); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } } }
   if (!dragging) return;
   if (mouseG && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) { aimOff(); dropG(); }
   camYaw -= (e.clientX - lx) * 0.005; camPitch = clamp(camPitch + (e.clientY - ly) * 0.004, pitchMin(), pitchMax()); lx = e.clientX; ly = e.clientY; lastMouse = performance.now();
@@ -2137,6 +2205,7 @@ let joyMag = 0;
     for (const t of e.changedTouches) {
       if (t.identifier === jid) setDir(t.clientX - j0[0], t.clientY - j0[1]);
       if (t.identifier === pid) p0 = [t.clientX, t.clientY];
+      { const tp = taps[t.identifier]; if (tp && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) > 12) tp[3] = true; }
       if (t.identifier === cid) { if (pid === null) { camYaw -= (t.clientX - c0[0]) * 0.007; camPitch = clamp(camPitch + (t.clientY - c0[1]) * 0.005, pitchMin(), pitchMax()); } c0 = [t.clientX, t.clientY]; lastMouse = performance.now(); }
       if (pid !== null && (t.identifier === pid || t.identifier === cid)) { const d = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); zoomBy((pinchD - d) * 0.025); pinchD = d; }
       if (wp && t.identifier === wp.id && AIM.on) {   // the thumb that holds the spell also turns the view a little; sliding well off the button is "never mind"
@@ -2150,7 +2219,7 @@ let joyMag = 0;
   const end = (e) => {
     for (const t of e.changedTouches) {
       const tp = taps[t.identifier]; delete taps[t.identifier];
-      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) < 14 && performance.now() - tp[2] < 380 && BM.on) worldTap(t.clientX, t.clientY);
+      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) < 14 && performance.now() - tp[2] < 380 && !tp[3] && pid === null && (BM.on || BP.on)) worldTap(t.clientX, t.clientY);
       if (t.identifier === jid) { jid = null; setDir(0, 0); joy.classList.remove('live'); }
       if (t.identifier === cid) { cid = pid; c0 = p0; pid = null; }
       else if (t.identifier === pid) pid = null;
@@ -2171,9 +2240,11 @@ let joyMag = 0;
 
 // ---------------- UI ----------------
 let toastT = 0;
-function toast(a, b = '') { $('toast').innerHTML = `${a}${b ? `<small>${b}</small>` : ''}`; toastT = 2.6; }
-function renderInv(bump) {
-  $('inv').innerHTML = Object.entries(ITEMS).filter(([k]) => inv[k] > 0 || ['wood', 'stone', 'seeds'].includes(k)).map(([k, [ic, nm]]) => `<span class="${k === bump ? 'bump' : ''}" title="${nm}">${ic} ${inv[k]}</span>`).join('');
+function toast(a, b = '') { $('toast').innerHTML = `${emoIc(a, 26)}${b ? `<small>${emoIc(b, 18)}</small>` : ''}`; toastT = 2.6; }
+function renderInv(bump) {   // the top bar is only a glance: what she has, one row; the whole picture is the bag
+  const max = innerHeight < 520 ? 5 : 9, own = Object.keys(ITEMS).filter((k) => inv[k] > 0);
+  const top = own.length > max ? new Set([...own].sort((a, b) => (INVT[b] || 0) - (INVT[a] || 0)).slice(0, max)) : null;   // no room for all: the ones she touched last
+  $('inv').innerHTML = (own.filter((k) => !top || top.has(k)).map((k) => `<span class="${k === bump ? 'bump' : ''}" title="${ITEMS[k][1]}">${ic(k, 18)} ${inv[k]}</span>`).join('') + (top ? `<span class="more">+${own.length - max}</span>` : '')) || `<span class="more">${TOUCH ? '🎒 раницата е празна' : 'E: раница'}</span>`;
 }
 function renderQuest() {
   const q = QUESTS[qi];
@@ -2182,7 +2253,7 @@ function renderQuest() {
   $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? 'Действие' : 'десен бутон или F'}). Тя е до къщичката в селото.`;
 }
 function renderBook() {
-  $('runes').innerHTML = Object.entries(RUNES).map(([k, r]) => `<button class="rune ${learned.has(k) ? '' : 'locked'} ${sel.includes(k) ? 'sel' : ''}" data-r="${k}" ${learned.has(k) ? '' : 'disabled'}>${learned.has(k) ? r.icon : '?'}<small>${learned.has(k) ? r.name + ' ' + GLYPH[k] : 'неизвестна'}</small></button>`).join('');
+  $('runes').innerHTML = Object.entries(RUNES).map(([k, r]) => `<button class="rune ${learned.has(k) ? '' : 'locked'} ${sel.includes(k) ? 'sel' : ''}" data-r="${k}" ${learned.has(k) ? '' : 'disabled'}>${learned.has(k) ? ic('r_' + k, 30) : '?'}<small>${learned.has(k) ? r.name + ' ' + GLYPH[k] : 'неизвестна'}</small></button>`).join('');
   $('mix').textContent = sel.length ? `Смес: ${sel.map((r) => RUNES[r].icon + ' ' + RUNES[r].name).join(' + ')}` : (learned.size ? 'Избери една или две руни.' : 'Още не знаеш руни. Потърси светещите камъни.');
   $('fcount').textContent = `${found.size}/${Object.keys(FINDS).length}`;
   $('finds').innerHTML = Object.entries(FINDS).map(([k, v]) => `<li class="${found.has(k) ? 'got' : ''}">${found.has(k) ? '✦ ' + v : '???'}</li>`).join('');
@@ -2316,16 +2387,319 @@ function updateDraw(dt) {
   addEventListener('resize', () => { if (DR.on) sizeDraw(); });
 }
 
+// ---------------- kit houses: a blueprint she places and confirms, then builds in five stages ----------------
+// Collision, floors and costs live here (numbers from kit/kit.json), so nothing in play waits for the models to load.
+const KIT = {
+  house: { name: 'Малка къща', file: 'assets/kit/house_small_full.glb', hx: 2.5, hz: 2, front: 1, door: { x: -1.25, w: 0.7 },
+    cost: [{ stone: 12, wood: 4 }, { wood: 12 }, { clay: 6, wood: 4, stone: 4 }, { wood: 6, clay: 4 }, { plank: 4, glass: 2, stone: 4 }],
+    walls: [[-2.5, 1.8, -1.8, 2, 0.2, 2.8], [-0.7, 1.8, 2.5, 2, 0.2, 2.8], [-2.5, -2, 2.5, -1.8, 0.2, 2.8], [-1.8, 1.8, -0.7, 2, 2.35, 2.8]],   // x0, z0, x1, z1, y0, y1 in house space
+    side: { E: 1, W: -1 }, last: [[-1.9, -1.85, -1.3, -1.2, 0.2, 5]], sock: { E: [4, 0], W: [-4, 2] } },   // sock: where an extension sits (x) and its extra quarter turns
+  ext: { name: 'Пристройка', file: 'assets/kit/ext_small_full.glb', hx: 1.5, hz: 1.5, front: 0,
+    cost: [{ stone: 6, wood: 2 }, { wood: 7 }, { clay: 4, wood: 2 }, { wood: 3, clay: 3 }, { plank: 2, glass: 1 }],
+    walls: [[-1.5, 1.3, 1.5, 1.5, 0.2, 2.8], [-1.5, -1.5, 1.5, -1.3, 0.2, 2.8], [1.3, -1.5, 1.5, 1.5, 0.2, 2.8]] },
+};
+const KCOL = { kit_stone: 0xaaaeb8, kit_plank: 0xb17949, kit_timber: 0x8a5634, kit_plaster: 0xf1e3c6, kit_roof: 0x6f8fe0, kit_glass: 0x8fd0f0, kit_iron: 0x3d3a44, kit_shutter: 0x4a6bb0 };
+const STAGE = ['', 'Основи', 'Греди', 'Стени', 'Покрив', 'Довършване'];
+const QC = [1, 0, -1, 0], QS = [0, 1, 0, -1];   // cos and sin of the quarter turns a house may have
+const sW = (s, lx, lz) => [s.x + lx * QC[s.rot] + lz * QS[s.rot], s.z - lx * QS[s.rot] + lz * QC[s.rot]];
+const sL = (s, wx, wz) => { const dx = wx - s.x, dz = wz - s.z; return [dx * QC[s.rot] - dz * QS[s.rot], dx * QS[s.rot] + dz * QC[s.rot]]; };
+const siteById = (id) => SITES.find((s) => s.id === id) || null;
+const siteKids = (s) => SITES.filter((o) => o.parent === s.id);
+const siteReady = (s) => s.stage < 5 && Object.entries(KIT[s.kind].cost[s.stage]).every(([k, n]) => (s.got[k] | 0) >= n);
+function siteRect(s) { const K = KIT[s.kind], a = sW(s, -K.hx, -K.hz), b = sW(s, K.hx, K.hz + K.front); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; }
+function siteGround(s, x, z) {   // what she can stand on at a site: the floor slab, the stone step, the entry stairs
+  const K = KIT[s.kind], [lx, lz] = sL(s, x, z);
+  if (Math.abs(lx) <= K.hx && Math.abs(lz) <= K.hz) return s.y + 0.2;
+  if (s.kind !== 'house' || lz <= K.hz) return null;
+  if (s.ramp && lz - K.hz < s.ramp.len && Math.abs(lx - K.door.x) < 0.7) return s.y + 0.2 - s.ramp.drop * (lz - K.hz) / s.ramp.len;
+  return lz < K.hz + 0.5 && Math.abs(lx - K.door.x) < K.door.w ? s.y + 0.1 : null;
+}
+function siteFloorAt(x, z) { for (const s of SITES) if (s.stage > 0) { const K = KIT[s.kind], [lx, lz] = sL(s, x, z); if (Math.abs(lx) <= K.hx && Math.abs(lz) <= K.hz) return s.y + 0.2; } return null; }
+function siteInterior(x, z) { for (const s of SITES) if (s.stage >= 5) { const K = KIT[s.kind], [lx, lz] = sL(s, x, z); if (Math.abs(lx) <= K.hx - 0.65 && Math.abs(lz) <= K.hz - 0.65) return s; } return null; }
+function siteBlocks(x, z, obj) {   // loose pieces keep clear of a kit house; only furniture goes in, and only once the house is finished
+  for (const s of SITES) {
+    const K = KIT[s.kind], [lx, lz] = sL(s, x, z);
+    if (Math.abs(lx) >= K.hx + 1 || lz <= -K.hz - 1 || lz >= K.hz + K.front + 1) continue;
+    if (obj && siteInterior(x, z)) return '';
+    return s.stage >= 5 ? (obj ? 'твърде близо до стената на къщата' : 'тук е къщата ти: вътре слагай само мебели') : 'тук се строи къща';
+  }
+  return '';
+}
+function siteCheck(kind, x, z, rot, par) {   // where the floor would sit, and '' or the one reason the blueprint may not stand here
+  const K = KIT[kind], s = { x, z, rot }; let lo = 1e9, hi = -1e9;
+  for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) { const [wx, wz] = sW(s, a * K.hx, b * K.hz), h = terrainH(wx, wz); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  const y = par ? par.y : Math.round(hi * 100) / 100, R = (why) => ({ y, why });   // on the highest ground under it: the plinth hides the slope
+  if (Math.hypot(x, z) > 104) return R('твърде близо до края на долината');
+  if (Math.hypot(x - P.pos.x, z - P.pos.z) > 32) return R('твърде далече е: ела по-близо');
+  if (lo < WATER + 0.15) return R('във водата не може');
+  if (par ? lo < y - 1.3 : hi - lo > 1.0) return R('тук е твърде стръмно');
+  if (par && hi > y + 0.2) return R('земята тук е по-висока от пода на къщата');
+  if (!par && K.door) { const [dx, dz] = sW(s, K.door.x, K.hz + 1.3); if (y + 0.2 - terrainH(dx, dz) > 1.7) return R('пред входа е твърде стръмно: завърти къщата'); }
+  const inRect = (wx, wz, m) => { const [lx, lz] = sL(s, wx, wz); return Math.abs(lx) < K.hx + m && lz > -K.hz - m && lz < K.hz + K.front + m; };
+  if (near(x, z, 5, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock') && inRect(n.x, n.z, 0.25 + (n.r || 0.3))).length) return R('пречи дърво, камък или нещо от селото');
+  for (const p of pieces) if (Math.abs(p.x - x) < 6 && Math.abs(p.z - z) < 6 && inRect(p.x, p.z, p.key ? 0.3 : 1) && !siteInterior(p.x, p.z)) return R(p.mine ? 'пречи нещо, което вече си построила' : 'твърде близо до селото');
+  const A = siteRect({ kind, x, z, rot });
+  for (const o of SITES) { const B = siteRect(o), m = o === par ? -0.05 : 0.3; if (A[0] < B[2] + m && A[2] > B[0] - m && A[1] < B[3] + m && A[3] > B[1] - m) return R('пречи друг строеж'); }
+  return R('');
+}
+function extSockets() {   // free sides of her houses where an extension can still go
+  const out = [];
+  for (const par of SITES) if (par.kind === 'house') for (const [sk, [lx, q]] of Object.entries(KIT.house.sock)) {
+    if (SITES.some((o) => o.parent === par.id && o.socket === sk)) continue;
+    const [x, z] = sW(par, lx, 0); out.push({ par, sk, x, z, rot: (par.rot + q) % 4 });
+  }
+  return out;
+}
+
+// models: two small GLBs, fetched the first time a blueprint is shown or a saved site exists
+const KITM = {};
+function loadKit(kind) {
+  const k = KITM[kind] || (KITM[kind] = {});
+  if (!k.p) k.p = new Promise((res) => { try { loader.load(KIT[kind].file, (g) => { k.scene = g.scene; res(g.scene); }, undefined, (e) => { console.warn('kit model', kind, e); k.failed = true; res(null); }); } catch (e) { console.warn(e); k.failed = true; res(null); } });
+  return k.p;
+}
+function siteMat(s, name) {   // the game's toon look in the kit's colours; one set per house so each can be cut open on its own
+  return s.mats[name] || (s.mats[name] = clouds(new THREE.MeshToonMaterial({ color: KCOL[name] ?? 0xd8c8a8, gradientMap: grad, side: THREE.FrontSide, clippingPlanes: [s.plane], ...(name === 'kit_glass' ? { emissive: 0x24405a, emissiveIntensity: 0.4 } : {}) })));
+}
+function siteFallback(s) {   // the models did not arrive: plain slabs from the collision numbers, so the house still stands and works
+  const K = KIT[s.kind], g = new THREE.Group(), part = (st) => { const p = new THREE.Group(); p.userData.kit_stage = st; g.add(p); return p; };
+  const slab = (b, m, p) => box(b[2] - b[0], b[5] - b[4], b[3] - b[1], (b[0] + b[2]) / 2, (b[4] + b[5]) / 2, (b[1] + b[3]) / 2, m, p);
+  slab([-K.hx, -K.hz, K.hx, K.hz, -0.5, 0.2], siteMat(s, 'kit_stone'), part(1));
+  const w = part(3); for (const b of K.walls) slab(b, siteMat(s, 'kit_plaster'), w);
+  const r = part(4); for (const sg of [-1, 1]) { const o = box(K.hx * 2 + 0.5, 0.16, K.hz * 1.36, 0, 2.8 + K.hz * 0.4, sg * K.hz * 0.5, siteMat(s, 'kit_roof'), r); o.rotation.x = sg * 0.675; }
+  return g;
+}
+function siteModel(s) {
+  const k = KITM[s.kind]; if (s.model || !k || (!k.scene && !k.failed)) return;
+  let m;
+  if (k.scene) { m = k.scene.clone(true); m.traverse((o) => { if (o.isMesh) { o.material = siteMat(s, o.material.name); o.castShadow = true; o.receiveShadow = true; } }); }
+  else m = siteFallback(s);
+  renderer.localClippingEnabled = true;
+  s.model = m; s.g.add(m); s.leaf = m.getObjectByName('house_small_s5_door_leaf') || null;
+}
+function siteBoxes(s) {   // walls from stage 3 (the doorways stay open), the chimney when finished, and the plinth as a wall from below
+  const K = KIT[s.kind], L = [];
+  if (s.stage > 0) L.push([-K.hx, -K.hz, K.hx, K.hz, -3, -0.3]);
+  if (s.stage >= 3) {
+    L.push(...K.walls);
+    for (const [sk, sg] of Object.entries(K.side || {})) {
+      const a = sg > 0 ? 2.3 : -2.5, b = a + 0.2;
+      if (SITES.some((o) => o.parent === s.id && o.socket === sk)) L.push([a, -2, b, -0.55, 0.2, 2.8], [a, 0.55, b, 2, 0.2, 2.8], [a, -0.55, b, 0.55, 2.35, 2.8]); else L.push([a, -2, b, 2, 0.2, 2.8]);
+    }
+  }
+  if (s.stage >= 5 && K.last) L.push(...K.last);
+  s.boxes = L.map(([x0, z0, x1, z1, y0, y1]) => { const a = sW(s, x0, z0), b = sW(s, x1, z1); return new THREE.Box3(new V3(Math.min(a[0], b[0]), s.y + y0, Math.min(a[1], b[1])), new V3(Math.max(a[0], b[0]), s.y + y1, Math.max(a[1], b[1]))); });
+}
+function siteClear(s) {   // nothing grows through the floor: plants and loose things under the house are gone for good
+  const K = KIT[s.kind], inR = (wx, wz) => { const [lx, lz] = sL(s, wx, wz); return Math.abs(lx) < K.hx + 0.25 && Math.abs(lz) < K.hz + 0.25; };
+  for (const n of near(s.x, s.z, 5, (n) => !n.removed && inR(n.x, n.z))) {
+    if (n.type === 'tree' || n.type === 'rock') { n.dead = true; n.fall = 0; n.removed = true; n.respawn = 0; unindex(n); if (n.type === 'tree') { setTree(n); hide(stumps, n.i); } else setRock(n); continue; }
+    if (n.solid) continue;
+    if (n.type === 'flower') { n.dead = true; setFlower(n); } else if (n.type === 'ground') { n.dead = true; setGround(n); } else if (n.type === 'bush') { n.dead = true; hide(bushM, n.i); hide(berriesM, n.i); } else if (n.type === 'tree' && n.dead) hide(stumps, n.i); else continue;
+    n.removed = true; n.respawn = 0; unindex(n);
+  }
+  try { const m4 = new THREE.Matrix4(); for (let k = 0; k < tufts.count; k++) { tufts.getMatrixAt(k, m4); if (inR(m4.elements[12], m4.elements[14])) hide(tufts, k); } } catch (e) { /* grass is decoration */ }
+}
+function siteBuild(s) {   // everything a site shows and blocks, from its saved numbers alone
+  if (!s.g) {
+    s.g = new THREE.Group(); s.g.position.set(s.x, s.y, s.z); s.g.rotation.y = s.rot * Math.PI / 2; scene.add(s.g);
+    s.plane = new THREE.Plane(new V3(0, -1, 0), s.y + 9); s.mats = {}; s.cut = 9; s.shown = s.stage; s.anim = 0; s.swing = 0;
+    siteClear(s);
+  }
+  const K = KIT[s.kind];
+  if (s.shown === 0 && !s.pegs) {   // pegs and a rope around the plot, two taller poles where the door will be
+    const g = s.pegs = new THREE.Group(), dy = (lx, lz) => { const [wx, wz] = sW(s, lx, lz); return terrainH(wx, wz) - s.y; };
+    for (const [lx, lz] of [[-K.hx, -K.hz], [K.hx, -K.hz], [K.hx, K.hz], [-K.hx, K.hz]]) { const b = dy(lx, lz); box(0.1, 0.75 - b, 0.1, lx, (0.75 + b) / 2, lz, DARK, g); }
+    for (const [lx, lz, w, d] of [[0, -K.hz, K.hx * 2, 0.04], [0, K.hz, K.hx * 2, 0.04], [-K.hx, 0, 0.04, K.hz * 2], [K.hx, 0, 0.04, K.hz * 2]]) box(w, 0.04, d, lx, 0.62, lz, M.rope, g);
+    if (K.door) for (const sg of [-1, 1]) { const lx = K.door.x + sg * 0.6, b = dy(lx, K.hz); box(0.12, 1.5 - b, 0.12, lx, (1.5 + b) / 2, K.hz, WOOD, g); }
+    if (K.door) box(1.32, 0.12, 0.08, K.door.x, 1.42, K.hz, WOOD, g);
+    g.traverse((o) => { o.castShadow = false; }); s.g.add(g);
+  }
+  if (s.shown > 0 && s.pegs) { s.g.remove(s.pegs); s.pegs = null; }
+  if (s.shown > 0 && !s.under) {   // a stone skirt below the plinth, and stairs when the ground falls away in front of the door
+    const g = s.under = new THREE.Group(); box(K.hx * 2 - 0.08, 1.4, K.hz * 2 - 0.08, 0, -1.15, 0, STONE, g).castShadow = false;
+    if (s.ramp) { const n = s.ramp.n, drop = s.ramp.drop; for (let k = 1; k <= n; k++) { const top = 0.2 - k * drop / (n + 1), bot = 0.2 - drop - 0.5; tbox(1.4, top - bot, 0.4, K.door.x, (top + bot) / 2, K.hz + 0.3 + k * 0.4, M.brick, g); } }
+    s.g.add(g);
+  }
+  siteModel(s);
+  if (s.model) for (const c of s.model.children) {
+    const st = c.userData.kit_stage, v = /_wall_([EW])_(solid|doorway)$/.exec(c.name);
+    c.visible = st !== undefined && st <= s.shown && (!v || (v[2] === 'doorway') === SITES.some((o) => o.parent === s.id && o.socket === v[1]));
+  }
+  siteBoxes(s);
+}
+function siteRamp(s) {   // the kit has one stone step; where the ground in front of the door is lower, stairs lead down to it
+  s.ramp = null; if (s.kind !== 'house') return;
+  const K = KIT.house, at = (d) => { const [wx, wz] = sW(s, K.door.x, K.hz + d); return s.y + 0.2 - terrainH(wx, wz); };
+  let drop = at(1.3); if (drop < 0.45) return;
+  let n = Math.min(8, Math.ceil(drop / 0.22)), len = 0.7 + n * 0.4; drop = Math.max(drop, at(len)); n = Math.min(8, Math.ceil(drop / 0.22)); len = 0.7 + n * 0.4;
+  s.ramp = { n, len, drop };
+}
+function addSite(o) { const s = { id: o.id, kind: o.kind, x: o.x, z: o.z, y: o.y, rot: o.rot, stage: o.stage, got: o.got, parent: o.parent ?? null, socket: o.socket ?? null }; SITES.push(s); siteRamp(s); siteBuild(s); const par = siteById(s.parent); if (par) siteBuild(par);
+  loadKit(s.kind).then(() => { if (SITES.includes(s)) siteBuild(s); }); return s; }
+const saveSites = () => SITES.map((s) => ({ id: s.id, kind: s.kind, x: s.x, z: s.z, y: s.y, rot: s.rot, stage: s.stage, got: s.got, parent: s.parent, socket: s.socket }));
+function loadSites(list) {   // an old save has no sites; a damaged entry is skipped, never a reason to lose the rest
+  if (!Array.isArray(list)) return;
+  for (const o of list) {
+    if (!o || !KIT[o.kind] || ![o.x, o.z, o.y].every(Number.isFinite) || SITES.some((s) => s.id === o.id)) continue;
+    const stage = clamp(o.stage | 0, 0, 5), got = {};
+    if (stage < 5) for (const [k, n] of Object.entries(KIT[o.kind].cost[stage])) { const v = Math.min(n, Math.max(0, (o.got && o.got[k]) | 0)); if (v) got[k] = v; }
+    addSite({ id: o.id, kind: o.kind, x: o.x, z: o.z, y: o.y, rot: ((o.rot | 0) % 4 + 4) % 4, stage, got, parent: o.parent, socket: o.socket });
+  }
+}
+
+// blueprint mode: a real-size ghost she moves, turns and then confirms with its own button; no touch on the world ever places it
+const BP = { on: false, kind: 'house', rot: 0, pt: null, pin: false, hold: false, ghost: null, arrow: null, ok: false, why: '', x: 0, z: 0, y: 0, r: 0, par: null, sk: null, txt: '' };
+const BPM = new THREE.MeshBasicMaterial({ color: 0x8fff8a, transparent: true, opacity: 0.32, depthWrite: false });
+const BPL = new THREE.LineBasicMaterial({ color: 0x8fff8a, transparent: true, depthTest: false });
+const BPD = new THREE.MeshBasicMaterial({ color: 0xffd65a, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+function bpGhost() {
+  if (BP.ghost) scene.remove(BP.ghost);
+  const K = KIT[BP.kind], g = BP.ghost = new THREE.Group(); BP.arrow = null;
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(K.hx * 2, 2.8, K.hz * 2)), BPL); e.position.y = 1.4; e.renderOrder = 9; g.add(e);
+  if (KITM[BP.kind]?.scene) {
+    const m = KITM[BP.kind].scene.clone(true);
+    m.traverse((o) => { if (o.isMesh) { o.material = BPM; o.castShadow = false; o.receiveShadow = false; } });
+    for (const c of m.children) if (/_doorway$/.test(c.name)) c.visible = false;
+    g.add(m);
+  } else { const b = new THREE.Mesh(new THREE.BoxGeometry(K.hx * 2, 2.8, K.hz * 2), BPM); b.position.y = 1.4; g.add(b); }
+  if (K.door) {   // the entrance: a bright door frame and an arrow on the ground walking into it
+    const d = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.15, 0.3), BPD); d.position.set(K.door.x, 0.2 + 1.075, K.hz - 0.1); d.renderOrder = 10; g.add(d);
+    const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(0.6, 0); sh.lineTo(0.24, 0); sh.lineTo(0.24, -1.1); sh.lineTo(-0.24, -1.1); sh.lineTo(-0.24, 0); sh.lineTo(-0.6, 0); sh.closePath();
+    const a = BP.arrow = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), BPD); a.position.set(K.door.x, 0.35, K.hz + 1.5); a.renderOrder = 10; g.add(a);   // shape +y lies along -z: the tip points at the door
+  } else { const d = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.15, 1.1), BPD); d.position.set(-K.hx, 0.2 + 1.075, 0); d.renderOrder = 10; g.add(d); }
+  scene.add(g);
+}
+function startBlueprint(kind, at) {   // at: {x, z, rot} pins the spot (tests); in play the spot follows her aim
+  if (!KIT[kind] || P.state !== 'play') return false;
+  if (kind === 'ext' && !extSockets().length) { toast('Първо ти трябва къща', 'пристройката се долепя до Малката къща'); SFX.play('no'); return false; }
+  if (BM.on) setBuild(false); closeOthers(); openBook(false); if (DR.on) openDraw(false); aimOff(); if (AUTO.on) setAuto(false);
+  Object.assign(BP, { on: true, kind, rot: at ? ((at.rot | 0) % 4 + 4) % 4 : BP.rot, pt: at ? { x: at.x, z: at.z } : null, pin: !!at, hold: false, why: '', ok: false, txt: '' });
+  ptr.ok = false; document.body.classList.add('blueprint'); $('bp')?.classList.add('on');
+  bpGhost(); if (!KITM[kind]?.scene) loadKit(kind).then((sc) => { if (sc && BP.on && BP.kind === kind) bpGhost(); });
+  updateBlueprint(); SFX.play('ui');
+  toast(`Чертеж: ${KIT[kind].name}`, kind === 'ext' ? 'погледни към страната на къщата, после „Потвърди мястото“' : TOUCH ? 'докосни земята, завърти, после „Потвърди мястото“' : 'посочи мястото и кликни, за да го заковеш · R: завърти · Enter: потвърди');
+  return true;
+}
+function endBlueprint() { if (!BP.on) return; BP.on = false; BP.pt = null; BP.pin = false; if (BP.ghost) { scene.remove(BP.ghost); BP.ghost = null; } document.body.classList.remove('blueprint'); $('bp')?.classList.remove('on'); }
+function rotBlueprint() { if (!BP.on) return; if (BP.kind === 'ext') BP.alt = (BP.alt | 0) + 1; else BP.rot = (BP.rot + 1) % 4; SFX.play('ui'); updateBlueprint(); }   // an extension has no free turn: it goes to the next side of the house
+function updateBlueprint() {
+  if (!BP.on || !BP.ghost) return;
+  if (!BP.pin && !BP.hold && !TOUCH && P.state === 'play' && (PL.on || ptr.mx >= 0)) { const r = PL.on ? pickWorld(innerWidth / 2, innerHeight / 2) : pickWorld(ptr.mx, ptr.my); if (r) BP.pt = { x: r.p.x, z: r.p.z }; }
+  const f = fwdOf(P.yaw), a = BP.pt || { x: P.pos.x + f.x * 6, z: P.pos.z + f.z * 6 };
+  let x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2, rot = BP.rot, par = null, sk = null;
+  if (BP.kind === 'ext') {   // it jumps to the nearest free side of a house she looks at
+    const L = extSockets().sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z)), c = L[(BP.alt | 0) % Math.max(1, L.length)];
+    if (!c) { endBlueprint(); return; }
+    ({ x, z, rot, par, sk } = c);
+  }
+  const c = siteCheck(BP.kind, x, z, rot, par);
+  Object.assign(BP, { x, z, y: c.y, r: rot, par, sk, why: c.why, ok: !c.why });
+  BP.ghost.position.set(x, c.y, z); BP.ghost.rotation.y = rot * Math.PI / 2;
+  const col = BP.ok ? 0x8fff8a : 0xff5a5a; BPM.color.set(col); BPL.color.set(col); BPM.opacity = (BP.ok ? 0.3 : 0.42) + Math.sin(clock * 5) * 0.06;
+  if (BP.arrow) BP.arrow.position.z = KIT[BP.kind].hz + 1.5 + Math.sin(clock * 4) * 0.22;
+  const txt = BP.why ? `✕ ${BP.why}` : BP.kind === 'ext' ? 'Жълтото е вратата към къщата' : 'Стрелката сочи входа';
+  if (txt !== BP.txt && $('bpt')) { BP.txt = txt; $('bpt').textContent = txt; $('bpt').className = BP.why ? 'no' : ''; $('bp').querySelector('[data-a=ok]').disabled = !BP.ok; }
+}
+let siteN = 0;
+function confirmSite() {   // the only way a blueprint becomes a site; the place is checked again here, and leaving the mode makes a second press do nothing
+  if (!BP.on) return null;
+  updateBlueprint(); if (!BP.on) return null;
+  if (!BP.ok) { toast('Тук не може', BP.why); SFX.play('no'); return null; }
+  const id = Math.max(siteN, ...SITES.map((s) => s.id | 0)) + 1; siteN = id;
+  const s = addSite({ id, kind: BP.kind, x: BP.x, z: BP.z, y: BP.y, rot: BP.r, stage: 0, got: {}, parent: BP.par ? BP.par.id : null, socket: BP.sk });
+  endBlueprint(); save(); SFX.play('place'); burst(new V3(s.x, s.y + 0.6, s.z), [0xffd65a, 0xffffff], 16, { up: 2, life: 0.8 });
+  toast('Мястото е отбелязано', `донеси материали при колчетата и натисни „${TOUCH ? 'Действие' : 'F'}“`);
+  return s;
+}
+$('bp')?.addEventListener('mousedown', (e) => e.preventDefault());   // no focus on a button: Enter must only confirm
+$('bp')?.addEventListener('click', (e) => { const a = e.target.closest('button')?.dataset.a; if (a === 'rot') rotBlueprint(); else if (a === 'ok') confirmSite(); else if (a === 'no') { endBlueprint(); SFX.play('ui'); } });
+
+// the site: carry materials in, then build the stage. Every count comes from the saved numbers and each change is saved in the same call.
+const SITE = { cur: null, room: null };
+function deliver(s) {   // moves what she carries and the stage still needs; a second call finds nothing left to move
+  if (!s || s.stage >= 5 || s.anim > 0) return 0;
+  let moved = 0;
+  for (const [k, n] of Object.entries(KIT[s.kind].cost[s.stage])) { const m = Math.min(inv[k] | 0, n - (s.got[k] | 0)); if (m > 0) { give(k, -m); s.got[k] = (s.got[k] | 0) + m; moved += m; } }
+  if (moved) { save(); SFX.play('place'); burst(new V3(s.x, s.y + 0.8, s.z), [0xd59a62, 0xaaaeb8], 8, { up: 2, life: 0.5 }); }
+  return moved;
+}
+function buildStage(s, now) {   // the stage counts as built, and is saved, before the hammering starts: a repeat or a reload cannot build or charge twice
+  if (!s || s.stage >= 5 || s.anim > 0 || !siteReady(s)) return false;
+  s.stage++; s.got = {}; s.anim = now ? 0.001 : 1.6; s.tick = 0; save(); siteBoxes(s);
+  if (SITE.cur === s) openSite(null);
+  return true;
+}
+function removeSite(s) {   // only a marked plot can be taken back; what was carried in returns to the bag
+  if (!s || s.stage > 0 || siteKids(s).length) return false;
+  for (const [k, n] of Object.entries(s.got)) give(k, n | 0);
+  scene.remove(s.g); for (const m of Object.values(s.mats)) m.dispose(); SITES.splice(SITES.indexOf(s), 1);
+  const par = siteById(s.parent); if (par) siteBuild(par);
+  if (SITE.cur === s) openSite(null); save(); SFX.play('remove'); return true;
+}
+function renderSite() {
+  const s = SITE.cur; if (!s || !$('site')) return;
+  if (s.stage >= 5 || !SITES.includes(s)) { openSite(null); return; }
+  const K = KIT[s.kind], need = K.cost[s.stage], n = s.stage + 1, ready = siteReady(s), can = Object.entries(need).some(([k, v]) => inv[k] > 0 && (s.got[k] | 0) < v);
+  $('sitet').textContent = `${K.name} · етап ${n} от 5: ${STAGE[n]}`;
+  $('siteb').innerHTML = `<div class="sdots">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= s.stage ? 'on' : k === n ? 'cur' : ''}">${STAGE[k]}</i>`).join('')}</div><ul id="sitel">`
+    + Object.entries(need).map(([k, v]) => { const g = s.got[k] | 0; return `<li class="${g >= v ? 'ok' : ''}">${ic(k, 30)}<div><b>${Cap(ITEMS[k][1])}</b><small>внесено ${g} от ${v}${g >= v ? ' ✓' : ` · носиш ${Math.min(inv[k], 999)}`}</small></div></li>`; }).join('')
+    + `</ul><div class="sbtn">${ready ? '<button class="btn" data-a="build">🔨 Построй етапа</button>' : `<button class="btn" data-a="give"${can ? '' : ' disabled'}>Внеси</button>`}${s.stage === 0 && !siteKids(s).length ? '<button class="btn alt" data-a="del">Махни чертежа</button>' : ''}</div>`
+    + (ready || can ? '' : '<p class="sub">Нямаш от нужното в раницата. Донеси го и ела пак.</p>');
+}
+function openSite(s) {
+  if (!$('site')) return;
+  if (s) { closeOthers('site'); if (BM.on) setBuild(false); if (BP.on) endBlueprint(); aimOff(); }
+  SITE.cur = s || null; $('site').classList.toggle('on', !!s); if (s) { renderSite(); SFX.play('ui'); }
+}
+$('siteclose')?.addEventListener('click', () => openSite(null));
+$('siteb')?.addEventListener('click', (e) => {
+  const a = e.target.closest('button')?.dataset.a, s = SITE.cur; if (!a || !s) return;
+  if (a === 'give') { if (deliver(s)) renderSite(); else SFX.play('no'); }
+  else if (a === 'build') { if (!buildStage(s)) SFX.play('no'); }
+  else if (a === 'del') { if (removeSite(s)) toast('Чертежът е махнат', 'внесеното се върна в раницата'); }
+});
+function siteConsider(consider) {   // an unfinished site answers the use action from anywhere along its edge
+  for (const s of SITES) {
+    if (s.stage >= 5 || s.anim > 0 || Math.abs(s.x - P.pos.x) > 8 || Math.abs(s.z - P.pos.z) > 8) continue;
+    const K = KIT[s.kind], [lx, lz] = sL(s, P.pos.x, P.pos.z), [wx, wz] = sW(s, clamp(lx, -K.hx, K.hx), clamp(lz, -K.hz, K.hz));
+    consider(s, wx, wz, 2.2, `Строеж: ${K.name} (${STAGE[s.stage + 1].toLowerCase()})`, () => openSite(s));
+  }
+}
+const siteIn = (s) => { const K = KIT[s.kind], [lx, lz] = sL(s, P.pos.x, P.pos.z); return Math.abs(lx) < K.hx && Math.abs(lz) < K.hz && P.pos.y > s.y - 0.4 && P.pos.y < s.y + 2.7; };
+function updateSites(dt) {
+  if (!SITES.length) return;
+  if (SITE.cur && Math.hypot(SITE.cur.x - P.pos.x, SITE.cur.z - P.pos.z) > 9) openSite(null);
+  const inRoot = new Set(); let room = null;
+  for (const s of SITES) if (s.stage >= 3 && siteIn(s)) { inRoot.add(s.parent ?? s.id); room = s; }
+  for (const s of SITES) {
+    if (s.anim > 0) {   // hammering and dust, then the new stage stands
+      s.anim -= dt; s.tick -= dt; const K = KIT[s.kind];
+      if (s.tick <= 0 && s.anim > 0) { s.tick = 0.3; SFX.play('chop'); const [wx, wz] = sW(s, (rnd() - 0.5) * K.hx * 2, (rnd() - 0.5) * K.hz * 2); burst(new V3(wx, s.y + 0.4 + rnd() * 1.6, wz), [0xe6dcc8, 0xffffff, 0xd59a62], 9, { up: 1.5, life: 0.7 }); shake(0.04, s); }
+      if (s.anim <= 0) {
+        s.anim = 0; s.shown = s.stage; siteBuild(s); SFX.play(s.stage >= 5 ? 'quest' : 'place'); burst(new V3(s.x, s.y + 1.5, s.z), [0xffd65a, 0xffffff], 22, { up: 3, life: 0.9 });
+        if (s.stage >= 5) toast(`${K.name}: готово!`, s.kind === 'house' ? 'влез през вратата и подреди с мебели от „Строй“' : 'стаята е свързана с къщата'); else toast(`Готово: ${STAGE[s.stage].toLowerCase()}`, `следва ${STAGE[s.stage + 1].toLowerCase()} · етап ${s.stage + 1} от 5`);
+        if (BM.on) renderBuild();
+      }
+    }
+    const want = inRoot.has(s.parent ?? s.id) && CAM.mode !== 'first' ? 1.25 : 9;   // she is inside: the house is cut at table height, a dollhouse view
+    if (Math.abs(s.cut - want) > 0.01) { s.cut = lerp(s.cut, want, Math.min(1, 7 * dt)); s.plane.constant = s.y + s.cut; }
+    if (s.leaf) { const [dx, dz] = sW(s, KIT.house.door.x, KIT.house.hz), open = s.shown >= 5 && Math.hypot(dx - P.pos.x, dz - P.pos.z) < 2.4 ? 1 : 0; if (Math.abs(s.swing - open) > 0.005) { s.swing = lerp(s.swing, open, Math.min(1, 6 * dt)); s.leaf.rotation.y = -1.75 * s.swing; } }
+  }
+  SITE.room = room;
+}
 // build mode
-const BM = { on: false, type: 'floor', rot: 0, ghost: null, ok: false, target: null };
+const BM = { on: false, type: 'floor', rot: 0, ghost: null, ok: false, target: null, why: '', aim: null, aimT: 0 };
 function renderBuild() {
-  $('build').innerHTML = Object.entries(PIECES).filter(([k]) => !CRAFT.locked(k)).map(([k, p]) => `<button data-p="${k}" class="${BM.type === k ? 'sel' : ''} ${has(p.cost) ? '' : 'no'}">${p.name}<small>${costText(p.cost)}</small></button>`).join('')
+  $('build').innerHTML = Object.entries(PIECES).filter(([k]) => !CRAFT.locked(k)).map(([k, p]) => `<button data-p="${k}" class="${BM.type === k ? 'sel' : ''} ${has(p.cost) ? '' : 'no'}">${icon('b_' + k, 18)}${p.name}<small>${costHTML(p.cost, 13)}</small></button>`).join('')
+    + `<span class="bsep">Чертежи</span><button data-bp="house">🏠 ${KIT.house.name}<small>на етапи</small></button>${extSockets().length ? `<button data-bp="ext">🏡 ${KIT.ext.name}<small>до къщата</small></button>` : ''}`
     + `<button data-a="rot">↻ Завърти</button><button data-a="del">✕ Махни</button><button data-a="done">Готово</button>`;
 }
 $('build').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   SFX.play('ui');
-  if (b.dataset.p) { BM.type = b.dataset.p; makeGhost(); renderBuild(); }
+  if (b.dataset.bp) { startBlueprint(b.dataset.bp); return; }
+  if (b.dataset.p) { BM.type = b.dataset.p; BM.aim = null; makeGhost(); renderBuild(); }
   else if (b.dataset.a === 'rot') BM.rot = (BM.rot + 1) % 4;
   else if (b.dataset.a === 'del') removeAtTarget();
   else if (b.dataset.a === 'done') setBuild(false);
@@ -2336,86 +2710,119 @@ function makeGhost() {
   const g = new THREE.Group(); buildMesh(BM.type, g); g.traverse((o) => { if (o.isMesh) { o.material = GHOST; o.castShadow = false; } }); scene.add(g); BM.ghost = g;
 }
 function setBuild(on) {
-  BM.on = on; ptr.ok = false; $('build').classList.toggle('on', on); document.body.classList.toggle('building', on);
+  if (on && BP.on) endBlueprint(); BM.on = on; ptr.ok = false; BM.aim = null; BM.why = ''; $('build').classList.toggle('on', on); document.body.classList.toggle('building', on);
   const big = document.querySelector('.tb.big'), bb = document.querySelector('.tb[data-k=KeyB]');
   if (big) big.textContent = on ? 'Сложи' : 'Действие'; if (bb) bb.textContent = on ? 'Готово' : 'Строй';
   cellMark.visible = edgeMark.visible = false;
-  if (on) { renderBuild(); makeGhost(); aimOff(); toast('Строене', TOUCH ? 'докосни земята, където искаш да строиш' : 'посочи и кликни · колелце: какво да строиш'); }
+  if (on) { renderBuild(); makeGhost(); aimOff(); toast('Строене', TOUCH ? 'докосни мястото: първо се показва, второто докосване слага' : 'посочи и кликни · колелце: какво да строиш'); }
   else if (BM.ghost) { scene.remove(BM.ghost); BM.ghost = null; }
   SFX.play('ui');
 }
+const OBJR = [0, 1, 4, 5];   // R walks an object through four facings
 function buildTarget() {
-  const reach = PIECES[BM.type].edge ? 1.3 : BM.type === 'roof' ? 0.6 : 2.4;   // walls go on the edge she faces, a roof over her head, the rest one step ahead
+  const P0 = PIECES[BM.type], reach = P0.edge ? 1.3 : BM.type === 'roof' ? 0.6 : 2.4;   // walls go on the edge she faces, a roof over her head, the rest one step ahead
   const f = fwdOf(P.yaw);
   let tx = P.pos.x + f.x * reach, tz = P.pos.z + f.z * reach;
   if (ptrValid(16)) { tx = ptr.p.x; tz = ptr.p.z; }
-  const i = Math.round(tx / CELL), j = Math.round(tz / CELL);
-  let r = 0;
-  if (PIECES[BM.type].edge) {   // the edge of the cell nearest to the spot she looks at, turned with R
-    const dx = tx - i * CELL, dz = tz - j * CELL;
-    r = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 0 : 2);
-    r = (r + BM.rot) % 4;
-  } else r = BM.rot;
-  return { i, j, r, tx, tz };
+  const q = LAYER[BM.type] === 'obj' && siteInterior(tx, tz) ? 0.5 : CELL, i = Math.round(tx / q) * q / CELL, j = Math.round(tz / q) * q / CELL, dx = tx - i * CELL, dz = tz - j * CELL;
+  const er = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 0 : 2);   // the edge of the cell nearest to the spot she points at; R never moves it
+  const r = P0.edge ? er : LAYER[BM.type] === 'obj' ? OBJR[BM.rot % 4] : BM.rot % 2;
+  return { i, j, r, er, tx, tz, k: `${BM.type}|${i}|${j}|${P0.edge ? er : ''}` };
 }
-function canPlace(t) {
-  const P0 = PIECES[BM.type];
-  if (Math.hypot(t.i * CELL, t.j * CELL) < 0.1 && false) return false;
-  if (P0.edge) { const e = edgePos(t.i, t.j, t.r); if (pieces.some((p) => p.key === e.key)) return false; if (terrainH(e.x, e.z) < WATER + 0.2) return false; }
-  else {
-    if (pieces.some((p) => p.i === t.i && p.j === t.j && LAYER[p.type] === LAYER[BM.type] && !PIECES[p.type].edge)) return false;
-    if (BM.type !== 'roof' && BM.type !== 'path' && terrainH(t.i * CELL, t.j * CELL) < WATER + 0.2) return false;
-    if (LAYER[BM.type] !== 'roof' && near(t.i * CELL, t.j * CELL, 1.2, (n) => n.solid && !n.dead).length) return false;
+function whyNot(t) {   // '' when the selected piece may stand on the target, else one short line that says why not
+  const type = BM.type, P0 = PIECES[type], x = t.i * CELL, z = t.j * CELL;
+  const blocked = (px, pz, r) => near(px, pz, r, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock')).length > 0;
+  if (P0.edge) {
+    const e = edgePos(t.i, t.j, t.r);
+    if (pieces.some((p) => p.key === e.key)) return 'тук вече има нещо';
+    if (floorOf(t.i, t.j, false) || floorOf(e.i2, e.j2, false)) return 'това е чужда къща';
+    const sup = floorOf(t.i, t.j, true) || floorOf(e.i2, e.j2, true), ax = e.rot ? 0 : 0.8, az = e.rot ? 0.8 : 0, hs = [-1, 0, 1].map((k) => terrainH(e.x + ax * k, e.z + az * k));
+    if (hs[1] < WATER + 0.2) return 'във водата не може';
+    if ([-1, 0, 1].some((k) => blocked(e.x + ax * k, e.z + az * k, 0.25))) return 'пречи дърво, камък или нещо от селото';
+    if (!sup && Math.max(...hs) - Math.min(...hs) > 0.9) return 'тук е твърде стръмно';
+    return siteBlocks(e.x, e.z, false);
   }
-  return true;
+  if (floorOf(t.i, t.j, false)) return 'това е чужда къща';
+  if (pieces.some((p) => p.i === t.i && p.j === t.j && LAYER[p.type] === LAYER[type] && !PIECES[p.type].edge)) return 'тук вече има нещо';
+  if (LAYER[type] === 'obj' && pieces.some((p) => LAYER[p.type] === 'obj' && Math.hypot(p.x - x, p.z - z) < 0.95)) return 'тук вече има нещо';
+  const sb = siteBlocks(x, z, LAYER[type] === 'obj'); if (sb) return sb;
+  if (type === 'roof') {
+    const ks = [0, 1, 2, 3].map((k) => edgePos(t.i, t.j, k).key);
+    return floorOf(t.i, t.j, true) || pieces.some((q) => q.mine && q.key && q.type !== 'fence' && ks.includes(q.key)) ? '' : 'покривът иска под или стена';
+  }
+  const inHouse = siteFloorAt(x, z) !== null;
+  if (!inHouse && terrainH(x, z) < WATER + (type === 'path' ? 0.05 : 0.2)) return type === 'path' ? 'във водата не може: земната руна прави камък за стъпване' : 'във водата не може';
+  if (!inHouse && blocked(x, z, 1.05)) return 'пречи дърво, камък или нещо от селото';
+  if (type === 'floor') { const lo = cornersMin(x, z); if (cornersMax(x, z) - lo > 1.6 || floorLevel(t.i, t.j) - lo > 3) return 'тук е твърде стръмно'; }
+  else if (type !== 'path' && !inHouse && !pieces.some((q) => q.i === t.i && q.j === t.j && (q.type === 'floor' || q.type === 'path')) && cornersMax(x, z, 0.7) - cornersMin(x, z, 0.7) > 1.0) return 'тук е твърде стръмно';
+  return '';
 }
+const canPlace = (t) => !whyNot(t);
 function updateGhost() {
+  updateBlueprint();
   if (!BM.on || !BM.ghost) return;
-  const t = buildTarget(); BM.target = t; BM.ok = canPlace(t) && has(PIECES[BM.type].cost);
-  GHOST.color.set(BM.ok ? 0x8fff8a : 0xff7a7a); GHOST.opacity = 0.38 + Math.sin(clock * 6) * 0.12;
+  if (!TOUCH && P.state === 'play' && (PL.on || ptr.mx >= 0)) {   // she or the camera may have moved under a still mouse: pick again every frame
+    const r = PL.on ? pickWorld(innerWidth / 2, innerHeight / 2) : pickWorld(ptr.mx, ptr.my);
+    if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } else if (PL.on) ptr.ok = false;
+  }
+  const t = buildTarget(); BM.target = t; BM.why = whyNot(t); BM.ok = !BM.why && has(PIECES[BM.type].cost);
+  GHOST.color.set(BM.ok ? 0x8fff8a : 0xff5a5a); GHOST.opacity = (BM.ok ? 0.38 : 0.5) + Math.sin(clock * 6) * 0.12;
   const base = pieceBase(BM.type, t.i, t.j, t.r);
   if (PIECES[BM.type].edge) { const e = edgePos(t.i, t.j, t.r); BM.ghost.position.set(e.x, base, e.z); BM.ghost.rotation.y = e.rot; edgeMark.position.set(e.x, base + 0.08, e.z); edgeMark.rotation.y = e.rot; edgeMark.visible = true; }
-  else { BM.ghost.position.set(t.i * CELL, base, t.j * CELL); BM.ghost.rotation.y = (t.r % 2) * Math.PI / 2; edgeMark.visible = false; }
-  const cf = pieces.find((q) => q.i === t.i && q.j === t.j && q.type === 'floor');
-  cellMark.position.set(t.i * CELL, (cf ? cf.top : BM.type === 'floor' ? base + 0.2 : cornersMax(t.i * CELL, t.j * CELL, 0.9)) + 0.06, t.j * CELL); cellMark.visible = true;
+  else { BM.ghost.position.set(t.i * CELL, base, t.j * CELL); BM.ghost.rotation.y = objYaw(t.r); edgeMark.visible = false; }
+  const cf = floorOf(t.i, t.j);
+  cellMark.position.set(t.i * CELL, (cf ? cf.top : BM.type === 'floor' ? base + 0.2 : siteFloorAt(t.i * CELL, t.j * CELL) ?? cornersMax(t.i * CELL, t.j * CELL, 0.9)) + 0.06, t.j * CELL); cellMark.visible = true;
   cellMark.material.color.set(BM.ok ? 0xffffff : 0xff8a8a); edgeMark.material.color.set(BM.ok ? 0xffe07a : 0xff8a8a);
 }
-function placeAtTarget() {
-  if (!BM.ok) { toast(has(PIECES[BM.type].cost) ? 'Тук не може' : 'Не стигат материали', costText(PIECES[BM.type].cost)); SFX.play('no'); return; }
-  pay(PIECES[BM.type].cost); SFX.play('place');
-  const p = makePiece(BM.type, BM.target.i, BM.target.j, BM.target.r, true);
-  if (p.type === 'floor') relevel(p.i, p.j);
+function placeAtTarget() {   // target and rules are read again in the call that pays: a repeat in the same frame finds the place taken and charges nothing
+  if (!BM.on || BP.on) return false;
+  const t = buildTarget(), cost = PIECES[BM.type].cost, why = whyNot(t); BM.target = t; BM.aim = null;
+  if (why || !has(cost)) { BM.ok = false; toast(why ? 'Тук не може' : 'Не стигат материали', why || costHTML(cost, 18)); SFX.play('no'); return false; }
+  const p = makePiece(BM.type, t.i, t.j, t.r, true); pay(cost); SFX.play('place');
+  if (p.type === 'floor' || p.type === 'path') relevel();
   burst(new V3(p.x, p.base + 0.5, p.z), [0xd59a62, 0xffffff], 10, { up: 2, life: 0.6 });
-  renderBuild(); renderQuest(); save();
+  renderBuild(); renderQuest(); save(); return true;
 }
-function removeAtTarget() {
-  const { tx, tz } = buildTarget();
-  const p = pieces.filter((q) => q.mine).sort((a, b) => Math.hypot(a.x - tx, a.z - tz) - Math.hypot(b.x - tx, b.z - tz))[0];
-  if (!p || Math.hypot(p.x - tx, p.z - tz) > 1.6) { toast('Няма какво да махна', 'посочи построено от теб'); SFX.play('no'); return; }
+function removeAtTarget() {   // the selected kind first, then what stands on the cell, the wall on the edge she points at, the roof, and last the floor
+  if (!BM.on || BP.on) return;
+  const t = buildTarget(), ek = edgePos(t.i, t.j, t.er).key, mine = pieces.filter((q) => q.mine), here = (q) => !q.key && q.i === t.i && q.j === t.j;
+  const p = mine.find((q) => q.type === BM.type && (q.key ? q.key === ek : here(q))) || mine.find((q) => here(q) && LAYER[q.type] === 'obj') || mine.filter((q) => LAYER[q.type] === 'obj' && Math.hypot(q.x - t.tx, q.z - t.tz) < 0.7)[0] || mine.find((q) => q.key === ek)
+    || mine.find((q) => here(q) && q.type === 'roof') || mine.find((q) => here(q) && LAYER[q.type] === 'ground')
+    || mine.filter((q) => q.key && Math.hypot(q.x - t.tx, q.z - t.tz) < 1.1).sort((a, b) => Math.hypot(a.x - t.tx, a.z - t.tz) - Math.hypot(b.x - t.tx, b.z - t.tz))[0];
+  if (!p) { toast('Няма какво да махна', 'посочи построено от теб'); SFX.play('no'); return; }
+  if (p.type === 'floor') {   // nothing may be left hanging: what stands on the floor, and walls that have no other floor to lean on, go first
+    const ks = [0, 1, 2, 3].map((k) => edgePos(p.i, p.j, k)), dep = mine.some((q) => q !== p && !q.key && q.i === p.i && q.j === p.j) || ks.some((e) => !floorOf(e.i2, e.j2, true) && mine.some((q) => q.key === e.key && q.type !== 'fence'));
+    if (dep) { toast('Първо махни каквото стои на пода', 'стени, врати, покрив и мебели върху него'); SFX.play('no'); return; }
+  }
   SFX.play('remove'); burst(new V3(p.x, p.base + 0.6, p.z), [0xd59a62, 0xffffff], 10, { up: 2, life: 0.6 });
-  Object.entries(PIECES[p.type].cost).forEach(([k, n]) => give(k, n));
-  removePiece(p); renderBuild(); save();
+  if (!p.stone) Object.entries(PIECES[p.type].cost).forEach(([k, n]) => give(k, n));   // a stone conjured by the earth rune cost nothing
+  removePiece(p); if (p.type === 'floor' || p.type === 'path') relevel(); roofDirty = true; BM.aim = null; renderBuild(); save();
 }
+
 
 // ---------------- interaction ----------------
 function startAct(name, dur, o = {}) {
-  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk };
+  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk, tool: o.tool };
   if (o.face !== undefined) P.yaw = o.face;
   P.vel.x = P.vel.z = 0;
   play(name, { once: !o.loop, fade: 0.15, restart: true, speed: o.speed ?? 1 });
 }
-function interactTarget() {
+function interactTarget(skipLocked) {   // skipLocked: the auto mode does not stand in front of a tree she has no axe for
   const fw = fwdOf(P.yaw); let best = null, bs = 1e9;
-  const consider = (o, x, z, reach, label, fn) => {
+  const ax = CRAFT.axe(), pk = CRAFT.pick();
+  const consider = (o, x, z, reach, label, fn, pen = 0) => {
     const d = new V3(x - P.pos.x, 0, z - P.pos.z), L = d.length(); if (L > reach) return;
     const a = L < 0.4 ? 0 : Math.acos(clamp(d.dot(fw) / L, -1, 1)); if (a > 1.2) return;
-    const s = L + a * 1.5 - (CAM.mode === 'first' && o === ptr.obj ? 3 : 0); if (s < bs) { bs = s; best = { o, x, z, label, fn }; }
+    // a tree she cannot cut (pen) never gets the crosshair bonus, so the twig at its foot wins
+    const aimed = CAM.mode === 'first' && (o === ptr.obj || (o.type === 'ground' && ptr.ok && Math.hypot(ptr.p.x - x, ptr.p.z - z) < 0.9));
+    const s = L + a * 1.5 + pen - (aimed && !pen ? 3 : 0); if (s < bs) { bs = s; best = { o, x, z, label, fn }; }
   };
   if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk);
-  PETS.consider(consider); CRAFT.consider(consider);
+  PETS.consider(consider); CRAFT.consider(consider); if (!skipLocked) siteConsider(consider);
   for (const n of near(P.pos.x, P.pos.z, 3)) {
-    if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.7 + n.r, 'Отсечи дървото', () => chop(n));
-    else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.4 + n.r, 'Копай камъка', () => mine(n));
+    if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
+    else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) { if (pk || !skipLocked) consider(n, n.x, n.z, 1.4 + n.r, pk ? 'Копай камъка' : 'Копай камъка (трябва кирка)', () => mine(n), pk ? 0 : 1.6); }
+    else if (n.type === 'ground' && !n.dead) consider(n, n.x, n.z, 1.5, GK[n.kind].label, () => pick(n));
     else if (n.type === 'bush' && !n.dead) consider(n, n.x, n.z, 1.8, 'Обери боровинките', () => pick(n));
     else if (n.type === 'flower' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.4, 'Откъсни цветето', () => pick(n));
     else if (n.type === 'runestone') consider(n, n.x, n.z, 2.4, learned.has(n.rune) ? `Руна ${RUNES[n.rune].name} (знаеш я)` : 'Докосни светещия камък', () => learn(n));
@@ -2430,21 +2837,32 @@ function interactTarget() {
   return best;
 }
 const faceTo = (x, z) => Math.atan2(x - P.pos.x, z - P.pos.z);
+let refuseT = -9;
+function refuse(what, n) {   // no tool: nothing is chopped; she is told exactly what is missing and how to get it
+  P.yaw = faceTo(n.x, n.z); if (clock - refuseT < 1.6) return; refuseT = clock; SFX.play('no'); shake(0.1);
+  const ax = what === 'axe', key = ax ? 'axe0' : 'pick0', nm = ax ? 'брадва' : 'кирка', full = ax ? 'Каменна брадва' : 'Каменна кирка', ok = inv.twig >= 3 && inv.pebble >= 2;
+  toast(`${ic(key, 26)} Трябва ти ${nm}`, ok ? (TOUCH ? 'имаш всичко: отвори 🎒 и натисни „Направи“' : 'Имаш всичко. Отвори раницата (E) и натисни „Направи“.')
+    : TOUCH ? `${full}: 3 клонки + 2 камъчета (имаш ${inv.twig} и ${inv.pebble}) · 🎒` : `${full}: 3 клонки + 2 камъчета (имаш ${inv.twig} и ${inv.pebble}). Отвори раницата (E).`);
+}
 function chop(n) {
-  startAct('TreeChopping_Loop', 1.15, { at: 0.55, face: faceTo(n.x, n.z), loop: true, hit: () => {
-    n.hp -= CRAFT.has('axe') ? 1.5 : 1; n.shake = 1; SFX.play('chop', n); burst(new V3(n.x, n.y + 1.0, n.z), [0xd59a62, 0x8a5d3b, 0x7ccc62], 8, { up: 2, life: 0.6 });
-    if (n.hp <= 0) { const w = (CRAFT.has('axe') ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0); fell(n, P.yaw); give('wood', w); SYS.mast('chop', 2); SYS.gain(1); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`); }
+  const tool = CRAFT.axe(), iron = tool === 'axe'; if (!tool) return refuse('axe', n);
+  startAct('TreeChopping_Loop', 1.15, { tool, at: 0.55, face: faceTo(n.x, n.z), loop: true, hit: () => {
+    n.hp -= iron ? 1.5 : 1; n.shake = 1; SFX.play('chop', n); burst(new V3(n.x, n.y + 1.0, n.z), [0xd59a62, 0x8a5d3b, 0x7ccc62], 8, { up: 2, life: 0.6 });
+    if (n.hp <= 0) { const w = (iron ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0); fell(n, P.yaw); give('wood', w); SYS.mast('chop', 2); SYS.gain(1); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`); }
   } });
 }
 function mine(n) {
-  startAct('Melee_Hook', 0.95, { at: 0.45, face: faceTo(n.x, n.z), hit: () => {
-    n.hp -= CRAFT.has('pick') ? 1.5 : 1; SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
-    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = CRAFT.has('pick') ? 3 : 2; give('stone', st); const far = Math.hypot(n.x, n.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give('ore', ore); SYS.mast('mine', 2); SYS.gain(1); toast(`+${st} 🪨${ore ? ` +${ore} 🔶` : ''}`); }
+  const tool = CRAFT.pick(), iron = tool === 'pick'; if (!tool) return refuse('pick', n);
+  startAct('Melee_Hook', 0.95, { tool, at: 0.45, face: faceTo(n.x, n.z), hit: () => {
+    n.hp -= iron ? 1.5 : 1; SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
+    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = iron ? 3 : 2; give('stone', st); const far = Math.hypot(n.x, n.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give('ore', ore); SYS.mast('mine', 2); SYS.gain(1); toast(`+${st} 🪨${ore ? ` +${ore} 🔶` : ''}`); }
   } });
 }
 function pick(n) {
-  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(n.x, n.z), hit: () => {
+  const quick = n.type === 'ground';
+  startAct('Farm_Harvest', quick ? 0.8 : 1.2, { at: 0.5, speed: quick ? 1.5 : 1, face: faceTo(n.x, n.z), hit: () => {
     SFX.play('pick');
+    if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c); toast(`+${c} ${ITEMS[n.kind][0]}`, ITEMS[n.kind][1]); renderQuest(); }
     if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3); toast('+3 🫐'); burst(new V3(n.x, n.y + 0.6, n.z), 0x6a5cff, 8, { up: 2, life: 0.5 }); }
     if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1); give('fiber', 1); if (rnd() < 0.45) { give('seeds', 1); toast('+1 🌸 +1 🌱'); } else toast('+1 🌸'); }
     if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); toast('+3 🟫'); }
@@ -2479,7 +2897,7 @@ function harvest(p) {
 const R = 0.32, G = 15;
 // ---------------- auto mode: she fights and gathers by herself while you rest your thumbs ----------------
 const AUTO = { on: localStorage.getItem(LS('cozy_auto')) === '1', t: 0, moved: -9, manual: -9, walk: null, goal: null };
-const AUTO_GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'clay']);
+const AUTO_GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'clay', 'ground']);
 function setAuto(on) {
   AUTO.on = on; localStorage.setItem(LS('cozy_auto'), on ? '1' : '0'); AUTO.walk = null;
   const b = document.querySelector('.tb.au'); if (b) b.classList.toggle('on', on);
@@ -2499,14 +2917,14 @@ function updateAuto(dt) {
     return;
   }
   if (P.ride) return;
-  const t = interactTarget();
+  const t = interactTarget(true);
   const okT = t && ((t.o.type && AUTO_GATHER.has(t.o.type)) || /^(Обери|Полей)/.test(t.label));
   if (okT) { if (!P.act && (AUTO.t -= dt) <= 0) { AUTO.t = 0.3; t.fn(); } return; }
   if (P.act) return;
   // walk to the nearest thing worth gathering, within a short stroll
   let best = null, bd = 9;
   for (const n of near(P.pos.x, P.pos.z, 9)) {
-    if (!AUTO_GATHER.has(n.type) || n.dead || n.fall || n.burn || (n.grow ?? 1) < 0.9 || n.type === 'treasure') continue;
+    if (!AUTO_GATHER.has(n.type) || n.dead || n.fall || n.burn || (n.grow ?? 1) < 0.9 || n.type === 'treasure' || (n.type === 'tree' && !CRAFT.axe()) || (n.type === 'rock' && !CRAFT.pick())) continue;
     const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; best = n; }
   }
   if (best) AUTO.walk = { x: best.x, z: best.z };
@@ -2538,6 +2956,7 @@ function openChat(id, pos) {
   if (P0.lead) chip('🧭 Заведи ме…', () => { el.innerHTML = ''; for (const d of destinations()) chip(`📍 ${d.name}`, () => { closeChat(); startEscort(d); }); chip('✕', closeChat); });
   else chip('🧭 Покажи ми пътя…', () => { el.innerHTML = ''; for (const d of destinations()) chip(`📍 ${d.name}`, () => { closeChat(); GUIDE.pin = d; say(`Следвай светулките до ${d.name}!`, P0.who, pos); }); chip('✕', closeChat); });
   if (id === 'rosa' && QUESTS[qi]?.started) chip('👀 Покажи ми как', () => { closeChat(); if (!startLesson(questLesson(qi), 'q' + qi)) say('Тук няма какво да ти покажа, мила – просто опитай!', 'Баба Роза', npc.pos); });
+  if (id === 'rosa') chip('🍲 Научи ме да готвя', () => { closeChat(); CRAFT.openShop('rosa'); });
   if (id === 'train') chip('👀 Покажи ми удар', () => { closeChat(); startLesson(drillLesson('fist', null)); });
   chip('❓ Какво да правя?', () => askNpc('Какво да правя сега? Дай ми един конкретен съвет.'));
   chip('✨ Разкажи нещо', () => askNpc('Разкажи ми нещо интересно за долината или за себе си.'));
@@ -2551,8 +2970,8 @@ function closeChat() { document.body.classList.remove('chatting'); CHAT.id = nul
 function npcContext(id) {
   const q = QUESTS[qi];
   return `Ти си ${PERSONA[id].who}, ${PERSONA[id].role}, в уютната игра „Долината на светулките“. Говори САМО на български, топло и кратко (най-много 2 изречения), като герой от приказка – никога не казвай, че си изкуствен интелект. Играчката е момиче, пазителка на долината.
-Какво знаеш: Действие = сечене, копаене, бране, говорене; Удар = бой; Магия = рисуваш руна; Строй = строене на къща; 🤖 Авто = тя сама се бие и събира; 👁 = през нейните очи; сенките излизат нощем; светещите камъни учат руни; Мирко кове оръжия, Деси шие дрехи, Тошо прави лъкове и жезли, Яра учи в Залата.
-Сега: ден ${W.day}, ${W.night > 0.5 ? 'нощ' : 'ден'}. Задача: ${q ? `${q.title} – ${q.goal || q.say}` : 'няма, свободна игра'}. Има: дърва ${inv.wood}, камъни ${inv.stone ?? 0}, тикви ${inv.pumpkin ?? 0}, руни ${learned.size}/5.${PERSONA[id].lead ? `\nМожеш да я заведеш до: ${destinations().map((d) => `${d.k}=${d.name}`).join(', ')}. Ако тя иска да отиде някъде, завърши отговора с [ВОДИ:ключ].` : ''}`;
+Какво знаеш: Действие = сечене (трябва брадва), копаене (трябва кирка), бране, говорене; каменна брадва и кирка се правят в раницата от 3 клонки и 2 камъчета, събрани от земята; рецептите за всичко друго се учат при майсторите; Удар = бой; Магия = рисуваш руна; Строй = строене на къща; 🤖 Авто = тя сама се бие и събира; 👁 = през нейните очи; сенките излизат нощем; светещите камъни учат руни; Мирко кове оръжия, Деси шие дрехи, Тошо прави лъкове и жезли, Яра учи в Залата.
+Сега: ден ${W.day}, ${W.night > 0.5 ? 'нощ' : 'ден'}. Задача: ${q ? `${q.title} – ${q.goal || q.say}` : 'няма, свободна игра'}. Има: брадва ${CRAFT.axe() ? 'да' : 'не'}, кирка ${CRAFT.pick() ? 'да' : 'не'}, клонки ${inv.twig}, камъчета ${inv.pebble}, дърва ${inv.wood}, камъни ${inv.stone ?? 0}, тикви ${inv.pumpkin ?? 0}, руни ${learned.size}/5.${PERSONA[id].lead ? `\nМожеш да я заведеш до: ${destinations().map((d) => `${d.k}=${d.name}`).join(', ')}. Ако тя иска да отиде някъде, завърши отговора с [ВОДИ:ключ].` : ''}`;
 }
 async function askNpc(text) {
   const id = CHAT.id; if (!id || CHAT.busy) return;
@@ -2638,7 +3057,7 @@ const spotNear = (a, d = 2.5) => { const f = fwdOf(Math.atan2(P.pos.x - a.x, P.p
 function questLesson(i) {
   const L = {
     0: () => { const n = nearTree(); return n && { tgt: { x: n.x, z: n.z, name: 'Дърво' }, stand: 1.3, anim: 'TreeChopping_Loop', dur: 4.2,
-      go: 'Ела, ще ти покажа как се секат дърва.', show: 'Заставаш близо до дървото… и замах, замах! Виждаш ли трески?', turn: 'Сега ти! Застани до дървото и натисни „Отсечи“.', base: () => inv.wood, done: (b) => inv.wood > b,
+      go: 'Ела, ще ти покажа как се секат дърва.', show: 'Заставаш близо до дървото… и замах, замах! Виждаш ли трески?', get turn() { return CRAFT.axe() ? 'Сега ти! Застани до дървото и натисни „Отсечи“.' : 'Сега ти! Първо брадва: 3 клонки и 2 камъчета от земята, после раницата и „Направи“. С нея дървото пада.'; }, base: () => inv.wood, done: (b) => inv.wood > b,
       fx: (t, a) => { burst(new V3(n.x, terrainH(n.x, n.z) + 1, n.z), [0xc98a4a, 0x8a5a2a], 5, { up: 2, life: 0.5 }); SFX.play('chop'); } }; },
     1: () => { const n = nearStone(); return n && { tgt: { x: n.x, z: n.z, name: 'Светещ камък' }, stand: 1.6, anim: 'Chest_Open', dur: 3.2, lead: true,
       go: 'Хайде с мен – ще те заведа до светещ камък.', show: 'Слагаш ръка на камъка ето така… и той ти шепне руната.', turn: 'Твой ред – докосни камъка с „Действие“.', base: () => learned.size, done: (b) => learned.size > b,
@@ -2777,8 +3196,9 @@ const TUT = { i: localStorage.getItem(LS('cozy_tut')) === '99' ? 99 : 0, s0: nul
 const TUT_STEPS = [
   { title: 'Разходка', touch: 'Плъзни левия кръг, за да вървиш.', keys: 'Ходи с W A S D.', start: () => { TUT.s0 = P.pos.clone(); }, done: () => P.pos.distanceTo(TUT.s0) > 6 },
   { title: 'Огледай се', touch: 'Плъзни с пръст по дясната половина, за да завъртиш камерата.', keys: 'Кликни в играта и мърдай мишката, за да се огледаш. Esc пуска мишката.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { TUT.look += Math.abs(camYaw - TUT.yaw0); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
-  { title: 'Дърва', touch: 'Светулките водят до дърво. Застани до него и натисни „Отсечи“.', keys: 'Светулките водят до дърво. Застани до него и натисни десен бутон или F.', start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2,
-    target: () => { const n = nearestNode((n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: 'Дърво' }; } },
+  { title: 'Брадва и дърва', live: true, get touch() { return tutAxe('„Вземи“', '🎒', '„Отсечи“'); }, get keys() { return tutAxe('десен бутон или F', 'E', 'десен бутон или F'); }, start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2,
+    target: () => { const k = CRAFT.axe() ? null : inv.twig < 3 ? 'twig' : inv.pebble < 2 ? 'pebble' : 'bag'; if (k === 'bag') return null;
+      const n = nearestNode(k ? (n) => n.type === 'ground' && n.kind === k && !n.dead : (n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: k ? Cap(ITEMS[k][1]) : 'Дърво' }; } },
   { title: 'Баба Роза', touch: 'Иди при Баба Роза и натисни „Говори“. Тя ще ти даде задачи.', keys: 'Иди при Баба Роза и натисни десен бутон или F.', done: () => QUESTS[0].started || qi > 0, target: () => ({ x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' }) },
   { title: 'Строене', touch: 'Натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“.', keys: 'Натисни B, избери с колелцето и кликни на земята.', start: () => { if (inv.wood < 4) give('wood', 4 - inv.wood); }, done: () => pieces.some((p) => p.mine) },
   { title: 'Битка', touch: 'Сянка! Натисни „Удар“ – тя сама се цели в най-близката.', keys: 'Сянка! Удряй с ляв бутон – тя сама се цели в най-близката.',
@@ -2786,6 +3206,11 @@ const TUT_STEPS = [
   { title: 'Авто', touch: 'Натисни „🤖 Авто“ – тя сама ще събира и ще се бие. Натисни пак, за да спре.', keys: 'Натисни T – тя сама ще събира и ще се бие. Пак T, за да спре.', start: () => { TUT.a0 = AUTO.on; }, done: () => AUTO.on !== TUT.a0 },
   { title: 'Камера', touch: 'Натисни 👁: през очите ѝ, отзад, отпред. Точката в средата цели.', keys: 'Натисни F5 (или C): през очите ѝ, отзад, отпред. Точката в средата цели.', start: () => { TUT.c0 = CAM.mode; }, done: () => CAM.mode !== TUT.c0 },
 ];
+function tutAxe(use, bag, cut) {   // the wood step walks her through her first tool
+  if (CRAFT.axe()) return `Имаш брадва! Светулките водят до дърво. Застани до него и натисни ${cut}.`;
+  if (inv.twig >= 3 && inv.pebble >= 2) return `Имаш всичко. Отвори раницата (${bag}) и натисни „Направи“ до каменната брадва.`;
+  return `За дърво трябва брадва. Светулките водят до клонки и камъчета: събери 3 клонки и 2 камъчета с ${use}. (${Math.min(inv.twig, 3)}/3 и ${Math.min(inv.pebble, 2)}/2)`;
+}
 TUT.target = () => { const st = TUT_STEPS[TUT.i]; return st?.target ? st.target() : null; };
 function tutShow() {
   const el = $('tut'), st = TUT_STEPS[TUT.i]; if (!el) return;
@@ -2798,6 +3223,7 @@ function tutEnd() { TUT.i = 99; localStorage.setItem(LS('cozy_tut'), '99'); tutS
 function updateTut() {
   const st = TUT_STEPS[TUT.i]; if (!st || P.state === 'load') return;
   if (!st.started) { st.started = true; st.start?.(); tutShow(); }
+  else if (st.live) { const sp = $('tut').querySelector('span'), tx = TOUCH ? st.touch : st.keys; if (sp.textContent !== tx) sp.textContent = tx; }   // a step whose advice follows what she has in the bag
   if (!st.done()) return;
   SFX.play('quest'); TUT.i++;
   if (TUT.i >= TUT_STEPS.length) { toast('🌟 Готова си!', 'Светулките винаги ще те водят до следващата задача'); tutEnd(); return; }
@@ -2842,21 +3268,22 @@ function update(dt) {
   if (pressed.has('KeyC')) camNext();
   for (let n = 0; n < 9; n++) if (pressed.has('Digit' + (n + 1))) hbSelect(n);
   hbTick();
-  if (pressed.has('KeyE')) SYS.openStatus(!$('status').classList.contains('on'));   // E will open the inventory once there is one
-  if (pressed.has('KeyG')) primary(true);   // KeyG is the primary action: left mouse button, the touch button, G
+  if (pressed.has('KeyE')) CRAFT.openInv(!BAG.on);
+  if (pressed.has('KeyG') && !BP.on) primary(true);   // KeyG is the primary action: left mouse button, the touch button, G
   if (AIM.on && !keys.has('KeyG')) primary(false);
   if (pressed.has('KeyT')) setAuto(!AUTO.on);
   updateTut(); updateGuide(dt); updateChat(dt);
   if (pressed.has('KeyG') || pressed.has('Use')) AUTO.manual = clock;
   updateAuto(dt);
   if (pressed.has('KeyK')) openBook(!$('book').classList.contains('on'));
-  if (pressed.has('KeyB')) setBuild(!BM.on);
-  if (pressed.has('Escape')) { openBook(false); setBuild(false); aimOff(); }
+  if (pressed.has('KeyB')) { if (BP.on) endBlueprint(); else setBuild(!BM.on); }
+  if (pressed.has('Escape')) { openBook(false); if (BP.on) endBlueprint(); if (BM.on) setBuild(false); openSite(null); aimOff(); if (BAG.on) CRAFT.openInv(false); }
   if (BM.on && pressed.has('KeyR')) BM.rot = (BM.rot + 1) % 4;
+  if (BP.on) { if (pressed.has('KeyR')) rotBlueprint(); if (pressed.has('Enter') || pressed.has('NumpadEnter')) confirmSite(); }
   if (BM.on && pressed.has('KeyX')) removeAtTarget();
   if (pressed.has('KeyX') && !BM.on && !panelOpen()) hbRemove(HB.i);
   if (pressed.has('Use')) {
-    if (BM.on) placeAtTarget();
+    if (BP.on) { /* a blueprint is placed only by its own button or Enter */ } else if (BM.on) placeAtTarget();
     else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) t.fn(); }
   }
   // actions hold her in place
@@ -2915,11 +3342,13 @@ function update(dt) {
   }
   // hint
   let h = '', verb = '';
-  if (BM.on) h = `${PIECES[BM.type].name} ${costText(PIECES[BM.type].cost)} · ${TOUCH ? 'докосни мястото, после Сложи' : 'клик: сложи · колелце: избор · R: завърти · X: махни'}`;
+  if (BP.on) h = BP.why ? `✕ ${BP.why}` : `${KIT[BP.kind].name}: стрелката сочи входа · ${TOUCH ? 'докосни земята, за да го преместиш' : 'клик: закови тук · R: завърти · Enter: потвърди · Esc: отказ'}`;
+  else if (BM.on && BM.why) h = `✕ ${PIECES[BM.type].name}: ${BM.why}`;
+  else if (BM.on) h = `${PIECES[BM.type].name} ${costText(PIECES[BM.type].cost)} · ${TOUCH ? 'докосни мястото, после пак него или „Сложи“' : 'клик: сложи · колелце: избор · R: завърти · X: махни'}`;
   else if (AIM.on) h = `${spellIcons(HB.slots[AIM.slot]?.runes || [])} → ${updateAim.label || '…'} · ${TOUCH ? 'пусни: хвърляш · плъзни встрани: отказ' : 'пусни: хвърляш · десен бутон: отказ'}`;
   else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'десен бутон / F: '}${t.label}`; verb = t ? t.label.split(' ')[0].replace(/[^\p{L}]/gu, '') : ''; }
   if ($('hint').textContent !== h) $('hint').textContent = h;
-  if (TOUCH && !BM.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && verb.length <= 9 ? verb : 'Действие'; if (big && big.textContent !== tx) big.textContent = tx; }   // the big button says what it will do
+  if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && verb.length <= 9 ? verb : 'Действие'; if (big && big.textContent !== tx) big.textContent = tx; }   // the big button says what it will do
   for (const k of pressed) tapped.add(k); pressed.clear();
 }
 
@@ -2939,7 +3368,7 @@ function updateWorld(dt, t) {
       n.burn -= dt; if (rnd() < 0.6) burst(new V3(n.x, n.y + 1 + rnd() * 2.5, n.z), [0xff6a2a, 0xffc04a, 0xff9a3a], 2, { up: 2, speed: 1.2, life: 0.7, g: -2, add: true });
       if (n.burn <= 0) { n.burn = 0; n.dead = true; n.respawn = 200; setTree(n); give('coal', 2); toast('+2 ⚫', 'дървото изгоря на въглен'); burst(new V3(n.x, n.y + 1, n.z), 0x555560, 18, { up: 1.5, life: 1.6, g: -1, grow: 2 }); }
     }
-    if (n.respawn) { n.respawn -= dt; if (n.respawn <= 0 && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) > 8) { n.respawn = 0; if (n.type === 'tree') regrowTree(n, true); else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } } } }
+    if (n.respawn) { n.respawn -= dt; if (n.respawn <= 0 && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) > 8) { n.respawn = 0; if (n.type === 'tree') regrowTree(n, true); else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'ground') setGround(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } } } }
     if (n.type === 'runestone') { n.crystal.position.y = 1.5 + Math.sin(t * 1.6 + n.x) * 0.15; n.crystal.rotation.y = t * 0.8; n.crystal.material.emissiveIntensity = 0.7 + W.night * 1.2 + Math.sin(t * 3) * 0.15; }
   }
   for (let k = growing.length - 1; k >= 0; k--) {
@@ -3011,17 +3440,21 @@ function save() {
     if (SAVE_OFF) return;
     hbTick();
     localStorage.setItem(SAVE, JSON.stringify({ inv, learned: [...learned], found: [...found], qi, started: QUESTS[qi]?.started, t: W.t, day: W.day, pos: P.pos.toArray(), stats,
-      pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), adv: ADV.state(), hb: { i: HB.i, slots: HB.slots } }));
+      pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), adv: ADV.state(), hb: { i: HB.i, slots: HB.slots }, known: [...KNOWN], seen: [...SEEN], sites: saveSites() }));
   } catch (e) { /* storage may be blocked */ }
 }
 function loadSave() {
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return; }
-  if (!s) { if (TEST) { for (const r of Object.keys(RUNES)) learned.add(r); for (const k of Object.keys(inv)) inv[k] = 99; } return; }   // a fresh test world starts rich; the real game never does
-  Object.assign(inv, s.inv); s.learned.forEach((r) => learned.add(r)); s.found.forEach((f) => found.add(f)); qi = s.qi; if (QUESTS[qi]) QUESTS[qi].started = s.started;
+  if (!s) { if (TEST) { for (const r of Object.keys(RUNES)) learned.add(r); for (const k of Object.keys(inv)) { inv[k] = 99; SEEN.add(k); } CRAFT.testAll(); } return; }   // a fresh test world starts rich; the real game never does
+  if (TEST) for (const k of Object.keys(inv)) if (s.inv[k] === undefined) inv[k] = 99;
+  Object.assign(inv, s.inv); for (const k of Object.keys(ITEMS)) { inv[k] = Math.max(0, +inv[k] || 0); if (inv[k] > 0) SEEN.add(k); }
+  if (Array.isArray(s.known)) s.known.forEach((k) => typeof k === 'string' && KNOWN.add(k)); if (Array.isArray(s.seen)) s.seen.forEach((k) => ITEMS[k] && SEEN.add(k)); s.learned.forEach((r) => learned.add(r)); s.found.forEach((f) => found.add(f)); qi = s.qi; if (QUESTS[qi]) QUESTS[qi].started = s.started;
   W.t = s.t; W.day = s.day; P.pos.fromArray(s.pos); Object.assign(stats, s.stats || {});
-  for (const [type, i, j, r, crop, lit, stone] of s.pieces) { const p = makePiece(type, i, j, r, true); if (stone) { p.g.position.y = WATER - 0.02; p.top = WATER + 0.03; p.stone = true; } if (crop) { p.crop = crop; setCrop(p); } if (lit) lightFire(p, true); }
-  for (const f of pieces.filter((q) => q.type === 'floor' && q.mine)) relevel(f.i, f.j);
+  loadSites(s.sites);
+  for (const [type, i, j, r, crop, lit, stone] of s.pieces) { if (!PIECES[type]) continue; const p = makePiece(type, i, j, r, true); if (stone) { p.g.position.y = WATER - 0.02; p.top = WATER + 0.03; p.stone = true; } if (crop) { p.crop = crop; setCrop(p); } if (lit) lightFire(p, true); }
+  relevel();
   ADV.load(s.adv); try { hbLoad(s.hb); } catch (e) { console.warn(e); }
+  CRAFT.migrate(); if (TEST) CRAFT.testAll();
   (s.chests || []).forEach((o, k) => { if (o && treasures[k]) { treasures[k].open = treasures[k].found = true; treasures[k].g.visible = true; } });
 }
 
@@ -3134,6 +3567,7 @@ for (const [r, x, z] of RS) makeRunestone(r, x, z);
 makeTreasures();
 await buildStep(0.65);
 buildVillage();
+genGround();
 await buildStep(1);
 
 assetsP.then(async ([hero, mine]) => {
@@ -3234,7 +3668,12 @@ const ADV = (() => {
   function makeHeld(k) {
     const g = new THREE.Group();
     const m = (c, e = 0) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad, emissive: e ? c : 0x000000, emissiveIntensity: e });
-    if (k === 'sword' || k === 'crystal') {
+    if (k.startsWith('T:')) {   // the axe or pick she takes out by herself for one job
+      const ax = k.includes('axe'), stone = k.endsWith('0');
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.62, 6), m(0x8a5a32)); h.position.y = 0.24;
+      const hd = new THREE.Mesh(ax ? new THREE.BoxGeometry(0.05, 0.16, 0.24) : new THREE.BoxGeometry(0.07, 0.07, 0.46), m(stone ? 0xa9adba : 0x6a6c78)); hd.position.set(0, 0.5, ax ? 0.1 : 0);
+      g.add(h, hd); g.rotation.x = Math.PI / 2;
+    } else if (k === 'sword' || k === 'crystal') {
       const bl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.78, 0.025), m(k === 'crystal' ? 0xb98cff : 0xd9a86a, k === 'crystal' ? 0.55 : 0)); bl.position.y = 0.5;
       const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), bl.material); tip.position.y = 0.96; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.35;
       const gd = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.06), m(0x7a5230)); gd.position.y = 0.1;
@@ -3255,7 +3694,8 @@ const ADV = (() => {
   }
   function updateHeld() {
     if (!handBone) return;
-    if (heldK !== S.eq) { if (held) held.parent?.remove(held); held = S.eq ? makeHeld(S.eq) : null; heldK = S.eq; if (held) { handBone.add(held); const ws = new V3(); handBone.getWorldScale(ws); held.scale.setScalar(1 / (ws.x || 1)); } }
+    const want = P.act?.tool ? 'T:' + P.act.tool : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
+    if (heldK !== want) { if (held) held.parent?.remove(held); held = want ? makeHeld(want) : null; heldK = want; if (held) { handBone.add(held); const ws = new V3(); handBone.getWorldScale(ws); held.scale.setScalar(1 / (ws.x || 1)); } }
     if (held) held.visible = !P.swim;
     document.body.classList.toggle('armed', !!S.eq);
   }
@@ -3520,7 +3960,8 @@ const ADV = (() => {
   function renderArms() {
     $('alist').innerHTML = Object.entries(WEAP).map(([k, w]) => {
       const o = owned(k), eq = S.eq === k;
-      return `<li class="${eq ? 'eq' : ''}"><span class="ic">${w.icon}</span><div><b>${w.name}</b><small>${w.desc}</small></div>${o ? `<button class="btn ${eq ? 'alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи'}</button>` : `<small class="where">${k === 'bow' || k === 'staff' ? '🪚 направи при дърводелеца Тошо' : '🔨 изкови при ковача Мирко'}<br>${costText(w.cost)}</small>`}</li>`;
+      const at = k === 'bow' || k === 'staff' ? 'дърводелеца Тошо' : 'ковача Мирко';
+      return `<li class="${eq ? 'eq' : ''}"><span class="ic">${ic('w_' + k, 30)}</span><div><b>${w.name}</b><small>${w.desc}</small></div>${o ? `<button class="btn ${eq ? 'alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи'}</button>` : `<small class="where">${KNOWN.has('w_' + k) ? `прави се при ${at}<br>${costHTML(w.cost)}` : `${ic('lock', 14)} научи рецептата при ${at}`}</small>`}</li>`;
     }).join('');
     $('alist').querySelectorAll('[data-eq]').forEach((b) => b.onclick = () => { S.eq = S.eq === b.dataset.eq ? null : b.dataset.eq; SFX.play('pick'); renderArms(); save(); });
     $('alist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { const k = b.dataset.mk, w = WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); S.owned.push(k); S.eq = k; SFX.play('learn'); toast(`${w.icon} ${w.name}`, TOUCH ? 'натисни Удар' : 'ляв бутон: удар'); magicCircle(P.pos, w.col, 2, 1.2); checkMissions(); renderArms(); save(); });
@@ -4163,51 +4604,165 @@ const CRAFT = (() => {
     }
   }
   function consider(add) { for (const v of V) add(v, v.x, v.z, 2.6, `${v.sh.icon} Говори с ${v.sh.who}`, () => openShop(v.k)); }
+  // ---- recipes: she can make or order only what somebody has taught her ----
+  const BASIC = { axe0: { name: 'Каменна брадва', desc: 'сече дървета: 3 удара, 3 дърва' }, pick0: { name: 'Каменна кирка', desc: 'троши камъни и вади руда' } };
+  const TEACHER = { self: 'Сама', rosa: 'Баба Роза', smith: 'Мирко', carp: 'Тошо', tailor: 'Деси' };
+  const TEACH = { t_axe: { stone: 2 }, t_pick: { stone: 2 }, w_crystal: { shard: 1 }, w_staff: { shard: 1 }, t_can: { wood: 2 }, t_saddle: { wood: 2 }, t_yard: { wood: 3 }, t_market: { wood: 3 }, c_forest: { flowers: 2 }, c_sea: { flowers: 2 }, c_warm: { fluff: 1 }, c_glow: { shard: 1 }, stew: { mushroom: 2 } };   // what the teacher asks for the lesson; not listed = free
+  const RECIPES = {
+    axe0: { by: 'self', hand: true, kind: 'tool', key: 'axe0', icon: 'axe0', ...BASIC.axe0, cost: { twig: 3, pebble: 2 } },
+    pick0: { by: 'self', hand: true, kind: 'tool', key: 'pick0', icon: 'pick0', ...BASIC.pick0, cost: { twig: 3, pebble: 2 } },
+    brew: { by: 'rosa', hand: true, kind: 'heal', n: 1, icon: 'heart', name: 'Билков чай', desc: 'връща едно сърце', cost: { herb: 2, berries: 1 } },
+    stew: { by: 'rosa', hand: true, kind: 'heal', n: 99, icon: 'heart', name: 'Гъбена яхния', desc: 'пълни всички сърца', cost: { mushroom: 3, herb: 1 } },
+  };
+  const refId = (out, i) => i ? out + (i + 1) : out;
+  for (const [shop, list] of Object.entries(REFINE)) list.forEach(([out, cost], i) => { RECIPES[refId(out, i)] = { by: shop, kind: 'item', key: out, icon: out, name: Cap(ITEMS[out][1]) + (list.length > 1 ? (i ? ' от пух' : ' от влакна') : ''), desc: 'суровина за по-хубави неща', cost }; });
+  for (const [k, w] of Object.entries(ADV.WEAP)) RECIPES['w_' + k] = { by: WSHOP[k], kind: 'weapon', key: k, icon: 'w_' + k, name: w.name, desc: w.desc, cost: w.cost };
+  for (const [k, t] of Object.entries(TOOLS)) RECIPES['t_' + k] = { by: t.shop, kind: 'tool', key: k, icon: 'tool_' + k, name: t.name, desc: t.desc, cost: t.cost };
+  for (const [k, c] of Object.entries(CLOTHES)) RECIPES['c_' + k] = { by: 'tailor', kind: 'cloth', key: k, icon: 'c_' + k, name: c.name, desc: c.desc, cost: c.cost };
+  const axe = () => ownedT('axe') ? 'axe' : ownedT('axe0') ? 'axe0' : null, pick = () => ownedT('pick') ? 'pick' : ownedT('pick0') ? 'pick0' : null;   // the best one she owns; she takes it out by herself
+  const tinfo = (k) => TOOLS[k] || BASIC[k], tkey = (k) => TOOLS[k] ? 'tool_' + k : k;
+  const owns = (r) => r.kind === 'tool' ? ownedT(r.key) : r.kind === 'weapon' ? ADV.S.owned.includes(r.key) : r.kind === 'cloth' ? S.clothes.includes(r.key) : false;
+  function migrate() {   // nobody loses what she already has: owning the thing means knowing how it is made
+    KNOWN.add('axe0'); KNOWN.add('pick0');
+    for (const [id, r] of Object.entries(RECIPES)) if (owns(r) || (r.kind === 'item' && inv[r.key] > 0)) KNOWN.add(id);
+    for (const k of [...KNOWN]) if (!RECIPES[k]) KNOWN.delete(k);
+  }
+  function testAll() { for (const k of ['axe0', 'pick0', ...Object.keys(TOOLS)]) if (!ownedT(k)) S.tools.push(k); for (const id of Object.keys(RECIPES)) KNOWN.add(id); }
+  // what each thing is for and where it comes from; the second speaks only of what she has already found out
+  const USE = {
+    twig: 'За каменна брадва и кирка', pebble: 'За каменна брадва и кирка', herb: 'За билков чай, който връща сърце', mushroom: 'За гъбена яхния, която пълни сърцата',
+    wood: 'За строене, дъски, слитъци и първите оръжия', stone: 'За огнище, пътека, комин и кристален меч', ore: 'Мирко я топи на слитъци', berries: 'Храна за горските животни и за билков чай', flowers: 'За лък, дрехи и сандъчета с цветя',
+    fiber: 'Деси тъче плат от тях', seeds: 'Садиш ги в леха и растат тикви', pumpkin: 'За Баба Роза и за облачния елен', clay: 'За покрив', glass: 'За прозорци, жезъл, лейка и дрехи', coal: 'За фенери',
+    shard: 'За жезъл, кристален меч и по-силни оръжия', fluff: 'Деси тъче плат и шие шал от него', plank: 'За сечива, мебели и по-силни оръжия', ingot: 'За желязна брадва, кирка и по-силни мечове', cloth: 'За дрехи, седло и сергия',
+  };
+  const SRC = {
+    twig: 'лежат под дърветата, вземаш ги с ръце', pebble: 'лежат край камъните и по пясъка, вземаш ги с ръце', herb: 'растат по поляните, береш ги с ръце', mushroom: 'растат под дърветата, береш ги с ръце',
+    wood: () => axe() ? 'сечеш дървета с брадвата' : 'от дървета, но трябва брадва (3 клонки + 2 камъчета)', stone: () => pick() ? 'трошиш камъни с кирката' : 'от камъни, но трябва кирка (3 клонки + 2 камъчета)',
+    ore: () => pick() ? 'пада от камъните, по-често далеч от селото' : 'крие се в камъните, трябва кирка', berries: 'от сините храсти, с ръце', flowers: 'цветята по поляните, с ръце', fiber: 'идват с всяко откъснато цвете', seeds: 'от цветя и от отсечени дървета',
+    pumpkin: 'расте в леха от семена, поливай я', clay: () => found.has('clay') ? 'руните вода и земя край водата' : 'ражда се там, където водата среща земята', glass: () => found.has('glass') ? 'огън върху пясък, има и в сандъци' : 'Баба Роза дава, има и в заровени сандъци',
+    coal: () => found.has('burn') || found.has('bolt_tree') ? 'остава от дърво, изгоряло от огън или мълния' : 'остава от изгоряло дърво', shard: 'падат от победени сенки, нощем и в Сенчестите хълмове', fluff: 'дават го опитомени животни, когато ги срешеш',
+    plank: () => KNOWN.has('plank') ? 'Тошо ги реже: 3 дърва за дъска' : 'Тошо дърводелецът ги реже, научи рецептата при него', ingot: () => KNOWN.has('ingot') ? 'Мирко ги топи: 2 руда и 2 дърва за слитък' : 'Мирко ковачът ги топи, научи рецептата при него',
+    cloth: () => KNOWN.has('cloth') || KNOWN.has('cloth2') ? 'Деси го тъче от 3 влакна или 2 пуха' : 'Деси шивачката го тъче, научи рецептата при нея',
+  };
+  const src = (k) => (typeof SRC[k] === 'function' ? SRC[k]() : SRC[k]) || '';
+  const srcLines = (cost) => Object.keys(cost).filter((k) => inv[k] < cost[k]).map((k) => `<small class="src">${ITEMS[k][1]}: ${src(k)}</small>`).join('');
+  function learnRecipe(id) {
+    const r = RECIPES[id], pr = TEACH[id]; if (!r || KNOWN.has(id)) return;
+    if (pr && !has(pr)) { SFX.play('no'); return; }
+    if (pr) pay(pr); KNOWN.add(id); SFX.play('learn'); magicCircle(P.pos, 0x9ad8ff, 2, 1.2);
+    toast(`${ic(r.icon, 26)} Нова рецепта: ${r.name}`, r.hand ? 'правиш я сама от раницата' : `вече можеш да я поръчаш при ${TEACHER[r.by]}`);
+    const v = V.find((q) => q.k === r.by); if (v) { v.talkT = 3; say(`Гледай внимателно… ето така се прави ${r.name.toLowerCase()}. Запомни ли? Вече е в книжката ти.`, v.sh.who, v.g.position); } else if (r.by === 'rosa') say(`Ето така се прави ${r.name.toLowerCase()}, мила. Записах ти го в раницата.`);
+    renderShop(); save();
+    const bs = [...$('slist').querySelectorAll('button:not([disabled])')]; bs.forEach((b) => b.disabled = true); setTimeout(() => bs.forEach((b) => b.disabled = false), 450);   // the second click of a double click must not buy what just appeared under it
+  }
+  function make(id) {   // only what is made by hand; the rest is ordered at the craftsman's bench
+    const r = RECIPES[id]; if (!r || !r.hand || !KNOWN.has(id) || owns(r) || !has(r.cost)) { SFX.play('no'); return false; }
+    if (r.kind === 'heal') {
+      const A = ADV.S; if (A.hp >= A.max) { toast('Сърцата ти са пълни', 'запази го за по-късно'); SFX.play('no'); return false; }
+      pay(r.cost); A.hp = Math.min(A.max, A.hp + r.n); ADV.renderHearts(); SFX.play('pick'); toast(`${ic('heart', 26)} ${r.name}`, r.desc);
+    } else { pay(r.cost); S.tools.push(r.key); SFX.play('learn'); SYS.gain(2); magicCircle(P.pos, 0xffd36a, 2, 1.2); toast(`${ic(r.icon, 26)} ${r.name}`, r.kind === 'tool' && BASIC[r.key] ? 'твоя е: тя сама я вади, когато трябва' : r.desc); renderQuest(); }
+    save(); return true;
+  }
+  const actOf = (id, r) => owns(r) ? '<em class="got">имаш</em>' : r.hand ? `<button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>Направи</button>` : `<em>прави се при ${TEACHER[r.by]}</em>`;
+  const recRow = (id, r) => `<li class="rc${owns(r) ? ' own' : ''}"><div class="rh">${ic(r.icon, 26)}<b>${r.name}</b>${actOf(id, r)}</div>${owns(r) ? '' : `<div class="rq">${reqHTML(r.cost)}</div>${srcLines(r.cost)}`}</li>`;
+  const lessonRow = (id, r) => { const pr = TEACH[id];
+    return `<li class="les"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} <em class="new">урок</em></b><small>${emoIc(r.desc, 14)}</small><div class="rq">${pr ? `<span>за урока:</span>${reqHTML(pr, 16)}` : '<span class="rqi ok">учи те без нищо в замяна</span>'}</div></div><button class="btn" data-learn="${id}" ${!pr || has(pr) ? '' : 'disabled'}>Научи</button></li>`; };
+  const reqBox = (cost) => `<div class="rq">${reqHTML(cost)}</div>${srcLines(cost)}`;
+
+  // ---- the bag (E): materials, tools and what she wears, the recipes she knows ----
+  function renderBag() {
+    BAG.dirty = false; if (!BAG.on) return;
+    const A = ADV.S, known = Object.entries(RECIPES).filter(([id]) => KNOWN.has(id));
+    const want = new Set(); for (const [, r] of known) if (!owns(r)) for (const k of Object.keys(r.cost)) if (!SEEN.has(k) && !(inv[k] > 0)) want.add(k);
+    const slot = (id, pic, cnt, nm, cls = '') => `<button class="sl${BAG.sel === id ? ' sel' : ''}${cls}" data-s="${id}" title="${nm}">${pic}${cnt !== '' ? `<b>${cnt}</b>` : ''}<small>${nm}</small></button>`;
+    $('bagmats').innerHTML = (Object.keys(ITEMS).filter((k) => SEEN.has(k) || inv[k] > 0).map((k) => slot('i:' + k, ic(k, 30), inv[k], ITEMS[k][1], inv[k] ? '' : ' zero')).join('')
+      + [...want].map((k) => slot('i:' + k, ic('unknown', 30), '', ITEMS[k][1], ' unk')).join('')) || '<p class="empty">Раницата е празна. Клонки, камъчета, билки и гъби се вземат с ръце.</p>';
+    $('bageq').innerHTML = (S.tools.filter(tinfo).map((k) => slot('t:' + k, ic(tkey(k), 30), '', tinfo(k).name)).join('')
+      + A.owned.filter((k) => ADV.WEAP[k]).map((k) => slot('w:' + k, ic('w_' + k, 30), A.eq === k ? '✓' : '', ADV.WEAP[k].name, A.eq === k ? ' on' : '')).join('')
+      + S.clothes.filter((k) => CLOTHES[k]).map((k) => slot('c:' + k, ic('c_' + k, 30), S.wear === k ? '✓' : '', CLOTHES[k].name, S.wear === k ? ' on' : '')).join('')) || '<p class="empty">Още нямаш сечива. Първото е каменната брадва: виж рецептите.</p>';
+    const more = Object.keys(TEACHER).filter((by) => by !== 'self').map((by) => [by, Object.entries(RECIPES).filter(([id, r]) => r.by === by && !KNOWN.has(id)).length]).filter(([, n]) => n);
+    $('bagrec').innerHTML = Object.keys(TEACHER).map((by) => { const list = known.filter(([, r]) => r.by === by); return list.length ? `<li class="hd">${by === 'self' ? 'Сама (знаеш ги отначало)' : 'Научено от ' + TEACHER[by]}</li>` + list.map(([id, r]) => recRow(id, r)).join('') : ''; }).join('')
+      + (more.length ? `<li class="hint">Още рецепти се учат при майсторите: ${more.map(([by, n]) => `${TEACHER[by]} (${n})`).join(', ')}. Иди при тях и натисни „Научи“.</li>` : '');
+    renderDetail();
+  }
+  function renderDetail() {
+    const [t, k] = (BAG.sel || '').split(':'), A = ADV.S; let pic = '', nm = '', cnt = '', tx = '', btn = '';
+    if (t === 'i' && ITEMS[k]) { const sn = SEEN.has(k) || inv[k] > 0; pic = ic(sn ? k : 'unknown', 40); nm = Cap(ITEMS[k][1]); cnt = sn ? `× ${inv[k]}` : 'още не си намирала'; tx = `${USE[k]}. Откъде: ${src(k)}.`; }
+    else if (t === 't' && tinfo(k)) { pic = ic(tkey(k), 40); nm = tinfo(k).name; tx = `${Cap(emoIc(tinfo(k).desc, 14))}. ${BASIC[k] ? 'Направи я сама от клонки и камъчета.' : `Направено при ${TEACHER[TOOLS[k].shop]}.`}${/axe|pick/.test(k) ? ' Не заема място в лентата: тя сама я вади, когато трябва.' : ''}`; }
+    else if (t === 'w' && ADV.WEAP[k]) { const g = gearOf(k), eq = A.eq === k; pic = ic('w_' + k, 40); nm = ADV.WEAP[k].name; cnt = `T${g.t} · ${QN[g.q]}`; tx = `${Cap(ADV.WEAP[k].desc)}, сила ×${gearMul(k).toFixed(2)}. Прави се и се подсилва при ${TEACHER[WSHOP[k]]}. Има свой слот в лентата.`; btn = `<button class="btn${eq ? ' alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи в ръка'}</button>`; }
+    else if (t === 'c' && CLOTHES[k]) { const on = S.wear === k; pic = ic('c_' + k, 40); nm = CLOTHES[k].name; tx = `${Cap(CLOTHES[k].desc)}. Ушито при Деси.`; btn = `<button class="btn${on ? ' alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>`; }
+    $('bagdet').innerHTML = nm ? `${pic}<div><b>${nm}</b> ${cnt}<br>${tx}</div>${btn}` : `<div>Докосни нещо от раницата, за да видиш какво е, за какво служи и откъде идва.</div>`;
+  }
+  function openInv(on) {
+    if (on && P.state !== 'play') return;
+    BAG.on = on; $('bag').classList.toggle('on', on);
+    if (on) { closeOthers('bag'); if (BM.on) setBuild(false); if (DR.on) openDraw(false); openBook(false); aimOff(); closeChat(); renderBag(); SFX.play('ui'); }
+  }
+  $('bag').addEventListener('click', (e) => {
+    const A = ADV.S, q = (sel) => e.target.closest(sel); let b;
+    if ((b = q('[data-mk]'))) { if (make(b.dataset.mk)) renderBag(); }
+    else if ((b = q('[data-eq]'))) { A.eq = A.eq === b.dataset.eq ? null : b.dataset.eq; SFX.play('pick'); hbTick(); renderBag(); save(); }
+    else if ((b = q('[data-wear]'))) { S.wear = S.wear === b.dataset.wear ? null : b.dataset.wear; dress(); SFX.play('pick'); renderBag(); save(); }
+    else if ((b = q('[data-s]'))) { BAG.sel = b.dataset.s; const [t, k] = BAG.sel.split(':'); if (t === 'w' && A.eq !== k) { A.eq = k; hbTick(); save(); } SFX.play('ui'); renderBag(); }
+  });
+  $('bagclose').onclick = () => openInv(false); $('bbag').onclick = () => openInv(!BAG.on);
+
   let shopK = null;
   function rowT(k, t) {
-    const o = ownedT(k);
-    return `<li class="${o ? 'eq' : ''}"><span class="ic">${t.icon}</span><div><b>${t.name}</b><small>${t.desc}</small></div>${o ? '<button class="btn alt" disabled>Имаш го</button>' : `<button class="btn" data-t="${k}" ${has(t.cost) ? '' : 'disabled'}>Направи ${costText(t.cost)}</button>`}</li>`;
+    const o = ownedT(k), id = 't_' + k; if (!o && !KNOWN.has(id)) return lessonRow(id, RECIPES[id]);
+    return `<li class="${o ? 'eq' : ''}"><span class="ic">${ic('tool_' + k, 30)}</span><div><b>${t.name}</b><small>${emoIc(t.desc, 14)}</small>${o ? '' : reqBox(t.cost)}</div>${o ? '<button class="btn alt" disabled>Имаш го</button>' : `<button class="btn" data-t="${k}" ${has(t.cost) ? '' : 'disabled'}>Направи</button>`}</li>`;
+  }
+  function bindLessons() { $('slist').querySelectorAll('[data-learn]').forEach((b) => b.onclick = () => learnRecipe(b.dataset.learn)); }
+  function renderRosa() {   // Баба Роза teaches what is cooked by hand
+    $('shopt').textContent = 'Кухнята на Баба Роза';
+    $('slist').innerHTML = '<li class="hd">Баба Роза учи как се готви от билки и гъби. Готвиш сама, от раницата или оттук.</li>' + Object.entries(RECIPES).filter(([, r]) => r.by === 'rosa').map(([id, r]) => KNOWN.has(id)
+      ? `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${r.desc}</small>${reqBox(r.cost)}</div><button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>Направи</button></li>` : lessonRow(id, r)).join('');
+    bindLessons(); $('slist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { make(b.dataset.mk); renderShop(); });
   }
   function renderShop() {
+    if (shopK === 'rosa') return renderRosa();
     const sh = SHOPS[shopK]; if (!sh) return;
     $('shopt').textContent = `${sh.icon} ${sh.title}`;
     if (shopK === 'train') { $('slist').innerHTML = SYS.trainRows(); SYS.bindTrain($('slist')); return; }
     const sk = SPECK[shopK], lv = SYS.ml(sk);
     let h = `<li class="hd">${sh.who} учи и теб: ${{ smith: '🔨 Ковачество', carp: '🪚 Дърводелство', tailor: '🧵 Шивачество' }[shopK]} ур. ${lv} · T2 от ур. 3, T3 от ур. 6, T4 от ур. 9 · по-високо ниво = по-добро качество</li>`;
     h += '<li class="hd">Обработи суровини</li>' + REFINE[shopK].map(([out, cost], i) => {
+      const id = refId(out, i); if (!KNOWN.has(id)) return lessonRow(id, RECIPES[id]);
       const n5 = Object.fromEntries(Object.entries(cost).map(([k, n]) => [k, n * 5]));
-      return `<li><span class="ic">${ITEMS[out][0]}</span><div><b>${ITEMS[out][1][0].toUpperCase() + ITEMS[out][1].slice(1)}</b><small>${costText(cost)} → 1 ${ITEMS[out][0]} · имаш ${inv[out]}</small></div><button class="btn" data-r="${i}" data-n="1" ${has(cost) ? '' : 'disabled'}>×1</button><button class="btn" data-r="${i}" data-n="5" ${has(n5) ? '' : 'disabled'}>×5</button></li>`;
+      return `<li><span class="ic">${ic(out, 30)}</span><div><b>${RECIPES[id].name}</b><small>имаш ${inv[out]} ${ITEMS[out][1]}</small>${reqBox(cost)}</div><button class="btn" data-r="${i}" data-n="1" ${has(cost) ? '' : 'disabled'}>×1</button><button class="btn" data-r="${i}" data-n="5" ${has(n5) ? '' : 'disabled'}>×5</button></li>`;
     }).join('');
     const ws = Object.entries(ADV.WEAP).filter(([k]) => WSHOP[k] === shopK);
     if (ws.length) h += '<li class="hd">Оръжия</li>' + ws.map(([k, w]) => {
       const o = ADV.S.owned.includes(k), gg = gearOf(k), nt = gg.t + 1, uc = nt <= 4 ? upCost(k, nt) : null, can = uc && lv >= SPEC[nt];
-      if (!o) return `<li><span class="ic">${w.icon}</span><div><b>${w.name} · T1</b><small>${w.desc}</small></div><button class="btn" data-w="${k}" ${has(w.cost) ? '' : 'disabled'}>Направи ${costText(w.cost)}</button></li>`;
-      return `<li class="eq"><span class="ic">${w.icon}</span><div><b>${w.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(k).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small></div>${uc ? `<button class="btn" data-u="${k}" ${can && has(uc) ? '' : 'disabled'}>T${nt} ${costText(uc)}</button>` : ''}</li>`;
+      if (!o && !KNOWN.has('w_' + k)) return lessonRow('w_' + k, RECIPES['w_' + k]);
+      if (!o) return `<li><span class="ic">${ic('w_' + k, 30)}</span><div><b>${w.name} · T1</b><small>${w.desc}</small>${reqBox(w.cost)}</div><button class="btn" data-w="${k}" ${has(w.cost) ? '' : 'disabled'}>Направи</button></li>`;
+      return `<li class="eq"><span class="ic">${ic('w_' + k, 30)}</span><div><b>${w.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(k).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small>${uc ? reqBox(uc) : ''}</div>${uc ? `<button class="btn" data-u="${k}" ${can && has(uc) ? '' : 'disabled'}>T${nt}</button>` : ''}</li>`;
     }).join('');
-    if (shopK === 'tailor') h += '<li class="hd">Дрехи</li>' + Object.entries(CLOTHES).map(([k, c]) => { const o = S.clothes.includes(k), on = S.wear === k; return `<li class="${on ? 'eq' : ''}"><span class="ic">${c.icon}</span><div><b>${c.name}</b><small>${c.desc}</small></div>${o ? `<button class="btn ${on ? 'alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>` : `<button class="btn" data-c="${k}" ${has(c.cost) ? '' : 'disabled'}>Уший ${costText(c.cost)}</button>`}</li>`; }).join('');
+    if (shopK === 'tailor') h += '<li class="hd">Дрехи</li>' + Object.entries(CLOTHES).map(([k, c]) => { const o = S.clothes.includes(k), on = S.wear === k; if (!o && !KNOWN.has('c_' + k)) return lessonRow('c_' + k, RECIPES['c_' + k]);
+      return `<li class="${on ? 'eq' : ''}"><span class="ic">${ic('c_' + k, 30)}</span><div><b>${c.name}</b><small>${c.desc}</small>${o ? '' : reqBox(c.cost)}</div>${o ? `<button class="btn ${on ? 'alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>` : `<button class="btn" data-c="${k}" ${has(c.cost) ? '' : 'disabled'}>Уший</button>`}</li>`; }).join('');
     const ts = Object.entries(TOOLS).filter(([, t]) => t.shop === shopK);
     if (ts.length) h += '<li class="hd">Сечива и неща</li>' + ts.map(([k, t]) => rowT(k, t)).join('');
-    $('slist').innerHTML = h;
+    $('slist').innerHTML = h; bindLessons();
     const done = (icon, name, sub, xp = 6) => { SYS.mast(sk, xp); SYS.gain(3); SFX.play('learn'); toast(`${icon} ${name}`, sub); magicCircle(P.pos, 0xffd36a, 2, 1.2); ADV.checkMissions(); renderShop(); renderInv(); if (BM.on) renderBuild(); save(); };
     $('slist').querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
       const [out, cost] = REFINE[shopK][+b.dataset.r], n = +b.dataset.n, c = Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v * n]));
-      if (!has(c)) { SFX.play('no'); return; } pay(c); give(out, n); SYS.mast(sk, 2 * n); SFX.play('pick'); burst(P.pos.clone().add(new V3(0, 1.2, 0)), 0xffd36a, 6, { up: 1, life: 0.5 }); renderShop(); save();
+      if (!has(c) || !KNOWN.has(refId(out, +b.dataset.r))) { SFX.play('no'); return; } pay(c); give(out, n); SYS.mast(sk, 2 * n); SFX.play('pick'); burst(P.pos.clone().add(new V3(0, 1.2, 0)), 0xffd36a, 6, { up: 1, life: 0.5 }); renderShop(); save();
     });
-    $('slist').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { const k = b.dataset.t, t = TOOLS[k]; if (!has(t.cost)) { SFX.play('no'); return; } pay(t.cost); S.tools.push(k); done(t.icon, t.name, t.desc); });
-    $('slist').querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { const k = b.dataset.w, w = ADV.WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; done(w.icon, `${w.name} · ${QN[q]}`, TOUCH ? 'натисни Удар' : 'ляв бутон: удар', 8); });
+    $('slist').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { const k = b.dataset.t, t = TOOLS[k]; if (!has(t.cost) || !KNOWN.has('t_' + k) || ownedT(k)) { SFX.play('no'); return; } pay(t.cost); S.tools.push(k); done(ic('tool_' + k, 26), t.name, emoIc(t.desc, 18)); });
+    $('slist').querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { const k = b.dataset.w, w = ADV.WEAP[k]; if (!has(w.cost) || !KNOWN.has('w_' + k) || ADV.S.owned.includes(k)) { SFX.play('no'); return; } pay(w.cost); ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; done(ic('w_' + k, 26), `${w.name} · ${QN[q]}`, TOUCH ? 'натисни Удар' : 'ляв бутон: удар', 8); });
     $('slist').querySelectorAll('[data-u]').forEach((b) => b.onclick = () => {
       const k = b.dataset.u, w = ADV.WEAP[k], nt = gearOf(k).t + 1, uc = upCost(k, nt);
       if (!has(uc) || SYS.ml(sk) < SPEC[nt]) { SFX.play('no'); return; }
       pay(uc); const q = Math.max(rollQ(sk), gearOf(k).q || 0); S.gear[k] = { t: nt, q }; ADV.S.eq = k;
       if (q >= 2) SYS.msg(`${w.icon} ${QN[q]} изработка!`, `${w.name} T${nt} · сила ×${gearMul(k).toFixed(2)}`);
-      done(w.icon, `${w.name} T${nt} · ${QN[q]}`, `сила ×${gearMul(k).toFixed(2)}`, 8 * nt);
+      done(ic('w_' + k, 26), `${w.name} T${nt} · ${QN[q]}`, `сила ×${gearMul(k).toFixed(2)}`, 8 * nt);
     });
-    $('slist').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { const k = b.dataset.c, c = CLOTHES[k]; if (!has(c.cost)) { SFX.play('no'); return; } pay(c.cost); S.clothes.push(k); S.wear = k; dress(); done(c.icon, c.name, c.desc); });
+    $('slist').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { const k = b.dataset.c, c = CLOTHES[k]; if (!has(c.cost) || !KNOWN.has('c_' + k) || S.clothes.includes(k)) { SFX.play('no'); return; } pay(c.cost); S.clothes.push(k); S.wear = k; dress(); done(ic('c_' + k, 26), c.name, c.desc); });
     $('slist').querySelectorAll('[data-wear]').forEach((b) => b.onclick = () => { const k = b.dataset.wear; S.wear = S.wear === k ? null : k; dress(); SFX.play('pick'); renderShop(); save(); });
   }
   function openShop(k) {
     const on = !!k; shopK = k; $('shop').classList.toggle('on', on);
-    if (on) { closeOthers('shop'); const v = V.find((q) => q.k === k); v.talkT = 3.5; say(v.sh.say[Math.random() * v.sh.say.length | 0], v.sh.who, v.g.position); SFX.play('ui'); renderShop(); openChat(k, v.g.position); }
+    if (on) { closeOthers('shop'); const v = V.find((q) => q.k === k); SFX.play('ui'); renderShop(); if (v) { v.talkT = 3.5; say(v.sh.say[Math.random() * v.sh.say.length | 0], v.sh.who, v.g.position); openChat(k, v.g.position); } }
   }
   $('shopclose').onclick = () => openShop(null);
   // what she wears
@@ -4220,7 +4775,8 @@ const CRAFT = (() => {
   }
   function tick() { if (glowL) { glowL.intensity = S.wear === 'glow' ? W.night * 14 : 0; glowL.position.set(P.pos.x, P.pos.y + 1.4, P.pos.z); } }
   return {
-    SHOPS, TOOLS, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); tick(); }, consider, openShop, dress, has: ownedT,
+    SHOPS, TOOLS, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); tick(); if (BAG.on && BAG.dirty) renderBag(); }, consider, openShop, dress, has: ownedT,
+    RECIPES, TEACH, BASIC, axe, pick, migrate, testAll, openInv, renderBag, make, learnRecipe, src,
     locked: (type) => UNLOCK[type] && !ownedT(UNLOCK[type]),
     walkMul: () => S.wear === 'forest' ? 1.15 : 1, swimMul: () => S.wear === 'sea' ? 1.6 : 1, rideMul: () => ownedT('saddle') ? 1.25 : 1, regen: () => S.wear === 'warm' ? 3 : 6,
     shopOpen: () => !!shopK,
@@ -4464,8 +5020,9 @@ function cutaway(dt = 0.016) {
     if (!open) for (const w of h.walls) for (const ch of w.g.children) ch.visible = true;
   }
   { let inH = null; for (const h of houses) if (h.cells.has(`${ci},${cj}`) && P.pos.y < h.base + 2.4) inH = h;
+    const kr = inH ? null : SITE.room; if (kr) roomLight.position.set(kr.x, kr.y + 2.0, kr.z);
     if (inH) roomLight.position.set(inH.c.x, inH.base + 2.0, inH.c.z);
-    roomLight.intensity = lerp(roomLight.intensity, inH ? 6 : 0, Math.min(1, 4 * dt)); }
+    roomLight.intensity = lerp(roomLight.intensity, inH ? 6 : kr ? 4 : 0, Math.min(1, 4 * dt)); }
   for (const h of houses) {
     if (!h.open) continue;
     const vx = cam.x - h.c.x, vz = cam.z - h.c.z, vl = Math.hypot(vx, vz) || 1;
@@ -4525,7 +5082,7 @@ function frame(dt, draw = true) {
   for (const o of HERO_MESH) { o.visible = CAM.mode !== 'first'; if (o.userData.ink) o.userData.ink.visible = o.visible; }   // through her eyes: no body or ink shell in front of the lens
   scene.updateMatrixWorld();
   updateHair(dt);
-  updateGhost(); updateAim(dt);
+  updateGhost(); updateSites(dt); updateAim(dt);
   if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
   { let fd = 0; for (const q of pieces) if (q.type === 'fire' && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1) }); }
   // camera: follow behind her when she moves and nobody is turning the camera
@@ -4595,7 +5152,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch,
+window.__cz = { near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt, i === n - 1); },
