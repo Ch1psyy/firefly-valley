@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797234188';
+import { icon } from './icons.js?v=1797234710';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -37,6 +37,11 @@ const renderer = new THREE.WebGLRenderer({ antialias: !WEAK, powerPreference: 'h
 let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
 const pixMax = pixScale;
 renderer.setPixelRatio(pixScale);
+renderer.debug.onShaderError = (gl, prog, vs, fs) => {   // a phone that cannot draw something says so on screen, so a screenshot tells what broke
+  const t = (gl.getShaderInfoLog(fs) || '') + (gl.getShaderInfoLog(vs) || '') + (gl.getProgramInfoLog(prog) || '');
+  console.error('shader', t); let d = document.getElementById('shaderr'); if (!d) { d = document.createElement('div'); d.id = 'shaderr'; d.style.cssText = 'position:fixed;left:4px;bottom:4px;max-width:60vw;font:10px monospace;color:#fff;background:rgba(160,0,40,.8);padding:4px;z-index:99;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(d); }
+  d.textContent = ('Грешка в рисуването: ' + t).slice(0, 400);
+};
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !WEAK;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -234,16 +239,16 @@ const ART = (() => {
     x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 200, w, 56);
     const clump = (ox, oy, s) => { for (let k = 0; k < 9; k++) { x.save(); const a = ar() * 6.28, d = ar() * 36 * s; x.translate(ox + Math.cos(a) * d, oy + Math.sin(a) * d * 0.8); x.rotate(ar() * 6.28); const g = x.createLinearGradient(0, -22 * s, 0, 22 * s); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#b4b4b4'); x.fillStyle = g; x.beginPath(); x.ellipse(0, 0, 13 * s, 22 * s, 0, 0, 6.3); x.fill(); x.strokeStyle = 'rgba(60,70,60,.28)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -17 * s); x.lineTo(0, 17 * s); x.stroke(); x.restore(); } };
     clump(64, 64, 0.95); clump(192, 64, 0.95); clump(64, 150, 0.8); clump(192, 150, 0.8); clump(128, 100, 1);
-  });
+  }, false);   // plain (linear) data: iPhones break on see-through sRGB mipmaps
   // pine strands hanging down from the top, solid strip at the bottom
   const strand = paint(256, 256, (x, w, h) => {
     x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 200, w, 56);
     for (let s = 0; s < 52; s++) { const x0 = s * 5 + ar() * 3, sw = 6 + ar() * 7, sh = 110 + ar() * 70; const g = x.createLinearGradient(0, 0, 0, sh); g.addColorStop(0, '#d6d6d6'); g.addColorStop(1, '#ffffff'); x.fillStyle = g; x.beginPath(); x.moveTo(x0, 0); x.lineTo(x0 + sw, 0); x.lineTo(x0 + sw * 0.75, sh); x.lineTo(x0 + sw * 0.35, sh - 8 - ar() * 14); x.lineTo(x0, sh * 0.88); x.closePath(); x.fill(); }
-  });
+  }, false);   // plain (linear) data: iPhones break on see-through sRGB mipmaps
   const blades = paint(128, 64, (x, w, h) => {
     x.clearRect(0, 0, w, h);
     for (let b = 0; b < 40; b++) { const bx = 4 + ar() * (w - 8), bh = 20 + ar() * 40, bw = 4 + ar() * 5, lean = (ar() - 0.5) * 0.6; x.fillStyle = '#fff'; x.beginPath(); x.moveTo(bx - bw / 2, h); x.lineTo(bx + bw / 2, h); x.lineTo(bx + Math.sin(lean) * bh, h - bh); x.closePath(); x.fill(); }
-  });
+  }, false);   // plain (linear) data: iPhones break on see-through sRGB mipmaps
   for (const t of [leaf, strand, blades]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
   // wind: the leaves move a little, more at the top
   const windy = (m, amp) => { const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -254,9 +259,11 @@ const ART = (() => {
       #endif
       float wk = ${amp.toFixed(3)} * max(position.y - 1.6, 0.0);
       transformed.x += sin(uT * 1.7 + wph) * wk; transformed.z += cos(uT * 1.3 + wph * 1.3) * wk * 0.8;`); }; return m; };
-  const leafMat = windy(clouds(new THREE.MeshToonMaterial({ map: leaf, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, gradientMap: grad })), 0.022);
-  const pineMat = windy(clouds(new THREE.MeshToonMaterial({ map: strand, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, gradientMap: grad })), 0.012);
-  const bushMat = clouds(new THREE.MeshToonMaterial({ map: leaf, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, gradientMap: grad }));
+  // two materials per plant: a solid body that always shows, and the see-through leaf cards around it
+  const solidOf = (side) => clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side }));
+  const leafMat = [windy(solidOf(THREE.FrontSide), 0.022), windy(clouds(new THREE.MeshToonMaterial({ map: leaf, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, gradientMap: grad })), 0.022)];
+  const pineMat = [windy(solidOf(THREE.DoubleSide), 0.012), windy(clouds(new THREE.MeshToonMaterial({ map: strand, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, gradientMap: grad })), 0.012)];
+  const bushMat = [solidOf(THREE.FrontSide), clouds(new THREE.MeshToonMaterial({ map: leaf, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, gradientMap: grad }))];
   const V = new V3(), N = new V3(), SUN = new V3(0.45, 0.8, 0.35).normalize(), cc = new THREE.Color();
   const SOLID = [0.5, 0.11];
   const ramp = (l, stops) => { for (let i = 1; i < stops.length; i++) if (l <= stops[i][0] || i === stops.length - 1) { const [a0, c0] = stops[i - 1], [a1, c1] = stops[i], t = clamp((l - a0) / (a1 - a0), 0, 1); return cc.setRGB(c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t, c0[2] + (c1[2] - c0[2]) * t); } };
@@ -269,19 +276,19 @@ const ART = (() => {
     const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, dir.x, dir.y, dir.z);
     return g;
   }
-  function blobsGeo(blobs, cards, cardSize, seed) {
-    const rr = mulberry(seed), parts = [];
+  function blobsGeo(blobs, nCards, cardSize, seed) {
+    const rr = mulberry(seed), solid = [], cards = [];
     let minY = 1e9, maxY = -1e9; for (const [, cy, , r] of blobs) { minY = Math.min(minY, cy - r); maxY = Math.max(maxY, cy + r); }
     for (const [cx, cy, cz, r] of blobs) {
       const g = new THREE.IcosahedronGeometry(r, 1), p = g.attributes.position, nn = g.attributes.normal, uv = g.attributes.uv;
       for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i); N.copy(V).normalize(); const k = 1 + (hash2(V.x * 1.7 + cx * 3, V.z * 1.7 + V.y * 2 + cz * 3) - 0.5) * 0.18; p.setXYZ(i, cx + V.x * k, cy + V.y * k * 0.86, cz + V.z * k); nn.setXYZ(i, N.x, N.y, N.z); uv.setXY(i, SOLID[0], SOLID[1]); }
-      parts.push(g);
-      for (let c = 0; c < cards; c++) {
+      solid.push(g);
+      for (let c = 0; c < nCards; c++) {
         const a = rr() * 6.28, y = -0.35 + rr() * 1.3, q = Math.sqrt(Math.max(0, 1 - y * y)), d = N.set(Math.cos(a) * q, clamp(y, -1, 1), Math.sin(a) * q).normalize().clone();
-        parts.push(card(cardSize * (0.8 + rr() * 0.5), cx + d.x * r * 0.92, cy + d.y * r * 0.8, cz + d.z * r * 0.92, d, rr));
+        cards.push(card(cardSize * (0.8 + rr() * 0.5), cx + d.x * r * 0.92, cy + d.y * r * 0.8, cz + d.z * r * 0.92, d, rr));
       }
     }
-    const g = mergeGeometries(parts), p = g.attributes.position, nn = g.attributes.normal, col = new Float32Array(p.count * 3);
+    const g = mergeGeometries([mergeGeometries(solid), mergeGeometries(cards)], true), p = g.attributes.position, nn = g.attributes.normal, col = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const y = (p.getY(i) - minY) / (maxY - minY); N.fromBufferAttribute(nn, i);
       const l = clamp(0.55 * y + 0.45 * (N.dot(SUN) * 0.5 + 0.5) + (hash2(p.getX(i) * 3.1, p.getZ(i) * 2.7) - 0.5) * 0.14, 0, 1);
@@ -303,7 +310,7 @@ const ART = (() => {
   const trunkGeo = (() => { const g = new THREE.CylinderGeometry(0.17, 0.32, 3.4, 8, 5).translate(0, 1.7, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = y / 3.4, fl = 1 + Math.max(0, 0.25 - t) * 2.6; p.setX(i, p.getX(i) * fl + Math.sin(y * 1.1) * 0.16 * t); p.setZ(i, p.getZ(i) * fl + Math.cos(y * 0.9) * 0.1 * t); } g.computeVertexNormals(); return g; })();
   // layered pine: five open cones with a saw-tooth hem and a hanging fringe of strands under each tier
   const pineGeo = (() => {
-    const rr = mulberry(91), parts = [], tiers = 5; let minY = 1e9, maxY = -1e9;
+    const rr = mulberry(91), solid = [], cards = [], tiers = 5; let minY = 1e9, maxY = -1e9;
     const fixUV = (g, solid) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { if (solid) uv.setXY(i, SOLID[0], SOLID[1]); else uv.setY(i, 0.25 + uv.getY(i) * 0.75); } };
     for (let i = 0; i < tiers; i++) {
       const R = 2.0 * (1 - i * 0.17), H = 1.9, y0 = 2.0 + i * 1.12;
@@ -311,13 +318,13 @@ const ART = (() => {
       for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k); if (V.y < -H / 2 + 0.01) { const a = Math.atan2(V.z, V.x), tooth = (Math.floor((a + 3.1416) / 6.2832 * 22) % 2 ? 0.32 : 0) + hash2(a * 9, i) * 0.12; V.y -= tooth; V.x *= 1 + hash2(a * 5, i + 3) * 0.12; V.z *= 1 + hash2(a * 5, i + 3) * 0.12; } p.setXYZ(k, V.x, V.y + y0, V.z); }
       g.rotateY(rr() * 6.28);
       const nn = g.attributes.normal; for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k); N.set(V.x, Math.hypot(V.x, V.z) * 0.9 + 0.2, V.z).normalize(); nn.setXYZ(k, N.x, N.y, N.z); }
-      fixUV(g, true); parts.push(g);
+      fixUV(g, true); solid.push(g);
       const sk = new THREE.CylinderGeometry(R * 0.78, R * 1.1, 1.05, 14, 1, true).toNonIndexed(); sk.translate(0, y0 - H / 2 - 0.25, 0); sk.rotateY(rr() * 6.28);
       const sp = sk.attributes.position, sn = sk.attributes.normal; for (let k = 0; k < sp.count; k++) { V.fromBufferAttribute(sp, k); N.set(V.x, Math.hypot(V.x, V.z) * 0.45, V.z).normalize(); sn.setXYZ(k, N.x, N.y, N.z); }
-      fixUV(sk, false); parts.push(sk);
+      fixUV(sk, false); cards.push(sk);
     }
-    const top = new THREE.ConeGeometry(0.42, 1.6, 9).toNonIndexed(); top.translate(0, 2.0 + tiers * 1.12 + 0.2, 0); fixUV(top, true); parts.push(top);
-    const g = mergeGeometries(parts), p = g.attributes.position, nn = g.attributes.normal, col = new Float32Array(p.count * 3);
+    const top = new THREE.ConeGeometry(0.42, 1.6, 9).toNonIndexed(); top.translate(0, 2.0 + tiers * 1.12 + 0.2, 0); fixUV(top, true); solid.push(top);
+    const g = mergeGeometries([mergeGeometries(solid), mergeGeometries(cards)], true), p = g.attributes.position, nn = g.attributes.normal, col = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) { minY = Math.min(minY, p.getY(i)); maxY = Math.max(maxY, p.getY(i)); }
     for (let i = 0; i < p.count; i++) {
       const y = (p.getY(i) - minY) / (maxY - minY), rim = clamp(Math.hypot(p.getX(i), p.getZ(i)) / (2.0 * (1 - y * 0.8)), 0, 1); N.fromBufferAttribute(nn, i);
@@ -558,6 +565,7 @@ const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new V3(), P3 = 
 function kind(geo, mat, n, o = {}) {
   const m = new THREE.InstancedMesh(geo, mat, n);
   m.castShadow = o.shadow !== false; m.receiveShadow = true; m.count = 0;
+  m.frustumCulled = false;   // the slots move with her: a bounding sphere worked out once would hide them after she walks away
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(m);
   return m;
