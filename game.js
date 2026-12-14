@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797236443';
+import { icon } from './icons.js?v=1797237558';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -4442,7 +4442,7 @@ await buildStep(0.65);
 buildVillage();
 genGround();
 buildRuins();
-placeProps();
+// placeProps();   // v17f: AI props off until the 4-view versions are ready (blurry, not enterable, rocks not minable)
 await buildStep(1);
 
 assetsP.then(async ([hero, mine]) => {
