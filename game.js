@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797231811';
+import { icon } from './icons.js?v=1797232890';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -18,6 +18,7 @@ let seed = 20261213;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 // ---------------- noise ----------------
+const mulberry = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };   // its own dice, so the backdrop never shifts the world's rolls
 const hash2 = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 function vnoise(x, z) {
   const ix = Math.floor(x), iz = Math.floor(z); let fx = x - ix, fz = z - iz;
@@ -49,7 +50,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 
 // ---------------- sky, light, day timetable ----------------
 const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new V3() }, sunCol: { value: new THREE.Color() }, night: { value: 0 } };
-const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({
+const sky = new THREE.Mesh(new THREE.SphereGeometry(690, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
   vertexShader: 'varying vec3 p; void main(){ p = normalize(position); vec4 q = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*q; }',
   fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; varying vec3 p;
@@ -57,6 +58,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.Shad
     void main(){
       float y = clamp(p.y, -0.2, 1.0);
       vec3 c = mix(hor, top, smoothstep(0.0, 0.55, y));
+      c = mix(c, mix(hor, vec3(1.0, 0.985, 0.95), 0.55), exp(-abs(y) * 11.0) * 0.4 * (1.0 - night));   // a milky band along the horizon
       float s = max(dot(p, sunDir), 0.0);
       c += sunCol * (pow(s, 900.0) * 1.6 + pow(s, 12.0) * 0.25) * (1.0 - night);
       c += vec3(0.85,0.9,1.0) * pow(max(dot(p, -sunDir), 0.0), 1400.0) * night * 1.4;
@@ -66,7 +68,69 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.Shad
       gl_FragColor = vec4(c, 1.0);
     }`,
 }));
-scene.add(sky);
+scene.add(sky); sky.renderOrder = -10;
+// ---------------- the far painted backdrop: snowy peaks across the sea and big cumulus clouds ----------------
+// it follows the camera, so it never comes closer: the angles are what count, not the distance
+const BACK = (() => {
+  const g = new THREE.Group(); g.name = 'backdrop'; scene.add(g);
+  const rnd = mulberry(7177);
+  // peaks: faceted cones with ridges, rock below, snow on the upper faces, hazy at the foot
+  const pos = [], col = [], cA = new THREE.Color(), rock = new THREE.Color(0x8d8aa6), rock2 = new THREE.Color(0x6f7c9a), snow = new THREE.Color(0xf6f8ff), green = new THREE.Color(0x6f9a7a);
+  function peak(ang, dist, hgt, rad, seg = 9) {
+    const cx = Math.sin(ang) * dist, cz = -Math.cos(ang) * dist, base = -40, top = new V3(cx + (rnd() - 0.5) * rad * 0.2, hgt, cz + (rnd() - 0.5) * rad * 0.2);
+    const ring = (k, r, y) => Array.from({ length: seg }, (_, i) => { const a = i / seg * Math.PI * 2 + k * 0.3, rr = r * (0.75 + rnd() * 0.5); return new V3(cx + Math.cos(a) * rr, y + (rnd() - 0.5) * hgt * 0.08, cz + Math.sin(a) * rr); });
+    const r0 = ring(0, rad, base), r1 = ring(1, rad * 0.62, hgt * 0.38), r2 = ring(2, rad * 0.3, hgt * 0.72);
+    const put = (v) => { pos.push(v.x, v.y, v.z); const u = clamp((v.y - base) / (hgt - base), 0, 1), sn = u > 0.58 + rnd() * 0.12 ? 1 : 0;
+      cA.copy(rock2).lerp(rock, u).lerp(green, clamp(0.35 - u, 0, 0.35) * 2); if (sn) cA.copy(snow); col.push(cA.r, cA.g, cA.b); };
+    const band = (a, b) => { for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; [a[i], b[i], a[j], a[j], b[i], b[j]].forEach(put); } };
+    band(r0, r1); band(r1, r2); for (let i = 0; i < seg; i++) [r2[i], top, r2[(i + 1) % seg]].forEach(put);
+  }
+  peak(0.12, 600, 235, 190, 11);   // the hero peak, north
+  for (let i = 0; i < 26; i++) { const a = -1.5 + i * 0.12 + (rnd() - 0.5) * 0.08; if (Math.abs(a - 0.12) < 0.18) continue; peak(a, 630 + rnd() * 40, 60 + rnd() * 110 * (1 - Math.abs(a) / 2), 70 + rnd() * 60, 7); }   // the range on both sides
+  for (let i = 0; i < 9; i++) { const a = 1.9 + i * 0.34 + rnd() * 0.1; peak(a, 650, 28 + rnd() * 40, 70 + rnd() * 50, 6); }   // low far islands to the south
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); mg.computeVertexNormals();
+  const mm = new THREE.ShaderMaterial({ fog: false, vertexColors: true, uniforms: skyU,
+    vertexShader: 'varying vec3 vC, vN; varying float vY; void main(){ vC = color; vN = normalize(normal); vY = position.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; varying vec3 vC, vN; varying float vY;
+      void main(){ float l = 0.55 + 0.65 * max(dot(vN, normalize(sunDir + vec3(0., .2, 0.))), 0.0);
+        vec3 c = vC * mix(vec3(1.), sunCol, 0.35) * l * (1.0 - night * 0.72);
+        c = mix(c, mix(c * vec3(.75,.8,1.05), vec3(.62,.66,.86), .4), (1.0 - step(0.98, vC.b)) * (1.0 - l) * 0.6);   // cool violet in the shade
+        float haze = 0.38 + 0.55 * (1.0 - smoothstep(-30.0, 90.0, vY));
+        gl_FragColor = vec4(mix(c, hor, haze), 1.0); }` });
+  const mtn = new THREE.Mesh(mg, mm); mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
+  // clouds: painted cumulus on a canvas atlas, all quads in one mesh
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const x = cv.getContext('2d');
+  function cloud(ox, oy, w, h, sd) {
+    const r = mulberry(sd), puffs = [];
+    for (let i = 0; i < 9; i++) { const u = (i + 0.5) / 9, pr = h * (0.18 + 0.3 * Math.sin(u * Math.PI) * (0.7 + r() * 0.5)); puffs.push([ox + w * (0.08 + u * 0.84), oy + h * 0.78 - pr * 0.75, pr]); }
+    for (let i = 0; i < 5; i++) { const u = 0.25 + r() * 0.5, pr = h * (0.2 + r() * 0.16); puffs.push([ox + w * u, oy + h * (0.4 + r() * 0.15), pr]); }
+    x.save(); x.beginPath(); x.rect(ox, oy, w, h * 0.8); x.clip();
+    for (const [px, py, pr] of puffs) { const gr = x.createRadialGradient(px - pr * 0.3, py - pr * 0.45, pr * 0.1, px, py, pr);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#f7f6fb'); gr.addColorStop(0.85, '#d9dcef'); gr.addColorStop(1, 'rgba(205,210,235,0)');
+      x.fillStyle = gr; x.beginPath(); x.arc(px, py, pr, 0, Math.PI * 2); x.fill(); }
+    const fb = x.createLinearGradient(0, oy + h * 0.55, 0, oy + h * 0.8); fb.addColorStop(0, 'rgba(190,196,228,0)'); fb.addColorStop(1, 'rgba(176,182,220,0.75)');   // flat, shaded underside
+    x.globalCompositeOperation = 'source-atop'; x.fillStyle = fb; x.fillRect(ox, oy, w, h); x.restore(); x.globalCompositeOperation = 'source-over';
+  }
+  for (let k = 0; k < 4; k++) cloud((k % 2) * 512, (k >> 1) * 256, 512, 256, 31 + k * 17);
+  const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace;
+  const cp = [], cu = [], ci = [];
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * Math.PI * 2 + rnd() * 0.2, d = 470 + rnd() * 140, w = 130 + rnd() * 170, h = w * 0.5, y = 70 + rnd() * 190, k = i % 4;
+    const cx = Math.sin(a) * d, cz = -Math.cos(a) * d, tx = Math.cos(a), tz = Math.sin(a), n = cp.length / 3;
+    for (const [sx, sy] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) cp.push(cx + tx * sx * w / 2, y + sy * h, cz + tz * sx * w / 2);
+    const u0 = (k % 2) * 0.5, v0 = 1 - (k >> 1) * 0.5;
+    cu.push(u0, v0 - 0.5 * 0.8 + 0.0, u0 + 0.5, v0 - 0.5 * 0.8, u0 + 0.5, v0, u0, v0);
+    ci.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); cg.setIndex(ci);
+  const cmat = new THREE.MeshBasicMaterial({ map: ct, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const cl = new THREE.Mesh(cg, cmat); cl.renderOrder = -5; cl.frustumCulled = false; g.add(cl);
+  const tint = new THREE.Color();
+  return {
+    update(dt) { g.position.set(camera.position.x, 0, camera.position.z); cl.rotation.y += dt * 0.0035; },
+    look() { tint.copy(skyU.sunCol.value).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1 - skyU.night.value * 0.75); cmat.color.copy(tint); cmat.opacity = 1 - skyU.night.value * 0.55; },
+  };
+})();
 const hemi = new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1); scene.add(hemi);
 const sunL = new THREE.DirectionalLight(0xffffff, 2.4);
 sunL.castShadow = renderer.shadowMap.enabled;
@@ -81,8 +145,8 @@ const LOOKS = [
   { t: 0.0, ...NIGHT },
   { t: 0.2, ...NIGHT },
   { t: 0.26, top: 0x7f8fd4, hor: 0xffc8a6, fog: 0xead6cc, sun: 0xffb48c, si: 1.1, hs: 0xffd6c8, hg: 0x5c4c6c, hi: 0.95, exp: 1.0, near: 28, far: 130, clouds: 0.2 },   // clear golden dawn
-  { t: 0.34, top: 0x58a6ff, hor: 0xd2ecff, fog: 0xd2e8f6, sun: 0xfff1d6, si: 2.3, hs: 0xe2f2ff, hg: 0x6f6e98, hi: 0.95, exp: 1.0, near: 45, far: 210, clouds: 0.45 },
-  { t: 0.55, top: 0x3d92ff, hor: 0xc2e5ff, fog: 0xc4e2f6, sun: 0xffffff, si: 2.7, hs: 0xe8f4ff, hg: 0x6c6c9c, hi: 1.0, exp: 1.0, near: 60, far: 240, clouds: 0.5 },
+  { t: 0.34, top: 0x4f9be8, hor: 0xcfe6f8, fog: 0xd2e6f4, sun: 0xfff0d2, si: 2.4, hs: 0xdcefff, hg: 0x66789a, hi: 1.05, exp: 1.0, near: 45, far: 210, clouds: 0.45 },
+  { t: 0.55, top: 0x3f8ee6, hor: 0xc6e2f8, fog: 0xcfe2f4, sun: 0xfff1d8, si: 2.6, hs: 0xd8ecff, hg: 0x627a8e, hi: 1.12, exp: 1.0, near: 60, far: 240, clouds: 0.5 },
   { t: 0.71, top: 0x6a8de0, hor: 0xffd18e, fog: 0xffd9ab, sun: 0xffc272, si: 2.3, hs: 0xffe3b4, hg: 0x6c5c48, hi: 1.0, exp: 1.02, near: 40, far: 190, clouds: 0.45 },  // golden hour
   { t: 0.79, top: 0x3c3b84, hor: 0xff8c9c, fog: 0xd88ca4, sun: 0xff7c6c, si: 1.3, hs: 0xb48cc4, hg: 0x42324c, hi: 0.8, exp: 1.0, near: 30, far: 160, clouds: 0.3 },  // dusk
   { t: 0.86, ...NIGHT },
@@ -109,6 +173,7 @@ function applyLook() {
   W.night = 1 - sstep(-0.12, 0.12, sd.y);
   skyU.night.value = W.night;
   W.lightDir = sd.y > -0.05 ? sd : sd.clone().negate();   // the moon lights the night from the other side
+  BACK.look();
 }
 
 // ---------------- materials with moving cloud shadows ----------------
@@ -135,7 +200,7 @@ function clouds(m) {
   };
   return m;
 }
-const grad = (() => { const d = new Uint8Array([110, 175, 225, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RedFormat); t.needsUpdate = true; return t; })();
+const grad = (() => { const d = new Uint8Array([118, 150, 190, 228, 255]); const t = new THREE.DataTexture(d, 5, 1, THREE.RedFormat); t.needsUpdate = true; return t; })();
 const matCache = {};
 const toon = (c, o = {}) => { const k = c + JSON.stringify(o); return matCache[k] || (matCache[k] = clouds(new THREE.MeshToonMaterial({ color: c, gradientMap: grad, ...o }))); };
 
@@ -5532,7 +5597,7 @@ function frame(dt, draw = true) {
   cutaway(dt);
   if (CAM.mode === 'first') shakeA *= 0.3;
   if (shakeA > 0.002) { camera.position.x += (Math.random() - 0.5) * shakeA; camera.position.y += (Math.random() - 0.5) * shakeA; camera.position.z += (Math.random() - 0.5) * shakeA; shakeA *= Math.pow(0.004, dt); }
-  sky.position.copy(camera.position);
+  sky.position.copy(camera.position); BACK.update(dt);
   const L = W.lightDir || new V3(0, 1, 0);
   { const sn = 36 / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
     sunL.target.position.set(tx, P.pos.y, tz); sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
