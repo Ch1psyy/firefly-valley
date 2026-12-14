@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797234710';
+import { icon } from './icons.js?v=1797236443';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -250,6 +250,20 @@ const ART = (() => {
     for (let b = 0; b < 40; b++) { const bx = 4 + ar() * (w - 8), bh = 20 + ar() * 40, bw = 4 + ar() * 5, lean = (ar() - 0.5) * 0.6; x.fillStyle = '#fff'; x.beginPath(); x.moveTo(bx - bw / 2, h); x.lineTo(bx + bw / 2, h); x.lineTo(bx + Math.sin(lean) * bh, h - bh); x.closePath(); x.fill(); }
   }, false);   // plain (linear) data: iPhones break on see-through sRGB mipmaps
   for (const t of [leaf, strand, blades]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+  // painted sheets drawn over the sketches once they arrive: leaves, pine fringe and grass from Higgsfield,
+  // ground and dirt from freestylized.com (free licence, no attribution needed; credited here anyway)
+  const sheet = (tex, url, fit) => { const im = new Image(); im.onload = () => { try { const cv = tex.image; fit(cv.getContext('2d', { willReadFrequently: true }), im, cv.width, cv.height); tex.needsUpdate = true; } catch (e) { console.warn('sheet', url, e); } }; im.src = url; };
+  const grey = (x, w, y0, y1, gain) => { const d = x.getImageData(0, y0, w, y1 - y0), q = d.data; for (let i = 0; i < q.length; i += 4) { const l = q[i + 3] < 128 ? 255 : Math.min(255, 70 + (q[i] * 0.3 + q[i + 1] * 0.59 + q[i + 2] * 0.11) * gain); q[i] = q[i + 1] = q[i + 2] = l; if (q[i + 3] < 2) q[i + 3] = 2; } x.putImageData(d, 0, y0); };   // see-through pixels kept faintly white (a canvas forgets the colour of fully clear pixels): far mipmaps would otherwise draw a black rim
+  sheet(leaf, 'assets/tex/leaf.png', (x, im, w) => { x.clearRect(0, 0, w, 200); x.drawImage(im, 0, 0, w, 192); grey(x, w, 0, 200, 1.6); });
+  sheet(strand, 'assets/tex/pine.png', (x, im, w) => { x.clearRect(0, 0, w, 200); x.drawImage(im, 0, 0, w, 192); grey(x, w, 0, 200, 1.7); });
+  sheet(blades, 'assets/tex/blades.png', (x, im, w, h) => { x.clearRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h); grey(x, w, 0, h, 1.7); });
+  sheet(det, 'assets/tex/grass.jpg', (x, im, w, h) => {   // neutral around 128 (x2 in the shader = 1.0): the painted strokes, the hue stays the world's
+    x.drawImage(im, 0, 0, w, h); const d = x.getImageData(0, 0, w, h), q = d.data, m = [0, 0, 0];
+    for (let i = 0; i < q.length; i += 4) for (let c = 0; c < 3; c++) m[c] += q[i + c];
+    for (let c = 0; c < 3; c++) m[c] /= q.length / 4;
+    for (let i = 0; i < q.length; i += 4) { const l = (q[i] / m[0] + q[i + 1] / m[1] + q[i + 2] / m[2]) / 3; for (let c = 0; c < 3; c++) q[i + c] = clamp(128 + ((q[i + c] / m[c]) * 0.35 + l * 0.65 - 1) * 128 * 0.85, 0, 255); }
+    x.putImageData(d, 0, 0); });
+  sheet(dirt, 'assets/tex/dirt.jpg', (x, im, w, h) => x.drawImage(im, 0, 0, w, h));
   // wind: the leaves move a little, more at the top
   const windy = (m, amp) => { const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -596,6 +610,7 @@ const stemsM = kind(stemGeo, toon(0x4a9a3c), NF, { shadow: false }), headsM = ki
 const tuftGeo = mergeGeometries([0, 1, 2].map((k) => new THREE.ConeGeometry(0.06, 0.55, 3).translate(0, 0.27, 0).rotateZ((k - 1) * 0.35).rotateY(k * 2.1)));
 const NG = TOUCH ? 2000 : 4600;
 const tufts = kind(ART.grassGeo, ART.grassMat, NG, { shadow: false });
+tufts.receiveShadow = false;   // past the edge of the shadow map a phone reads the tufts as fully shadowed: a black band
 
 const nodes = [];
 function addNode(n) { nodes.push(n); index(n); return n; }
@@ -728,7 +743,7 @@ function tuftRing(force) {
     const h = terrainH(x, z); if (h < 0.9 || h > 95 || slopeAt(x, z) > 0.7 || ART.pathAt(x, z) > 0.3) continue;
     if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18 && groundAt(x, z, h + 9) > h + 0.05) continue;
     if ((pc.some((p) => Math.abs(x - p.x) < 1.1 && Math.abs(z - p.z) < 1.1) || sc.some((s) => Math.abs(x - s.x) < 7 && Math.abs(z - s.z) < 7)) && groundAt(x, z, h + 3) > h + 0.05) continue;   // not through floors
-    const fade = 1 - sstep(R - 7, R, Math.hypot(x - px, z - pz)); place(tufts, k, x, h - 0.04, z, hh * 60, (0.75 + hh * 0.7) * fade); groundCol(cA, x, z).multiplyScalar(1.05); tufts.setColorAt(k, cA); k++;
+    const fade = Math.max(0.3, 1 - sstep(R - 7, R, Math.hypot(x - px, z - pz))); /* never near zero: phones (mediump) turn a tiny tuft's normal into NaN and draw it black */ place(tufts, k, x, h - 0.04, z, hh * 60, (0.75 + hh * 0.7) * fade); groundCol(cA, x, z); if (cA.r + cA.g + cA.b < 0.05) biomeColor(cA, x, z, h, slopeAt(x, z), false); /* ground not coloured yet there: work it out now, or the tuft is black */ cA.multiplyScalar(1.05); tufts.setColorAt(k, cA); k++;
   }
   for (let q = k; q < NG; q++) hide(tufts, q);
   tufts.count = NG;
@@ -4383,6 +4398,37 @@ async function loadModel(url, k = 'a') {
   dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); out.set(bin, 28 + jl);
   return new Promise((res, rej) => loader.parse(out.buffer, '', res, rej));
 }
+// ---- painted props (Higgsfield: clay sculpt -> Seedream paint -> Rodin 3D): placed now, drawn when they arrive ----
+function clearSpot(x, z, r) {
+  for (const n of near(x, z, r, (n) => n.solid || n.type === 'bush' || n.type === 'flower')) { if (n.type !== 'tree' && n.type !== 'rock') { if (n.type === 'deco' || n.type === 'runestone') continue; } n.dead = true; n.removed = true; unindex(n); if (n.type === 'tree') { setTree(n); if (n.i >= 0) hide(stumps, n.i); } else if (n.type === 'rock') setRock(n); }
+}
+function placeProps() {
+  const pr = mulberry(5150), list = [];
+  const spot = (x, z, r, maxSl = 0.35) => { for (let k = 0; k < 40; k++) { const a = k * 2.4, d = k * 1.3, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, h = terrainH(px, pz); if (h > 1.2 && h < 110 && (r > 5 || REG.village(px, pz) < 0.05) && slopeAt(px, pz) < maxSl && roadD(px, pz) > r + 2 && riverD(px, pz) > r + 6 && !near(px, pz, r + 1, (n) => n.type === 'deco' || n.type === 'runestone').length) return [px, pz]; } return null; };
+  const put = (kind, x, z, size, yaw, solidR, clear = solidR) => { const s = spot(x, z, Math.max(clear, 1)); if (!s) return; [x, z] = s; if (clear > 0) clearSpot(x, z, clear); if (solidR > 0) addNode({ type: 'deco', x, z, y: terrainH(x, z), r: solidR, solid: true }); list.push({ kind, x, z, y: terrainH(x, z), size, yaw }); };
+  put('windmill', 240, 170, 15, Math.atan2(-240, -170), 3.2, 7);
+  for (const [x, z] of [[206, 138], [272, 206], [184, 190], [290, 146]]) put('cottage', x, z, 7.5, Math.atan2(240 - x, 170 - z) + Math.PI, 3.0, 6.5);
+  for (let k = 0; k < 16; k++) { const a = pr() * 6.28, d = 20 + pr() * 150, inMeadow = k < 10, cx = inMeadow ? -300 : -330, cz = inMeadow ? 150 : -260; put('oak', cx + Math.cos(a) * d, cz + Math.sin(a) * d, 10 + pr() * 4, pr() * 6.28, 1.2, 4); }
+  for (let k = 0; k < 44; k++) { const a = pr() * 6.28, d = 10 + pr() * 170; put('mushrooms', -330 + Math.cos(a) * d, -260 + Math.sin(a) * d, 1.3 + pr() * 1.2, pr() * 6.28, 0, 1.2); }
+  for (let k = 0; k < 34; k++) { const a = pr() * 6.28, d = 40 + pr() * 420, sz = 4 + pr() * 4; put('boulders', Math.cos(a) * d, Math.sin(a) * d, sz, pr() * 6.28, sz * 0.42, sz * 0.5); }
+  const groups = {};
+  for (const it of list) (groups[it.kind] ||= []).push(it);
+  const far = { windmill: 1e9, cottage: 420, oak: 360, mushrooms: TOUCH ? 70 : 110, boulders: TOUCH ? 220 : 320 }, objs = [];
+  for (const kind of Object.keys(groups)) loadModel(`assets/props/${kind}.gltf.json`, 'p').then((gl) => {
+    let src = null; gl.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
+    if (!src) return;
+    const geo = src.geometry; geo.computeBoundingBox(); const bb = geo.boundingBox, hgt = bb.max.y - bb.min.y;
+    geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); geo.computeBoundingSphere();
+    const map = new THREE.TextureLoader().load(`assets/props/${kind}.jpg`); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;   // a plain file: the page's rules refuse textures packed inside the model
+    const mat = clouds(new THREE.MeshToonMaterial({ map, gradientMap: grad }));
+    for (const it of groups[kind]) {
+      const m = new THREE.Mesh(geo, mat), k = it.size / hgt; m.scale.setScalar(k); m.position.set(it.x, it.y - 0.12, it.z); m.rotation.y = it.yaw;
+      m.castShadow = kind !== 'mushrooms'; m.receiveShadow = true; m.userData.far = far[kind]; scene.add(m); objs.push(m);
+    }
+  }).catch((e) => console.warn('prop', kind, e));
+  setInterval(() => { const c = camera.position; for (const m of objs) m.visible = Math.hypot(m.position.x - c.x, m.position.z - c.z) < m.userData.far; }, 400);
+  window.__props = { list, objs };
+}
 // downloads start before the world is built, and the bar moves while it builds
 const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json')]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
@@ -4396,6 +4442,7 @@ await buildStep(0.65);
 buildVillage();
 genGround();
 buildRuins();
+placeProps();
 await buildStep(1);
 
 assetsP.then(async ([hero, mine]) => {
