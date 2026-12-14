@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797211548';
+import { icon } from './icons.js?v=1797231811';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -515,8 +515,54 @@ function removePiece(p) { if (p.type === 'roof' || p.type === 'floor') roofDirty
   if (p.steps) scene.remove(p.steps); scene.remove(p.g); pieces.splice(pieces.indexOf(p), 1); if (p.cropMesh) scene.remove(p.cropMesh); if (p.light) { scene.remove(p.light); } }
 function boxesNear(x, z, r) { const out = []; for (const p of pieces) if (p.boxes.length && Math.abs(p.x - x) < r + 1.2 && Math.abs(p.z - z) < r + 1.2) out.push(...p.boxes); for (const s of SITES) if (s.boxes && Math.abs(s.x - x) < r + 4 && Math.abs(s.z - z) < r + 4) out.push(...s.boxes); return out; }
 const FLOES = [];   // ice on the water, made by magic, melts after a while
+// ---------------- the Wind Ruins: old stone walls and pillars to climb, vault, run along and swing between ----------------
+const RUINS = { c: new V3(30, 0, 30), boxes: [], anchors: [] };
+function ruinBoxes(x, z, r) { const o = []; for (const b of RUINS.boxes) if (x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) o.push(b); return o; }
+function buildRuins() {
+  const C = RUINS.c, gy = C.y = terrainH(C.x, C.z);
+  const g = new THREE.Group(); scene.add(g);
+  const stone = tm(TX.brick, 0xf6e9d0), mossM = toon(0x86c75e);
+  const B = (lx, lz, sx, sz, h, o = {}) => {
+    const x = C.x + lx, z = C.z + lz; let lo = 1e9;
+    for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) lo = Math.min(lo, terrainH(x + ax * sx / 2, z + az * sz / 2));
+    const base = lo - 0.7, top = gy + h;
+    tbox(sx, top - base, sz, x, (top + base) / 2, z, stone, g, 0.55);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.08, 0.1, sz + 0.08), mossM); m.position.set(x, top + 0.02, z); m.receiveShadow = true; g.add(m);
+    RUINS.boxes.push(new THREE.Box3(new V3(x - sx / 2, base, z - sz / 2), new V3(x + sx / 2, top, z + sz / 2)));
+    if (o.ring) ring(new V3(x, top + 1.8, z), new V3(x, top, z));
+  };
+  const ring = (p, land) => {   // a floating rune ring: aim at it and the vine reaches it
+    const r = new THREE.Group(); r.position.copy(p); scene.add(r);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffe8a0 }));
+    const rg = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.055, 8, 32), new THREE.MeshBasicMaterial({ color: 0xfff4d8 }));
+    const rune = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: circleTex, transparent: true, depthWrite: false, color: 0xbff7ff }));
+    r.add(glow, rg, rune);
+    RUINS.anchors.push({ p, land, g: r, ring: rg, glow });
+  };
+  // warm-up row: a step, a wall to vault, a block to climb, a ledge to pull up onto
+  B(-8, -9, 2.2, 2.2, 0.5); B(-8, -5.6, 3.2, 0.5, 1.0); B(-8, -2, 2.4, 2.4, 1.4); B(-8, 2.4, 3.0, 3.0, 2.2);
+  // the lane: a long wall to run along, a second one to jump across to, a platform at the end
+  B(-4.2, 7.5, 0.7, 9.0, 4.0); B(-0.2, 7.0, 0.7, 7.0, 4.6); B(-2.2, 13.6, 4.6, 2.6, 3.2, { ring: true });
+  // pillars with rings: from the platform, up and around to the crown
+  B(5.5, 10.5, 1.8, 1.8, 5.0, { ring: true }); B(9.0, 3.5, 2.0, 2.0, 6.6, { ring: true }); B(6.0, -4.0, 2.2, 2.2, 3.6, { ring: true });
+  B(1.5, -8.5, 3.2, 2.0, 2.0); B(3.2, -0.8, 0.8, 0.8, 2.8);
+  // broken walls around the edge: vault them on the run
+  B(11.5, -8.5, 0.5, 3.4, 0.9); B(-11.5, 8.5, 0.5, 4.0, 1.1); B(12.5, 10.0, 3.6, 0.5, 1.2);
+  bakeGroup(g);
+  // nothing grows through the stones: trees and rocks inside the ruins are gone for good, grass under a block too
+  const inside = (x, z, m) => RUINS.boxes.some((b) => x > b.min.x - m && x < b.max.x + m && z > b.min.z - m && z < b.max.z + m);
+  for (const n of near(C.x, C.z, 16, (n) => !n.removed)) {
+    const close = Math.hypot(n.x - C.x, n.z - C.z) < 14.5;
+    if (!((n.type === 'tree' || n.type === 'rock' || n.type === 'bush') && close) && !inside(n.x, n.z, n.type === 'tree' ? 1.3 : 0.6)) continue;
+    if (n.type === 'tree' || n.type === 'rock') { n.dead = true; n.fall = 0; n.removed = true; n.respawn = 0; unindex(n); if (n.type === 'tree') { setTree(n); hide(stumps, n.i); } else setRock(n); continue; }
+    if (n.type === 'flower') { n.dead = true; setFlower(n); } else if (n.type === 'ground') { n.dead = true; setGround(n); } else if (n.type === 'bush') { n.dead = true; hide(bushM, n.i); hide(berriesM, n.i); } else continue;
+    n.removed = true; n.respawn = 0; unindex(n);
+  }
+  try { const m4 = new THREE.Matrix4(); for (let k = 0; k < tufts.count; k++) { tufts.getMatrixAt(k, m4); if (inside(m4.elements[12], m4.elements[14], 0.1)) hide(tufts, k); } } catch (e) { /* grass is decoration */ }
+}
 function groundAt(x, z, y) {          // terrain, or a floor, path or bed you can step onto
   let g = terrainH(x, z);
+  if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18) for (const b of RUINS.boxes) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.55) g = Math.max(g, b.max.y);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
   for (const f of FLOES) if (Math.abs(x - f.x) < f.r && Math.abs(z - f.z) < f.r && f.top <= y + 0.55) g = Math.max(g, f.top);
   for (const s of SITES) if (s.stage > 0 && Math.abs(x - s.x) < 7 && Math.abs(z - s.z) < 7) { const h = siteGround(s, x, z); if (h !== null && h <= y + 0.55) g = Math.max(g, h); }
@@ -651,6 +697,15 @@ const SFX = (() => {
     ice: () => { tone(2400, 0.05, { type: 'triangle', to: 1200, v: 0.15 }); for (let i = 0; i < 6; i++) tone(3000 + Math.random() * 2500, 0.05, { at: 0.03 + i * 0.035, type: 'triangle', v: 0.07, echo: true }); hiss(0.5, { f: 5200, ft: 'highpass', v: 0.1, a: 0.02 }); tone(160, 0.25, { to: 90, v: 0.2 }); },
     shadow: () => { tone(196, 0.9, { to: 147, v: 0.16, a: 0.15, echo: true }); tone(294, 0.7, { to: 220, v: 0.08, a: 0.2, at: 0.1, echo: true }); hiss(0.9, { f: 500, to: 180, ft: 'lowpass', v: 0.12, a: 0.3 }); },
     time: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 1200 : 900, 0.03, { type: 'square', v: 0.06, at: i * 0.09 }); tone(440, 0.7, { type: 'triangle', to: 880, v: 0.1, a: 0.05, echo: true }); tone(1318, 0.8, { at: 0.55, v: 0.07, echo: true }); },
+    vine: () => { tone(340, 0.36, { to: 2600, v: 0.08, a: 0.02, type: 'triangle', echo: true }); tone(680, 0.3, { to: 3400, v: 0.035, a: 0.03, at: 0.02 }); hiss(0.4, { f: 600, to: 3200, q: 2.5, v: 0.12, a: 0.05 }); },
+    zip: () => { hiss(0.5, { f: 900, to: 2600, q: 6, v: 0.07, a: 0.08 }); tone(110, 0.1, { type: 'triangle', v: 0.14, to: 70 }); },
+    airjump: () => { hiss(0.22, { f: 500, to: 2200, q: 2, v: 0.12, a: 0.02 }); tone(784, 0.18, { v: 0.05, echo: true, to: 1175 }); },
+    wallstep: () => { tone(250 + Math.random() * 70, 0.035, { type: 'triangle', v: 0.1, to: 150 }); hiss(0.03, { f: 2600, q: 2, v: 0.05 }); },
+    wallkick: () => { tone(140, 0.1, { type: 'triangle', v: 0.25, to: 80 }); hiss(0.26, { f: 700, to: 2400, q: 2, v: 0.13, a: 0.02 }); },
+    grab: () => { hiss(0.035, { f: 1800, q: 1.5, v: 0.18 }); hiss(0.035, { f: 1500, q: 1.5, v: 0.14, at: 0.07 }); tone(180, 0.08, { type: 'triangle', v: 0.12, to: 120, at: 0.02 }); },
+    roll: () => { tone(90, 0.14, { v: 0.28, to: 55 }); hiss(0.42, { f: 500, ft: 'lowpass', v: 0.16, a: 0.03 }); hiss(0.2, { f: 1400, q: 1, v: 0.05, at: 0.18 }); },
+    slide: () => { hiss(0.7, { f: 1100, to: 380, q: 0.8, v: 0.16, a: 0.03 }); hiss(0.6, { f: 3500, ft: 'highpass', v: 0.04, a: 0.05 }); },
+    heroland: () => { tone(70, 0.6, { v: 0.5, to: 32, a: 0.005 }); hiss(0.5, { f: 320, ft: 'lowpass', v: 0.4 }); hiss(0.08, { f: 2400, q: 1, v: 0.15 }); tone(1046, 0.4, { at: 0.12, v: 0.03, echo: true }); },
     warp: () => { hiss(0.3, { f: 400, to: 3000, q: 4, v: 0.14, a: 0.2 }); tone(660, 0.3, { to: 1320, v: 0.08, echo: true }); },
   };
   return {
@@ -662,7 +717,7 @@ const SFX = (() => {
     },
     tick(dt, o) {   // birds by day, crickets at night, wind, the crackle of a lit fire nearby
       if (!ctx || muted) return;
-      windG.gain.setTargetAtTime(0.035 + o.high * 0.06, ctx.currentTime, 0.6);
+      windG.gain.setTargetAtTime(0.035 + o.high * 0.06 + clamp(((o.spd || 0) - 6.5) / 12, 0, 1) * 0.16, ctx.currentTime, (o.spd || 0) > 7 ? 0.15 : 0.6);   // fast is windy
       nextBird -= dt; if (nextBird < 0) { nextBird = 2.5 + Math.random() * 6; if (o.night < 0.4) { const b = 2400 + Math.random() * 1400, n = 2 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) tone(b, 0.08, { at: i * 0.12, to: b * (1.15 + Math.random() * 0.3), v: 0.025 }); } }
       nextCricket -= dt; if (nextCricket < 0) { nextCricket = 0.5 + Math.random() * 1.2; if (o.night > 0.5) for (let i = 0; i < 3; i++) tone(4300 + Math.random() * 200, 0.025, { at: i * 0.055, type: 'square', v: 0.007 }); }
       nextCrackle -= dt; if (nextCrackle < 0 && o.fire > 0) { nextCrackle = 0.05 + Math.random() * 0.25; vol = o.fire; hiss(0.02, { f: 2500 + Math.random() * 2000, ft: 'highpass', v: 0.08 }); if (Math.random() < 0.2) hiss(0.3, { f: 250, ft: 'lowpass', v: 0.06 }); vol = 1; }
@@ -1414,7 +1469,10 @@ function bodyMat(suit, dark, skin, belt) {
 }
 const P = { pos: new V3(0, 2, 6), vel: new V3(), yaw: Math.PI, state: 'load', act: null, air: false, swim: false, bubble: 0, cd: 0, glide: 0 };
 const player = new THREE.Group(); scene.add(player);
-const anchor = new THREE.Group(); player.add(anchor);
+const tilt = new THREE.Group(); tilt.position.y = 0.95; player.add(tilt);   // the lean on a wall
+const spin = new THREE.Group(); tilt.add(spin);                            // flips, about the hips
+const unpiv = new THREE.Group(); unpiv.position.y = -0.95; spin.add(unpiv);
+const anchor = new THREE.Group(); unpiv.add(anchor);
 let handBone = null;
 let mixer, rootBone, headBone, neckBone, cur = null, curName = '';
 const actions = {}, clipInfo = {};
@@ -2009,7 +2067,7 @@ function updateMagic(dt) {
       for (const d of [z.d1, z.d2]) { d.children[1].rotation.y += dt * 0.6; d.children[2].rotation.y -= dt * 2.5; const s = 0.95 * clamp(age / 0.22, 0, 1) * (1 + 0.1 * Math.sin(clamp(age / 0.3, 0, 1) * Math.PI)) * clamp(z.t / 0.25, 0, 1); d.scale.set(Math.max(0.01, s), 1, Math.max(0.01, s)); }
       z.cd -= dt;
       if (z.cd <= 0 && !P.act) for (const [from, to] of [[z, z.b], [z.b, z]]) if (Math.hypot(P.pos.x - from.x, P.pos.z - from.z) < 0.85 && Math.abs(P.pos.y - from.y) < 1.6) {
-        rays(new V3(from.x, from.y + 1, from.z), 0xcfe8ff, 4, 0.2); P.pos.set(to.x, to.y + 0.05, to.z); P.vel.set(0, 0, 0); camTarget.set(to.x, to.y + 1.5, to.z); z.cd = 1.6;
+        PK.stop(); rays(new V3(from.x, from.y + 1, from.z), 0xcfe8ff, 4, 0.2); P.pos.set(to.x, to.y + 0.05, to.z); P.vel.set(0, 0, 0); camTarget.set(to.x, to.y + 1.5, to.z); z.cd = 1.6;
         rays(new V3(to.x, to.y + 1, to.z), 0xcfe8ff, 5, 0.22); shockRing(to, 0x7b7dff, 3, 0.45); glint(new V3(to.x, to.y + 1.2, to.z), 0xffffff, 3, 0.5); SFX.play('warp'); break;
       }
     }
@@ -2178,7 +2236,7 @@ let joyMag = 0;
   ui.innerHTML = `<div id="joy"><div id="knob"></div></div>
     <button data-k="Use" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
     <button data-k="KeyQ" class="tb">Магия</button><button data-k="KeyB" class="tb">Строй</button>
-    <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
+    <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="Slide" class="tb sld">Плъзни</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
   document.body.appendChild(ui);
   const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob');
   let jid = null, j0 = null, cid = null, c0 = null, pid = null, p0 = null, pinchD = 0, wp = null; const taps = {}, hsT = {};
@@ -3260,8 +3318,325 @@ function pushOut(p) {
       else { const ex = [b.min.x - R - p.x, b.max.x + R - p.x], ez = [b.min.z - R - p.z, b.max.z + R - p.z]; const mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) p.x += mx; else p.z += mz; }
     }
   }
+  for (const b of ruinBoxes(p.x, p.z, R)) {
+    if (p.y + 1.6 < b.min.y || p.y + 0.55 > b.max.y) continue;
+    const cx = clamp(p.x, b.min.x, b.max.x), cz = clamp(p.z, b.min.z, b.max.z), dx = p.x - cx, dz = p.z - cz, dd = Math.hypot(dx, dz);
+    if (dd < R) {
+      if (dd > 1e-4) { p.x = cx + dx / dd * R; p.z = cz + dz / dd * R; }
+      else { const ex = [b.min.x - R - p.x, b.max.x + R - p.x], ez = [b.min.z - R - p.z, b.max.z + R - p.z]; const mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) p.x += mx; else p.z += mz; }
+    }
+  }
   const rr = Math.hypot(p.x, p.z); if (rr > 112) { p.x *= 112 / rr; p.z *= 112 / rr; }
 }
+// ---------------- parkour: the moves from the parkour game, the Wind Ruins to use them on, a vine to swing up with ----------------
+// boxes she can climb, vault and run along: the ruins, built walls and fences, house walls
+function pkBoxes(x, z, r) { return ruinBoxes(x, z, r).concat(boxesNear(x, z, r)); }
+function probe(p, dx, dz, maxD, y0, y1) {   // the nearest box face along a horizontal ray, between two heights above her feet
+  let best = null;
+  for (const b of pkBoxes(p.x, p.z, maxD + 0.6)) {
+    if (b.max.y < p.y + y0 || b.min.y > p.y + y1) continue;
+    let tmin = -1e9, tmax = 1e9, nx = 0, nz = 0, ok = true;
+    for (const [o, d, lo, hi, ax] of [[p.x, dx, b.min.x, b.max.x, 'x'], [p.z, dz, b.min.z, b.max.z, 'z']]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) ok = false; continue; }
+      let t1 = (lo - o) / d, t2 = (hi - o) / d, n = -1;
+      if (t1 > t2) { [t1, t2] = [t2, t1]; n = 1; }
+      if (t1 > tmin) { tmin = t1; nx = ax === 'x' ? n : 0; nz = ax === 'z' ? n : 0; }
+      tmax = Math.min(tmax, t2);
+    }
+    if (!ok || tmin > tmax || tmin < -0.05 || tmin > maxD) continue;
+    if (!best || tmin < best.t) best = { b, t: Math.max(0, tmin), nx, nz };
+  }
+  return best;
+}
+function faceInfo(h, p) {
+  const b = h.b, faceX = h.nx > 0 ? b.max.x : b.min.x, faceZ = h.nz > 0 ? b.max.z : b.min.z;
+  const d = h.nx ? (p.x - faceX) * h.nx : (p.z - faceZ) * h.nz, thick = h.nx ? b.max.x - b.min.x : b.max.z - b.min.z;
+  const fx = h.nx ? faceX : clamp(p.x, b.min.x + 0.3, b.max.x - 0.3), fz = h.nz ? faceZ : clamp(p.z, b.min.z + 0.3, b.max.z - 0.3);
+  return { d, thick, top: b.max.y, fx, fz, yaw: Math.atan2(-h.nx, -h.nz) };
+}
+function freeColumn(x, z, y0, y1, r = 0.25) {
+  for (const b of pkBoxes(x, z, r + 0.4)) if (b.max.y > y0 && b.min.y < y1 && x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) return false;
+  return true;
+}
+const narrow = (b) => Math.max(b.max.x - b.min.x, b.max.z - b.min.z) < 1.9;   // a post is not a wall to run along
+
+const PK = (() => {
+  let st = null, a = null, w = null, sl = null, vn = null, flip = null, airJ = 0, hint = '', trailT = 0, leftB = null, leftAt = -9, stepT = 0, target = null, fovNow = 0;
+  const NAMES = { vault: 'Прескачане', climb: 'Изкачване', pullup: 'Издърпване нагоре', mantle: 'Катерене по скала', wallrun: 'Бягане по стена', walljump: 'Отскок стена-стена', wallclimb: 'Нагоре по стената', slide: 'Плъзгане', roll: 'Претъркаляне при кацане', hero: 'Кацане на героиня', airjump: 'Скок във въздуха', vine: 'Лиана' };
+  const seen = new Set((() => { try { return JSON.parse(localStorage.getItem(LS('cozy_moves')) || '[]'); } catch { return []; } })());
+  function mark(k) {   // every new move is a small discovery
+    if (seen.has(k)) return; seen.add(k);
+    try { localStorage.setItem(LS('cozy_moves'), JSON.stringify([...seen])); } catch { /* storage may be blocked */ }
+    toast('Ново движение', NAMES[k]); SFX.play('discover');
+  }
+  // the vine: a green rope from her hand to a rune ring
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6).translate(0, 0.5, 0), new THREE.MeshToonMaterial({ color: 0x8fe05a, emissive: 0x2f7a1a, emissiveIntensity: 0.6, gradientMap: grad }));
+  rope.visible = false; rope.frustumCulled = false; scene.add(rope);
+  const UP = new V3(0, 1, 0);
+  function ropeTo(from, to, k) { const d = to.clone().sub(from), L = d.length(); if (L < 1e-3) { rope.visible = false; return; } rope.visible = true; rope.position.copy(from); rope.quaternion.setFromUnitVectors(UP, d.multiplyScalar(1 / L)); rope.scale.set(1, L * k, 1); }
+  const hips = () => P.pos.clone().add(new V3(0, 0.95, 0));
+  const handPos = () => { const v = new V3(); if (handBone && CAM.mode !== 'first') handBone.getWorldPosition(v); else v.copy(P.pos).add(new V3(0, 1.5, 0)).addScaledVector(fwdOf(P.yaw), 0.3); return v; };
+  const hsNow = () => Math.hypot(P.vel.x, P.vel.z);
+
+  // ---- root-motion moves: the clip carries her (vault, climb, pull-up, roll, landings) ----
+  function startAct(name, o = {}) {
+    if (!clipInfo[name]) return false;
+    st = 'act'; w = sl = vn = null;
+    a = { name, t: 0, dur: clipInfo[name].duration, k: o.k ?? 1, ky: o.ky ?? 1, bump: o.bump || 0, peak: o.peak ?? 0.5, origin: (o.origin || P.pos).clone(), p0: P.pos.clone(), yaw: o.yaw ?? P.yaw, rate: o.rate || 1, exit: o.exit || 0, blend: o.blend ?? 0.15, collide: !!o.collide, from: o.from || 0 };
+    a.t = a.from; P.yaw = a.yaw; P.vel.set(0, 0, 0); P.air = false;
+    const ac = play(name, { once: true, fade: o.fade ?? 0.12, speed: a.rate, restart: true }); if (ac && a.from) ac.time = a.from;
+    if (o.mark) mark(o.mark);
+    if (o.sfx) SFX.play(o.sfx);
+    return true;
+  }
+  function afterMixer() {   // called after the mixer has moved the root bone
+    if (st !== 'act' || !rootBone) return;
+    const ac = actions[a.name], rp = ac.paused && a.lastRp ? a.lastRp : (a.lastRp = rootBone.position.clone());
+    const lx = rp.x * a.k, lz = rp.z * a.k, bumpv = a.bump * Math.sin(Math.PI * clamp((a.t - a.peak + 0.3) / 0.6, 0, 1));
+    const s = Math.sin(a.yaw), c = Math.cos(a.yaw);
+    const to = new V3(a.origin.x + lx * c + lz * s, a.origin.y + rp.y * a.ky + bumpv, a.origin.z - lx * s + lz * c);
+    if (a.startT === undefined) a.startT = a.t;
+    P.pos.lerpVectors(a.p0, to, smooth((a.t - a.startT) / a.blend));
+    if (a.collide) {
+      const before = P.pos.clone(); pushOut(P.pos); const dx = P.pos.x - before.x, dz = P.pos.z - before.z; a.origin.x += dx; a.origin.z += dz; a.p0.x += dx; a.p0.z += dz;   // a wall stops the roll, it does not fight it
+      const gy = groundAt(P.pos.x, P.pos.z, P.pos.y + 0.55);   // the roll follows the ground
+      if (gy - P.pos.y > 0.6) a.t = a.dur;
+      else if (P.pos.y - gy > 0.6) { st = null; a = null; P.air = true; P.vel.y = 0; play('Jump_Loop', { fade: 0.2 }); return; }
+      else { const dy = gy - P.pos.y; a.origin.y += dy; a.p0.y += dy; P.pos.y = gy; }
+    }
+    if (a.t >= a.dur - 1e-3) {
+      if (a.ky !== 0 && actions[a.name]) { actions[a.name].stop(); play('Idle_Loop', { fade: 0 }); }   // the root-motion pose ends standing: no pop when the body offset goes
+      const f = fwdOf(P.yaw); P.vel.set(f.x * a.exit, 0, f.z * a.exit); st = null; a = null;
+      const g = groundAt(P.pos.x, P.pos.z, P.pos.y + 0.3);
+      if (P.pos.y - g > 0.3) { P.air = true; play('Jump_Loop', { fade: 0.2 }); } else { P.pos.y = Math.max(P.pos.y, g); P.air = false; }
+    }
+  }
+  // ---- a ledge or a low wall in front: vault, climb, pull up ----
+  function contextual(fromAir) {
+    const fw = fwdOf(P.yaw), h = probe(P.pos, fw.x, fw.z, fromAir ? 0.9 : 1.15, 0.25, 3.0);
+    if (!h) return terrainMantle(fromAir);
+    const f = faceInfo(h, P.pos), top = f.top - P.pos.y;
+    const freeTop = freeColumn(f.fx - h.nx * 0.35, f.fz - h.nz * 0.35, f.top + 0.05, f.top + 1.6);
+    if (top <= 0.55 || !freeTop && top > 1.2) return false;
+    if (!fromAir) {
+      const along = new V3(-h.nx, 0, -h.nz), beyond = P.pos.clone().addScaledVector(along, f.d + f.thick + 0.5);
+      const canVault = top <= 1.2 && f.thick <= 1.2 && freeColumn(beyond.x, beyond.z, P.pos.y + 0.3, P.pos.y + 1.6) && groundAt(beyond.x, beyond.z, f.top - 0.05) > P.pos.y - 3.5;
+      if (canVault) return startAct('PK_Vault', { yaw: f.yaw, k: clamp((f.d + f.thick / 2) / 1.101, 0.6, 1.5), bump: Math.max(0, top + 0.14 - 0.8), peak: 0.433, exit: 3.6, mark: 'vault', sfx: 'grab', collide: false });
+    }
+    if (!freeTop) return false;
+    if (f.thick < 0.6 || groundAt(f.fx - h.nx * 0.45, f.fz - h.nz * 0.45, f.top + 0.05) < f.top - 0.1) return false;   // a thin wall or fence: not a place to stand
+    if (top <= 1.45) return startAct('ClimbUp_1m_RM', { yaw: f.yaw, origin: new V3(f.fx + h.nx * 0.42, P.pos.y, f.fz + h.nz * 0.42), ky: top, mark: 'climb', blend: 0.2, sfx: 'grab' });
+    if (top < (fromAir ? 2.4 : 2.3)) return startAct('PK_PullUp', { yaw: f.yaw, origin: new V3(f.fx + h.nx * 0.32, f.top - 2.0, f.fz + h.nz * 0.32), from: 0.3, mark: 'pullup', blend: 0.25, fade: 0.2, sfx: 'grab' });
+    return false;
+  }
+  function terrainMantle(fromAir) {   // a rock step of the hill itself, too high to walk up
+    const fw = fwdOf(P.yaw), y0 = P.pos.y; let hit = null;
+    for (const d of [0.5, 0.75, 1.0]) { const h = terrainH(P.pos.x + fw.x * d, P.pos.z + fw.z * d) - y0; if (h > 1.55) return false; if (h > 0.6) { hit = { d, h }; break; } }
+    if (!hit) return false;
+    const over = terrainH(P.pos.x + fw.x * (hit.d + 0.6), P.pos.z + fw.z * (hit.d + 0.6)) - y0;
+    if (over < hit.h - 0.4 || over > hit.h + 0.6 || P.pos.y + hit.h < WATER + 0.2) return false;
+    return startAct('ClimbUp_1m_RM', { yaw: P.yaw, origin: P.pos.clone().addScaledVector(fw, Math.max(0, hit.d - 0.42)), ky: hit.h, mark: 'mantle', blend: 0.2, sfx: 'grab' });
+  }
+  // ---- running along a wall ----
+  function wallRun(o = {}) {
+    const fw = fwdOf(P.yaw), dist = o.dist || 1.6;
+    const dirs = [[1, Math.cos(P.yaw), -Math.sin(P.yaw)], [-1, -Math.cos(P.yaw), Math.sin(P.yaw)]];
+    if (o.auto) for (const sd of [1, -1]) dirs.push([sd, (fw.x + Math.cos(P.yaw) * sd) * 0.7071, (fw.z - Math.sin(P.yaw) * sd) * 0.7071]);   // flying at a wall at an angle
+    for (const [side, sx, sz] of dirs) {   // side = +1 left, -1 right
+      const h = probe(P.pos, sx, sz, dist, 0.6, 2.0);
+      if (!h || h.b.max.y - P.pos.y < 1.9 || narrow(h.b)) continue;
+      if (h.b === leftB && clock - leftAt < 0.7) continue;   // not straight back onto the wall just left
+      const n = new V3(h.nx, 0, h.nz);
+      if (Math.abs(fw.dot(n)) > (o.auto ? 0.82 : 0.6)) continue;
+      const t = fw.clone().addScaledVector(n, -fw.dot(n)).normalize(), f = faceInfo(h, P.pos);
+      const inward = clamp(-moveInput().dot(n) * 1.6, 0, 1);   // steering into the wall runs up it
+      const chain = clock - leftAt < 1.6 && leftB && leftB !== h.b;
+      w = { b: h.b, n, t, side, time: 0, up: inward }; st = 'wall'; flip = null; airJ = 0;
+      if (h.nx) P.pos.x = f.fx + n.x * 0.34; else P.pos.z = f.fz + n.z * 0.34;
+      const sp = Math.max(7, hsNow()), vy = (o.auto ? Math.max(P.vel.y * 0.4, 2.4) : 3.6) + 3.2 * inward;
+      P.vel.set(t.x * sp, vy, t.z * sp); P.yaw = Math.atan2(t.x, t.z); P.air = true;
+      play('Sprint_Loop', { fade: 0.12, speed: 1.2 });
+      mark(chain ? 'walljump' : 'wallrun'); SFX.play('wallkick');
+      return true;
+    }
+    return false;
+  }
+  function wallUpdate(dt) {
+    w.time += dt;
+    P.vel.y -= G * (0.38 - 0.22 * w.up) * dt;
+    const wy = P.pos.y; P.pos.addScaledVector(P.vel, dt);
+    { const c = P.pos.clone(); pushOut(c); if (Math.abs((c.x - P.pos.x) * w.t.x + (c.z - P.pos.z) * w.t.z) > 0.01) { P.pos.x = c.x; P.pos.z = c.z; P.vel.x = P.vel.z = 0; P.vel.addScaledVector(w.n, 1.8); leftB = w.b; leftAt = clock; w = null; st = null; P.air = true; play('Jump_Loop', { fade: 0.25 }); return; } P.pos.x = c.x; P.pos.z = c.z; }   // a crossing wall ends the run
+    const left = new V3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
+    tilt.rotation.z = lerp(tilt.rotation.z, -Math.sign(w.n.dot(left)) * 0.62, Math.min(1, 10 * dt));
+    stepT -= dt; if (stepT < 0) { stepT = 0.11; SFX.play('wallstep'); }
+    const off = () => { leftB = w.b; leftAt = clock; w = null; st = null; P.air = true; P.flyT = clock + 0.5; play('Jump_Loop', { fade: 0.25 }); };
+    const topLeft = w.b.max.y - P.pos.y;
+    if ((w.up > 0.3 ? topLeft < 1.5 : topLeft < 0.9) && P.vel.y > -0.5) {   // at the top: over it and onto it
+      const thick = w.n.x ? w.b.max.x - w.b.min.x : w.b.max.z - w.b.min.z;
+      if (thick >= 0.5 && freeColumn(P.pos.x - w.n.x * 0.55, P.pos.z - w.n.z * 0.55, w.b.max.y + 0.05, w.b.max.y + 1.7, 0.2)) {
+        const vy = Math.sqrt(2 * G * (Math.max(0, topLeft) + 0.25)), tA = vy / G + Math.sqrt(0.5 / G), inw = clamp((R + thick * 0.5) / tA, 0.4, 3);
+        P.vel.set(w.t.x * 1.5 - w.n.x * inw, vy, w.t.z * 1.5 - w.n.z * inw);
+        P.yaw = Math.atan2(P.vel.x, P.vel.z); flip = { t: 0, dur: 0.55, ax: 'x', dir: 1 };
+        mark('wallclimb'); SFX.play('airjump'); off(); return;
+      }
+    }
+    if (pressed.has('Space')) {   // kick off the wall, spinning towards the other side
+      P.vel.set(w.t.x * 6.2 + w.n.x * 4.4, 5.6, w.t.z * 6.2 + w.n.z * 4.4);
+      P.yaw = Math.atan2(P.vel.x, P.vel.z); flip = { t: 0, dur: 0.6, ax: 'z', dir: w.side };
+      SFX.play('wallkick'); off(); return;
+    }
+    const still = probe(P.pos, -w.n.x, -w.n.z, 0.8, 0.6, 1.6);
+    if (!still || w.time > (w.up > 0.3 ? 1.1 : 1.45)) { P.vel.addScaledVector(w.n, 1.8); off(); return; }
+    const g = groundAt(P.pos.x, P.pos.z, Math.max(wy, P.pos.y));
+    if (P.pos.y <= g) { P.pos.y = g; w = null; st = null; P.air = false; P.vel.y = 0; }
+    hint = TOUCH ? 'Скок: отскочи · джойстик към стената: нагоре' : 'Space: отскочи · натисни към стената: нагоре';
+  }
+  // ---- slide: low and fast, keeps the run's speed, faster downhill ----
+  function slide() {
+    const hs = hsNow(); if (hs < 1e-3) return false;
+    const k = Math.max(hs, 7.6) / hs; P.vel.x *= k; P.vel.z *= k; P.vel.y = 0;
+    P.yaw = Math.atan2(P.vel.x, P.vel.z); st = 'slide'; sl = { t: 0, dust: 0 };
+    play('Slide_Start', { once: true, fade: 0.1, restart: true }); mark('slide'); SFX.play('slide');
+    return true;
+  }
+  function slideUpdate(dt) {
+    sl.t += dt;
+    if (hsNow() < 0.05) { st = sl = null; P.vel.x = P.vel.z = 0; return; }
+    const hs = hsNow(), dir = new V3(P.vel.x / hs, 0, P.vel.z / hs);
+    const dh = terrainH(P.pos.x + dir.x * 0.4, P.pos.z + dir.z * 0.4) - terrainH(P.pos.x - dir.x * 0.4, P.pos.z - dir.z * 0.4);   // downhill speeds her up
+    const ns = clamp(hs - (4.2 + dh / 0.8 * G * 0.45) * dt, 0, 13); P.vel.x = dir.x * ns; P.vel.z = dir.z * ns;
+    const np = P.pos.clone().addScaledVector(P.vel, dt); np.y = P.pos.y; pushOut(np);
+    const g = groundAt(np.x, np.z, np.y);
+    if (g > P.pos.y + 0.6) { st = sl = null; P.vel.x = P.vel.z = 0; return; }   // a step too high is a wall, as when walking
+    if (np.y - g > 0.45) { P.pos.copy(np); st = sl = null; P.air = true; P.vel.y = 0; play('Jump_Loop', { fade: 0.25 }); return; }
+    if (g < WATER - 0.6) { st = sl = null; return; }   // into the water: swimming takes over
+    np.y = g; P.pos.copy(np);
+    sl.dust -= dt; if (sl.dust < 0) { sl.dust = 0.05; burst(P.pos.clone().addScaledVector(dir, 0.3), 0xe8e0c8, 2, { up: 0.8, speed: 1.2, life: 0.45 }); }
+    if (sl.t > 0.8 && curName === 'Slide_Start') play('Slide_Loop', { fade: 0.15 });
+    if (pressed.has('Space')) { st = sl = null; P.vel.y = 6.4; P.air = true; play('PK_LongJump', { once: true, fade: 0.1, restart: true }); SFX.play('jump'); return; }
+    if ((ns < 2.2 && sl.t > 0.5) || ns <= 0.01) { sl = null; startAct('Slide_Exit', { k: 0, ky: 0, exit: 2.5, fade: 0.12 }); }
+    hint = TOUCH ? 'Скок: скок от плъзгането' : 'Space: скок от плъзгането';
+  }
+  // ---- the vine: aim at a rune ring, jump, jump again in the air ----
+  function startVine(an) {
+    st = 'vine'; vn = { an, t: 0, last: P.pos.clone(), stuck: 0 }; flip = null; airJ = 0;
+    play(actions.PK_Hang_Loop ? 'PK_Hang_Loop' : 'Jump_Loop', { fade: 0.12 });
+    SFX.play('vine'); mark('vine');
+  }
+  function vineUpdate(dt) {
+    const v = vn, an = v.an; v.t += dt;
+    const ext = clamp(v.t / 0.14, 0, 1);
+    if (ext < 1) { P.vel.y -= G * 0.3 * dt; P.pos.addScaledVector(P.vel, dt * 0.5); return; }   // the vine flies out first
+    const c = hips(), d = an.p.clone().sub(c), L = d.length();
+    if (!v.zip) { v.zip = 1; SFX.play('zip'); }
+    const sp = Math.min(20, 7 + (v.t - 0.14) * 42);
+    P.vel.copy(d.multiplyScalar(sp / Math.max(L, 1e-3)));
+    P.yaw = Math.atan2(P.vel.x, P.vel.z);
+    const np = P.pos.clone().addScaledVector(P.vel, dt); pushOut(np);
+    v.stuck = np.distanceTo(P.pos) < sp * dt * 0.35 ? v.stuck + dt : 0; P.pos.copy(np);
+    const done = L < 1.5, cancel = v.stuck > 0.25 || v.t > 2.2 || pressed.has('Space');
+    if (done || cancel) {
+      if (done) {   // a little hop that ends on top of the pillar the ring floats over
+        const T = 0.55, R0 = P.pos, Lt = an.land;
+        P.vel.set((Lt.x - R0.x) / T, (Lt.y - R0.y + 0.5 * G * T * T) / T, (Lt.z - R0.z) / T);
+      } else P.vel.y = Math.max(P.vel.y, 3);
+      P.yaw = Math.atan2(P.vel.x, P.vel.z); flip = { t: 0, dur: 0.55, ax: 'x', dir: 1 };
+      st = vn = null; P.air = true; P.flyT = clock + 0.6; rope.visible = false; play('Jump_Loop', { fade: 0.2 }); SFX.play('airjump');
+      return;
+    }
+    hint = TOUCH ? 'Скок: пусни лианата' : 'Space: пусни лианата';
+  }
+  // ---- rune rings: the closest one she looks at turns green ----
+  function pickTarget() {
+    target = null; if (P.swim || P.ride || !RUINS.anchors.length) return;
+    const cd = camera.getWorldDirection(new V3()); let best = 0.9;
+    for (const an of RUINS.anchors) {
+      const d = an.p.clone().sub(hips()), L = d.length();
+      if (L > 19 || L < 2 || an.p.y < P.pos.y - 0.5) continue;
+      const tc = an.p.clone().sub(camera.position).normalize(), ang = Math.acos(clamp(tc.dot(cd), -1, 1));
+      if (ang < best) { best = ang; target = an; }
+    }
+  }
+  function pose(dt) {   // flips, the lean on a wall, the vine, the rings, the glowing trail
+    if (flip) { flip.t += dt; const u = clamp(flip.t / flip.dur, 0, 1), ang = smooth(u) * Math.PI * 2 * flip.dir; spin.rotation.set(flip.ax === 'x' ? ang : 0, 0, flip.ax === 'z' ? ang : 0); if (u >= 1 || !P.air) { flip = null; spin.rotation.set(0, 0, 0); } }
+    if (st !== 'wall') tilt.rotation.z = lerp(tilt.rotation.z, 0, Math.min(1, 8 * dt));
+    if (st === 'vine') ropeTo(handPos(), vn.an.p, clamp(vn.t / 0.14, 0, 1)); else rope.visible = false;
+    pickTarget();
+    for (const an of RUINS.anchors) {
+      const d = an.p.distanceTo(P.pos), on = an === target;
+      an.g.visible = d < 34; if (!an.g.visible) continue;
+      an.g.quaternion.copy(camera.quaternion);
+      an.ring.material.color.setHex(on ? 0x7dff6a : 0xfff4d8); an.glow.material.color.setHex(on ? 0x7dff6a : 0xffe8a0);
+      an.g.scale.setScalar((on ? 1.25 : 1) * (1 + Math.sin(clock * 4 + an.p.x) * 0.06) * (0.8 + d * 0.025));
+    }
+    trailT -= dt;
+    if (trailT < 0 && (st === 'wall' || st === 'vine' || flip || (st === 'slide' && hsNow() > 6))) { trailT = 0.028; burst(hips(), [0xf8ff9a, 0xd8ff6a, 0xfff0a0], 1, { up: 0, speed: 0.25, life: 0.55, g: 0, add: true, size: 0.8 }); }
+    // speed: a wider lens, streaks at the edge, more wind
+    const sp = P.vel.length(), base = CAM.mode === 'first' ? 62 : 60, want = base + clamp((sp - 6.5) * 1.3, 0, 11) * (st || P.air || sp > 6.6 ? 1 : 0);
+    fovNow = lerp(fovNow || base, want, Math.min(1, 6 * dt));
+    if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
+    const sf = $('spd'); if (sf) { const o = clamp((sp - 9) / 8, 0, 0.75); if (Math.abs((+sf.style.opacity || 0) - o) > 0.02) sf.style.opacity = o.toFixed(2); if (o > 0) sf.style.transform = `rotate(${(Math.random() * 6).toFixed(1)}deg) scale(1.1)`; }
+    if (st === 'act' && /^(Roll|NinjaJump)/.test(a.name) === false) { /* root-motion moves keep the body still */ }
+  }
+  return {
+    on: () => !!st,
+    rm: () => st === 'act' && a.ky !== 0,
+    hint: () => hint,
+    target: () => target,
+    afterMixer, pose, contextual, slide,
+    // the ground: Space next to a wall or ledge
+    groundSpace(hs, run) {
+      if (run && hs > 4.5 && wallRun()) return true;
+      return contextual(false);
+    },
+    // the ground: running into something low climbs or vaults it on its own
+    autoGround(hs) {
+      if (hs < 0.6) return false;
+      const yaw = P.yaw; P.yaw = Math.atan2(P.vel.x, P.vel.z);
+      const fw = fwdOf(P.yaw), low = probe(P.pos, fw.x, fw.z, hs > 2.4 ? 0.35 + hs * 0.16 : 0.55, 0.25, 0.6);
+      if (low) { const top = low.b.max.y - P.pos.y; if (top > 0.55 && top <= 1.45 && contextual(false)) return true; }
+      P.yaw = yaw; return false;
+    },
+    // the air: Space is the vine when a ring is green, else a wall to run on, else one more jump
+    airSpace() {
+      if (target && !P.bubble) { startVine(target); return true; }
+      if (hsNow() > 4 && wallRun()) return true;
+      if (airJ === 0) { airJ = 1; P.vel.y = Math.max(P.vel.y, 0) * 0.3 + 6.0; flip = { t: 0, dur: 0.5, ax: 'x', dir: 1 }; play('Jump_Loop', { fade: 0.1 }); SFX.play('airjump'); burst(P.pos.clone(), [0xf8ff9a, 0xd8ff6a], 8, { up: 0.2, speed: 2.2, life: 0.4, g: 0, add: true }); mark('airjump'); return true; }
+      return false;
+    },
+    airAuto() {
+      if (keys.has('Space') && P.vel.y < 2.5 && contextual(true)) return true;
+      if (hsNow() > 3.8 && clock - leftAt > 0.18 && P.pos.y - groundAt(P.pos.x, P.pos.z, P.pos.y) > 0.45 && wallRun({ auto: true })) return true;
+      return false;
+    },
+    land(vy, hs) {   // a hard landing turns into a roll or a hero landing
+      airJ = 0;
+      if (vy < -12.5) { startAct('NinjaJump_Land', { k: 0, ky: 0, rate: 1.35, mark: 'hero', sfx: 'heroland' }); shakeA = Math.max(shakeA, 0.32); burst(P.pos.clone(), 0xe8e0c8, 18, { up: 1.4, speed: 4, life: 0.7 }); return true; }
+      if (vy < -8.2 && hs > 2.4) { startAct('Roll_RM', { k: 1, exit: Math.min(Math.max(hs, 3), 5.5), mark: 'roll', fade: 0.06, collide: true, sfx: 'roll' }); return true; }
+      return false;
+    },
+    landed() { airJ = 0; },
+    update(dt) {
+      hint = '';
+      if (st === 'act') a.t += dt * a.rate;
+      else if (st === 'wall') wallUpdate(dt);
+      else if (st === 'slide') slideUpdate(dt);
+      else if (st === 'vine') vineUpdate(dt);
+      if (!st) return;
+      const g = groundAt(P.pos.x, P.pos.z, P.pos.y);
+      if (st !== 'act' && P.pos.y < g) P.pos.y = g;
+    },
+    stop() { if (!st) return; st = a = w = sl = vn = null; P.air = P.pos.y - groundAt(P.pos.x, P.pos.z, P.pos.y + 0.3) > 0.3; play(P.air ? 'Jump_Loop' : 'Idle_Loop', { fade: 0 }); flip = null; rope.visible = false; spin.rotation.set(0, 0, 0); tilt.rotation.set(0, 0, 0); },
+    // a hint for the ledge or ring in front of her
+    lookHint() {
+      if (target && P.air) return TOUCH ? 'Скок: лиана към зелената руна' : 'Space: лиана към зелената руна';
+      if (target && target.p.distanceTo(P.pos) < 12) return TOUCH ? 'Скок, после пак скок: лиана към руната' : 'Space, после пак Space: лиана към руната';
+      const fw = fwdOf(P.yaw), h = probe(P.pos, fw.x, fw.z, 1.2, 0.25, 3.0); if (!h) return '';
+      const top = h.b.max.y - P.pos.y, k = TOUCH ? 'Скок' : 'Space';
+      return top <= 0.55 ? '' : top <= 1.2 ? `${k}: прескочи` : top <= 1.45 ? `${k}: изкачи се` : top < 2.3 ? `${k}: издърпай се нагоре` : top > 3 && !narrow(h.b) ? 'тичай и скочи покрай стената: бягане по нея' : '';
+    },
+  };
+})();
 function update(dt) {
   P.cd = Math.max(0, P.cd - dt);
   if (pressed.has('KeyQ')) { if (DR.on) saveSpell(DR.power); openDraw(!DR.on); }
@@ -3269,6 +3644,8 @@ function update(dt) {
   for (let n = 0; n < 9; n++) if (pressed.has('Digit' + (n + 1))) hbSelect(n);
   hbTick();
   if (pressed.has('KeyE')) CRAFT.openInv(!BAG.on);
+  const endF = () => { for (const k of pressed) tapped.add(k); pressed.clear(); };
+  if (PK.on()) { PK.update(dt); const ph = PK.hint(); if ($('hint').textContent !== ph) $('hint').textContent = ph; const keep = [...pressed].filter((k) => /^(KeyB|KeyK|KeyT|KeyG)$/.test(k)); endF(); keep.forEach((k) => pressed.add(k)); return; }   // a parkour move owns her until it ends
   if (pressed.has('KeyG') && !BP.on) primary(true);   // KeyG is the primary action: left mouse button, the touch button, G
   if (AIM.on && !keys.has('KeyG')) primary(false);
   if (pressed.has('KeyT')) setAuto(!AUTO.on);
@@ -3293,6 +3670,8 @@ function update(dt) {
     if (a.hit && a.t >= hitT && a.n < a.hits) { a.n++; a.hit(); }
     if (a.t >= a.dur * a.hits) { P.act = null; a.end?.(); }
   }
+  const canPK = !P.act && !P.swim && !P.ride && !(P.bubble > 0) && !BM.on && !BP.on && !DR.on && !AIM.on;
+  if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5 && (pressed.has('ShiftLeft') || pressed.has('ShiftRight') || pressed.has('Slide')) && PK.slide()) { endF(); return; }   // Shift on the run: slide
   const inp = P.act ? new V3() : moveInput();
   if (!P.act && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
   const mag = P.joy ? joyMag : inp.length();
@@ -3301,10 +3680,13 @@ function update(dt) {
   const walk = P.joy && joyMag < 0.55;
   const speed = (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : sneak ? 1.98 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
   const want = inp.clone().normalize().multiplyScalar(mag ? speed : 0);
-  const k = P.air ? 2.5 : 12;
+  const k = P.air ? ((P.flyT || 0) > clock || mag < 0.05 ? 0.25 : 2.5) : 12;   // a kick off a wall or the vine's hop keeps its momentum for a moment
   P.vel.x = lerp(P.vel.x, want.x, Math.min(1, k * dt)); P.vel.z = lerp(P.vel.z, want.z, Math.min(1, k * dt));
   if (mag > 0.05 && !P.act) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
-  if (pressed.has('Space') && !P.air && !P.act) { P.vel.y = P.swim ? 4.5 : P.ride ? 8.5 : 6.2; P.air = true; P.swim = false; play('Jump_Start', { once: true, fade: 0.08, restart: true }); SFX.play(P.swim ? 'splash' : 'jump'); }
+  if (pressed.has('Space') && !P.air && !P.act) {
+    if (canPK && PK.groundSpace(Math.hypot(P.vel.x, P.vel.z), run)) { endF(); return; }   // a ledge, a wall to vault or to run along
+    P.vel.y = P.swim ? 4.5 : P.ride ? 8.5 : 6.2; P.air = true; P.swim = false; play('Jump_Start', { once: true, fade: 0.08, restart: true }); SFX.play(P.swim ? 'splash' : 'jump');
+  } else if (pressed.has('Space') && P.air && canPK && PK.airSpace()) { endF(); return; }   // in the air: the vine, a wall, one more jump
   // bubble: float up, then drift
   if (P.bubble > 0) { P.bubble -= dt; P.vel.y = lerp(P.vel.y, P.bubble > 4 ? 2.4 : -0.6, Math.min(1, 2 * dt)); P.air = true; }
   else P.vel.y -= G * dt;
@@ -3312,6 +3694,7 @@ function update(dt) {
   pushOut(np);
   const g = groundAt(np.x, np.z, P.pos.y);
   const floatY = WATER - 1.1;
+  let landVy = 0;
   if (np.y <= Math.max(g, floatY)) {
     if (g < floatY + 0.05) {   // deep water: swim
       np.y = floatY; if (!P.swim && P.vel.y < -3) burst(np.clone().setY(WATER), 0xdff6ff, 14, { up: 3, life: 0.7 });
@@ -3321,6 +3704,7 @@ function update(dt) {
       else np.y = g;
       if (P.air && P.vel.y < -9) burst(np, 0xe8e0c8, 8, { up: 1, life: 0.5 });
       if (P.air && P.vel.y < -4) SFX.play('land');
+      if (P.air) landVy = P.vel.y;
       P.air = false; P.swim = false; P.vel.y = 0; P.bubble = 0;
     }
   } else if (!P.swim && np.y > g + 0.35) P.air = true;
@@ -3329,6 +3713,9 @@ function update(dt) {
     if (!P.air && !P.act && hs > 0.5) { P.stepAcc = (P.stepAcc || 0) + hs * dt; const stride = P.swim ? 1.4 : hs > 5.6 ? 1.6 : hs > 2.8 ? 1.2 : 0.8;
       if (P.stepAcc > stride) { P.stepAcc = 0; SFX.play('step', null, { water: P.swim, wood: !P.swim && np.y > terrainH(np.x, np.z) + 0.08 }); } } }
   P.pos.copy(np);
+  if (landVy) { PK.landed(); if (canPK && PK.land(landVy, Math.hypot(P.vel.x, P.vel.z))) { endF(); return; } }   // a hard landing: roll, or land like a heroine
+  if (canPK && P.air && PK.airAuto()) { endF(); return; }   // a ledge in reach, a wall alongside
+  if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5.5 && PK.autoGround(Math.hypot(P.vel.x, P.vel.z))) { endF(); return; }   // running into something low: over it
   // animation
   if (!P.act) {
     const hs = Math.hypot(P.vel.x, P.vel.z);
@@ -3347,6 +3734,7 @@ function update(dt) {
   else if (BM.on) h = `${PIECES[BM.type].name} ${costText(PIECES[BM.type].cost)} · ${TOUCH ? 'докосни мястото, после пак него или „Сложи“' : 'клик: сложи · колелце: избор · R: завърти · X: махни'}`;
   else if (AIM.on) h = `${spellIcons(HB.slots[AIM.slot]?.runes || [])} → ${updateAim.label || '…'} · ${TOUCH ? 'пусни: хвърляш · плъзни встрани: отказ' : 'пусни: хвърляш · десен бутон: отказ'}`;
   else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'десен бутон / F: '}${t.label}`; verb = t ? t.label.split(' ')[0].replace(/[^\p{L}]/gu, '') : ''; }
+  if (!h && !BM.on && !BP.on && !AIM.on && canPK) h = PK.lookHint();
   if ($('hint').textContent !== h) $('hint').textContent = h;
   if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && verb.length <= 9 ? verb : 'Действие'; if (big && big.textContent !== tx) big.textContent = tx; }   // the big button says what it will do
   for (const k of pressed) tapped.add(k); pressed.clear();
@@ -3444,6 +3832,7 @@ function save() {
   } catch (e) { /* storage may be blocked */ }
 }
 function loadSave() {
+  PK.stop();
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return; }
   if (!s) { if (TEST) { for (const r of Object.keys(RUNES)) learned.add(r); for (const k of Object.keys(inv)) { inv[k] = 99; SEEN.add(k); } CRAFT.testAll(); } return; }   // a fresh test world starts rich; the real game never does
   if (TEST) for (const k of Object.keys(inv)) if (s.inv[k] === undefined) inv[k] = 99;
@@ -3536,7 +3925,7 @@ function buildVillage() {
 const loader = new GLTFLoader();
 const prog = { a: 0, c: 0, b: 0 };
 const showProg = () => { const el = $('loadp'); if (el) el.textContent = `${Math.round((prog.b * 0.25 + prog.a * 0.25 + prog.c * 0.5) * 100)}%`; };
-const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 4611634 };
+const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 5546405 };
 async function loadJSON(url, k = 'c') {
   const r = await fetch(url); const n = +r.headers.get('content-length') || sizes[url] || 4000000;
   const rd = r.body.getReader(); const parts = []; let got = 0;
@@ -3568,6 +3957,7 @@ makeTreasures();
 await buildStep(0.65);
 buildVillage();
 genGround();
+buildRuins();
 await buildStep(1);
 
 assetsP.then(async ([hero, mine]) => {
@@ -3628,6 +4018,7 @@ const ADV = (() => {
     { k: 'peak', name: 'Най-високият хълм', x: -66, z: -14, r: 9 },
     { k: 'beach', name: 'Южният плаж', x: 0, z: 70, r: 10 },
     { k: 'shadow', name: 'Сенчестите хълмове', x: SHADOWZ.x, z: SHADOWZ.z, r: SHADOWZ.r },
+    { k: 'ruins', name: 'Руините на вятъра', x: RUINS.c.x, z: RUINS.c.z, r: 13 },
   ];
   const owned = (k) => S.owned.includes(k);
   const MISSIONS = [
@@ -3650,7 +4041,7 @@ const ADV = (() => {
   function hurt(n, from) {
     if (invul > 0 || P.state === 'load') return;
     if (wardBlocks(from)) { invul = 0.4; return; }   // inside a dome of light nothing reaches her
-    if (!P.ride && !P.swim && !P.act) startAct('Hit_Chest', 0.35, { speed: 1 });
+    if (!P.ride && !P.swim && !P.act && !PK.on()) startAct('Hit_Chest', 0.35, { speed: 1 });
     S.hp = Math.max(0, S.hp - n); invul = 1.1; calm = 0; renderHearts();
     const d = new V3(P.pos.x - from.x, 0, P.pos.z - from.z).normalize(); P.vel.x = d.x * 7; P.vel.z = d.z * 7; P.vel.y = 4; P.air = true;
     shake(0.35); flash(P.pos, 0x8a5cff, 14); SFX.play('no'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0xff6b8a, 10, { up: 1, speed: 3, life: 0.5, add: true });
@@ -3658,6 +4049,7 @@ const ADV = (() => {
     if (S.hp <= 0) faint();
   }
   function faint() {
+    PK.stop();
     toast('Баба Роза те намери', 'и те доведе да си починеш в селото');
     P.pos.set(npc.pos.x + 1.5, terrainH(npc.pos.x + 1.5, npc.pos.z + 3) + 1.5, npc.pos.z + 3); P.vel.set(0, 0, 0);
     S.hp = S.max; renderHearts(); for (const e of foes) if (!e.dummy) e.hp = 0, e.gone = true; save();
@@ -4417,7 +4809,7 @@ const PETS = (() => {
     pathAssist(dt);
     const near = !!mc && (ride || Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 3.5);
     document.body.classList.toggle('canride', near); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
-    if (tapped.has('KeyV') && near) toggleRide();
+    if (tapped.has('KeyV') && near && !PK.on()) toggleRide();
     if (ride && !P.swim && !P.air && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.6)) lastDry = [P.pos.x, P.pos.z];
     if (ride && (P.swim || BM.on)) toggleRide(false);
     if (ride) { S.rode = (S.rode || 0) + Math.hypot(P.vel.x, P.vel.z) * dt; }
@@ -4426,6 +4818,7 @@ const PETS = (() => {
   function toggleRide(on = !ride) {
     const c = mountC(); if (!c) return;
     if (on === ride) return;
+    PK.stop();
     ride = on; P.ride = on;
     if (on) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 }); toast(`${c.K.icon} ${nameOf(c.id)}`, 'по пътеките върви сам'); }
     else {
@@ -5068,8 +5461,8 @@ function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
   for (let i = 0; i < n; i++) { clock += sdt; update(sdt); }
   updateWorld(dt, clock); updateProj(dt); updateMagic(dt); updateFX(dt); ADV.update(dt); PETS.update(dt); CRAFT.update(dt); SYS.update(dt); tapped.clear(); updateNPC(dt); updateFireflies(clock);
-  mixer.update(dt);
-  anchor.position.copy(rootBone.position).negate(); anchor.position.y = 0;
+  mixer.update(dt); PK.afterMixer();
+  anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
   player.position.copy(P.pos); player.rotation.y = P.yaw; if (P.ride) player.position.y += PETS.saddle();
   {   // the rider moves with her animal: leans into the gallop, banks into turns, rocks with each bound
     const m = P.ride ? PETS.rideFx() : null, turn = angDiff(P.yaw, P.lastYaw ?? P.yaw) / Math.max(dt, 1e-3); P.lastYaw = P.yaw;
@@ -5080,11 +5473,13 @@ function frame(dt, draw = true) {
   if (headBone) headBone.scale.setScalar(CAM.mode === 'first' ? 0.001 : 1);
   for (const h of hair) (h.mesh || h).visible = CAM.mode !== 'first';
   for (const o of HERO_MESH) { o.visible = CAM.mode !== 'first'; if (o.userData.ink) o.userData.ink.visible = o.visible; }   // through her eyes: no body or ink shell in front of the lens
+  PK.pose(dt);
+  { const f = TOUCH && !P.air && !PK.on() && Math.hypot(P.vel.x, P.vel.z) > 5; if (document.body.classList.contains('fast') !== f) document.body.classList.toggle('fast', f); }   // the slide button shows on the run
   scene.updateMatrixWorld();
   updateHair(dt);
   updateGhost(); updateSites(dt); updateAim(dt);
   if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
-  { let fd = 0; for (const q of pieces) if (q.type === 'fire' && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1) }); }
+  { let fd = 0; for (const q of pieces) if (q.type === 'fire' && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1), spd: P.vel.length() }); }
   // camera: follow behind her when she moves and nobody is turning the camera
   const hs = Math.hypot(P.vel.x, P.vel.z);
   if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
@@ -5097,21 +5492,23 @@ function frame(dt, draw = true) {
   camDistNow = lerp(camDistNow, want, Math.min(1, 4 * dt));
   const dir = new V3(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
   if (CAM.mode === 'first') {   // through her eyes: the body turns with the view, the head is hidden
-    if (!P.act) P.yaw = camYaw + Math.PI;
+    if (!P.act && !PK.on()) P.yaw = camYaw + Math.PI;
     eyeY = lerp(eyeY ?? P.pos.y, P.pos.y, Math.min(1, 6 * dt));
     camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12);
     camera.lookAt(camera.position.clone().sub(dir));
   } else {
-    if (CAM.mode === 'front' && !P.act) P.yaw = camYaw;   // she faces the lens
+    if (CAM.mode === 'front' && !P.act && !PK.on()) P.yaw = camYaw;   // she faces the lens
     let dist = camDistNow;
     for (const p of pieces) {   // indoors the camera slides in front of walls instead of going through them
       if (!p.boxes.length || (p.house && p.house.open) || Math.abs(p.x - camTarget.x) > dist + 2 || Math.abs(p.z - camTarget.z) > dist + 2) continue;
       for (const b of p.boxes) { const t = segT(camTarget, camTarget.clone().addScaledVector(dir, dist), b); if (t !== null) dist = Math.max(0.8, dist * t - 0.25); }
     }
+    for (const b of ruinBoxes(camTarget.x, camTarget.z, dist + 1)) { const t = segT(camTarget, camTarget.clone().addScaledVector(dir, dist), b); if (t !== null) dist = Math.max(0.8, dist * t - 0.25); }
     camera.position.copy(camTarget).addScaledVector(dir, dist);
     const gy = Math.max(terrainH(camera.position.x, camera.position.z), WATER) + 0.5; if (camera.position.y < gy) camera.position.y = gy;
     camera.lookAt(camTarget);
   }
+  if (Math.abs(tilt.rotation.z) > 0.01) camera.rotateZ(-tilt.rotation.z * 0.32);   // the view leans with her on a wall
   for (const c of Object.values(PETS.C)) {   // a pet between the lens and her steps out of the picture
     if (!c.root) continue; if (PETS.riding() && c === PETS.mountC()) { c.root.visible = true; continue; } const r = c.root.position, a = camera.position, b = camTarget;
     const ab = b.clone().sub(a), L2 = ab.lengthSq(), t = L2 ? clamp(r.clone().setY(r.y + 0.5).sub(a).dot(ab) / L2, 0, 1) : 0, d = a.clone().addScaledVector(ab, t).distanceTo(r.clone().setY(r.y + 0.5));
@@ -5152,7 +5549,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
+window.__cz = { PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt, i === n - 1); },

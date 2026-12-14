@@ -94,6 +94,8 @@ body.touch #say{bottom:auto;top:110px}
 #title{padding-right:30px}body.touch #title{padding-right:30px}
 body.building #keys,body.building #quest{display:none}
 .tb.bt{display:none}
+.tb.sld{display:none;right:112px;bottom:104px;background:rgba(80,170,255,.85)}body.touch.fast .tb.sld{display:flex}body.touch.fast .tb[data-k=KeyB]{display:none}
+#spd{position:fixed;inset:-5%;pointer-events:none;opacity:0;z-index:3;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,0) 0deg 5deg,rgba(255,255,255,.35) 5deg 5.5deg);-webkit-mask-image:radial-gradient(circle at 50% 50%,transparent 36%,#000 78%);mask-image:radial-gradient(circle at 50% 50%,transparent 36%,#000 78%)}
 body.touch #build{top:auto;bottom:calc(6px + env(safe-area-inset-bottom,0px));left:6px;right:6px;transform:none;max-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 body.touch #build button{flex:0 0 auto;min-height:48px;padding:3px 10px}
 body.touch #build button[data-a]{display:none}
@@ -176,7 +178,7 @@ body.touch .dlg{left:8px;transform:translateY(-50%);width:min(560px,calc(100vw -
 .tb{width:56px;height:56px;font-size:12px}.tb.big{width:76px;height:76px;right:16px;bottom:16px}
 .tb[data-k=Space]{right:100px;bottom:12px}.tb[data-k=KeyQ]{right:22px;bottom:104px}.tb[data-k=KeyB]{right:92px;bottom:82px}
 .tb[data-k=KeyR]{right:22px;bottom:104px}.tb[data-k=KeyX]{right:168px;bottom:16px}
-.tb.wp{right:160px;bottom:90px}.tb.pv{right:22px;top:auto;bottom:178px;width:44px;height:44px;font-size:18px}.tb.au{right:72px;top:auto;bottom:184px;width:64px;height:34px;border-radius:17px;font-size:12px}.tb.mt{right:160px;bottom:152px}#joy{bottom:10px}
+.tb.wp{right:160px;bottom:90px}.tb.sld{right:92px;bottom:82px}.tb.pv{right:22px;top:auto;bottom:178px;width:44px;height:44px;font-size:18px}.tb.au{right:72px;top:auto;bottom:184px;width:64px;height:34px;border-radius:17px;font-size:12px}.tb.mt{right:160px;bottom:152px}#joy{bottom:10px}
 #side{padding:4px}#minic{width:74px;height:74px}#sbtns button{width:24px;height:24px;font-size:13px;line-height:24px}
 #mapc{width:min(80vh,80vw);height:min(80vh,80vw)}#mapp{display:none;padding:8px}#mapp.on{display:flex;gap:10px;align-items:center}#mapp h2{display:none}#places{flex-direction:column;align-items:flex-start;max-width:150px}
 body.touch.building .tb{transform:translateY(-58px)}
@@ -294,7 +296,7 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <div id="inv" class="panel"></div>
 <div id="quest" class="panel"></div>
 <div id="keys" class="panel">
-<div><kbd>WASD</kbd>ходене <kbd>Ctrl</kbd>или 2×<kbd>W</kbd>тичане <kbd>Shift</kbd>тихо <kbd>Space</kbd>скок</div>
+<div><kbd>WASD</kbd>ходене <kbd>Ctrl</kbd>или 2×<kbd>W</kbd>тичане <kbd>Shift</kbd>тихо, а при тичане: плъзгане <kbd>Space</kbd>скок, във въздуха: още скок или лиана</div>
 <div><kbd>ляв бутон</kbd>удар, а с магия: задръж и пусни <kbd>десен бутон</kbd>/<kbd>F</kbd>действие</div>
 <div><kbd>1-9</kbd>и колелце: лента <kbd>Q</kbd>рисувай руна <kbd>X</kbd>махни магия <kbd>K</kbd>книга <kbd>B</kbd>строене</div>
 <div><kbd>F5</kbd>камера <kbd>E</kbd>раница <kbd>U</kbd>статус <kbd>M</kbd>карта <kbd>J</kbd>мисии <kbd>I</kbd>оръжия <kbd>P</kbd>приятели <kbd>V</kbd>язди <kbd>T</kbd>авто</div>
@@ -324,8 +326,8 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
-<script type="module" src="game.js?v=1797211548"></script>
-<div id="xhair"></div>
+<script type="module" src="game.js?v=1797231811"></script>
+<div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
 <div id="chat"></div>
