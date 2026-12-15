@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797368257';
+import { icon } from './icons.js?v=1797375483';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -407,28 +407,48 @@ const ART = (() => {
   const bushGeo = blobsGeo([[0, 0.5, 0, 0.62], [0.45, 0.38, 0.15, 0.42], [-0.4, 0.4, -0.2, 0.45], [0.05, 0.85, -0.05, 0.4]], 7, 0.55, 33);
   // a slightly bent trunk with a root flare
   const trunkGeo = (() => { const g = new THREE.CylinderGeometry(0.17, 0.32, 3.4, 8, 5).translate(0, 1.7, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = y / 3.4, fl = 1 + Math.max(0, 0.25 - t) * 2.6; p.setX(i, p.getX(i) * fl + Math.sin(y * 1.1) * 0.16 * t); p.setZ(i, p.getZ(i) * fl + Math.cos(y * 0.9) * 0.1 * t); } g.computeVertexNormals(); return g; })();
-  // layered pine: five open cones with a saw-tooth hem and a hanging fringe of strands under each tier
+  // pine made only of needle sprigs (her wish, v22): every tier is rings of painted sprigs hanging out and down from the trunk,
+  // a small dark heart inside each tier gives depth through the gaps; no flat cone shows
   const pineGeo = (() => {
-    const rr = mulberry(91), solid = [], cards = [], tiers = 5; let minY = 1e9, maxY = -1e9;
-    const fixUV = (g, solid) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { if (solid) uv.setXY(i, SOLID[0], SOLID[1]); else uv.setY(i, 0.25 + uv.getY(i) * 0.75); } };
+    const rr = mulberry(91), solid = [], tiers = 5, pos = [], uvs = [], nor = []; let minY = 1e9, maxY = -1e9;
+    const quad = (T, B, wd, sprig, lift) => {   // a sprig card: stem end T, needle tips B, width along wd
+      const u0 = sprig * 0.25 + 0.01, u1 = u0 + 0.23, hw = wd.clone().multiplyScalar(0.5);
+      const a = T.clone().sub(hw), b = T.clone().add(hw), c = B.clone().add(hw.clone().multiplyScalar(1.25)), d = B.clone().sub(hw.clone().multiplyScalar(1.25));
+      for (const [P, u, v] of [[a, u0, 1], [d, u0, 0.25], [c, u1, 0.25], [a, u0, 1], [c, u1, 0.25], [b, u1, 1]]) {
+        pos.push(P.x, P.y, P.z); uvs.push(u, v); N.set(P.x, Math.hypot(P.x, P.z) * 0.9 + lift, P.z).normalize(); nor.push(N.x, N.y, N.z);
+      }
+    };
     for (let i = 0; i < tiers; i++) {
-      const R = 2.0 * (1 - i * 0.17), H = 1.9, y0 = 2.0 + i * 1.12;
-      const g = new THREE.ConeGeometry(R, H, 11, 2, true).toNonIndexed(), p = g.attributes.position;
-      for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k); if (V.y < -H / 2 + 0.01) { const a = Math.atan2(V.z, V.x), tooth = (Math.floor((a + 3.1416) / 6.2832 * 22) % 2 ? 0.32 : 0) + hash2(a * 9, i) * 0.12; V.y -= tooth; V.x *= 1 + hash2(a * 5, i + 3) * 0.12; V.z *= 1 + hash2(a * 5, i + 3) * 0.12; } p.setXYZ(k, V.x, V.y + y0, V.z); }
-      g.rotateY(rr() * 6.28);
-      const nn = g.attributes.normal; for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k); N.set(V.x, Math.hypot(V.x, V.z) * 0.9 + 0.2, V.z).normalize(); nn.setXYZ(k, N.x, N.y, N.z); }
-      fixUV(g, true); solid.push(g);
-      const sk = new THREE.CylinderGeometry(R * 0.78, R * 1.1, 1.05, 14, 1, true).toNonIndexed(); sk.translate(0, y0 - H / 2 - 0.25, 0); sk.rotateY(rr() * 6.28);
-      const sp = sk.attributes.position, sn = sk.attributes.normal; for (let k = 0; k < sp.count; k++) { V.fromBufferAttribute(sp, k); N.set(V.x, Math.hypot(V.x, V.z) * 0.45, V.z).normalize(); sn.setXYZ(k, N.x, N.y, N.z); }
-      fixUV(sk, false); cards.push(sk);
+      const R = 2.05 * (1 - i * 0.17), H = 1.9, y0 = 2.0 + i * 1.12, base = y0 - H / 2;
+      // rings from the rim inward: long sprigs hang over the edge, shorter ones fill the top of the tier
+      for (const [f, L, drop] of [[1.0, 1.35, 0.35], [0.74, 1.15, 0.05], [0.48, 0.95, -0.25], [0.22, 0.8, -0.55]]) {
+        const rb = R * f + 0.12, yb = base + (1 - f) * H * 0.92 - drop * 0.4, n = Math.max(5, Math.round(Math.PI * 2 * rb / 0.48)), off = rr() * 6.28;
+        for (let k = 0; k < n; k++) {
+          const a = off + (k + rr() * 0.5) / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), Lk = L * (0.85 + rr() * 0.3);
+          const rt = Math.max(0.08, rb - Lk * 0.72), B = new V3(ca * rb, yb - rr() * 0.15, sa * rb), T = new V3(ca * rt, yb + Lk * 0.62, sa * rt);
+          quad(T, B, new V3(-sa, 0, ca).multiplyScalar(0.62 + rr() * 0.18), Math.floor(rr() * 4), 0.25);
+        }
+      }
+      // the fringe: sprigs hanging almost straight down under the rim
+      { const rb = R + 0.18, n = Math.max(6, Math.round(Math.PI * 2 * rb / 0.55)), off = rr() * 6.28;
+        for (let k = 0; k < n; k++) { const a = off + (k + 0.5) / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+          quad(new V3(ca * (rb - 0.25), base + 0.25, sa * (rb - 0.25)), new V3(ca * (rb + 0.05), base - 0.75 - rr() * 0.25, sa * (rb + 0.05)), new V3(-sa, 0, ca).multiplyScalar(0.7), Math.floor(rr() * 4), 0.1); } }
+      const core = new THREE.ConeGeometry(R * 0.5, H * 0.85, 8, 1).toNonIndexed(); core.translate(0, y0 + 0.05, 0); solid.push(core);   // the dark heart
     }
-    const top = new THREE.ConeGeometry(0.42, 1.6, 9).toNonIndexed(); top.translate(0, 2.0 + tiers * 1.12 + 0.2, 0); fixUV(top, true); solid.push(top);
-    const g = mergeGeometries([mergeGeometries(solid), mergeGeometries(cards)], true), p = g.attributes.position, nn = g.attributes.normal, col = new Float32Array(p.count * 3);
+    // the top: a bunch of sprigs pointing up
+    { const ty = 2.0 + tiers * 1.12 - 0.2;
+      for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        quad(new V3(ca * 0.05, ty + 1.25, sa * 0.05), new V3(ca * 0.45, ty - 0.1, sa * 0.45), new V3(-sa, 0, ca).multiplyScalar(0.55), k % 4, 0.4); } }
+    const cards = new THREE.BufferGeometry();
+    cards.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cards.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); cards.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    const sm = mergeGeometries(solid); { const uv = sm.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, SOLID[0], SOLID[1]); }
+    const g = mergeGeometries([sm, cards], true), p = g.attributes.position, nn = g.attributes.normal, col = new Float32Array(p.count * 3), nSolid = sm.attributes.position.count;
     for (let i = 0; i < p.count; i++) { minY = Math.min(minY, p.getY(i)); maxY = Math.max(maxY, p.getY(i)); }
     for (let i = 0; i < p.count; i++) {
-      const y = (p.getY(i) - minY) / (maxY - minY), rim = clamp(Math.hypot(p.getX(i), p.getZ(i)) / (2.0 * (1 - y * 0.8)), 0, 1); N.fromBufferAttribute(nn, i);
-      ramp(clamp(0.2 + 0.5 * y + rim * 0.25 + (N.dot(SUN) * 0.5 + 0.5) * 0.15, 0, 1), [[0, [0.42, 0.5, 0.56]], [0.5, [0.7, 0.76, 0.7]], [0.8, [0.95, 0.96, 0.8]], [1, [1.15, 1.08, 0.72]]]);
-      col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
+      const y = (p.getY(i) - minY) / (maxY - minY), rim = clamp(Math.hypot(p.getX(i), p.getZ(i)) / (2.05 * (1 - y * 0.8)), 0, 1); N.fromBufferAttribute(nn, i);
+      ramp(clamp(0.2 + 0.45 * y + rim * 0.3 + (N.dot(SUN) * 0.5 + 0.5) * 0.15, 0, 1), [[0, [0.42, 0.5, 0.56]], [0.5, [0.7, 0.76, 0.7]], [0.8, [0.95, 0.96, 0.8]], [1, [1.15, 1.08, 0.72]]]);
+      const k = i < nSolid ? 0.38 : 1.14;   // the heart stays in shadow; the sprigs a touch brighter
+      col[i * 3] = cc.r * k; col[i * 3 + 1] = cc.g * k; col[i * 3 + 2] = cc.b * k;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return g;
@@ -561,6 +581,73 @@ function polyD(x, z, pts) {
   return b;
 }
 function roadD(x, z) { let b = 99; for (const r of ROADS) { if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue; const d = polyD(x, z, r.p) - r.w; if (d < b) b = d; } return b; }
+// the roads as a graph (v22): a mount carries her along them to a place she picks
+const ROADNET = (() => {
+  const N = [];
+  const node = (x, z) => { for (let i = 0; i < N.length; i++) if (Math.abs(N[i].x - x) < 3 && Math.abs(N[i].z - z) < 3) return i; N.push({ x, z, adj: [] }); return N.length - 1; };
+  const link = (a, b) => { if (a === b || N[a].adj.some((q) => q[0] === b)) return; const d = Math.hypot(N[a].x - N[b].x, N[a].z - N[b].z); N[a].adj.push([b, d]); N[b].adj.push([a, d]); };
+  const line = (pts) => { let prev = null; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 6)); for (let k = i ? 1 : 0; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (prev !== null) link(prev, id); prev = id; } } };
+  line([[-25, 1], [25, 1]]); line([[1, -25], [1, 25]]);   // the two lanes through the village
+  for (const r of ROADS) line(r.p);
+  for (const r of ROADS) for (const q of [r.p[0], r.p[r.p.length - 1]]) {   // a road that starts beside a lane joins it
+    const a = node(q[0], q[1]); let b = -1, bd = 9; for (let i = 0; i < N.length; i++) { if (i === a) continue; const d = Math.hypot(N[i].x - q[0], N[i].z - q[1]); if (d < bd && !N[a].adj.some((e) => e[0] === i)) { bd = d; b = i; } } if (b >= 0) link(a, b);
+  }
+  for (let pass = 0; pass < 8; pass++) {   // every road joins the rest: a piece left apart is tied to its nearest neighbour
+    const comp = new Int32Array(N.length).fill(-1); let nc = 0;
+    for (let i = 0; i < N.length; i++) if (comp[i] < 0) { const st = [i]; comp[i] = nc; while (st.length) { const u = st.pop(); for (const [v] of N[u].adj) if (comp[v] < 0) { comp[v] = nc; st.push(v); } } nc++; }
+    if (nc < 2) break;
+    let ba = -1, bb = -1, bd = 60; for (let i = 0; i < N.length; i++) if (comp[i] !== 0) for (let j = 0; j < N.length; j++) if (comp[j] === 0) { const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z); if (d < bd) { bd = d; ba = i; bb = j; } }
+    if (ba < 0) break; link(ba, bb);
+  }
+  const nearest = (x, z) => { let b = 0, bd = 1e9; for (let i = 0; i < N.length; i++) { const d = Math.hypot(N[i].x - x, N[i].z - z); if (d < bd) { bd = d; b = i; } } return [b, bd]; };
+  function route(sx, sz, gx, gz) {   // points from her to the goal: onto the nearest road, along the roads, off at the road nearest the goal
+    const [a] = nearest(sx, sz), [b, bd] = nearest(gx, gz);
+    const dist = new Float64Array(N.length).fill(Infinity), from = new Int32Array(N.length).fill(-1), done = new Uint8Array(N.length); dist[a] = 0;
+    for (;;) { let u = -1, ud = Infinity; for (let i = 0; i < N.length; i++) if (!done[i] && dist[i] < ud) { ud = dist[i]; u = i; } if (u < 0 || u === b) break; done[u] = 1; for (const [v, w] of N[u].adj) if (ud + w < dist[v]) { dist[v] = ud + w; from[v] = u; } }
+    const out = []; for (let k = b; k >= 0; k = from[k]) out.push({ x: N[k].x, z: N[k].z }); out.reverse();
+    if (!isFinite(dist[b]) || Math.hypot(sx - gx, sz - gz) < bd + 10) return [{ x: gx, z: gz }];   // no road helps: straight there
+    while (out.length > 1 && Math.hypot(out[1].x - sx, out[1].z - sz) < Math.hypot(out[0].x - sx, out[0].z - sz) + 2 && Math.hypot(out[1].x - out[0].x, out[1].z - out[0].z) < 8) out.shift();
+    out.push({ x: gx, z: gz }); return out;
+  }
+  return { N, route, nearest };
+})();
+// bridges (v22): wherever a road meets the river a wooden bridge carries it over; you walk and ride across it
+const BRIDGES = [];
+function bridgeAt(x, z) {   // the deck height here, or null
+  for (const b of BRIDGES) { const dx = x - b.x, dz = z - b.z, a = dx * b.d.x + dz * b.d.z, sd = Math.abs(dx * b.d.z - dz * b.d.x); if (sd < b.w / 2 && a > -b.L / 2 && a < b.L / 2) return b.y(a); }
+  return null;
+}
+function makeBridges() {
+  for (const r of ROADS) for (let i = 0; i < r.p.length - 1; i++) {
+    const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], L = Math.hypot(bx - ax, bz - az); let best = null, bd = 4;
+    for (let t = 0; t <= L; t += 0.5) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L, d = riverD(x, z); if (d < bd) { bd = d; best = { x, z }; } }
+    if (!best || BRIDGES.some((q) => Math.hypot(q.x - best.x, q.z - best.z) < 20)) continue;
+    const d = { x: (bx - ax) / L, z: (bz - az) / L };
+    let e0 = 0, e1 = 0; while (e0 < 40 && terrainH(best.x - d.x * e0, best.z - d.z * e0) < 1.1) e0 += 0.5; while (e1 < 40 && terrainH(best.x + d.x * e1, best.z + d.z * e1) < 1.1) e1 += 0.5;
+    e0 += 1.5; e1 += 1.5;
+    const cx = best.x + d.x * (e1 - e0) / 2, cz = best.z + d.z * (e1 - e0) / 2, BL = e0 + e1;
+    const h0 = terrainH(cx - d.x * BL / 2, cz - d.z * BL / 2), h1 = terrainH(cx + d.x * BL / 2, cz + d.z * BL / 2);
+    const y = (a) => { const t = clamp(a / BL + 0.5, 0, 1); return lerp(h0, h1, t) + 0.15 + 1.1 * Math.sin(Math.PI * t); };
+    const B = { x: cx, z: cz, d, L: BL, w: r.w + 1.2, y }; BRIDGES.push(B);
+    // the planks, the rails and two stone feet
+    const g = new THREE.Group(), wood = toon(0x9a6a3e), dark = toon(0x6e4a2a), stone = toon(0xa9aeb8);
+    const n = Math.ceil(BL / 0.55), yaw = Math.atan2(d.x, d.z), plankG = new THREE.BoxGeometry(B.w, 0.16, 0.5), postG = new THREE.BoxGeometry(0.16, 1.0, 0.16);
+    const planks = new THREE.InstancedMesh(plankG, wood, n), posts = new THREE.InstancedMesh(postG, dark, (Math.ceil(n / 3) + 1) * 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new V3(1, 1, 1);
+    let pi = 0;
+    for (let k = 0; k < n; k++) {
+      const a = -BL / 2 + (k + 0.5) * BL / n, y0 = y(a), sl = Math.atan2(y(a + 0.25) - y(a - 0.25), 0.5);
+      q.setFromEuler(new THREE.Euler(-sl, yaw, ((k * 7) % 5 - 2) * 0.01, 'YXZ')); m.compose(new V3(cx + d.x * a, y0 - 0.08, cz + d.z * a), q, sc); planks.setMatrixAt(k, m);
+      if (k % 3 === 0 || k === n - 1) for (const sd of [-1, 1]) { const px = cx + d.x * a + d.z * sd * (B.w / 2 - 0.1), pz = cz + d.z * a - d.x * sd * (B.w / 2 - 0.1); m.compose(new V3(px, y0 + 0.45, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), sc); posts.setMatrixAt(pi++, m); }
+    }
+    posts.count = pi; planks.castShadow = posts.castShadow = true; planks.receiveShadow = true; g.add(planks, posts);
+    for (const sd of [-1, 1]) {   // a hand rail that follows the arch
+      const pts = []; for (let k = 0; k <= 16; k++) { const a = -BL / 2 + BL * k / 16; pts.push(new V3(cx + d.x * a + d.z * sd * (B.w / 2 - 0.1), y(a) + 0.92, cz + d.z * a - d.x * sd * (B.w / 2 - 0.1))); }
+      const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.06, 5), dark); rail.castShadow = true; g.add(rail);
+    }
+    for (const sd of [-1, 1]) { const a = sd * (BL / 2 - 0.6), f = new THREE.Mesh(new THREE.BoxGeometry(B.w + 0.4, 1.6, 1.4), stone); f.position.set(cx + d.x * a, y(a) - 0.9, cz + d.z * a); f.rotation.y = yaw; f.castShadow = f.receiveShadow = true; g.add(f); }
+    scene.add(g);
+  }
+}
 const riverD = (x, z) => (x < 30 || z < -240 || z > 80) ? 99 : polyD(x, z, RIVER);
 function heightFn(x, z) {
   const n1 = fbm(x * 0.0025 + 3.1, z * 0.0025 - 7.3), n2 = fbm(x * 0.004 - 11, z * 0.004 + 5), n3 = fbm(x * 0.016 + 3.1, z * 0.016 - 7.3);
@@ -823,11 +910,23 @@ function drop(n) {
   for (const m of p.meshes) hide(m, n.i); p.free.push(n.i); p.act.delete(n); n.i = -1;
   if (n.fi >= 0 && !n.dead && !n.removed) FAR.showOne(n);
 }
-// the far forest: every tree as a few triangles, never shadowed, hidden while the real tree is near
+// the far forest (v22): a picture of the real tree, painted once at load, on a card that turns to face her.
+// No more floating green blocks: the far tree has its trunk and the same leaves and needles as the near one
 const FAR = (() => {
-  const fb = new THREE.IcosahedronGeometry(2.4, 0).scale(1, 0.85, 1).translate(0, 4.8, 0), fp = new THREE.ConeGeometry(2.0, 8.5, 6).translate(0, 5.0, 0);
-  const mb = toon(0xffffff, { flatShading: true }), mp = toon(0xffffff, { flatShading: true });
-  const B = new THREE.InstancedMesh(fb, mb, 9000), Pn = new THREE.InstancedMesh(fp, mp, 9000);
+  const BX0 = -4.2, BX1 = 4.2, BY0 = -0.2, BY1 = 9.2;   // the box the picture covers, in tree units
+  const RT = new THREE.WebGLRenderTarget(1024, 512); RT.texture.generateMipmaps = true; RT.texture.minFilter = THREE.LinearMipmapLinearFilter;
+  const card = (u0) => { const g = new THREE.PlaneGeometry(BX1 - BX0, BY1 - BY0).translate((BX0 + BX1) / 2, (BY0 + BY1) / 2, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * 0.5); return g; };
+  const lit = new THREE.Color(1, 1, 1);
+  const cardMat = () => { const m = new THREE.MeshBasicMaterial({ map: RT.texture, alphaTest: 0.5, color: lit, side: THREE.DoubleSide });
+    m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+      vec3 ip = instanceMatrix[3].xyz; float isc = length(instanceMatrix[0].xyz);
+      vec2 toC = cameraPosition.xz - ip.xz; toC /= max(length(toC), 1e-4);
+      vec3 wp = ip + vec3(toC.y, 0.0, -toC.x) * transformed.x * isc + vec3(0.0, transformed.y * isc, 0.0);   // turns round the trunk to face the camera
+      vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
+      gl_Position = projectionMatrix * mvPosition;`); };
+    return m; };
+  const B = new THREE.InstancedMesh(card(0), cardMat(), 9000), Pn = new THREE.InstancedMesh(card(0.5), cardMat(), 9000);
+  for (const m of [B, Pn]) m.material.color = lit;   // one colour for both: the light of the hour
   for (const m of [B, Pn]) { m.count = 0; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; cullable(m, 9000); m.cell = new Uint16Array(9000); m.lc = 0; scene.add(m); }
   const mesh = (n) => n.pine ? Pn : B, FC = 64, FN = Math.ceil(WORLD / FC);   // 64 m cells: only the cells in view are drawn
   const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), BX = new THREE.Box3(), vis = new Uint8Array(FN * FN);
@@ -848,6 +947,23 @@ const FAR = (() => {
     add(n) { const m = mesh(n); if (m.lc >= 9000) return; n.fi = m.lc++; m.cell[n.fi] = clamp(Math.floor((n.x + WORLD / 2) / FC), 0, FN - 1) + clamp(Math.floor((n.z + WORLD / 2) / FC), 0, FN - 1) * FN; this.showOne(n); m.setColorAt(n.fi, cA.set(n.pine ? PINECOL[n.pc] : TREECOL[n.cc]).multiplyScalar(0.78)); m.instanceColor.needsUpdate = true; },
     showOne(n) { const m = mesh(n); E.set(0, n.yaw, 0); Q.setFromEuler(E); M4.compose(P3.set(n.x, n.y, n.z), Q, S3.setScalar(n.s)); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
     hideOne(n) { const m = mesh(n); M4.makeScale(0, 0, 0); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
+    bake() {   // paint the broad tree and the pine, each with its trunk, from the side, in midday light
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1)); const sl = new THREE.DirectionalLight(0xffffff, 2.4); sl.position.set(5, 9, 10); sc.add(sl);
+      const one = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.frustumCulled = false; return m; };
+      const tree = [one(trunkGeo, trunks.material), one(crownGeo, crowns.material)], pine = [one(trunkGeo, trunks.material), one(pineGeo, pines.material)];
+      const cam = new THREE.OrthographicCamera(BX0, BX1, BY1, BY0, 0.1, 80); cam.position.set(0, 0, 30); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+      const prevRT = renderer.getRenderTarget(), pc = renderer.getClearColor(new THREE.Color()), pa = renderer.getClearAlpha(), ac = renderer.autoClear, sh = renderer.shadowMap.autoUpdate;
+      try {
+        renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0x000000, 0);
+        RT.viewport.set(0, 0, 1024, 512); renderer.setRenderTarget(RT); renderer.clear();
+        for (const [i, set] of [[0, tree], [1, pine]]) { for (const o of sc.children.filter((c) => c.isInstancedMesh)) sc.remove(o); for (const o of set) sc.add(o); RT.viewport.set(i * 512, 0, 512, 512); renderer.setRenderTarget(RT); renderer.render(sc, cam); }
+      } finally { RT.viewport.set(0, 0, 1024, 512); renderer.setRenderTarget(prevRT); renderer.setClearColor(pc, pa); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sh; }
+      for (const o of [...tree, ...pine]) o.dispose();
+    },
+    light() {   // the cards carry no light of their own: they follow the sky
+      const k = (hemi.intensity * 0.45 + sunL.intensity * 0.23) / 1.047;
+      lit.setRGB(clamp(k * (0.6 + hemi.color.r * 0.4), 0.12, 1.3), clamp(k * (0.6 + hemi.color.g * 0.4), 0.12, 1.3), clamp(k * (0.6 + hemi.color.b * 0.4), 0.14, 1.3));
+    },
   };
 })();
 const VIEW = (() => {
@@ -876,7 +992,7 @@ const VIEW = (() => {
         for (const m of ms) { const c2 = m.k; m.count = c2; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, Math.max(1, c2) * 16); m.instanceMatrix.needsUpdate = true;
           if (m.LC) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, Math.max(1, c2) * 3); m.instanceColor.needsUpdate = true; } }
       }
-      FAR.cull();
+      FAR.cull(); FAR.light();
     } };
 })();
 function setTree(n) {
@@ -1272,8 +1388,12 @@ const PIECES = {
   cot: { name: 'Легло', cost: { plank: 3, cloth: 2 } }, table: { name: 'Маса', cost: { plank: 3 } }, dresser: { name: 'Скрин', cost: { plank: 3 } },
   rug: { name: 'Килим', cost: { cloth: 2 } }, hearth: { name: 'Камина', cost: { stone: 6, plank: 1 } }, candle: { name: 'Лампа', cost: { wood: 1, coal: 1 } },
 };
-const LAYER = { floor: 'ground', path: 'ground', bed: 'obj', fire: 'obj', lamp: 'obj', roof: 'roof', barrel: 'obj', crate: 'obj', bench: 'obj', planter: 'obj', stall: 'obj', chimney: 'obj', cot: 'obj', table: 'obj', dresser: 'obj', hearth: 'obj', candle: 'obj', rug: 'rug' };
-const OBOX = { barrel: [0.42, 0.42, 1.0], crate: [0.42, 0.42, 0.8], bench: [0.9, 0.32, 0.6], planter: [0.7, 0.32, 0.5], stall: [1.05, 0.7, 1.0], chimney: [0.55, 0.55, 6], cot: [0.52, 0.98, 0.6], table: [1.15, 0.45, 0.9], dresser: [0.64, 0.27, 0.95], hearth: [0.78, 0.42, 1.65], candle: [0.2, 0.2, 1.35] };
+Object.assign(PIECES, { wb: { name: 'Тезгях', cost: { wood: 6 } }, saw: { name: 'Магаре за рязане', cost: { wood: 4, stone: 1 } }, furnace: { name: 'Пещ', cost: { stone: 8, clay: 2 } }, anvil: { name: 'Наковалня', cost: { ingot: 2, stone: 2 } }, loom: { name: 'Стан', cost: { wood: 4, plank: 2 } } });
+const FURN = ['cot', 'table', 'dresser', 'rug', 'hearth', 'candle', 'barrel', 'crate', 'bench', 'planter', 'stall'];   // v22: made at a workbench, kept in the bag, placed freely
+const STATIONS_T = ['wb', 'saw', 'furnace', 'anvil', 'loom'];   // v22: workshops she works at herself
+const isFurn = (t) => FURN.includes(t), FREE = (t) => FURN.includes(t) || STATIONS_T.includes(t);
+const LAYER = { wb: 'obj', saw: 'obj', furnace: 'obj', anvil: 'obj', loom: 'obj', floor: 'ground', path: 'ground', bed: 'obj', fire: 'obj', lamp: 'obj', roof: 'roof', barrel: 'obj', crate: 'obj', bench: 'obj', planter: 'obj', stall: 'obj', chimney: 'obj', cot: 'obj', table: 'obj', dresser: 'obj', hearth: 'obj', candle: 'obj', rug: 'rug' };
+const OBOX = { wb: [0.8, 0.5, 1.0], saw: [0.85, 0.4, 0.95], furnace: [0.62, 0.55, 1.5], anvil: [0.4, 0.32, 0.85], loom: [0.85, 0.5, 1.7], barrel: [0.42, 0.42, 1.0], crate: [0.42, 0.42, 0.8], bench: [0.9, 0.32, 0.6], planter: [0.7, 0.32, 0.5], stall: [1.05, 0.7, 1.0], chimney: [0.55, 0.55, 6], cot: [0.52, 0.98, 0.6], table: [1.15, 0.45, 0.9], dresser: [0.64, 0.27, 0.95], hearth: [0.78, 0.42, 1.65], candle: [0.2, 0.2, 1.35] };
 const pieces = [];   // {type, i, j, r, g, boxes:[], top, mine}
 const SITES = [];    // staged kit houses: {id, kind, x, z, y, rot, stage, got, parent, socket}
 const box = (w, h, d, x, y, z, m, g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
@@ -1284,7 +1404,7 @@ const cornersMax = (x, z, r = 0.95) => Math.max(terrainH(x, z), terrainH(x - r, 
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const cornersMin = (x, z, r = 0.95) => Math.min(terrainH(x, z), terrainH(x - r, z - r), terrainH(x + r, z - r), terrainH(x - r, z + r), terrainH(x + r, z + r));
 const floorOf = (i, j, mine) => pieces.find((p) => p.type === 'floor' && p.i === i && p.j === j && (mine === undefined || !!p.mine === mine));   // her floors and the village floors never level each other
-const objYaw = (r) => (r % 2) * Math.PI / 2 + (r >= 4 ? Math.PI : 0);   // r 0..3 keep what old saves show; 4 and 5 are the two new facings
+const objYaw = (r) => r >= 10 ? (r - 10) * Math.PI / 8 : (r % 2) * Math.PI / 2 + (r >= 4 ? Math.PI : 0);   // v22: 10..25 are the sixteen free facings of furniture   // r 0..3 keep what old saves show; 4 and 5 are the two new facings
 function floorLevel(i, j, mine = true) {   // a new floor sits level with the same owner's floor next to it, else on the highest corner of its cell
   let lvl = cornersMax(i * CELL, j * CELL);
   for (const [a, b] of N4) { const f = floorOf(i + a, j + b, mine); if (f) lvl = Math.max(lvl, f.base); }
@@ -1317,7 +1437,7 @@ function pieceBase(type, i, j, r, mine = true) {
   const x = i * CELL, z = j * CELL;
   if (type === 'floor') return floorLevel(i, j, mine);
   if (type === 'path') return terrainH(x, z);
-  const f = pieces.find((q) => q.i === i && q.j === j && (q.type === 'floor' || q.type === 'path'));
+  const f = pieces.find((q) => (q.type === 'floor' || q.type === 'path') && Math.abs(q.x - x) <= 1 && Math.abs(q.z - z) <= 1);   // free furniture stands on whatever floor is under it
   if (f) return f.top;
   if (type === 'roof') {   // no floor under it: it hangs level with the wall on its edge, so it joins the roof next door
     const ks = [0, 1, 2, 3].map((k) => edgePos(i, j, k).key), ws = pieces.filter((q) => q.key && q.type !== 'fence' && !!q.mine === mine && ks.includes(q.key));
@@ -1382,7 +1502,7 @@ function makePiece(type, i, j, r, mine = true) {
     if (type === 'floor') p.boxes.push(new THREE.Box3(new V3(x - 1, base - 3.4, z - 1), new V3(x + 1, p.top - 0.5, z + 1)));   // a raised floor is a wall from below
     if (type === 'fire' || type === 'hearth') p.lit = false;
     if (type === 'bed') p.crop = null;
-    const ob = OBOX[type]; if (ob) { const [hx, hz] = r % 2 ? [ob[1], ob[0]] : [ob[0], ob[1]]; p.boxes.push(new THREE.Box3(new V3(x - hx, base - 0.2, z - hz), new V3(x + hx, base + ob[2], z + hz))); }
+    const ob = OBOX[type]; if (ob) { const [hx, hz] = Math.abs(Math.sin(objYaw(r))) > 0.707 ? [ob[1], ob[0]] : [ob[0], ob[1]]; p.boxes.push(new THREE.Box3(new V3(x - hx, base - 0.2, z - hz), new V3(x + hx, base + ob[2], z + hz))); }
   }
   if (type === 'roof' || type === 'floor' || PIECES[type].edge || LAYER[type] === 'obj' || LAYER[type] === 'rug') roofDirty = true;
   g.traverse((o) => { if (o.isMesh) o.userData.piece = p; });
@@ -1440,6 +1560,7 @@ function buildRuins() {
 }
 function groundAt(x, z, y) {          // terrain, or a floor, path or bed you can step onto
   let g = terrainH(x, z);
+  { const b = bridgeAt(x, z); if (b !== null && b <= y + 0.9) g = Math.max(g, b); }
   if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18) for (const b of RUINS.boxes) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.55) g = Math.max(g, b.max.y);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
   for (const f of FLOES) if (Math.abs(x - f.x) < f.r && Math.abs(z - f.z) < f.r && f.top <= y + 0.55) g = Math.max(g, f.top);
@@ -1735,6 +1856,7 @@ function flowerBox(g, x, y, z, w = 1.1) {
   for (let k = 0; k < 6; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), k % 3 ? M.pinkF : M.yelF); f.position.set(x - w / 2 + 0.12 + k * (w - 0.24) / 5, y + 0.17, z + (k % 2) * 0.06 - 0.03); g.add(f); const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), M.leaf); l.position.set(f.position.x + 0.05, y + 0.11, z); g.add(l); }
 }
 function buildMesh(type, g) {
+  if (type === 'wb') { decoBench(g); return; } if (type === 'saw') { decoSawhorse(g, 0, 0, 0, 0); return; } if (type === 'furnace') { decoFurnace(g); return; } if (type === 'anvil') { decoAnvil(g, 0, 0, 0, 0); return; } if (type === 'loom') { decoLoom(g); return; }
   if (type === 'floor') { tbox(1.96, 3.4, 1.96, 0, -1.7, 0, M.brick, g); tbox(2, 0.24, 2, 0, 0.08, 0, M.plank, g); }
   else if (type === 'path') {
     tbox(1.95, 1.4, 1.95, 0, -0.66, 0, toon(0xc9b494), g);
@@ -1994,6 +2116,35 @@ function decoSawhorse(g, x, y, z, rot) {
   tbox(1.5, 0.12, 0.14, 0, 0.72, 0, M.timber, s);
   const log = cyl(0.17, 0.17, 1.6, 0.1, 0.92, 0, M.timber, s, 10); log.rotation.z = Math.PI / 2;
   for (let k = 0; k < 4; k++) tbox(1.4, 0.06, 0.3, 0.1, 0.03 + k * 0.07, 0.75, M.plank, s);   // plank pile
+}
+function decoBench(g) {   // a carpenter's workbench: thick top, a vice, a saw, a mallet, shavings
+  const t = new THREE.Group(); g.add(t);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(0.14, 0.86, 0.14, a * 0.66, 0.43, b * 0.36, M.timber, t);
+  tbox(1.6, 0.14, 0.95, 0, 0.9, 0, M.plank, t); tbox(1.4, 0.08, 0.8, 0, 0.3, 0, M.plank, t);
+  tbox(0.22, 0.2, 0.26, 0.7, 1.05, 0.42, M.iron, t); tbox(0.06, 0.24, 0.06, 0.7, 1.08, 0.6, M.timber, t);   // the vice
+  tbox(0.55, 0.02, 0.16, -0.25, 0.98, 0.1, M.iron, t); tbox(0.16, 0.05, 0.07, -0.58, 0.99, 0.1, M.timber, t);   // a saw lying on it
+  tbox(0.08, 0.08, 0.3, 0.25, 1.0, -0.2, M.timber, t); tbox(0.12, 0.1, 0.1, 0.25, 1.02, -0.38, M.timber, t);   // a mallet
+  tbox(1.5, 0.7, 0.06, 0, 1.3, -0.46, M.plank, t);   // a tool board at the back
+  for (let k = 0; k < 4; k++) tbox(0.05, 0.32 - k * 0.04, 0.04, -0.5 + k * 0.3, 1.32, -0.42, k % 2 ? M.iron : M.timber, t);
+  for (let k = 0; k < 6; k++) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 4, 8, 4.2), M.plank); c.position.set(-0.3 + k * 0.17, 0.02, 0.45 + (k % 2) * 0.12); c.rotation.x = Math.PI / 2; t.add(c); }   // curls of shavings
+}
+function decoFurnace(g) {   // a small stone smelting oven with a glowing mouth
+  const f = new THREE.Group(); g.add(f);
+  tbox(1.15, 1.05, 1.0, 0, 0.52, 0, M.brick, f); tbox(1.25, 0.12, 1.1, 0, 1.1, 0, M.brick, f);
+  const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.9, 8), M.brick); ch.position.set(0.2, 1.6, -0.15); ch.castShadow = true; f.add(ch);
+  const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.26, 12, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0xff8a2a })); mouth.position.set(0, 0.36, 0.505); f.add(mouth);
+  tbox(0.62, 0.36, 0.02, 0, 0.18, 0.505, new THREE.MeshBasicMaterial({ color: 0xff6a1a }), f);
+  const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff8a3a, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(1.3); gl.position.set(0, 0.4, 0.6); f.add(gl);
+  for (let k = 0; k < 3; k++) tbox(0.4, 0.1, 0.25, -0.3 + k * 0.3, 0.05, 0.75, M.iron, f);   // bars cooling at its foot
+}
+function decoLoom(g) {   // a floor loom: two frames, the warp, a strip of woven cloth, a little bench
+  const l = new THREE.Group(); g.add(l);
+  for (const s of [-1, 1]) { tbox(0.12, 1.55, 0.12, s * 0.72, 0.78, -0.3, M.timber, l); tbox(0.12, 0.95, 0.12, s * 0.72, 0.48, 0.32, M.timber, l); tbox(0.12, 0.1, 0.75, s * 0.72, 0.9, 0, M.timber, l); }
+  for (const [y, z] of [[1.5, -0.3], [0.95, 0.32], [0.35, -0.3]]) { const b = cyl(0.05, 0.05, 1.5, 0, y, z, M.timber, l, 8); b.rotation.z = Math.PI / 2; }
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.55), M.cloth[1].clone()); cloth.material.side = THREE.DoubleSide; cloth.rotation.x = -1.05; cloth.position.set(0, 0.68, 0.06); l.add(cloth);
+  for (let k = 0; k < 14; k++) { const w = tbox(0.012, 0.012, 0.85, -0.6 + k * 0.092, 1.22, 0.0, M.rope, l); w.rotation.x = 0.62; }
+  tbox(1.0, 0.1, 0.32, 0, 0.45, 0.78, M.plank, l); for (const s of [-1, 1]) tbox(0.08, 0.45, 0.08, s * 0.4, 0.22, 0.78, M.timber, l);
+  const roll = cyl(0.11, 0.11, 1.2, 0, 0.35, -0.3, M.cloth[2], l, 10); roll.rotation.z = Math.PI / 2;
 }
 function decoClothesline(g, x, y, z, rot, len = 3) {
   const c = new THREE.Group(); c.position.set(x, y, z); c.rotation.y = rot; g.add(c);
@@ -2501,6 +2652,7 @@ const npc = { name: 'Баба Роза', pos: new V3(-3, 0, -1.2), yaw: 0, g: nu
 // ---------------- inventory, discoveries, quests ----------------
 const ONE = { twig: 'клонка', pebble: 'камъче', herb: 'билка', mushroom: 'гъба', wood: 'дърво', stone: 'камък', seeds: 'семе', pumpkin: 'тиква', flowers: 'цвете' };   // the word for just one
 const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['🪵', 'дърва'], stone: ['🪨', 'камъни'], berries: ['🫐', 'боровинки'], flowers: ['🌸', 'цветя'], seeds: ['🌱', 'семена'], pumpkin: ['🎃', 'тикви'], clay: ['🟫', 'глина'], glass: ['🔷', 'стъкло'], coal: ['⚫', 'въглен'], ore: ['🔶', 'руда'], fiber: ['🧶', 'влакна'], fluff: ['☁️', 'пух'], plank: ['📏', 'дъски'], ingot: ['🔩', 'слитъци'], cloth: ['🧵', 'плат'], twig: ['🍂', 'клонки'], pebble: ['⚪', 'камъчета'], herb: ['🌿', 'билки'], mushroom: ['🍄', 'гъби'] };
+for (const t of FURN) ITEMS['f_' + t] = ['🪑', PIECES[t].name.toLowerCase()];   // v22: a piece of furniture is a thing in the bag
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
 const KNOWN = new Set(['axe0', 'pick0']);   // recipe ids she knows; the two stone tools are basic knowledge
@@ -2508,7 +2660,7 @@ const EMO = { hand: '✋', coin: '🪙', heart: '❤️', lock: '🔒', unknown:
 function emo(key) {   // the old emoji of a thing: what shows when icons.js has no drawing for the key
   try { const k = key.slice(key.indexOf('_') + 1); return EMO[key] || ITEMS[key]?.[0] || (key.startsWith('tool_') ? CRAFT.TOOLS[k]?.icon : key.startsWith('w_') ? ADV.WEAP[k]?.icon : key.startsWith('c_') ? CRAFT.CLOTHES[k]?.icon : key.startsWith('r_') ? RUNES[k]?.icon : key.startsWith('b_') ? '🧱' : '') || '❔'; } catch (e) { return '❔'; }
 }
-const ic = (key, size = 28) => icon(key, size) || `<span class="em" style="font-size:${Math.round(size * 0.8)}px">${emo(key)}</span>`;
+const ic = (key, size = 28) => icon(key.startsWith('f_') ? 'b_' + key.slice(2) : key, size) || `<span class="em" style="font-size:${Math.round(size * 0.8)}px">${emo(key)}</span>`;
 const EMO_RE = new RegExp('(\\d ?)(' + Object.values(ITEMS).map((v) => v[0]).join('|') + ')', 'gu'), EMO_KEY = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v[0], k]));
 const emoIc = (t, size = 22) => String(t).replace(EMO_RE, (m, d, e) => d + ic(EMO_KEY[e], size));   // "+3 🪵" in a message becomes the drawn icon
 const stats = { harvest: 0, felled: 0 };
@@ -3234,6 +3386,11 @@ function worldTap(x, y) {   // build mode: put the piece where she points (the s
   ptr.p.copy(r.p); ptr.ok = true; ptr.src = TOUCH ? 'tap' : 'mouse'; ptr.t = performance.now();
   if (BP.on) { if (!BP.pin) { BP.pt = { x: r.p.x, z: r.p.z }; BP.hold = true; } SFX.play('ui'); return true; }   // a blueprint is only ever aimed by a tap; its own button places it
   if (!TOUCH) { placeAtTarget(); return true; }
+  if (FREE(BM.type)) {   // free furniture: a tap moves the ghost there, a tap on the ghost puts it down
+    if (BM.aimPt && Math.hypot(r.p.x - BM.aimPt.x, r.p.z - BM.aimPt.z) < 0.7 && ptr.t - BM.aimT < 12000) { ptr.p.set(BM.aimPt.x, ptr.p.y, BM.aimPt.z); placeAtTarget(); }
+    else { BM.aimPt = { x: r.p.x, z: r.p.z }; BM.aimT = ptr.t; SFX.play('ui'); }
+    return true;
+  }
   const k = buildTarget().k;   // phone: the first tap shows the ghost, a second tap on that same cell and edge places; after a placement the next tap aims again
   if (BM.aim === k && ptr.t - BM.aimT < 12000) placeAtTarget(); else { BM.aim = k; BM.aimT = ptr.t; SFX.play('ui'); }
   return true;
@@ -3342,7 +3499,7 @@ function toast(a, b = '', hold = 0) {
   $('toast').innerHTML = `${emoIc(a, 26)}${b ? `<small>${emoIc(b, 18)}</small>` : ''}`; toastT = 2.6; toastHold = hold; toastAt = performance.now() / 1000; toastNow = [a, b];
 }
 function renderInv(bump) {   // the top bar is only a glance: what she has, one row; the whole picture is the bag
-  const max = innerHeight < 520 ? 5 : 9, own = Object.keys(ITEMS).filter((k) => inv[k] > 0);
+  const max = innerHeight < 520 ? 5 : 9, own = Object.keys(ITEMS).filter((k) => inv[k] > 0 && !k.startsWith('f_'));
   const top = own.length > max ? new Set([...own].sort((a, b) => (INVT[b] || 0) - (INVT[a] || 0)).slice(0, max)) : null;   // no room for all: the ones she touched last
   $('inv').innerHTML = (own.filter((k) => !top || top.has(k)).map((k) => `<span class="${k === bump ? 'bump' : ''}" title="${ITEMS[k][1]}">${ic(k, 18)} ${inv[k]}</span>`).join('') + (top ? `<span class="more">+${own.length - max}</span>` : '')) || `<span class="more">${TOUCH ? '🎒 раницата е празна' : 'E: раница'}</span>`;
 }
@@ -3515,7 +3672,7 @@ function siteGround(s, x, z) {   // what she can stand on at a site: the floor s
   return lz < K.hz + 0.5 && Math.abs(lx - K.door.x) < K.door.w ? s.y + 0.1 : null;
 }
 function siteFloorAt(x, z) { for (const s of SITES) if (s.stage > 0) { const K = KIT[s.kind], [lx, lz] = sL(s, x, z); if (Math.abs(lx) <= K.hx && Math.abs(lz) <= K.hz) return s.y + 0.2; } return null; }
-function siteInterior(x, z) { for (const s of SITES) if (s.stage >= 5) { const K = KIT[s.kind], [lx, lz] = sL(s, x, z); if (Math.abs(lx) <= K.hx - 0.65 && Math.abs(lz) <= K.hz - 0.65) return s; } return null; }
+function siteInterior(x, z, m = 0.65) { for (const s of SITES) if (s.stage >= 5) { const K = KIT[s.kind], [lx, lz] = sL(s, x, z); if (Math.abs(lx) <= K.hx - m && Math.abs(lz) <= K.hz - m) return s; } return null; }
 function siteBlocks(x, z, obj) {   // loose pieces keep clear of a kit house; only furniture goes in, and only once the house is finished
   for (const s of SITES) {
     const K = KIT[s.kind], [lx, lz] = sL(s, x, z);
@@ -3785,7 +3942,7 @@ function updateSites(dt) {
         if (BM.on) renderBuild();
       }
     }
-    const want = inRoot.has(s.parent ?? s.id) && CAM.mode !== 'first' ? 1.25 : 9;   // she is inside: the house is cut at table height, a dollhouse view
+    const want = 9;   // v22: the house stays whole when she is inside (no more cut at table height); the camera comes in with her
     if (Math.abs(s.cut - want) > 0.01) { s.cut = lerp(s.cut, want, Math.min(1, 7 * dt)); s.plane.constant = s.y + s.cut; }
     if (s.leaf) { const [dx, dz] = sW(s, KIT.house.door.x, KIT.house.hz), open = s.shown >= 5 && Math.hypot(dx - P.pos.x, dz - P.pos.z) < 2.4 ? 1 : 0; if (Math.abs(s.swing - open) > 0.005) { s.swing = lerp(s.swing, open, Math.min(1, 6 * dt)); s.leaf.rotation.y = -1.75 * s.swing; } }
   }
@@ -3794,7 +3951,13 @@ function updateSites(dt) {
 // build mode
 const BM = { on: false, type: 'floor', rot: 0, ghost: null, ok: false, target: null, why: '', aim: null, aimT: 0 };
 function renderBuild() {
-  $('build').innerHTML = Object.entries(PIECES).filter(([k]) => !CRAFT.locked(k)).map(([k, p]) => `<button data-p="${k}" class="${BM.type === k ? 'sel' : ''} ${has(p.cost) ? '' : 'no'}">${icon('b_' + k, 18)}${p.name}<small>${costHTML(p.cost, 13)}</small></button>`).join('')
+  const L = Object.entries(PIECES).filter(([k]) => !CRAFT.locked(k)), btn = ([k, p]) => isFurn(k)
+    ? `<button data-p="${k}" class="${BM.type === k ? 'sel' : ''} ${inv['f_' + k] > 0 ? '' : 'no'}">${icon('b_' + k, 18)}${p.name}<small>имаш ${inv['f_' + k]}</small></button>`
+    : `<button data-p="${k}" class="${BM.type === k ? 'sel' : ''} ${has(p.cost) ? '' : 'no'}">${icon('b_' + k, 18)}${p.name}<small>${costHTML(p.cost, 13)}</small></button>`;
+  const fu = L.filter(([k]) => isFurn(k)), stn = L.filter(([k]) => STATIONS_T.includes(k));
+  $('build').innerHTML = L.filter(([k]) => !isFurn(k) && !STATIONS_T.includes(k)).map(btn).join('')
+    + (fu.length ? `<span class="bsep">Мебели (от тезгяха)</span>` + fu.map(btn).join('') : '')
+    + (stn.length ? `<span class="bsep">Работилници</span>` + stn.map(btn).join('') : '')
     + `<span class="bsep">Чертежи</span><button data-bp="house">🏠 ${KIT.house.name}<small>на етапи</small></button>${extSockets().length ? `<button data-bp="ext">🏡 ${KIT.ext.name}<small>до къщата</small></button>` : ''}`
     + `<button data-a="rot">↻ Завърти</button><button data-a="del">✕ Махни</button><button data-a="done">Готово</button>`;
 }
@@ -3803,7 +3966,7 @@ $('build').addEventListener('click', (e) => {
   SFX.play('ui');
   if (b.dataset.bp) { startBlueprint(b.dataset.bp); return; }
   if (b.dataset.p) { BM.type = b.dataset.p; BM.aim = null; makeGhost(); renderBuild(); }
-  else if (b.dataset.a === 'rot') BM.rot = (BM.rot + 1) % 4;
+  else if (b.dataset.a === 'rot') BM.rot = (BM.rot + 1) % 16;
   else if (b.dataset.a === 'del') removeAtTarget();
   else if (b.dataset.a === 'done') setBuild(false);
 });
@@ -3827,6 +3990,7 @@ function buildTarget() {
   const f = fwdOf(P.yaw);
   let tx = P.pos.x + f.x * reach, tz = P.pos.z + f.z * reach;
   if (ptrValid(16)) { tx = ptr.p.x; tz = ptr.p.z; }
+  if (FREE(BM.type)) { const i = tx / CELL, j = tz / CELL; return { i, j, r: 10 + (BM.rot % 16), er: 0, tx, tz, k: `${BM.type}|${Math.round(tx * 2)}|${Math.round(tz * 2)}|${BM.rot % 16}`, free: true }; }   // v22: furniture goes exactly where she points, turned in sixteen steps
   const q = LAYER[BM.type] === 'obj' && siteInterior(tx, tz) ? 0.5 : CELL, i = Math.round(tx / q) * q / CELL, j = Math.round(tz / q) * q / CELL, dx = tx - i * CELL, dz = tz - j * CELL;
   const er = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 0 : 2);   // the edge of the cell nearest to the spot she points at; R never moves it
   const r = P0.edge ? er : LAYER[BM.type] === 'obj' ? OBJR[BM.rot % 4] : BM.rot % 2;
@@ -3845,6 +4009,7 @@ function whyNot(t) {   // '' when the selected piece may stand on the target, el
     if (!sup && Math.max(...hs) - Math.min(...hs) > 0.9) return 'тук е твърде стръмно';
     return siteBlocks(e.x, e.z, false);
   }
+  if (t.free) return whyNotFree(t);
   if (floorOf(t.i, t.j, false)) return 'това е чужда къща';
   if (pieces.some((p) => p.i === t.i && p.j === t.j && LAYER[p.type] === LAYER[type] && !PIECES[p.type].edge)) return 'тук вече има нещо';
   if (LAYER[type] === 'obj' && pieces.some((p) => LAYER[p.type] === 'obj' && Math.hypot(p.x - x, p.z - z) < 0.95)) return 'тук вече има нещо';
@@ -3861,6 +4026,26 @@ function whyNot(t) {   // '' when the selected piece may stand on the target, el
   return '';
 }
 const canPlace = (t) => !whyNot(t);
+const footOf = (type, r) => { const ob = OBOX[type] || (type === 'rug' ? [0.9, 0.6] : [0.4, 0.4]), a = objYaw(r), cs = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a)); return [cs * ob[0] + sn * ob[1], sn * ob[0] + cs * ob[1]]; };   // the box round it, turned
+function whyNotFree(t) {   // v22: a piece of furniture or a workshop may stand anywhere it fits: not in a wall, not on another, not in water
+  const type = t.k.split('|')[0], x = t.tx, z = t.tz, [hx, hz] = footOf(type, t.r), base = pieceBase(type, t.i, t.j, t.r);
+  if (pieces.some((p) => !p.mine && (p.type === 'floor') && Math.abs(p.x - x) <= 1 && Math.abs(p.z - z) <= 1)) return 'това е чужда къща';
+  const onSite = siteFloorAt(x, z) !== null;
+  if (onSite) { if (!siteInterior(x, z, 0.22)) return SITES.some((q) => q.stage >= 5 && siteFloorAt(x, z) !== null) ? 'твърде близо до стената на къщата' : 'тук се строи къща'; }   // inside her house it may stand right against a wall
+  else { const sb = siteBlocks(x, z, true); if (sb) return sb; }
+  for (const p of pieces) {
+    if (p.key || p.type === 'floor' || p.type === 'path' || p.type === 'roof' || (LAYER[p.type] === 'rug') !== (LAYER[type] === 'rug')) continue;
+    const [ex, ez] = footOf(p.type, p.r); if (Math.abs(p.x - x) < hx + ex - 0.06 && Math.abs(p.z - z) < hz + ez - 0.06) return 'тук вече има нещо';
+  }
+  for (const b of boxesNear(x, z, 2)) if (b.max.y > base + 0.35 && b.min.y < base + 1.6 && b.max.y - b.min.y < 5.9 && x + hx > b.min.x + 0.04 && x - hx < b.max.x - 0.04 && z + hz > b.min.z + 0.04 && z - hz < b.max.z - 0.04 && !pieces.some((p) => !p.key && p.boxes.includes(b))) return 'пречи стена';
+  if (!onSite) {
+    if (terrainH(x, z) < WATER + 0.2) return 'във водата не може';
+    if (near(x, z, Math.max(hx, hz) + 0.6, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock')).length) return 'пречи дърво, камък или нещо от селото';
+    const fl = pieces.some((q) => (q.type === 'floor' || q.type === 'path') && Math.abs(q.x - x) <= 1 && Math.abs(q.z - z) <= 1);
+    if (!fl && cornersMax(x, z, 0.7) - cornersMin(x, z, 0.7) > 1.0) return 'тук е твърде стръмно';
+  }
+  return '';
+}
 function updateGhost() {
   updateBlueprint();
   if (!BM.on || !BM.ghost) return;
@@ -3868,7 +4053,7 @@ function updateGhost() {
     const r = PL.on ? pickWorld(innerWidth / 2, innerHeight / 2) : pickWorld(ptr.mx, ptr.my);
     if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } else if (PL.on) ptr.ok = false;
   }
-  const t = buildTarget(); BM.target = t; BM.why = whyNot(t); BM.ok = !BM.why && has(PIECES[BM.type].cost);
+  const t = buildTarget(); BM.target = t; BM.why = whyNot(t); BM.ok = !BM.why && (isFurn(BM.type) ? inv['f_' + BM.type] > 0 : has(PIECES[BM.type].cost));
   GHOST.color.set(BM.ok ? 0x8fff8a : 0xff5a5a); GHOST.opacity = (BM.ok ? 0.38 : 0.5) + Math.sin(clock * 6) * 0.12;
   const base = pieceBase(BM.type, t.i, t.j, t.r);
   if (PIECES[BM.type].edge) { const e = edgePos(t.i, t.j, t.r); BM.ghost.position.set(e.x, base, e.z); BM.ghost.rotation.y = e.rot; edgeMark.position.set(e.x, base + 0.08, e.z); edgeMark.rotation.y = e.rot; edgeMark.visible = true; }
@@ -3876,11 +4061,12 @@ function updateGhost() {
   const cf = floorOf(t.i, t.j);
   cellMark.position.set(t.i * CELL, (cf ? cf.top : BM.type === 'floor' ? base + 0.2 : siteFloorAt(t.i * CELL, t.j * CELL) ?? cornersMax(t.i * CELL, t.j * CELL, 0.9)) + 0.06, t.j * CELL); cellMark.visible = true;
   cellMark.material.color.set(BM.ok ? 0xffffff : 0xff8a8a); edgeMark.material.color.set(BM.ok ? 0xffe07a : 0xff8a8a);
+  if (t.free) cellMark.visible = false;
 }
 function placeAtTarget() {   // target and rules are read again in the call that pays: a repeat in the same frame finds the place taken and charges nothing
   if (!BM.on || BP.on) return false;
-  const t = buildTarget(), cost = PIECES[BM.type].cost, why = whyNot(t); BM.target = t; BM.aim = null;
-  if (why || !has(cost)) { BM.ok = false; toast(why ? 'Тук не може' : 'Не стигат материали', why || costHTML(cost, 18)); SFX.play('no'); return false; }
+  const fu = isFurn(BM.type), t = buildTarget(), cost = fu ? { ['f_' + BM.type]: 1 } : PIECES[BM.type].cost, why = whyNot(t); BM.target = t; BM.aim = null; BM.aimPt = null;
+  if (why || !has(cost)) { BM.ok = false; toast(why ? 'Тук не може' : fu ? `Нямаш ${PIECES[BM.type].name.toLowerCase()}` : 'Не стигат материали', why || (fu ? 'направи го на тезгяха: твоя или на Тошо' : costHTML(cost, 18))); SFX.play('no'); return false; }
   const p = makePiece(BM.type, t.i, t.j, t.r, true); pay(cost); SFX.play('place');
   if (p.type === 'floor' || p.type === 'path') relevel();
   burst(new V3(p.x, p.base + 0.5, p.z), [0xd59a62, 0xffffff], 10, { up: 2, life: 0.6 });
@@ -3898,14 +4084,16 @@ function removeAtTarget() {   // the selected kind first, then what stands on th
     if (dep) { toast('Първо махни каквото стои на пода', 'стени, врати, покрив и мебели върху него'); SFX.play('no'); return; }
   }
   SFX.play('remove'); burst(new V3(p.x, p.base + 0.6, p.z), [0xd59a62, 0xffffff], 10, { up: 2, life: 0.6 });
-  if (!p.stone) Object.entries(PIECES[p.type].cost).forEach(([k, n]) => give(k, n));   // a stone conjured by the earth rune cost nothing
+  if (isFurn(p.type)) give('f_' + p.type, 1);   // v22: furniture goes back into the bag, whole
+  else if (!p.stone) Object.entries(PIECES[p.type].cost).forEach(([k, n]) => give(k, n));   // a stone conjured by the earth rune cost nothing
+  if (STATIONS_T.includes(p.type)) CRAFT.stationGone(p);
   removePiece(p); if (p.type === 'floor' || p.type === 'path') relevel(); roofDirty = true; BM.aim = null; renderBuild(); save();
 }
 
 
 // ---------------- interaction ----------------
 function startAct(name, dur, o = {}) {
-  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk, tool: o.tool };
+  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk, tool: o.tool, bow: o.bow, aim: o.aim };
   if (o.face !== undefined) P.yaw = o.face;
   P.vel.x = P.vel.z = 0;
   play(name, { once: !o.loop, fade: 0.15, restart: true, speed: o.speed ?? 1 });
@@ -4128,6 +4316,77 @@ function rosaHome() {   // after greeting her in the field, Роза walks back 
   const h = npc.homePos; if (!h || DEMO.L || ESC.v || Math.hypot(npc.pos.x - h.x, npc.pos.z - h.z) < 2) return;
   ESC.v = npc; ESC.back = true; ESC.home = h.clone(); ESC.far = 0;
 }
+
+// ---------------- walking for people (v22): a real path round houses and through doors, never through a wall ----------------
+// A grid of half-metre squares is laid over the stretch between her and where she goes; a square is tested only when the search
+// reaches it (water, a wall or fence, a tree, a rock, a barrel); the path is then pulled straight wherever nothing is in the way
+const NAV = (() => {
+  const RES = 0.5, BODY = 0.34, MAXW = 150;
+  function region(sx, sz, gx, gz) {
+    let x0 = Math.min(sx, gx) - 14, z0 = Math.min(sz, gz) - 14, x1 = Math.max(sx, gx) + 14, z1 = Math.max(sz, gz) + 14;
+    if (x1 - x0 > MAXW) { const c = clamp(gx, sx - MAXW / 2 + 14, sx + MAXW / 2 - 14); x0 = Math.min(sx, c) - 14; x1 = x0 + MAXW; }
+    if (z1 - z0 > MAXW) { const c = clamp(gz, sz - MAXW / 2 + 14, sz + MAXW / 2 - 14); z0 = Math.min(sz, c) - 14; z1 = z0 + MAXW; }
+    const W = Math.ceil((x1 - x0) / RES), H = Math.ceil((z1 - z0) / RES);
+    const bx = boxesNear((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 2).concat(ruinBoxes((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 2));
+    const bk = new Map(), K = (i, j) => i * 4096 + j;   // the boxes, sorted into 4 m buckets
+    for (const b of bx) for (let i = Math.floor((b.min.x - 1) / 4); i <= Math.floor((b.max.x + 1) / 4); i++) for (let j = Math.floor((b.min.z - 1) / 4); j <= Math.floor((b.max.z + 1) / 4); j++) { const k = K(i, j); if (!bk.has(k)) bk.set(k, []); bk.get(k).push(b); }
+    const cache = new Uint8Array(W * H);
+    const free = (i, j) => {
+      if (i < 0 || j < 0 || i >= W || j >= H) return false;
+      const c = cache[i + j * W]; if (c) return c === 1;
+      const x = x0 + (i + 0.5) * RES, z = z0 + (j + 0.5) * RES, bh = bridgeAt(x, z), y = bh ?? terrainH(x, z); let bl = y < WATER - 0.15;
+      if (!bl) for (const b of bk.get(K(Math.floor(x / 4), Math.floor(z / 4))) || []) if (x > b.min.x - BODY && x < b.max.x + BODY && z > b.min.z - BODY && z < b.max.z + BODY && b.max.y > y + 0.45 && b.min.y < y + 1.7) { bl = true; break; }
+      if (!bl) bl = near(x, z, 1.4, (n) => (n.solid || (n.type === 'tree' && !n.dead && !n.fall) || (n.type === 'rock' && !n.dead)) && Math.hypot(n.x - x, n.z - z) < (n.type === 'tree' ? 0.45 : n.r || 0.5) + BODY).length > 0;
+      cache[i + j * W] = bl ? 2 : 1; return !bl;
+    };
+    return { x0, z0, W, H, free, cell: (x, z) => [Math.floor((x - x0) / RES), Math.floor((z - z0) / RES)], at: (i, j) => ({ x: x0 + (i + 0.5) * RES, z: z0 + (j + 0.5) * RES }) };
+  }
+  function nearestFree(R, i, j, rad = 8) { if (R.free(i, j)) return [i, j]; for (let r = 1; r <= rad; r++) for (let a = -r; a <= r; a++) for (const [di, dj] of [[a, -r], [a, r], [-r, a], [r, a]]) if (R.free(i + di, j + dj)) return [i + di, j + dj]; return null; }
+  function sight(R, a, b) {   // nothing in the way on the straight line between two squares
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L * 2.5);
+    for (let k = 1; k < n; k++) { const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; const i = Math.floor(x + 0.5), j = Math.floor(z + 0.5);
+      if (!R.free(i, j) || !R.free(Math.floor(x + 0.15), Math.floor(z + 0.15)) || !R.free(Math.floor(x + 0.85), Math.floor(z + 0.85))) return false; }
+    return true;
+  }
+  function path(sx, sz, gx, gz) {
+    const R = region(sx, sz, gx, gz); let s0 = R.cell(sx, sz), g0 = R.cell(clamp(gx, R.x0 + 1, R.x0 + R.W * RES - 1), clamp(gz, R.z0 + 1, R.z0 + R.H * RES - 1));
+    s0 = nearestFree(R, s0[0], s0[1], 4) || s0; g0 = nearestFree(R, g0[0], g0[1], 10); if (!g0) return null;
+    const W = R.W, N = W * R.H, gs = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    const heap = [], push = (k, f) => { heap.push([f, k]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = c * 2 + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
+    const hh = (i, j) => { const dx = Math.abs(i - g0[0]), dz = Math.abs(j - g0[1]); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+    const sk = s0[0] + s0[1] * W, gk = g0[0] + g0[1] * W; gs[sk] = 0; push(sk, hh(s0[0], s0[1]));
+    let it = 0, found = false;
+    while (heap.length && it++ < 40000) {
+      const [, k] = pop(); if (closed[k]) continue; closed[k] = 1; if (k === gk) { found = true; break; }
+      const i = k % W, j = (k - i) / W;
+      for (const [di, dj, c] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]]) {
+        const ni = i + di, nj = j + dj; if (!R.free(ni, nj) || (di && dj && (!R.free(i + di, j) || !R.free(i, j + dj)))) continue;   // no cutting a corner of a wall
+        const nk = ni + nj * W, ng = gs[k] + c; if (ng < gs[nk]) { gs[nk] = ng; from[nk] = k; push(nk, ng + hh(ni, nj)); }
+      }
+    }
+    if (!found) return null;
+    const cells = []; for (let k = gk; k >= 0; k = from[k]) cells.push([k % W, Math.floor(k / W)]); cells.reverse();
+    const out = []; let a = 0;   // pull the string: keep only the corners
+    while (a < cells.length - 1) { let b = cells.length - 1; while (b > a + 1 && !sight(R, cells[a], cells[b])) b--; out.push(R.at(cells[b][0], cells[b][1])); a = b; }
+    return out;
+  }
+  // one walker: keeps a path to a goal that may move, plans again when the goal has moved away or the walker is stuck
+  function walk(w, pos, goal, sp, dt) {   // returns the heading to take, or null to stand
+    w.t = (w.t || 0) - dt;
+    const moved = !w.goal || Math.hypot(goal.x - w.goal.x, goal.z - w.goal.z) > 1.5, stuck = w.last && Math.hypot(pos.x - w.last.x, pos.z - w.last.z) < sp * 0.2 && w.t < 0;
+    if (!w.path || moved || stuck || w.t < -3) { w.path = path(pos.x, pos.z, goal.x, goal.z) || [{ x: goal.x, z: goal.z }]; w.goal = { x: goal.x, z: goal.z }; w.t = 0.8; w.last = { x: pos.x, z: pos.z }; }
+    if (w.t < 0) { w.last = { x: pos.x, z: pos.z }; w.t = 0.8; }
+    while (w.path.length > 1 && Math.hypot(w.path[0].x - pos.x, w.path[0].z - pos.z) < 0.45) w.path.shift();
+    const n = w.path[0]; if (!n) return null;
+    return Math.atan2(n.x - pos.x, n.z - pos.z);
+  }
+  function blocked(x, z, y) {   // the last guard: a step that would end inside a wall is not taken
+    for (const b of boxesNear(x, z, 0.6)) if (x > b.min.x - 0.22 && x < b.max.x + 0.22 && z > b.min.z - 0.22 && z < b.max.z + 0.22 && b.max.y > y + 0.45 && b.min.y < y + 1.7) return true;
+    return false;
+  }
+  return { path, walk, blocked };
+})();
 function startEscort(d) {
   if (DEMO.L && DEMO.a?.o === npc) endLesson(true);   // she cannot teach and lead at once
   if (terrainH(d.x, d.z) < WATER + 0.3) {   // a place in the water (the lake): she leads to its nearest shore
@@ -4159,15 +4418,13 @@ function updateEscort(dt) {   // Роза walks ahead, waits when you fall behin
   }
   if (ESC.waitT > 0) { ESC.waitT -= dt; sp = 0; }
   let want = dp > 9 && !ESC.back ? Math.atan2(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z) : Math.atan2(dx, dz);
-  if (sp > 0) {
-    // feel the way: try straight, then swing left and right around trees and walls
-    for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {
-      const a = Math.atan2(dx, dz) + off, nx = npc.pos.x + Math.sin(a) * 0.9, nz = npc.pos.z + Math.cos(a) * 0.9;
-      const blocked = near(nx, nz, 0.7, (n) => n.solid || (n.type === 'tree' && !n.dead && !n.fall) || (n.type === 'rock' && !n.dead)).length || boxesNear(nx, nz, 0.4).some((b) => nx > b.min.x - 0.3 && nx < b.max.x + 0.3 && nz > b.min.z - 0.3 && nz < b.max.z + 0.3 && b.max.y > npc.pos.y + 0.4 && b.min.y < npc.pos.y + 1.6) || terrainH(nx, nz) < WATER - 0.2;
-      if (!blocked) { want = a; break; }
-    }
-    npc.pos.x += Math.sin(want) * sp * dt; npc.pos.z += Math.cos(want) * sp * dt;
-  }
+  if (sp > 0) {   // a real path: round her house and through the door, never through a wall
+    ESC.nav = ESC.nav || {};
+    const h = NAV.walk(ESC.nav, npc.pos, goal, sp, dt);
+    if (h !== null) { want = h; const nx = npc.pos.x + Math.sin(want) * sp * dt, nz = npc.pos.z + Math.cos(want) * sp * dt;
+      if (!NAV.blocked(nx, nz, npc.pos.y)) { npc.pos.x = nx; npc.pos.z = nz; }
+      else if (!NAV.blocked(nx, npc.pos.z, npc.pos.y)) npc.pos.x = nx; else if (!NAV.blocked(npc.pos.x, nz, npc.pos.y)) npc.pos.z = nz; }
+  } else if (ESC.nav) ESC.nav.path = null;
   npc.pos.y = groundAt(npc.pos.x, npc.pos.z, npc.pos.y + 0.6);
   npc.yaw += angDiff(want, npc.yaw) * Math.min(1, 6 * dt); npc.g.rotation.y = npc.yaw; npc.g.position.copy(npc.pos);
   const name = sp > 0 ? 'Walk_Loop' : 'Idle_FoldArms_Loop';
@@ -4260,14 +4517,12 @@ function endLesson(silent) {
   if (DEMO.a) DEMO.a.o.demo = false;
   DEMO.L = null; DEMO.a = null; DEMO.phase = null;
 }
-function walkTo(a, gx, gz, sp, dt) {
-  const dx = gx - a.x, dz = gz - a.z; let want = Math.atan2(dx, dz);
-  for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {
-    const t = want + off, nx = a.x + Math.sin(t) * 0.9, nz = a.z + Math.cos(t) * 0.9;
-    const bl = near(nx, nz, 0.7, (n) => n.solid || (n.type === 'tree' && !n.dead && !n.fall) || (n.type === 'rock' && !n.dead)).length || boxesNear(nx, nz, 0.4).some((b) => nx > b.min.x - 0.3 && nx < b.max.x + 0.3 && nz > b.min.z - 0.3 && nz < b.max.z + 0.3 && b.max.y > a.o.g.position.y + 0.4 && b.min.y < a.o.g.position.y + 1.6);
-    if (!bl) { want = t; break; }
-  }
-  a.move(a.x + Math.sin(want) * sp * dt, a.z + Math.cos(want) * sp * dt); a.face(want, dt); a.play('Walk_Loop', sp / 1.6);
+function walkTo(a, gx, gz, sp, dt) {   // a teacher walks a real path (NAV): round houses, through doors
+  a.nav = a.nav || {}; const pos = { x: a.x, z: a.z }, y = a.o.g.position.y;
+  const want = NAV.walk(a.nav, pos, { x: gx, z: gz }, sp, dt); if (want === null) return;
+  let nx = a.x + Math.sin(want) * sp * dt, nz = a.z + Math.cos(want) * sp * dt;
+  if (NAV.blocked(nx, nz, y)) { if (!NAV.blocked(nx, a.z, y)) nz = a.z; else if (!NAV.blocked(a.x, nz, y)) nx = a.x; else { nx = a.x; nz = a.z; } }
+  a.move(nx, nz); a.face(want, dt); a.play('Walk_Loop', sp / 1.6);
 }
 function updateDemo(dt, who) {   // returns true while this villager is busy teaching
   const L = DEMO.L, a = DEMO.a; if (!L || !a || a.who !== who) return false;
@@ -4749,14 +5004,14 @@ function update(dt) {
   if (PK.on()) { PK.update(dt); const ph = PK.hint(); if ($('hint').textContent !== ph) $('hint').textContent = ph; const keep = [...pressed].filter((k) => /^(KeyB|KeyK|KeyT|KeyG)$/.test(k)); endF(); keep.forEach((k) => pressed.add(k)); return; }   // a parkour move owns her until it ends
   if (pressed.has('KeyG') && !BP.on) primary(true);   // KeyG is the primary action: left mouse button, the touch button, G
   if (AIM.on && !keys.has('KeyG')) primary(false);
-  if (pressed.has('KeyT')) setAuto(!AUTO.on);
+  if (pressed.has('KeyT')) { if (P.ride) { if (CHAT.id === 'trip') closeChat(); else PETS.tripMenu(); } else setAuto(!AUTO.on); }
   updateTut(); updateGuide(dt); updateChat(dt);
   if (pressed.has('KeyG') || pressed.has('Use')) AUTO.manual = clock;
   updateAuto(dt);
   if (pressed.has('KeyK')) openBook(!$('book').classList.contains('on'));
   if (pressed.has('KeyB')) { if (BP.on) endBlueprint(); else setBuild(!BM.on); }
   if (pressed.has('Escape')) { openBook(false); if (BP.on) endBlueprint(); if (BM.on) setBuild(false); openSite(null); aimOff(); if (BAG.on) CRAFT.openInv(false); }
-  if (BM.on && pressed.has('KeyR')) BM.rot = (BM.rot + 1) % 4;
+  if (BM.on && pressed.has('KeyR')) BM.rot = (BM.rot + 1) % 16;
   if (BP.on) { if (pressed.has('KeyR')) rotBlueprint(); if (pressed.has('Enter') || pressed.has('NumpadEnter')) confirmSite(); }
   if (BM.on && pressed.has('KeyX')) removeAtTarget();
   if (pressed.has('KeyX') && !BM.on && !panelOpen()) hbRemove(HB.i);
@@ -4777,7 +5032,7 @@ function update(dt) {
   if (!P.act && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
   const mag = P.joy ? joyMag : inp.length();
   const sneak = P.sneak = !P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !P.swim && !P.ride && !P.air;
-  const run = P.joy ? joyMag > 0.92 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint);
+  const run = P.joy ? joyMag > 0.92 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
   const walk = P.joy && joyMag < 0.55;
   const speed = (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : sneak ? 1.98 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
   const want = inp.clone().normalize().multiplyScalar(mag ? speed : 0);
@@ -4894,16 +5149,168 @@ function updateWorld(dt, t) {
   growCrops(dt + SIMX * 0.17);
 }
 
+// ---------------- v22: a day in the village: work, a meal at noon, friends by the fire, their own bed at night ----------------
+const LIFE = (() => {
+  const hour = () => ((W.t * 24) % 24 + 24) % 24;
+  const SEAT = { smith: 'E1', carp: 'E2', tailor: 'W1', train: 'W2', rosa: 'S' };
+  const PAIR = { smith: 'carp', carp: 'smith', tailor: 'train', train: 'tailor' };
+  const TALK = { smith: [4.0, 2.4], carp: [4.9, 3.0], tailor: [-1.3, -0.4], train: [-0.4, -1.0] };
+  const CHAT = {   // the first line is always said by the first of the pair, then they take turns
+    'smith|carp': [['Тошо, пак ли ми взе чука?', 'Взех го назаем… само за малко.'], ['Видя ли новата къща на момичето?', 'Видях я. Здрава работа!'], ['Утре паля пещта рано.', 'Тогава аз ще ти нося дърва.'], ['Някой изяде последната питка.', 'Не гледай мен… гледай Яра!']],
+    'tailor|train': [['Как мина денят ти, Яра?', 'Сто удара по чувала! А твоят?', 'Сто бода с иглата.'], ['Светулките тази вечер са много.', 'Значи утре ще е хубав ден.'], ['Ушила съм ти нов колан.', 'Ох, благодаря! Червен ли е?', 'Червен, със звездички.'], ['Ще дойдеш ли утре да пробваш роклята?', 'Само ако ти дойдеш на зала!']],
+  };
+  const FIRE = ['Хубаво пука огънят тази вечер.', 'Кой иска чай от мащерка?', 'Чухте ли совата в гората?', 'На младини и аз танцувах около огъня.', 'Утре пак на работа… а сега — почивка.', 'Звездите тук са по-ярки от всякъде.'];
+  const MEAL = ['Мм, топъл хляб с мед!', 'Приятен апетит!', 'Супата на баба Роза е най-хубавата.', 'Една ябълка и пак съм като нова.'];
+  const keyOf = (o) => o === npc ? 'rosa' : o.k, posOf = (o) => o === npc ? o.pos : o;
+  const actor = (o) => o.A || (o.A = actorOf(keyOf(o)));
+  const all = () => CRAFT.V.concat(npc.g ? [npc] : []);
+  const A1 = new V3(), A2 = new V3(), A3 = new V3(), K1 = new V3(), F1 = new V3(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
+  function goalOf(k, h) {
+    if (h >= 22 || h < 6) return 'bed';
+    if (k === 'rosa') return h >= 19.5 ? 'fire' : 'day';
+    if (h >= 12 && h < 14) return 'lunch';
+    if (h >= 18 && h < 20) return 'talk';
+    if (h >= 20) return 'fire';
+    return 'work';
+  }
+  function spotOf(o, k, g) {
+    if (g === 'bed') { const s = VHOME[k].side; return { x: s[0], z: s[1] }; }
+    if (g === 'lunch' || g === 'fire') { const s = VSEATS[SEAT[k]]; if (s) return { x: s.fx, z: s.fz }; }
+    if (g === 'talk') return { x: TALK[k][0], z: TALK[k][1] };
+    if (g === 'day') return { x: npc.homePos.x, z: npc.homePos.z };
+    return { x: o.sh.at[0], z: o.sh.at[1] };
+  }
+  function bones(o) { const f = (n) => o.g.getObjectByName(n); o.B = { th: [f('thigh_l'), f('thigh_r')], ca: [f('calf_l'), f('calf_r')], ft: [f('foot_l'), f('foot_r')] }; o.head = f('Head'); o.g.rotation.order = 'YXZ'; }
+  function aimTo(b, child, target) {   // turn bone b (in world space) so that its child lies on the line to target
+    b.getWorldPosition(A1); child.getWorldPosition(A2);
+    Q1.setFromUnitVectors(A2.sub(A1).normalize(), A3.copy(target).sub(A1).normalize()).multiply(b.getWorldQuaternion(Q2));
+    b.parent.getWorldQuaternion(Q2).invert(); b.quaternion.copy(Q2.multiply(Q1)); b.updateMatrixWorld(true);
+  }
+  function sitPose(o) {   // there is no sitting clip: the thighs go forward over the seat, the shins hang down
+    o.g.updateMatrixWorld(true); F1.set(Math.sin(o.yaw), 0, Math.cos(o.yaw));
+    for (let i = 0; i < 2; i++) {
+      const th = o.B.th[i], ca = o.B.ca[i], ft = o.B.ft[i]; if (!th || !ca || !ft) return;
+      th.getWorldPosition(A1); const hip = A1.clone(); ca.getWorldPosition(A2); const l1 = hip.distanceTo(A2); ft.getWorldPosition(A3); const l2 = A2.distanceTo(A3);
+      K1.copy(hip).addScaledVector(F1, l1 * 0.98); K1.y -= l1 * 0.1; aimTo(th, ca, K1);
+      ca.getWorldPosition(K1); K1.addScaledVector(F1, 0.05); K1.y -= l2; aimTo(ca, ft, K1);
+    }
+  }
+  function bubble(o, text, t = 3.4) {   // a little speech balloon over the head (read from up to ~16 m)
+    if (!o.bub) { const cv = document.createElement('canvas'); cv.width = 640; cv.height = 96; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      o.bub = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false })); o.bub.renderOrder = 30; o.bub.center.set(0.5, 0.02); o.bub.userData = { cv, tex }; scene.add(o.bub); }   // the tail sits on the head
+    const { cv, tex } = o.bub.userData, x = cv.getContext('2d'); x.clearRect(0, 0, 640, 96);
+    x.font = 'bold 30px Nunito, sans-serif'; const w = Math.min(624, x.measureText(text).width + 44);
+    x.fillStyle = 'rgba(255,252,244,.95)'; x.beginPath(); x.roundRect((640 - w) / 2, 6, w, 64, 28); x.fill(); x.beginPath(); x.moveTo(306, 68); x.lineTo(320, 90); x.lineTo(334, 68); x.fill();
+    x.fillStyle = '#3a2a40'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 320, 39, 600); tex.needsUpdate = true;
+    const hy = Math.min(62, Math.max(44, innerHeight * 0.13)) / innerHeight * 2 / camera.projectionMatrix.elements[5];   // the same size on the screen near or far: easy to read on the phone
+    o.bub.scale.set(hy * 640 / 96, hy, 1); o.bubT = t; o.bub.visible = true;
+  }
+  let zzTex = null;
+  function fx(o, dt, d) {
+    if (!o.head) return;
+    if (o.bub?.visible) { o.bubT -= dt; o.head.getWorldPosition(A1); o.bub.position.set(A1.x, A1.y + 0.32, A1.z); if (o.bubT <= 0 || d > 22) o.bub.visible = false; }
+    const zz = o.mode === 'bed' && o.lt >= 1 && d < 24;
+    if (zz && !o.zz) { zzTex = zzTex || canvasTex(128, 128, (x) => { x.fillStyle = '#ffffff'; x.strokeStyle = 'rgba(40,30,70,.85)'; x.lineWidth = 7; x.font = 'bold 44px sans-serif'; for (const [t, px, py, sz] of [['z', 20, 110, 34], ['z', 52, 76, 44], ['Z', 82, 44, 56]]) { x.font = `bold ${sz}px sans-serif`; x.strokeText(t, px, py); x.fillText(t, px, py); } });
+      o.zz = new THREE.Sprite(new THREE.SpriteMaterial({ map: zzTex, transparent: true, depthWrite: false })); o.zz.scale.setScalar(0.55); scene.add(o.zz); }
+    if (o.zz) { o.zz.visible = zz; if (zz) { o.head.getWorldPosition(A1); const t = (clock * 0.45 + (o.x || 0)) % 1; o.zz.position.set(A1.x, A1.y + 0.3 + t * 0.45, A1.z); o.zz.material.opacity = Math.sin(t * Math.PI); } }
+  }
+  function quilt(o, k) {   // the blanket over a sleeper
+    if (o.quilt) return o.quilt;
+    const H = VHOME[k], [bx, bz, yaw] = H.bed, top = groundAt(bx, bz, 99) + H.top, g = new THREE.Group();
+    tbox(1.0, 0.32, 1.32, 0, 0, 0, toon(H.quilt), g); tbox(1.02, 0.07, 0.24, 0, 0.14, -0.6, toon(0xfff4e6), g); tbox(0.66, 0.44, 0.36, 0, 0.06, 0.48, toon(H.quilt), g);   // the toes lift the blanket
+    g.position.set(bx + Math.sin(yaw) * 0.31, top + 0.17, bz + Math.cos(yaw) * 0.31); g.rotation.y = yaw; g.visible = false; scene.add(g); return (o.quilt = g);
+  }
+  function lie(o, k) {
+    const H = VHOME[k], [bx, bz, yaw] = H.bed;
+    o.mode = 'bed'; o.lt = 0; o.yaw = yaw;
+    o.from = { x: o.g.position.x, y: o.g.position.y, z: o.g.position.z };
+    o.to = { x: bx + Math.sin(yaw) * 0.84, y: groundAt(bx, bz, 99) + H.top + 0.1, z: bz + Math.cos(yaw) * 0.84 };
+    if (o === npc) o.pos.set(bx, groundAt(bx, bz, 99), bz); else { o.x = bx; o.z = bz; }   // she talks to them at the bedside
+  }
+  function sleep(o, k, dt) {
+    actor(o).play('Idle_Loop', 0.35);
+    o.lt = Math.min(1, o.lt + dt / 1.1); const u = o.lt * o.lt * (3 - 2 * o.lt);
+    o.g.position.set(lerp(o.from.x, o.to.x, u), lerp(o.from.y, o.to.y, u) + Math.sin(u * Math.PI) * 0.3, lerp(o.from.z, o.to.z, u));
+    o.g.rotation.y = o.yaw; o.g.rotation.x = -1.45 * u;   // a little short of flat: the head rests up on the pillow
+    quilt(o, k).visible = o.lt >= 1;
+  }
+  function sit(o, k) {
+    const s = VSEATS[SEAT[k]]; actor(o).move(s.x, s.z); o.yaw = s.yaw; o.g.rotation.y = s.yaw; o.mode = 'sit'; o.seat = s;
+    o.g.updateMatrixWorld(true); o.hipH = o.B.th[0] ? o.B.th[0].getWorldPosition(A1).y - o.g.position.y : 0.85;
+  }
+  function sitting(o, dt) {
+    const s = o.seat; o.speakT = (o.speakT || 0) - dt;
+    const nm = o.speakT > 0 ? 'Yes' : o.goal === 'lunch' ? 'Consume' : 'Idle_Loop'; actor(o).play(nm, nm === 'Consume' ? 0.6 : 1);
+    o.g.position.y = s.y + 0.07 - o.hipH; o.g.rotation.y = o.yaw = s.yaw; sitPose(o);
+  }
+  function rise(o) {   // up from the bed or the bench, back onto her feet beside it
+    if (!o.mode) return; const k = keyOf(o), was = o.mode; o.mode = null; o.g.rotation.x = 0;
+    if (o.quilt) o.quilt.visible = false; if (o.zz) o.zz.visible = false; if (o.marker) o.marker.position.set(0, 2.25, 0);
+    const T = was === 'bed' ? { x: VHOME[k].side[0], z: VHOME[k].side[1] } : { x: o.seat.fx, z: o.seat.fz };
+    actor(o)?.move(T.x, T.z);
+  }
+  function pairChat(a, b, dt, d) {
+    if (!b || !a.atTalk || !b.atTalk || d > 16) return;
+    const s = a.pc || (a.pc = { ex: null, i: 0, t: 1.2 }); s.t -= dt; if (s.t > 0) return;
+    if (!s.ex || s.i >= s.ex.length) { const L = CHAT[a.k + '|' + b.k]; s.ex = L[(Math.random() * L.length) | 0]; s.i = 0; }
+    const who = s.i % 2 ? b : a; bubble(who, s.ex[s.i]); who.speakT = 2.3; s.i++; s.t = s.i >= s.ex.length ? 6.5 : 3.3;
+  }
+  function step(o, dt, d) {   // false: she is where her day puts her and does the usual (works, or Роза waits by her door)
+    const k = keyOf(o), A = actor(o); if (!A) return false; if (!o.B) bones(o);
+    fx(o, dt, d);
+    const g = goalOf(k, hour());
+    if (o.mode && o.goal !== g) rise(o);
+    o.goal = g;
+    if (o.mode === 'bed') { sleep(o, k, dt); return true; }
+    if (o.mode === 'sit') { sitting(o, dt); return true; }
+    if ((o.talkT || 0) > 0) { A.face(Math.atan2(P.pos.x - A.x, P.pos.z - A.z), dt); A.play('Idle_TalkingPhone_Loop'); return true; }   // she is talking to them: they stop
+    const T = spotOf(o, k, g), dist = Math.hypot(T.x - A.x, T.z - A.z);
+    if (dist > 0.3) {
+      o.atTalk = false;
+      const pr = o.prog || (o.prog = { t: 0, d: dist }); pr.t += dt;
+      if (pr.t > 2) { o.stuck = pr.d - dist < 0.3 ? (o.stuck || 0) + 2 : 0; o.prog = { t: 0, d: dist }; }
+      if ((o.stuck || 0) >= 8) { A.move(T.x, T.z); o.stuck = 0; }   // caught on something for long: take the last step over it
+      else walkTo(A, T.x, T.z, 1.5, dt);
+      return true;
+    }
+    o.prog = null; o.stuck = 0;
+    if (g === 'bed') { lie(o, k); return true; }
+    if ((g === 'lunch' || g === 'fire') && VSEATS[SEAT[k]]) { sit(o, k); return true; }
+    if (g === 'talk') {
+      const mate = CRAFT.V.find((q) => q.k === PAIR[k]); o.atTalk = true; o.speakT = (o.speakT || 0) - dt;
+      const want = d < 3 ? Math.atan2(P.pos.x - A.x, P.pos.z - A.z) : mate?.atTalk ? Math.atan2(mate.x - A.x, mate.z - A.z) : Math.atan2(-A.x, 2 - A.z);
+      A.face(want, dt, 4); A.play(o.speakT > 0 ? 'Yes' : k === 'smith' || k === 'carp' ? 'Idle_FoldArms_Loop' : 'Idle_Loop');
+      if (k === 'smith' || k === 'tailor') pairChat(o, mate, dt, d);
+      return true;
+    }
+    return false;
+  }
+  let chatT = 5;
+  function tick(dt) {   // by the fire and at the noon meal somebody says something now and then
+    chatT -= dt; if (chatT > 0) return; chatT = 5 + Math.random() * 4;
+    const near = all().filter((o) => o.mode === 'sit' && Math.hypot(P.pos.x - posOf(o).x, P.pos.z - posOf(o).z) < 16); if (!near.length) return;
+    const o = near[(Math.random() * near.length) | 0], L = o.goal === 'lunch' ? MEAL : FIRE; bubble(o, L[(Math.random() * L.length) | 0]); o.speakT = 2.2;
+  }
+  function rosa(dt) {   // Роза lives her day too, once she has met the girl and is not busy teaching or leading her
+    const busy = !ADV.S.met || ESC.v === npc || (DEMO.L && DEMO.a?.o === npc);
+    if (busy) { rise(npc); return false; }
+    const r = step(npc, dt, Math.hypot(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z)); if (r) npc.talkT -= dt; return r;
+  }
+  return { step, rise, rosa, tick, bubble, hour, goalOf };
+})();
+
 // ---------------- NPC ----------------
 function updateNPC(dt) {
   if (!npc.g) return;
   npc.mixer.update(dt);
+  if (ESC.v === npc || (DEMO.L && DEMO.a?.o === npc)) LIFE.rise(npc);
   if (!ESC.v && !GUIDED() && !ADV.S.met && qi === 0 && !QUESTS[0].started && !DEMO.L && !CHAT.id && P.state === 'play' && !P.swim && !P.ride && (TUT.i >= 3 || clock > 180) && clock - (ESC.meetAt ?? -999) > 60) {
     ESC.meetAt = clock; npc.homePos = npc.homePos || npc.pos.clone(); ESC.v = npc; ESC.meet = true; ESC.home = npc.homePos.clone(); ESC.back = false; ESC.far = 0; ESC.waitT = 0;
     say('Ей, мила! Почакай!', 'Баба Роза', npc.pos); SFX.play('discover');
   }
   if (updateDemo(dt, 'rosa')) { npc.marker.visible = false; return; }
   if (updateEscort(dt)) { npc.marker.visible = false; return; }
+  if (LIFE.rosa(dt)) { npc.marker.visible = !!QUESTS[qi] && (!QUESTS[qi].started || QUESTS[qi].need()); if (npc.mode === 'bed') npc.marker.position.set(0, 0.95, 1.2); else npc.marker.position.set(0, 2.25 + Math.sin(performance.now() / 300) * 0.06, 0); return; }
   const d = Math.hypot(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z);
   const want = d < 6 ? Math.atan2(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z) : npc.home;
   npc.yaw += angDiff(want, npc.yaw) * Math.min(1, 3 * dt); npc.g.rotation.y = npc.yaw;
@@ -4968,7 +5375,21 @@ function loadSave() {
   (s.chests || []).forEach((o, k) => { if (o && treasures[k]) { treasures[k].open = treasures[k].found = true; treasures[k].g.visible = true; } });
 }
 
+// v22: everybody has a bed at home. bed: centre x, z and yaw (the head lies toward -z turned by yaw); side: where they step up to it; top: the mattress
+const VHOME = {
+  rosa: { bed: [-4.05, -6.25, 0], side: [-5.0, -5.3], quilt: 0xf28fa8, top: 0.62 },
+  smith: { bed: [9.75, 0.15, -Math.PI / 2], side: [9.6, -0.85], quilt: 0xa8452e, top: 0.58 },
+  tailor: { bed: [-6.45, 4.85, 0], side: [-5.45, 4.9], quilt: 0xb38ad6, top: 0.58 },
+  carp: { bed: [8.45, 6.6, 0], side: [7.45, 6.1], quilt: 0x6aa84a, top: 0.58 },
+  train: { bed: [9.6, -8.2, -Math.PI / 2], side: [9.5, -7.05], quilt: 0x3a7ad0, top: 0.58 },
+};
+const VSEATS = {};   // the places by the fire, filled when the village is built
 function interiors() {   // every house tells you who lives there
+  const cot = (g, Y, h) => { const [x, z, yaw] = h.bed, c = new THREE.Group(); c.position.set(x, Y(x, z), z); c.rotation.y = yaw; g.add(c);   // a wooden bed: frame, mattress, quilt, pillow, head- and footboard
+    tbox(1.0, 0.3, 1.95, 0, 0.27, 0, M.timber, c); tbox(0.94, 0.14, 1.88, 0, 0.48, 0, toon(0xfff4e6), c);
+    tbox(0.97, 0.1, 1.2, 0, 0.56, 0.32, toon(h.quilt), c); for (let k = 0; k < 3; k++) tbox(0.98, 0.11, 0.07, 0, 0.56, -0.1 + k * 0.4, toon(0xffd36a), c);
+    tbox(0.66, 0.15, 0.34, 0, 0.6, -0.68, toon(0xffffff), c); tbox(1.04, 0.74, 0.12, 0, 0.5, -0.99, M.timber, c); tbox(1.04, 0.44, 0.1, 0, 0.36, 0.98, M.timber, c); };
+  const cotSolid = (h) => { const [x, z, yaw] = h.bed; for (const s of [-0.48, 0.48]) addNode({ type: 'deco', x: x - Math.sin(yaw) * s, z: z - Math.cos(yaw) * s, y: groundAt(x, z, 99), r: 0.55, solid: true }); };
   const room = (fill) => { const g = new THREE.Group(); scene.add(g); fill(g, (x, z) => groundAt(x, z, 99)); bakeGroup(g); };
   const solidAt = (x, z, r) => addNode({ type: 'deco', x, z, y: groundAt(x, z, 99), r, solid: true });
   const lampAt = (g, x, z) => { const s = new THREE.Group(); s.position.set(x, groundAt(x, z, 99), z); buildMesh('candle', s); g.add(s); GLOWS.push({ x: x + 0.28, y: s.position.y + 1.3, z }); };   // a standing lamp in a free corner
@@ -4992,28 +5413,49 @@ function interiors() {   // every house tells you who lives there
   room((g, Y) => {
     const x = 10.2, z = -2.2, y = Y(x, z);
     tbox(1.3, 0.9, 1.1, x, y + 0.45, z, M.brick, g); tbox(1.0, 0.12, 0.8, x, y + 0.93, z, new THREE.MeshBasicMaterial({ color: 0xff7a2a }), g);
-    tbox(1.4, 1.6, 0.5, x, y + 1.7, z - 0.35, M.brick, g); decoBarrel(g, 8.0, Y(8, -2.4), -2.4, 0.8); decoCrate(g, 10.3, Y(10.3, 0.4), 0.4, 0.8, 0.3);
+    tbox(1.4, 1.6, 0.5, x, y + 1.7, z - 0.35, M.brick, g); decoBarrel(g, 8.0, Y(8, -2.4), -2.4, 0.8); decoCrate(g, 8.0, Y(8.0, -1.5), -1.5, 0.8, 0.3); cot(g, Y, VHOME.smith);
     rug(g, 8.9, Y(8.9, -0.6), -0.6, 0.9, 0.7, 0x8a5a3a, 0xc9874a);
     halo(g, x, y + 1.05, z, 1.5); GLOWS.push({ x, y: y + 1.4, z: z + 0.7, fire: true });   // the coals glow and drive the firelight
   });
   solidAt(10.2, -2.2, 0.9); solidAt(8.0, -2.4, 0.5);
   // Деси: a dress form, a fabric table and a cosy rug
   room((g, Y) => {
-    decoDressForm(g, -6.2, Y(-6.2, 6.2), 6.2, 0xffa6c8); decoDressForm(g, -5.3, Y(-5.3, 6.4), 6.4, 0x8fd0f0);
+    decoDressForm(g, -5.6, Y(-5.6, 6.45), 6.45, 0xffa6c8); decoDressForm(g, -4.75, Y(-4.75, 6.5), 6.5, 0x8fd0f0); cot(g, Y, VHOME.tailor);
     decoTable(g, -3.9, Y(-3.9, 5.9), 5.9, Math.PI / 2, 'cloth');
     rug(g, -5.0, Y(-5.0, 4.6), 4.6, 1.1, 0.8, 0xb38ad6, 0xfff1a6);
-    lampAt(g, -6.5, 3.6);
+    lampAt(g, -6.55, 6.6);
   });
-  solidAt(-6.2, 6.2, 0.45); solidAt(-5.3, 6.4, 0.45); solidAt(-3.9, 5.9, 0.6);
+  solidAt(-5.6, 6.45, 0.4); solidAt(-4.75, 6.5, 0.4); solidAt(-3.9, 5.9, 0.6);
   // Тошо: a workbench, a stack of planks and a sawhorse
   room((g, Y) => {
     decoTable(g, 4.4, Y(4.4, 8.2), 8.2, 0, null); tbox(0.5, 0.12, 0.2, 4.1, Y(4.4, 8.2) + 0.95, 8.2, M.iron, g);
     for (let k = 0; k < 5; k++) tbox(1.6, 0.1, 0.32, 7.6, Y(7.6, 8.3) + 0.05 + k * 0.11, 8.3 + (k % 2) * 0.05, M.plank, g);
-    decoSawhorse(g, 7.4, Y(7.4, 6.6), 6.6, 0.3); rug(g, 5.6, Y(5.6, 6.6), 6.6, 0.9, 0.6, 0x86c86a, 0xfff4e6);
+    decoSawhorse(g, 6.9, Y(6.9, 7.65), 7.65, 0.3); cot(g, Y, VHOME.carp); rug(g, 5.6, Y(5.6, 6.6), 6.6, 0.9, 0.6, 0x86c86a, 0xfff4e6);
     lampAt(g, 3.6, 5.7);
   });
-  solidAt(-6.5, 3.6, 0.22); solidAt(3.6, 5.7, 0.22);
+  solidAt(-6.55, 6.6, 0.22); solidAt(3.6, 5.7, 0.22);
   solidAt(4.4, 8.2, 0.7); solidAt(7.6, 8.3, 0.8);
+  // Яра: her own little house at last: a bed, a sword rack, a chest and a blue rug
+  room((g, Y) => {
+    cot(g, Y, VHOME.train); rug(g, 8.6, Y(8.6, -6.4), -6.4, 0.85, 0.55, 0x5fa8e8, 0xfff1a6);
+    decoCrate(g, 10.4, Y(10.4, -5.9), -5.9, 0.7, 0.2);
+    tbox(0.1, 1.1, 1.1, 7.3, Y(7.3, -7.0) + 0.75, -7.0, M.timber, g); for (const k of [-0.3, 0.05, 0.4]) { tbox(0.06, 0.85, 0.07, 7.42, Y(7.42, -7.0 + k) + 0.72, -7.0 + k, M.iron, g); tbox(0.08, 0.06, 0.22, 7.42, Y(7.42, -7.0 + k) + 0.32, -7.0 + k, M.timber, g); }
+    lampAt(g, 7.7, -8.5);
+  });
+  solidAt(10.4, -5.9, 0.4); solidAt(7.7, -8.5, 0.22);
+  for (const h of [VHOME.smith, VHOME.tailor, VHOME.carp, VHOME.train]) cotSolid(h);
+  // by the fire: two log benches and Роза's stump. At noon the village eats here, in the evening it talks
+  room((g, Y) => {
+    const bench = (cx, cz, yaw, ids) => { const t = new THREE.Group(); t.position.set(cx, Y(cx, cz), cz); t.rotation.y = yaw; g.add(t);
+      for (const s of [-0.62, 0.62]) cyl(0.17, 0.2, 0.36, s, 0.18, 0, M.timber, t, 9);
+      tbox(1.8, 0.1, 0.46, 0, 0.41, 0, M.plank, t); tbox(1.8, 0.05, 0.07, 0, 0.47, 0.2, M.timber, t);
+      ids.forEach((id, i) => { const lx = i ? 0.45 : -0.45, c = Math.cos(yaw), s = Math.sin(yaw), x = cx + c * lx, z = cz - s * lx;
+        VSEATS[id] = { x, z, y: Y(cx, cz) + 0.46, yaw, fx: x + s * 0.75, fz: z + c * 0.75 }; }); };
+    bench(-2.72, 2.7, Math.PI / 2, ['W1', 'W2']); bench(2.4, 2.4, -Math.PI / 2, ['E1', 'E2']);   // the west one has its back against Деси's wall: no narrow gap to get stuck in
+    { const x = -1.45, z = 4.4, yaw = Math.atan2(-x, 2 - z); cyl(0.26, 0.3, 0.42, x, Y(x, z) + 0.21, z, M.timber, g, 12); cyl(0.235, 0.235, 0.02, x, Y(x, z) + 0.425, z, M.plank, g, 12);
+      VSEATS.S = { x, z, y: Y(x, z) + 0.43, yaw, fx: x + Math.sin(yaw) * 0.7, fz: z + Math.cos(yaw) * 0.7 }; }
+  });
+  for (const [x, z] of [[-2.72, 2.25], [-2.72, 3.15], [2.4, 1.95], [2.4, 2.85], [-1.45, 4.4]]) solidAt(x, z, 0.3);
 }
 // ---------------- village ----------------
 function buildVillage() {
@@ -5043,6 +5485,8 @@ function buildVillage() {
   cottage(4, -1, 2, 2, [4, 0, 3], 0);     // Мирко's smithy
   cottage(-3, 2, 2, 2, [-2, 2, 2], 1);    // Деси's tailor shop
   cottage(2, 3, 3, 2, [3, 3, 2], 1);      // Тошо's carpentry
+  cottage(4, -4, 2, 2, [4, -3, 0], 0);    // v22: Яра's little house (she had nowhere to sleep)
+  makePiece('path', 4, -2, 0, false);
   for (const [i, j] of [[2, 0], [3, 0], [-3, -1], [-2, -1], [-2, 0], [-2, 1], [1, 2], [2, 2], [3, 2], [0, -2]]) makePiece('path', i, j, 0, false);
   buildLane();
   interiors();
@@ -5140,6 +5584,7 @@ const BEAM = (() => {   // at night a thin column of light stands over every sto
 makeTreasures();
 await buildStep(0.65);
 buildVillage();
+makeBridges();
 genGround();
 buildRuins();
 // placeProps();   // v17f: AI props off until the 4-view versions are ready (blurry, not enterable, rocks not minable)
@@ -5152,7 +5597,7 @@ assetsP.then(async ([hero, mine]) => {
   model.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat(...HERO_LOOK); HERO_MESH.push(o); } });
   { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
   anchor.add(model);
-  handBone = model.getObjectByName('hand_r'); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
+  handBone = model.getObjectByName('hand_r'); HANDS.init(model); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
   mixer = new THREE.AnimationMixer(model);
   for (const c of clips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }
   const hm = toon(0xe8562a);
@@ -5184,10 +5629,144 @@ assetsP.then(async ([hero, mine]) => {
   { const hid = []; scene.traverse((o) => { if (!o.visible && (o.isMesh || o.isGroup)) { hid.push(o); o.visible = true; } });   // build every shader now, not mid-fight
     try { $('loadp').textContent = '…'; await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
     for (const o of hid) o.visible = false; }
+  guard('farBake', () => FAR.bake()); setTimeout(() => guard('farBake', () => FAR.bake()), 3000); setTimeout(() => guard('farBake', () => FAR.bake()), 12000);   // again once the painted leaves have arrived
   $('load').remove();
   requestAnimationFrame(loop);
 }).catch((e) => { $('load').textContent = 'Грешка при зареждане: ' + e.message; console.error(e); });
 
+
+// ---------------- hands: a real fist around what she holds, and a bow drawn with both hands ----------------
+// Item space for everything held: the handle runs along +Y (the head or blade up, out of the thumb side of the fist),
+// the edge or the bow's back points along +Z (where the knuckles point), +X is the flat side. GRIP_Q turns that into hand space.
+const HANDS = (() => {
+  const GRIP_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(-1, 0, 0), new V3(0, 0, 1), new V3(0, 1, 0)));
+  const POSE = {   // curl in radians for knuckle 1, 2, 3 of the fingers, then of the thumb
+    fist: [1.3, 1.5, 0.95, 0.35, 0.55, 0.7],
+    pinch: [0.35, 1.2, 0.8, 0.5, 0.7, 0.5],   // three fingers hooked on the string
+  };
+  const H = {}, A = {}, saved = [];
+  let yawOff = 0, ready = false;
+  const X = new V3(1, 0, 0), UP = new V3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new V3(), v2 = new V3(), v3 = new V3(), sc = new V3();
+  function init(root) {
+    for (const s of ['r', 'l']) {
+      const hand = root.getObjectByName('hand_' + s); if (!hand) continue;
+      const th = root.getObjectByName('thumb_01_' + s), palm = th && th.position.x < 0 ? -1 : 1;   // the thumb sits on the palm side
+      const f = [];
+      for (const n of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (const i of [1, 2, 3]) {
+        const b = root.getObjectByName(`${n}_0${i}_${s}`); if (!b) continue;
+        const rest = b.quaternion.clone();
+        // which way round X closes this finger toward the palm: test the tip of the first knuckle
+        let sg = 1;
+        if (n !== 'thumb') { const t = new V3(0, 1, 0).applyQuaternion(q1.setFromAxisAngle(X, 0.5)).applyQuaternion(root.getObjectByName(`${n}_01_${s}`).quaternion); sg = Math.sign(t.x) === palm ? 1 : -1; }
+        else sg = palm < 0 ? 1 : -1;
+        f.push({ b, rest, i, th: n === 'thumb', sg, base: new THREE.Quaternion() });
+      }
+      H[s] = { hand, f, w: 0, pose: 'fist' };
+      A[s] = { up: root.getObjectByName('upperarm_' + s), lo: root.getObjectByName('lowerarm_' + s), hand };
+    }
+    A.spine = root.getObjectByName('spine_03'); A.neck = root.getObjectByName('neck_01'); A.head = root.getObjectByName('Head');
+    ready = !!(A.r?.up && A.l?.up && A.spine);
+  }
+  function mount(obj, side) { return mountOn(H[side]?.hand, obj, side); }
+  function mountOn(h, obj, side) {   // put an item (built in item space) in the fist of that hand
+    if (!h) return false;
+    h.add(obj); const sg = side === 'r' ? -1 : 1;
+    obj.position.set(0.033 * sg, 0.11, -0.004); obj.quaternion.copy(GRIP_Q);
+    h.getWorldScale(sc); obj.scale.setScalar(1 / (sc.x || 1)); return true;
+  }
+  // ---- world-space helpers for bones ----
+  const wpos = (o, v) => v.setFromMatrixPosition(o.matrixWorld);
+  const wquat = (o, q) => { o.matrixWorld.decompose(v3, q, sc); return q; };
+  function keep(b) { if (!b.userData.hk) { b.userData.hk = { q: new THREE.Quaternion() }; } if (!saved.includes(b)) { b.userData.hk.q.copy(b.quaternion); saved.push(b); } }
+  function setWorldQuat(b, qw) { keep(b); b.parent.matrixWorld.decompose(v3, q2, sc); b.quaternion.copy(q2.invert().multiply(qw)); b.updateMatrixWorld(true); }
+  function aimBone(b, child, target) {   // turn bone b so that child lies on the line toward target
+    const o = wpos(b, new V3()), c = wpos(child, new V3()).sub(o).normalize(), t = target.clone().sub(o).normalize();
+    q1.setFromUnitVectors(c, t); setWorldQuat(b, q1.multiply(wquat(b, new THREE.Quaternion())));
+  }
+  function ik(arm, target, pole) {   // two bones: shoulder, elbow, wrist onto target, the elbow bending toward pole
+    const S = wpos(arm.up, new V3()), E = wpos(arm.lo, new V3()), W = wpos(arm.hand, new V3());
+    const a = S.distanceTo(E), b = E.distanceTo(W), T = target.clone(); let d = T.distanceTo(S);
+    const mx = (a + b) * 0.998, mn = Math.abs(a - b) + 0.01; if (d > mx || d < mn) { d = clamp(d, mn, mx); T.sub(S).setLength(d).add(S); }
+    const dir = T.clone().sub(S).normalize(), ca = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    const pl = pole.clone().addScaledVector(dir, -pole.dot(dir)); if (pl.lengthSq() < 1e-6) pl.set(0, -1, 0); pl.normalize();
+    const E2 = S.clone().addScaledVector(dir, a * ca).addScaledVector(pl, a * sa);
+    aimBone(arm.up, arm.lo, E2); aimBone(arm.lo, arm.hand, T);
+  }
+  function handFrame(fwd, up, side) {   // a world rotation for the hand: fingers along fwd, the index side up
+    const y = fwd.clone().normalize(), z = up.clone().addScaledVector(y, -up.dot(y)).normalize(), x = new V3().crossVectors(y, z);
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  }
+  const smooth = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  // ---- the bow ----
+  const B = { on: false, w: 0, draw: 0, aim: new V3(0, 0, 1), arrow: null, nockW: new V3(), loosed: false };
+  function bowState() {   // what the current shot is doing, from P.act
+    const a = P.act; if (!a || !a.bow) return null;
+    const t = a.t, rel = a.dur * a.at;
+    return { w: smooth(0, 0.14, t) * (1 - smooth(a.dur - 0.16, a.dur, t)), draw: t < rel ? smooth(0.1, rel - 0.04, t) : 0, after: t >= rel };
+  }
+  function restore() { for (const b of saved) b.quaternion.copy(b.userData.hk.q); saved.length = 0; for (const s in H) for (const f of H[s].f) if (f.dirty) { f.b.quaternion.copy(f.base); f.dirty = false; } }
+  function apply(dt, want, held) {   // after the mixer and scene.updateMatrixWorld()
+    if (!ready) return;
+    // fingers: a fist around a handle, a hook on the string
+    for (const s of ['r', 'l']) {
+      const h = H[s], wp = want[s]; h.w += ((wp ? 1 : 0) - h.w) * Math.min(1, 14 * dt); if (wp) h.pose = wp;
+      if (h.w < 0.01) continue;
+      const P6 = POSE[h.pose];
+      for (const f of h.f) { f.base.copy(f.b.quaternion); f.dirty = true; const ang = (f.th ? P6[2 + f.i] : P6[f.i - 1]) * f.sg; q1.setFromAxisAngle(X, ang); q2.copy(f.rest).multiply(q1); f.b.quaternion.slerp(q2, h.w); }
+    }
+    // the archer's stance: left side to the target, bow arm out, the string to the cheek
+    const bs = bowState();
+    yawOff += ((bs ? -0.85 * bs.w : 0) - yawOff) * Math.min(1, 14 * dt);
+    B.w = bs ? bs.w : 0; B.draw = bs ? bs.draw : 0;
+    if (bs && bs.w > 0.01) {
+      const w = bs.w, D = B.aim.clone().normalize();
+      const turn = (rad, b) => { q1.setFromAxisAngle(UP, rad); setWorldQuat(b, q1.multiply(wquat(b, new THREE.Quaternion()))); };
+      turn(0.35 * w, A.spine); turn(0.5 * w, A.neck);   // chest and head come back round to look along the arrow
+      const right = new V3().crossVectors(D, UP).normalize();   // her right, looking along the shot
+      const shL = wpos(A.l.up, new V3()), headP = wpos(A.head, new V3());
+      const lw = wpos(A.l.hand, new V3()), rw = wpos(A.r.hand, new V3());
+      const lT = shL.clone().addScaledVector(D, 0.5).addScaledVector(UP, 0.02);
+      const anchor = headP.clone().addScaledVector(UP, -0.06).addScaledVector(right, 0.07).addScaledVector(D, 0.02);   // under the right cheek
+      const atString = lT.clone().addScaledVector(D, -0.2).addScaledVector(right, 0.03);
+      const rT = atString.clone().lerp(anchor, B.draw).addScaledVector(D, -0.09).addScaledVector(right, 0.02);
+      ik(A.l, lw.lerp(lT, w), right.clone().negate().addScaledVector(UP, -0.6));
+      ik(A.r, rw.lerp(rT, w), D.clone().negate().addScaledVector(UP, 0.15).addScaledVector(right, 0.4));
+      q1.copy(wquat(A.l.hand, new THREE.Quaternion())); setWorldQuat(A.l.hand, q1.slerp(handFrame(D, UP), w));
+      q1.copy(wquat(A.r.hand, new THREE.Quaternion())); setWorldQuat(A.r.hand, q1.slerp(handFrame(D.clone().addScaledVector(right, -0.25), UP), w));
+    }
+    // the string and the arrow follow the right hand
+    if (held && held.userData.bow) {
+      const st = held.userData.string, bow = held, pos = st.geometry.attributes.position;
+      bow.updateMatrixWorld(true);
+      if (B.draw > 0.01 && A.r) {
+        A.r.hand.localToWorld(B.nockW.set(0, 0.105, 0));   // between the hooked fingers
+        const loc = bow.worldToLocal(B.nockW.clone()), rest = new V3(0, 0.02, -0.15);
+        loc.lerp(rest, 1 - B.draw); pos.setXYZ(1, loc.x, loc.y, loc.z);
+      } else pos.setXYZ(1, 0, 0.02, -0.15);
+      pos.needsUpdate = true;
+      const ar = held.userData.arrow, showA = bs && bs.w > 0.3 && !bs.after;
+      ar.visible = !!showA;
+      if (showA) {   // tail on the string, the shaft resting on the bow by the fist
+        const tail = new V3().fromBufferAttribute(pos, 1), restP = new V3(0, 0.03, 0.02), dir = restP.clone().sub(tail).normalize();
+        ar.position.copy(tail); ar.quaternion.setFromUnitVectors(new V3(0, 0, 1), dir);
+      }
+    }
+  }
+  function makeBow(m) {   // a recurve: limbs curl back toward the archer, a leather grip, a string and an arrow on it
+    const g = new THREE.Group(), wood = m(0x9a6a3a), dark = m(0x5a3a22);
+    const curve = new THREE.CatmullRomCurve3([new V3(0, -0.62, -0.11), new V3(0, -0.5, -0.15), new V3(0, -0.25, -0.06), new V3(0, 0, 0), new V3(0, 0.25, -0.06), new V3(0, 0.5, -0.15), new V3(0, 0.62, -0.11)]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.017, 6, false), wood));
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.14, 8), dark); g.add(grip);
+    const sg = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0.62, -0.11, 0, 0.02, -0.15, 0, -0.62, -0.11]), 3));
+    const str = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xf4ecd8 })); str.frustumCulled = false; g.add(str);
+    const ar = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.72, 5).rotateX(Math.PI / 2).translate(0, 0, 0.36), m(0xd9b98a));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.07, 5).rotateX(Math.PI / 2).translate(0, 0, 0.75), m(0x8a8f9a));
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.035, 0.09).translate(0, 0, 0.06), m(0xe8e2f4)); ar.add(shaft, tip, fl); ar.visible = false; g.add(ar);
+    g.userData = { bow: true, string: str, arrow: ar };
+    return g;
+  }
+  return { init, mount, mountOn, apply, restore, makeBow, B, get yawOff() { return yawOff; }, GRIP_Q, wpos };
+})();
 
 // ---------------- adventure: hearts, weapons, shadows to fight, side missions, places, map ----------------
 const ADV = (() => {
@@ -5253,26 +5832,29 @@ const ADV = (() => {
   function makeHeld(k) {
     const g = new THREE.Group();
     const m = (c, e = 0) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad, emissive: e ? c : 0x000000, emissiveIntensity: e });
-    if (k.startsWith('T:')) {   // the axe or pick she takes out by herself for one job
-      const ax = k.includes('axe'), stone = k.endsWith('0');
-      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.62, 6), m(0x8a5a32)); h.position.y = 0.24;
-      const hd = new THREE.Mesh(ax ? new THREE.BoxGeometry(0.05, 0.16, 0.24) : new THREE.BoxGeometry(0.07, 0.07, 0.46), m(stone ? 0xa9adba : 0x6a6c78)); hd.position.set(0, 0.5, ax ? 0.1 : 0);
-      g.add(h, hd); g.rotation.x = Math.PI / 2;
-    } else if (k === 'sword' || k === 'crystal') {
-      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.78, 0.025), m(k === 'crystal' ? 0xb98cff : 0xd9a86a, k === 'crystal' ? 0.55 : 0)); bl.position.y = 0.5;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), bl.material); tip.position.y = 0.96; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.35;
-      const gd = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.06), m(0x7a5230)); gd.position.y = 0.1;
-      const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 6), m(0x5a3a22));
-      g.add(bl, tip, gd, hd); g.rotation.x = Math.PI / 2;
+    if (k.startsWith('T:')) {   // the axe or pick she takes out for one job: held low on the handle, the head up out of the fist
+      const ax = k.includes('axe'), stone = k.endsWith('0'), hm = m(stone ? 0xa9adba : 0x6a6c78);
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.023, 0.66, 7), m(0x8a5a32)); h.position.y = 0.2; g.add(h);
+      if (ax) {   // the blade looks where her knuckles look: the way she swings
+        const sh = new THREE.Shape(); sh.moveTo(0, -0.05); sh.lineTo(0.12, -0.09); sh.quadraticCurveTo(0.16, 0, 0.12, 0.09); sh.lineTo(0, 0.05); sh.lineTo(-0.04, 0.035); sh.lineTo(-0.04, -0.035); sh.closePath();
+        const bl = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: false }).translate(0, 0, -0.015).rotateY(-Math.PI / 2), hm); bl.position.y = 0.46; g.add(bl);
+      } else {   // the pick: a curved head with a point to the front and one behind
+        const c = new THREE.CatmullRomCurve3([new V3(0, -0.06, -0.21), new V3(0, 0.02, -0.1), new V3(0, 0.04, 0), new V3(0, 0.02, 0.1), new V3(0, -0.06, 0.21)]);
+        const hd = new THREE.Mesh(new THREE.TubeGeometry(c, 12, 0.022, 6, false), hm); hd.position.y = 0.48; g.add(hd);
+      }
+    } else if (k === 'sword' || k === 'crystal') {   // the edge along the knuckles, the flat to the sides
+      const bm = m(k === 'crystal' ? 0xb98cff : 0xd9a86a, k === 'crystal' ? 0.55 : 0);
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.72, 0.065), bm); bl.position.y = 0.47; g.add(bl);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.046, 0.13, 4).scale(0.45, 1, 1).rotateY(Math.PI / 4), bm); tip.position.y = 0.895; g.add(tip);
+      const gd = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.22), m(0x7a5230)); gd.position.y = 0.095; g.add(gd);
+      const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.2, 7), m(0x5a3a22)); hd.position.y = 0; g.add(hd);
+      const pm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), m(0x7a5230)); pm.position.y = -0.11; g.add(pm);
     } else if (k === 'bow') {
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.022, 6, 18, Math.PI * 0.9), m(0x9a6a3a)); arc.rotation.z = Math.PI / 2 - Math.PI * 0.45; arc.position.x = -0.12;
-      const str = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.82, 4), m(0xffffff, 0.3)); str.position.x = -0.12 + Math.cos(Math.PI * 0.45) * 0.42 * 0.16;
-      g.add(arc, str); g.rotation.x = Math.PI / 2;
-    } else {
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.2, 6), m(0x8a5a32)); st.position.y = 0.35;
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), m(0x9ff0ff, 0.9)); gem.position.y = 1.0;
-      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x9ff0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(0.5); gl.position.y = 1.0;
-      g.add(st, gem, gl); g.rotation.x = Math.PI / 2;
+      return HANDS.makeBow(m);
+    } else {   // the staff: held a third of the way up
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 1.3, 7), m(0x8a5a32)); st.position.y = 0.2; g.add(st);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), m(0x9ff0ff, 0.9)); gem.position.y = 0.92; g.add(gem);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x9ff0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(0.5); gl.position.y = 0.92; g.add(gl);
     }
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     return g;
@@ -5280,9 +5862,13 @@ const ADV = (() => {
   function updateHeld() {
     if (!handBone) return;
     const want = P.act?.tool ? 'T:' + P.act.tool : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
-    if (heldK !== want) { if (held) held.parent?.remove(held); held = want ? makeHeld(want) : null; heldK = want; if (held) { handBone.add(held); const ws = new V3(); handBone.getWorldScale(ws); held.scale.setScalar(1 / (ws.x || 1)); } }
+    if (heldK !== want) { if (held) held.parent?.remove(held); held = want ? makeHeld(want) : null; heldK = want; if (held) HANDS.mount(held, want === 'bow' ? 'l' : 'r'); }
     if (held) held.visible = !P.swim;
     document.body.classList.toggle('armed', !!S.eq);
+  }
+  function handsWant() {   // which hand closes, and how
+    const a = P.act, punch = a && /Punch|Melee_Hook/.test(a.name), k = heldK;
+    return { r: a?.bow ? 'pinch' : punch || (k && k !== 'bow') ? 'fist' : null, l: punch || k === 'bow' ? 'fist' : null };
   }
 
   // ---- shadows ----
@@ -5444,16 +6030,25 @@ const ADV = (() => {
         if (n) { shake(fin ? 0.2 : 0.12); flash(P.pos.clone().addScaledVector(f, 1.5), w.col, 8); hitstop(fin ? 0.09 : 0.05); }   // a tiny freeze on every blow, a longer one on the last of the combo
         if (k === 'crystal') burst(P.pos.clone().add(new V3(0, 1, 0)).addScaledVector(f, 1.4), 0xc59bff, 10, { up: 0.6, speed: 3, life: 0.4, add: true });
       } });
+    } else if (k === 'bow') {   // left arm out, the right hand draws the string to her cheek, the arrow leaves the bow
+      const aim = () => tgt && !tgt.gone ? foeAim(tgt) : CAM.mode === 'first' && ptr.ok ? ptr.p.clone() : P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 20).setY(P.pos.y + 1.1);
+      startAct(P.ride ? curName : 'Idle_Loop', 0.78, { at: 0.55, face, atk: true, bow: true, aim, hit: () => {
+        const bow = held; let from;
+        if (bow && bow.userData.bow) { bow.updateMatrixWorld(true); from = bow.localToWorld(new V3(0, 0.03, 0.1)); } else from = P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 0.5);
+        const to = aim(), v = to.clone().sub(from).normalize().multiplyScalar(30);
+        if (tgt) v.y += 6 * (to.distanceTo(from) / 30) / 2;   // lift for the arrow's drop
+        const m = new THREE.Group(), mm = (c) => new THREE.MeshBasicMaterial({ color: c });
+        m.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.72, 5).rotateX(Math.PI / 2), mm(0xd9b98a)), new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 5).rotateX(Math.PI / 2).translate(0, 0, 0.39), mm(0x8a8f9a)), new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.04, 0.1).translate(0, 0, -0.3), mm(0xe8e2f4)));
+        m.userData.temp = true; m.position.copy(from); m.lookAt(from.clone().add(v)); scene.add(m); shots.push({ m, v, t: 0, tgt, dmg: w.dmg * gm, bow: true, src: k });
+        SFX.play('throw');
+      } });
     } else {
       startAct('Spell_Simple_Shoot', 0.6, { at: 0.45, speed: 0.9, face, atk: true, hit: () => {
         const from = P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 0.5), to = tgt ? foeAim(tgt) : CAM.mode === 'first' && ptr.ok ? ptr.p.clone() : from.clone().addScaledVector(fwdOf(P.yaw), 20).setY(from.y - 1);
-        const v = to.clone().sub(from).normalize().multiplyScalar(k === 'bow' ? 30 : 16);
-        if (k === 'bow' && tgt) v.y += 6 * (to.distanceTo(from) / 30) / 2;   // lift for the arrow's drop
-        let m;
-        if (k === 'bow') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4), new THREE.MeshBasicMaterial({ color: 0xffe9b0 })); m.geometry.rotateX(Math.PI / 2); m.userData.temp = true; m.lookAt(v); }
-        else { m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb6f0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(0.8); }
-        m.position.copy(from); scene.add(m); shots.push({ m, v, t: 0, tgt, dmg: w.dmg * gm, bow: k === 'bow', src: k });
-        SFX.play(k === 'bow' ? 'throw' : 'charge');
+        const v = to.clone().sub(from).normalize().multiplyScalar(16);
+        const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb6f0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(0.8);
+        m.position.copy(from); scene.add(m); shots.push({ m, v, t: 0, tgt, dmg: w.dmg * gm, bow: false, src: k });
+        SFX.play('charge');
       } });
     }
     P.cd = 0.15;
@@ -5470,7 +6065,7 @@ const ADV = (() => {
       const gy = terrainH(s.m.position.x, s.m.position.z);
       if (hit || s.t > 2.5 || s.m.position.y < gy) {
         if (hit) damage(hit, s.dmg, s.m.position, 'shot', s.src); else burst(s.m.position, 0xffe9b0, 4, { up: 0.6, life: 0.4 });
-        scene.remove(s.m); s.m.geometry?.dispose?.(); s.m.material.dispose(); shots.splice(k, 1);
+        scene.remove(s.m); s.m.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); shots.splice(k, 1);
       }
     }
   }
@@ -5646,7 +6241,7 @@ const ADV = (() => {
   renderHearts();
   return {
     S, WEAP, damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
-    PLACES, state: () => S, held: () => held,
+    PLACES, state: () => S, held: () => held, handsWant,
     load: (s) => { if (!s) return; Object.assign(S, s); S.hp = clamp(S.hp, 1, S.max); renderHearts(); },
   };
 })();
@@ -5792,6 +6387,7 @@ const PETS = (() => {
   }
 
   function blocked(x, z, y, rad = 0.9) {
+    const bh = bridgeAt(x, z); if (bh !== null) return Math.abs(bh - y) > 1.6;   // a bridge carries a mount too
     if (terrainH(x, z) < WATER + 0.25) return true;
     if (near(x, z, rad, (n) => n.solid && !n.dead).length) return true;
     for (const p of pieces) if (p.boxes.length && Math.hypot(p.x - x, p.z - z) < 1.3) return true;
@@ -5817,10 +6413,25 @@ const PETS = (() => {
   }
   function isPath(x, z) {
     if (Math.hypot(x, z) < 23 && Math.min(Math.abs(x - 1), Math.abs(z - 1)) < 1.1) return true;
+    if (roadD(x, z) < 0.4) return true;   // v22: the roads of the valley, not only the paths she lays
     for (const p of pieces) if (p.type === 'path' && Math.abs(p.x - x) < 1.05 && Math.abs(p.z - z) < 1.05) return true;
     return false;
   }
   let autoT = 0, autoOn = false, lastDry = null;
+  const TRIP = { r: null, name: '' };
+  function travel(d) {   // the mount takes her there along the roads
+    if (!ride) return false;
+    TRIP.r = ROADNET.route(P.pos.x, P.pos.z, d.x, d.z); TRIP.name = d.name; TRIP.stuck = 0; TRIP.nav = {}; document.body.classList.add('trip');
+    toast(`🧭 Към ${d.name}`, 'по пътищата, само · пипни джойстика, за да поемеш юздите'); SFX.play('quest'); return true;
+  }
+  function endTrip(msg, arrived) { if (!TRIP.r) return; TRIP.r = null; P.autoRun = false; P.autoDir = null; document.body.classList.remove('trip'); if (msg) toast(arrived ? '📍 ' + msg : '🐴 ' + msg, ''); if (arrived) SFX.play('discover'); }
+  function tripMenu() {   // the places she can ride to, as chips
+    const el = $('chat'); if (!el || !ride) return; el.innerHTML = ''; el.classList.add('on'); document.body.classList.add('chatting'); CHAT.id = 'trip'; CHAT.pos = P.pos.clone(); CHAT.t = 30;
+    const chip = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = (e) => { e.stopPropagation(); fn(); }; el.appendChild(b); };
+    for (const d of destinations()) chip(`📍 ${d.name}`, () => { closeChat(); travel(d); });
+    if (TRIP.r) chip('✋ Спри', () => { closeChat(); endTrip('Спряхте.'); });
+    chip('✕', closeChat);
+  }
   function pathAssist(dt) {
     P.autoDir = null;
     if (!ride) return;
@@ -5828,11 +6439,22 @@ const PETS = (() => {
       const hs = Math.hypot(P.vel.x, P.vel.z);
       if (hs > 5 && !P.air && !P.act) {
         const f = new V3(P.vel.x / hs, 0, P.vel.z / hs), ax = P.pos.x + f.x * 1.8, az = P.pos.z + f.z * 1.8, bx = P.pos.x + f.x * 4.2, bz = P.pos.z + f.z * 4.2;
-        const wall = blocked(ax, az, P.pos.y, 0.5), wet = terrainH(ax, az) < WATER - 0.3 && terrainH(bx, bz) > WATER - 0.1;
+        const wall = blocked(ax, az, P.pos.y, 0.5), wet = bridgeAt(ax, az) === null && terrainH(ax, az) < WATER - 0.3 && terrainH(bx, bz) > WATER - 0.1;
         if ((wall || wet) && !blocked(bx, bz, P.pos.y + 1, 0.5) && Math.abs(terrainH(bx, bz) - P.pos.y) < 2.2) { P.vel.y = 8.5; P.air = true; SFX.play('jump'); }
       }
     }
     const moving = Math.hypot(P.vel.x, P.vel.z) > 2, inp = moveInput();
+    if (TRIP.r) {   // travelling to a place she picked: along the roads, by itself; any steering of hers takes the reins back
+      if (inp.lengthSq() > 0.01 || P.joy) { endTrip('Пое юздите.'); autoT = 0.8; autoOn = false; return; }
+      const r = TRIP.r; while (r.length > 1 && Math.hypot(r[0].x - P.pos.x, r[0].z - P.pos.z) < 4.5) r.shift();
+      const g = r[0], d = Math.hypot(g.x - P.pos.x, g.z - P.pos.z);
+      if (r.length === 1 && d < 3.5) { endTrip(`Пристигнахте: ${TRIP.name}`, true); return; }
+      TRIP.nav = TRIP.nav || {}; const h = NAV.walk(TRIP.nav, P.pos, g, 8, dt);   // round houses, forges and fences on the way to the next point of the road
+      const a = h ?? Math.atan2(g.x - P.pos.x, g.z - P.pos.z); P.autoDir = new V3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.7); P.autoRun = (r.length > 2 || d > 14) && roadD(P.pos.x, P.pos.z) < 6;
+      TRIP.stuck = Math.hypot(P.vel.x, P.vel.z) < 1 && !P.air ? (TRIP.stuck || 0) + dt : 0;
+      if (TRIP.stuck > 2.5) { P.vel.y = 8.5; P.air = true; TRIP.stuck = 0; }   // a hop over what stands in the way
+      return;
+    }
     if (inp.lengthSq() > 0.01) { autoT = 0.8; autoOn = inp.length() > 0.9; return; }
     autoT -= dt;
     if (!autoOn || (!moving && autoT < 0)) return;   // only keeps going if you let go at a full run
@@ -6004,7 +6626,8 @@ const PETS = (() => {
     }
     pathAssist(dt);
     const near = !!mc && (ride || Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 3.5);
-    document.body.classList.toggle('canride', near); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
+    document.body.classList.toggle('canride', near); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
+    { const ab = document.querySelector('.tb.au'); if (ab && ab.dataset.r !== String(ride)) { ab.dataset.r = String(ride); ab.textContent = ride ? '🧭 Накъде' : '🤖 Авто'; } }
     if (tapped.has('KeyV') && near && !PK.on()) toggleRide();
     if (ride && !P.swim && !P.air && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.6)) lastDry = [P.pos.x, P.pos.z];
     if (ride && (P.swim || BM.on)) toggleRide(false);
@@ -6016,9 +6639,9 @@ const PETS = (() => {
     if (on === ride) return;
     PK.stop();
     ride = on; P.ride = on;
-    if (on) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 }); toast(`${c.K.icon} ${nameOf(c.id)}`, 'по пътеките върви сам'); }
+    if (on) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 }); toast(`${c.K.icon} ${nameOf(c.id)}`, TOUCH ? 'натисни „🧭 Накъде“ и избери място: носи те сам по пътищата' : 'T: избери място и те носи сам по пътищата'); }
     else {
-      c.saddle.visible = false; autoOn = false;
+      c.saddle.visible = false; autoOn = false; endTrip();
       if (lastDry && (P.swim || blocked(P.pos.x, P.pos.z, P.pos.y, 0.4))) { c.x = lastDry[0]; c.z = lastDry[1]; c.y = terrainH(c.x, c.z); } else { c.x = P.pos.x; c.z = P.pos.z; }
       let off = null;
       for (const a of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const s = new V3(Math.cos(P.yaw + a), 0, -Math.sin(P.yaw + a)).multiplyScalar(1.4); if (!blocked(P.pos.x + s.x, P.pos.z + s.z, P.pos.y, 0.4)) { off = s; break; } }
@@ -6093,7 +6716,7 @@ const PETS = (() => {
   function openPets(on) { $('pets').classList.toggle('on', on); if (on) { closeOthers('pets'); renderPets(); SFX.play('ui'); } }
   $('bpet').onclick = () => openPets(!$('pets').classList.contains('on')); $('petclose').onclick = () => openPets(false);
   const adopt = (id) => { const c = C[id]; if (c && !tamed(id)) { c.trust = 100; tame(c); } };
-  return { C, KINDS, update, consider, riding, toggleRide, adopt, call, openPets, scare, lull, mountC, tamed, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
+  return { C, KINDS, update, consider, riding, toggleRide, travel, tripMenu, endTrip, TRIP, adopt, call, openPets, scare, lull, mountC, tamed, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
 })();
 
 
@@ -6106,9 +6729,6 @@ const CRAFT = (() => {
     pick: { icon: '⛏️', name: 'Кирка', desc: 'камъкът се троши по-бързо и дава +1 🪨', cost: { plank: 2, ingot: 2 }, shop: 'smith' },
     can: { icon: '🚿', name: 'Голяма лейка', desc: 'полива и лехите до теб', cost: { plank: 2, glass: 1 }, shop: 'carp' },
     saddle: { icon: '🐴', name: 'Меко седло', desc: 'еленът ти тича с 25% по-бързо', cost: { plank: 2, cloth: 2 }, shop: 'carp' },
-    yard: { icon: '🛢️', name: 'Мебели за двора', desc: 'в строенето: бъчва, сандък, пейка, сандъче с цветя', cost: { plank: 4 }, shop: 'carp' },
-    market: { icon: '⛺', name: 'Сергия и комин', desc: 'в строенето: пазарна сергия и комин', cost: { plank: 5, cloth: 1 }, shop: 'carp' },
-    home: { icon: '🛏️', name: 'Мебели за дома', desc: 'в строенето: легло, маса, скрин, килим, камина, лампа', cost: { plank: 6, cloth: 2 }, shop: 'carp' },
   };
   const CLOTHES = {
     forest: { icon: '🧥', name: 'Горска пелерина', desc: 'ходиш и тичаш с 15% по-бързо', cost: { cloth: 3, flowers: 2 }, suit: '0.36,0.72,0.45', belt: '0.9,0.62,0.3' },
@@ -6116,7 +6736,7 @@ const CRAFT = (() => {
     warm: { icon: '🧣', name: 'Пухкав шал', desc: 'сърцата се пълнят два пъти по-бързо', cost: { cloth: 2, fluff: 2 }, suit: '0.96,0.56,0.62', belt: '1.0,0.92,0.55' },
     glow: { icon: '✨', name: 'Светулкова рокля', desc: 'около теб свети нощем', cost: { cloth: 3, glass: 1, shard: 2 }, suit: '0.99,0.87,0.5', belt: '0.72,0.5,1.0' },
   };
-  const UNLOCK = { barrel: 'yard', crate: 'yard', bench: 'yard', planter: 'yard', stall: 'market', chimney: 'market', cot: 'home', table: 'home', dresser: 'home', rug: 'home', hearth: 'home', candle: 'home' };
+  const SETS = { yard: 'fl_yard', market: 'fl_market', home: 'fl_home' };   // the old furniture sets of earlier saves
   const SHOPS = {
     smith: { who: 'Мирко', role: 'ковачът', icon: '🔨', title: 'Ковачницата на Мирко', at: [7.0, 3.35], work: [7.0, 2.45], anim: 'Melee_Hook', speed: 0.75,
       look: ['0.52,0.36,0.26', '0.18,0.15,0.14', '0.93,0.72,0.58', '0.12,0.12,0.12'], hair: 0x3a2a22, beard: 0x3a2a22, tool: 'hammer',
@@ -6149,8 +6769,8 @@ const CRAFT = (() => {
   const toolMesh = (kind) => {
     const g = new THREE.Group(), wd = toon(0x8a5a32), ir = toon(0x55565e);
     const h = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.5, 6), wd); h.position.y = 0.18; g.add(h);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(kind === 'axe' ? 0.05 : 0.2, 0.1, kind === 'axe' ? 0.2 : 0.08), ir); head.position.set(0, 0.42, kind === 'axe' ? 0.07 : 0); g.add(head);
-    g.rotation.x = Math.PI / 2; return g;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, kind === 'axe' ? 0.2 : 0.16), ir); head.position.set(0, 0.4, kind === 'axe' ? 0.06 : 0); g.add(head);   // item space: handle up out of the fist, the edge or face along the knuckles
+    return g;
   };
   function spawn(model, clips) {
     for (const [k, sh] of Object.entries(SHOPS)) {
@@ -6167,7 +6787,7 @@ const CRAFT = (() => {
       if (sh.beard) add(new THREE.SphereGeometry(0.08, 10, 8), sh.beard, 0, -0.04, 0.07, 1.1, 0.8, 0.7);
       if (sh.hat) { add(new THREE.CylinderGeometry(0.24, 0.24, 0.025, 18), 0xe8c56a, 0, 0.15, 0); add(new THREE.CylinderGeometry(0.1, 0.12, 0.12, 14), 0xe8c56a, 0, 0.21, 0); add(new THREE.CylinderGeometry(0.122, 0.122, 0.03, 14), 0xc0503a, 0, 0.18, 0); }
       if (sh.scarf && neck) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 6, 16), toon(sh.scarf)); s.rotation.x = Math.PI / 2; neck.add(s); }
-      if (sh.tool && hand) { const t = toolMesh(sh.tool); hand.add(t); const ws = new V3(); hand.getWorldScale(ws); t.scale.setScalar(1 / (ws.x || 1)); }
+      if (sh.tool && hand) { const t = toolMesh(sh.tool); HANDS.mountOn(hand, t, 'r'); }
       const home = Math.atan2(sh.work[0] - x, sh.work[1] - z);
       const sign = makeSign(sh); sign.position.set(x, groundAt(x, z, 9) + 2.55, z); scene.add(sign);
       V.push({ k, sh, g, m, mixer, acts, cur: null, yaw: home, home, x, z, talkT: 0, sign });
@@ -6181,23 +6801,26 @@ const CRAFT = (() => {
   function update(dt) {
     for (const v of V) {
       v.mixer.update(dt);
-      if (updateDemo(dt, v.k)) continue;
+      if (DEMO.L && DEMO.a?.who === v.k) LIFE.rise(v);
+      if (updateDemo(dt, v.k)) { v.sign.position.set(v.x, v.g.position.y + 2.45, v.z); continue; }
       const dx = P.pos.x - v.x, dz = P.pos.z - v.z, d = Math.hypot(dx, dz);
       v.talkT -= dt;
+      v.sign.position.x = v.x; v.sign.position.z = v.z;
+      if (LIFE.step(v, dt, d)) { v.sign.visible = !v.mode && d > 3.4 && d < 18; v.sign.position.y = v.g.position.y + (v.mode === 'sit' ? 2.0 : 2.45); continue; }
       const near = d < 3.2 || v.talkT > 0;
       const want = near ? Math.atan2(dx, dz) : v.home;
       v.yaw += angDiff(want, v.yaw) * Math.min(1, 4 * dt); v.g.rotation.y = v.yaw;
       const name = v.talkT > 0 ? 'Idle_TalkingPhone_Loop' : near ? 'Idle_FoldArms_Loop' : v.sh.anim;
       if (v.cur !== name) { const a = v.acts[name], b = v.acts[v.cur]; if (a) { a.reset().play(); a.timeScale = name === v.sh.anim ? v.sh.speed : 1; if (b) a.crossFadeFrom(b, 0.35, false); } v.cur = name; }
       v.sign.visible = d > 3.4 && d < 18; v.sign.position.y = v.g.position.y + 2.45 + Math.sin(performance.now() / 500 + v.x) * 0.04;
-      if (v.k === 'smith' && v.cur === v.sh.anim && Math.random() < dt * 1.3 && d < 18) burst(new V3(v.sh.work[0], v.g.position.y + 0.95, v.sh.work[1]), [0xffc04a, 0xff7a2a, 0xffffff], 5, { up: 2.2, life: 0.45, add: true, size: 0.35 });
+      if (v.k === 'smith' && v.cur === v.sh.anim && Math.random() < dt * 1.3 && d < 18 && Math.hypot(v.x - v.sh.at[0], v.z - v.sh.at[1]) < 0.6) burst(new V3(v.sh.work[0], v.g.position.y + 0.95, v.sh.work[1]), [0xffc04a, 0xff7a2a, 0xffffff], 5, { up: 2.2, life: 0.45, add: true, size: 0.35 });
     }
   }
-  function consider(add) { for (const v of V) add(v, v.x, v.z, 2.6, `${v.sh.icon} Говори с ${v.sh.who}`, () => openShop(v.k)); }
+  function consider(add) { for (const v of V) add(v, v.x, v.z, 2.6, v.mode === 'bed' ? `💤 Събуди ${v.sh.who}` : `${v.sh.icon} Говори с ${v.sh.who}`, () => { if (v.mode === 'bed') LIFE.bubble(v, 'Ммм… ти ли си, мила? Кажи…'); openShop(v.k); }); considerStations(add); }
   // ---- recipes: she can make or order only what somebody has taught her ----
   const BASIC = { axe0: { name: 'Каменна брадва', desc: 'сече дървета: 3 удара, 3 дърва' }, pick0: { name: 'Каменна кирка', desc: 'троши камъни и вади руда' } };
   const TEACHER = { self: 'Сама', rosa: 'Баба Роза', smith: 'Мирко', carp: 'Тошо', tailor: 'Деси' };
-  const TEACH = { t_axe: { stone: 2 }, t_pick: { stone: 2 }, w_crystal: { shard: 1 }, w_staff: { shard: 1 }, t_can: { wood: 2 }, t_saddle: { wood: 2 }, t_yard: { wood: 3 }, t_market: { wood: 3 }, c_forest: { flowers: 2 }, c_sea: { flowers: 2 }, c_warm: { fluff: 1 }, c_glow: { shard: 1 }, stew: { mushroom: 2 } };   // what the teacher asks for the lesson; not listed = free
+  const TEACH = { t_axe: { stone: 2 }, t_pick: { stone: 2 }, w_crystal: { shard: 1 }, w_staff: { shard: 1 }, t_can: { wood: 2 }, t_saddle: { wood: 2 }, fl_yard: { wood: 3 }, fl_market: { wood: 3 }, c_forest: { flowers: 2 }, c_sea: { flowers: 2 }, c_warm: { fluff: 1 }, c_glow: { shard: 1 }, stew: { mushroom: 2 } };   // what the teacher asks for the lesson; not listed = free
   const RECIPES = {
     axe0: { by: 'self', hand: true, kind: 'tool', key: 'axe0', icon: 'axe0', ...BASIC.axe0, cost: { twig: 3, pebble: 2 } },
     pick0: { by: 'self', hand: true, kind: 'tool', key: 'pick0', icon: 'pick0', ...BASIC.pick0, cost: { twig: 3, pebble: 2 } },
@@ -6209,12 +6832,26 @@ const CRAFT = (() => {
   for (const [k, w] of Object.entries(ADV.WEAP)) RECIPES['w_' + k] = { by: WSHOP[k], kind: 'weapon', key: k, icon: 'w_' + k, name: w.name, desc: w.desc, cost: w.cost };
   for (const [k, t] of Object.entries(TOOLS)) RECIPES['t_' + k] = { by: t.shop, kind: 'tool', key: k, icon: 'tool_' + k, name: t.name, desc: t.desc, cost: t.cost };
   for (const [k, c] of Object.entries(CLOTHES)) RECIPES['c_' + k] = { by: 'tailor', kind: 'cloth', key: k, icon: 'c_' + k, name: c.name, desc: c.desc, cost: c.cost };
+  // v22: furniture is made at a workbench; Тошо teaches it in three lessons; each master teaches her to build his workshop at home
+  for (const t of FURN) RECIPES['f_' + t] = { by: 'carp', kind: 'furn', key: t, icon: 'b_' + t, name: PIECES[t].name, desc: 'слагаш го където искаш: в къщата или на двора', cost: PIECES[t].cost, quiet: true };
+  const BUNDLE = { fl_yard: ['Мебели за двора', 'barrel', ['barrel', 'crate', 'bench', 'planter']], fl_home: ['Мебели за дома', 'cot', ['cot', 'table', 'dresser', 'rug', 'hearth', 'candle']], fl_market: ['Сергия и комин', 'stall', ['stall']] };
+  for (const [id, [name, ico, list]] of Object.entries(BUNDLE)) RECIPES[id] = { by: 'carp', kind: 'lesson', icon: 'b_' + ico, name, desc: list.map((t) => PIECES[t].name.toLowerCase()).join(', ') + (id === 'fl_market' ? ' и комин' : '') + ': правиш ги на тезгяха', teaches: list.map((t) => 'f_' + t) };
+  const STK = {   // the workshops: who keeps one in the village, what craft it trains, how she works at it
+    wb: { name: 'Тезгях', icon: '🪚', spec: 'carp', who: 'carp', anim: 'TreeChopping_Loop', speed: 0.7, fx: [0xd59a62, 0xf1d3a1], what: 'мебели, лък, жезъл, лейка, седло' },
+    saw: { name: 'Магаре за рязане', icon: '🪵', spec: 'carp', who: 'carp', anim: 'TreeChopping_Loop', speed: 0.8, fx: [0xd59a62, 0xf1d3a1], what: 'реже дърва на дъски, само' },
+    furnace: { name: 'Пещ', icon: '🔥', spec: 'smith', who: 'smith', anim: 'Farm_Harvest', speed: 0.8, fx: [0xff9a3a, 0xffd36a], what: 'топи руда на слитъци, сама' },
+    anvil: { name: 'Наковалня', icon: '🔨', spec: 'smith', who: 'smith', anim: 'Melee_Hook', speed: 0.55, fx: [0xffd36a, 0xffffff], what: 'брадва, кирка, мечове' },
+    loom: { name: 'Стан', icon: '🧵', spec: 'tailor', who: 'tailor', anim: 'Farm_Harvest', speed: 0.7, fx: [0xffb3d1, 0xfff1f6], what: 'тъче плат сам; шиеш дрехи' },
+  };
+  for (const [k, K] of Object.entries(STK)) RECIPES['s_' + k] = { by: K.who, kind: 'lesson', icon: 'b_' + k, name: `Свой ${K.name.toLowerCase()}`, desc: `строиш си го у дома от „Строй“ → Работилници: ${K.what}`, build: k };
   const axe = () => ownedT('axe') ? 'axe' : ownedT('axe0') ? 'axe0' : null, pick = () => ownedT('pick') ? 'pick' : ownedT('pick0') ? 'pick0' : null;   // the best one she owns; she takes it out by herself
   const tinfo = (k) => TOOLS[k] || BASIC[k], tkey = (k) => TOOLS[k] ? 'tool_' + k : k;
   const owns = (r) => r.kind === 'tool' ? ownedT(r.key) : r.kind === 'weapon' ? ADV.S.owned.includes(r.key) : r.kind === 'cloth' ? S.clothes.includes(r.key) : false;
   function migrate() {   // nobody loses what she already has: owning the thing means knowing how it is made
     KNOWN.add('axe0'); KNOWN.add('pick0');
     for (const [id, r] of Object.entries(RECIPES)) if (owns(r) || (r.kind === 'item' && inv[r.key] > 0)) KNOWN.add(id);
+    for (const [old, id] of Object.entries(SETS)) if (ownedT(old) || KNOWN.has('t_' + old)) { KNOWN.add(id); for (const f of RECIPES[id].teaches) KNOWN.add(f); }
+    for (const [id, r] of Object.entries(RECIPES)) if (r.kind === 'lesson' && r.teaches && KNOWN.has(id)) for (const f of r.teaches) KNOWN.add(f);
     for (const k of [...KNOWN]) if (!RECIPES[k]) KNOWN.delete(k);
   }
   function testAll() { for (const k of ['axe0', 'pick0', ...Object.keys(TOOLS)]) if (!ownedT(k)) S.tools.push(k); for (const id of Object.keys(RECIPES)) KNOWN.add(id); }
@@ -6239,8 +6876,9 @@ const CRAFT = (() => {
   function learnRecipe(id) {
     const r = RECIPES[id], pr = TEACH[id]; if (!r || KNOWN.has(id)) return;
     if (pr && !has(pr)) { SFX.play('no'); return; }
-    if (pr) pay(pr); KNOWN.add(id); SFX.play('learn'); magicCircle(P.pos, 0x9ad8ff, 2, 1.2);
-    toast(`${ic(r.icon, 26)} Нова рецепта: ${r.name}`, r.hand ? 'правиш я сама от раницата' : `вече можеш да я поръчаш при ${TEACHER[r.by]}`);
+    if (pr) pay(pr); KNOWN.add(id); for (const f of r.teaches || []) KNOWN.add(f); SFX.play('learn'); magicCircle(P.pos, 0x9ad8ff, 2, 1.2);
+    toast(`${ic(r.icon, 26)} Нова рецепта: ${r.name}`, r.hand ? 'правиш я сама от раницата' : r.build ? 'построй си го: „Строй“ → Работилници' : `правиш ${r.teaches ? 'ги' : 'я'} сама: ${STK[stOf(r)]?.name.toLowerCase() || 'работилницата'}`);
+    if (BM.on) renderBuild();
     const v = V.find((q) => q.k === r.by); if (v) { v.talkT = 3; say(`Гледай внимателно… ето така се прави ${r.name.toLowerCase()}. Запомни ли? Вече е в книжката ти.`, v.sh.who, v.g.position); } else if (r.by === 'rosa') say(`Ето така се прави ${r.name.toLowerCase()}, мила. Записах ти го в раницата.`);
     renderShop(); save();
     const bs = [...$('slist').querySelectorAll('button:not([disabled])')]; bs.forEach((b) => b.disabled = true); setTimeout(() => bs.forEach((b) => b.disabled = false), 450);   // the second click of a double click must not buy what just appeared under it
@@ -6253,7 +6891,7 @@ const CRAFT = (() => {
     } else { pay(r.cost); S.tools.push(r.key); SFX.play('learn'); SYS.gain(2); magicCircle(P.pos, 0xffd36a, 2, 1.2); toast(`${ic(r.icon, 26)} ${r.name}`, r.kind === 'tool' && BASIC[r.key] ? 'твоя е: тя сама я вади, когато трябва' : r.desc); renderQuest(); }
     save(); return true;
   }
-  const actOf = (id, r) => owns(r) ? '<em class="got">имаш</em>' : r.hand ? `<button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>Направи</button>` : `<em>прави се при ${TEACHER[r.by]}</em>`;
+  const actOf = (id, r) => owns(r) ? '<em class="got">имаш</em>' : r.hand ? `<button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>Направи</button>` : `<em>${STK[stOf(r)] ? STK[stOf(r)].icon + ' ' + STK[stOf(r)].name.toLowerCase() : 'при ' + TEACHER[r.by]}</em>`;
   const recRow = (id, r) => `<li class="rc${owns(r) ? ' own' : ''}"><div class="rh">${ic(r.icon, 26)}<b>${r.name}</b>${actOf(id, r)}</div>${owns(r) ? '' : `<div class="rq">${reqHTML(r.cost)}</div>${srcLines(r.cost)}`}</li>`;
   const lessonRow = (id, r) => { const pr = TEACH[id];
     return `<li class="les"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} <em class="new">урок</em></b><small>${emoIc(r.desc, 14)}</small><div class="rq">${pr ? `<span>за урока:</span>${reqHTML(pr, 16)}` : '<span class="rqi ok">учи те без нищо в замяна</span>'}</div></div><button class="btn" data-learn="${id}" ${!pr || has(pr) ? '' : 'disabled'}>Научи</button></li>`; };
@@ -6262,7 +6900,7 @@ const CRAFT = (() => {
   // ---- the bag (E): materials, tools and what she wears, the recipes she knows ----
   function renderBag() {
     BAG.dirty = false; if (!BAG.on) return;
-    const A = ADV.S, known = Object.entries(RECIPES).filter(([id]) => KNOWN.has(id));
+    const A = ADV.S, known = Object.entries(RECIPES).filter(([id, r]) => KNOWN.has(id) && r.kind !== 'lesson');
     const want = new Set(); for (const [, r] of known) if (!owns(r)) for (const k of Object.keys(r.cost)) if (!SEEN.has(k) && !(inv[k] > 0)) want.add(k);
     const slot = (id, pic, cnt, nm, cls = '') => `<button class="sl${BAG.sel === id ? ' sel' : ''}${cls}" data-s="${id}" title="${nm}">${pic}${cnt !== '' ? `<b>${cnt}</b>` : ''}<small>${nm}</small></button>`;
     $('bagmats').innerHTML = (Object.keys(ITEMS).filter((k) => SEEN.has(k) || inv[k] > 0).map((k) => slot('i:' + k, ic(k, 30), inv[k], ITEMS[k][1], inv[k] ? '' : ' zero')).join('')
@@ -6277,7 +6915,7 @@ const CRAFT = (() => {
   }
   function renderDetail() {
     const [t, k] = (BAG.sel || '').split(':'), A = ADV.S; let pic = '', nm = '', cnt = '', tx = '', btn = '';
-    if (t === 'i' && ITEMS[k]) { const sn = SEEN.has(k) || inv[k] > 0; pic = ic(sn ? k : 'unknown', 40); nm = Cap(ITEMS[k][1]); cnt = sn ? `× ${inv[k]}` : 'още не си намирала'; tx = `${USE[k]}. Откъде: ${src(k)}.`; }
+    if (t === 'i' && ITEMS[k]) { const sn = SEEN.has(k) || inv[k] > 0; pic = ic(sn ? k : 'unknown', 40); nm = Cap(ITEMS[k][1]); cnt = sn ? `× ${inv[k]}` : 'още не си намирала'; tx = k.startsWith('f_') ? 'Мебел: сложи я от „Строй“ където искаш, в къщата или на двора. „Махни“ я връща тук. Прави се на тезгяха.' : `${USE[k]}. Откъде: ${src(k)}.`; }
     else if (t === 't' && tinfo(k)) { pic = ic(tkey(k), 40); nm = tinfo(k).name; tx = `${Cap(emoIc(tinfo(k).desc, 14))}. ${BASIC[k] ? 'Направи я сама от клонки и камъчета.' : `Направено при ${TEACHER[TOOLS[k].shop]}.`}${/axe|pick/.test(k) ? ' Не заема място в лентата: тя сама я вади, когато трябва.' : ''}`; }
     else if (t === 'w' && ADV.WEAP[k]) { const g = gearOf(k), eq = A.eq === k; pic = ic('w_' + k, 40); nm = ADV.WEAP[k].name; cnt = `T${g.t} · ${QN[g.q]}`; tx = `${Cap(ADV.WEAP[k].desc)}, сила ×${gearMul(k).toFixed(2)}. Прави се и се подсилва при ${TEACHER[WSHOP[k]]}. Има свой слот в лентата.`; btn = `<button class="btn${eq ? ' alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи в ръка'}</button>`; }
     else if (t === 'c' && CLOTHES[k]) { const on = S.wear === k; pic = ic('c_' + k, 40); nm = CLOTHES[k].name; tx = `${Cap(CLOTHES[k].desc)}. Ушито при Деси.`; btn = `<button class="btn${on ? ' alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>`; }
@@ -6314,41 +6952,133 @@ const CRAFT = (() => {
     const sh = SHOPS[shopK]; if (!sh) return;
     $('shopt').textContent = `${sh.icon} ${sh.title}`;
     if (shopK === 'train') { $('slist').innerHTML = SYS.trainRows(); SYS.bindTrain($('slist')); return; }
-    const sk = SPECK[shopK], lv = SYS.ml(sk);
-    let h = `<li class="hd">${sh.who} учи и теб: ${{ smith: '🔨 Ковачество', carp: '🪚 Дърводелство', tailor: '🧵 Шивачество' }[shopK]} ур. ${lv} · T2 от ур. 3, T3 от ур. 6, T4 от ур. 9 · по-високо ниво = по-добро качество</li>`;
-    h += '<li class="hd">Обработи суровини</li>' + REFINE[shopK].map(([out, cost], i) => {
-      const id = refId(out, i); if (!KNOWN.has(id)) return lessonRow(id, RECIPES[id]);
-      const n5 = Object.fromEntries(Object.entries(cost).map(([k, n]) => [k, n * 5]));
-      return `<li><span class="ic">${ic(out, 30)}</span><div><b>${RECIPES[id].name}</b><small>имаш ${inv[out]} ${ITEMS[out][1]}</small>${reqBox(cost)}</div><button class="btn" data-r="${i}" data-n="1" ${has(cost) ? '' : 'disabled'}>×1</button><button class="btn" data-r="${i}" data-n="5" ${has(n5) ? '' : 'disabled'}>×5</button></li>`;
-    }).join('');
-    const ws = Object.entries(ADV.WEAP).filter(([k]) => WSHOP[k] === shopK);
-    if (ws.length) h += '<li class="hd">Оръжия</li>' + ws.map(([k, w]) => {
-      const o = ADV.S.owned.includes(k), gg = gearOf(k), nt = gg.t + 1, uc = nt <= 4 ? upCost(k, nt) : null, can = uc && lv >= SPEC[nt];
-      if (!o && !KNOWN.has('w_' + k)) return lessonRow('w_' + k, RECIPES['w_' + k]);
-      if (!o) return `<li><span class="ic">${ic('w_' + k, 30)}</span><div><b>${w.name} · T1</b><small>${w.desc}</small>${reqBox(w.cost)}</div><button class="btn" data-w="${k}" ${has(w.cost) ? '' : 'disabled'}>Направи</button></li>`;
-      return `<li class="eq"><span class="ic">${ic('w_' + k, 30)}</span><div><b>${w.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(k).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small>${uc ? reqBox(uc) : ''}</div>${uc ? `<button class="btn" data-u="${k}" ${can && has(uc) ? '' : 'disabled'}>T${nt}</button>` : ''}</li>`;
-    }).join('');
-    if (shopK === 'tailor') h += '<li class="hd">Дрехи</li>' + Object.entries(CLOTHES).map(([k, c]) => { const o = S.clothes.includes(k), on = S.wear === k; if (!o && !KNOWN.has('c_' + k)) return lessonRow('c_' + k, RECIPES['c_' + k]);
-      return `<li class="${on ? 'eq' : ''}"><span class="ic">${ic('c_' + k, 30)}</span><div><b>${c.name}</b><small>${c.desc}</small>${o ? '' : reqBox(c.cost)}</div>${o ? `<button class="btn ${on ? 'alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>` : `<button class="btn" data-c="${k}" ${has(c.cost) ? '' : 'disabled'}>Уший</button>`}</li>`; }).join('');
-    const ts = Object.entries(TOOLS).filter(([, t]) => t.shop === shopK);
-    if (ts.length) h += '<li class="hd">Сечива и неща</li>' + ts.map(([k, t]) => rowT(k, t)).join('');
+    const sk = SPECK[shopK], lv = SYS.ml(sk), SPN = { smith: '🔨 Ковачество', carp: '🪚 Дърводелство', tailor: '🧵 Шивачество' }[shopK];
+    let h = `<li class="hd">${sh.who} учи, а ти работиш сама: на ${sh.who === 'Деси' ? 'нейния' : 'неговия'} ${STN.filter((q) => q.who === shopK).map((q) => STK[q.kind].name.toLowerCase()).join(' и ')} или на свой у дома. ${SPN} ур. ${lv}: по-бърза работа и по-хубаво качество.</li>`;
+    h += STN.filter((q) => q.who === shopK).map((q) => { const K = STK[q.kind], qq = S.q[q.id]; settle(q);
+      return `<li><span class="ic">${ic('b_' + q.kind, 30)}</span><div><b>${K.name}</b><small>${K.what}${qq && (qq.n || qq.done) ? ` · ${qq.done ? `готови: ${qq.done}` : `работи: ${qq.n}`}` : ''}</small></div><button class="btn" data-go="${q.id}">📍 Покажи</button></li>`; }).join('');
+    const les = Object.entries(RECIPES).filter(([id, r]) => r.by === shopK && !KNOWN.has(id) && !r.quiet);
+    h += `<li class="hd">Уроци при ${sh.who}</li>` + (les.length ? les.map(([id, r]) => lessonRow(id, r)).join('') : `<li class="hd">Научила си всичко, което ${sh.who} знае. Сега практика!</li>`);
+    const kn = Object.entries(RECIPES).filter(([id, r]) => r.by === shopK && KNOWN.has(id) && r.kind !== 'lesson');
+    if (kn.length) h += `<li class="hd">Знаеш: ${kn.map(([, r]) => r.name).join(' · ')}</li>`;
     $('slist').innerHTML = h; bindLessons();
-    const done = (icon, name, sub, xp = 6) => { SYS.mast(sk, xp); SYS.gain(3); SFX.play('learn'); toast(`${icon} ${name}`, sub); magicCircle(P.pos, 0xffd36a, 2, 1.2); ADV.checkMissions(); renderShop(); renderInv(); if (BM.on) renderBuild(); save(); };
-    $('slist').querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
-      const [out, cost] = REFINE[shopK][+b.dataset.r], n = +b.dataset.n, c = Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v * n]));
-      if (!has(c) || !KNOWN.has(refId(out, +b.dataset.r))) { SFX.play('no'); return; } pay(c); give(out, n); SYS.mast(sk, 2 * n); SFX.play('pick'); burst(P.pos.clone().add(new V3(0, 1.2, 0)), 0xffd36a, 6, { up: 1, life: 0.5 }); renderShop(); save();
-    });
-    $('slist').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { const k = b.dataset.t, t = TOOLS[k]; if (!has(t.cost) || !KNOWN.has('t_' + k) || ownedT(k)) { SFX.play('no'); return; } pay(t.cost); S.tools.push(k); done(ic('tool_' + k, 26), t.name, emoIc(t.desc, 18)); });
-    $('slist').querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { const k = b.dataset.w, w = ADV.WEAP[k]; if (!has(w.cost) || !KNOWN.has('w_' + k) || ADV.S.owned.includes(k)) { SFX.play('no'); return; } pay(w.cost); ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; done(ic('w_' + k, 26), `${w.name} · ${QN[q]}`, TOUCH ? 'натисни Удар' : 'ляв бутон: удар', 8); });
-    $('slist').querySelectorAll('[data-u]').forEach((b) => b.onclick = () => {
-      const k = b.dataset.u, w = ADV.WEAP[k], nt = gearOf(k).t + 1, uc = upCost(k, nt);
-      if (!has(uc) || SYS.ml(sk) < SPEC[nt]) { SFX.play('no'); return; }
-      pay(uc); const q = Math.max(rollQ(sk), gearOf(k).q || 0); S.gear[k] = { t: nt, q }; ADV.S.eq = k;
-      if (q >= 2) SYS.msg(`${w.icon} ${QN[q]} изработка!`, `${w.name} T${nt} · сила ×${gearMul(k).toFixed(2)}`);
-      done(ic('w_' + k, 26), `${w.name} T${nt} · ${QN[q]}`, `сила ×${gearMul(k).toFixed(2)}`, 8 * nt);
-    });
-    $('slist').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { const k = b.dataset.c, c = CLOTHES[k]; if (!has(c.cost) || !KNOWN.has('c_' + k) || S.clothes.includes(k)) { SFX.play('no'); return; } pay(c.cost); S.clothes.push(k); S.wear = k; dress(); done(ic('c_' + k, 26), c.name, c.desc); });
-    $('slist').querySelectorAll('[data-wear]').forEach((b) => b.onclick = () => { const k = b.dataset.wear; S.wear = S.wear === k ? null : k; dress(); SFX.play('pick'); renderShop(); save(); });
+    $('slist').querySelectorAll('[data-go]').forEach((b) => b.onclick = () => { const q = STN.find((x) => x.id === b.dataset.go); if (!q) return; openShop(null); GUIDE.pin = { k: q.id, name: STK[q.kind].name, x: q.x, z: q.z }; say(`Ей там е ${STK[q.kind].name.toLowerCase()}. Застани до него и натисни ${KB('F', '„Действие“')}.`, sh.who, V.find((v) => v.k === shopK)?.g.position); });
+  }
+  // ---- v22 workshops: she works the bench herself; what is refined runs on by itself, even while she is away ----
+  const STN = [];   // the village workshops; hers are the workshop pieces she built
+  const QT = { plank: 4, ingot: 6, cloth: 5, cloth2: 5 };   // seconds a piece takes on its own
+  const QREC = { saw: ['plank'], furnace: ['ingot'], loom: ['cloth', 'cloth2'] };
+  S.q = S.q || {};
+  const tMul = (k) => Math.max(0.5, 1 - 0.05 * (SYS.ml(STK[k].spec) - 1));
+  const ownStations = () => pieces.filter((p) => p.mine && STATIONS_T.includes(p.type)).map((p) => ({ kind: p.type, x: p.x, z: p.z, id: `p:${p.type}:${p.x.toFixed(2)},${p.z.toFixed(2)}`, own: true, p }));
+  const allStations = () => STN.concat(ownStations());
+  function villageStations() {   // Тошо's sawhorse, Мирко's forge and anvil stand in the lane already; Тошо gets a bench, Деси a loom
+    STN.push({ kind: 'saw', x: 1.6, z: 7.0, id: 'v:saw', who: 'carp' }, { kind: 'furnace', x: 9.0, z: 1.75, id: 'v:furnace', who: 'smith' }, { kind: 'anvil', x: 7.0, z: 2.45, id: 'v:anvil', who: 'smith' });
+    const free = (x, z) => !near(x, z, 1.5, (n) => n.solid).length && !boxesNear(x, z, 1.4).some((b) => x > b.min.x - 1.1 && x < b.max.x + 1.1 && z > b.min.z - 1.1 && z < b.max.z + 1.1)
+      && !pieces.some((q) => Math.abs(q.x - x) < 1.6 && Math.abs(q.z - z) < 1.6) && Math.abs(x - 1) > 2 && Math.abs(z - 1) > 2 && terrainH(x, z) > WATER + 0.5;
+    const spot = (x, z) => { for (let k = 0; k < 60; k++) { const a = k * 2.39, d = k * 0.25, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (free(px, pz)) return [px, pz]; } return [x, z]; };
+    const put = (kind, who, x0, z0, yaw) => { const [x, z] = spot(x0, z0), g = new THREE.Group(); buildMesh(kind, g); g.position.set(x, terrainH(x, z), z); g.rotation.y = yaw; g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(g);
+      addNode({ type: 'deco', x, z, y: terrainH(x, z), r: 0.75, solid: true }); STN.push({ kind, x, z, id: 'v:' + kind, who }); };
+    put('wb', 'carp', -1.2, 8.2, Math.PI / 2); put('loom', 'tailor', -9.0, 1.4, 0);
+  }
+  villageStations();
+  const stOf = (r) => !r ? null : r.kind === 'furn' || (r.kind === 'lesson' && r.teaches) ? 'wb' : r.kind === 'cloth' ? 'loom' : r.kind === 'weapon' ? (WSHOP[r.key] === 'smith' ? 'anvil' : 'wb')
+    : r.kind === 'tool' && !r.hand ? (TOOLS[r.key]?.shop === 'smith' ? 'anvil' : 'wb') : r.kind === 'item' ? ({ plank: 'saw', ingot: 'furnace', cloth: 'loom' })[r.key] : r.build || null;
+  function settle(st, q = S.q[st.id]) {   // what the workshop finished while she was busy or away
+    if (!q || !q.n || !q.t0) return;
+    const T = QT[q.id] * tMul(st.kind) * 1000, k = Math.min(q.n, Math.floor((Date.now() - q.t0) / T));
+    if (k > 0) { q.n -= k; q.done += k; q.t0 = q.n ? q.t0 + k * T : 0; save(); }
+  }
+  function enqueue(st, id, n) {
+    const r = RECIPES[id]; let q = S.q[st.id]; settle(st, q);
+    if (q && q.id !== id && (q.n || q.done)) { toast(`${STK[st.kind].name}: зает`, q.n ? 'първо да довърши започнатото' : 'първо вземи готовото'); SFX.play('no'); return; }
+    if (n === 'all') { n = 0; while (n < 99 && has(Object.fromEntries(Object.entries(r.cost).map(([k, v]) => [k, v * (n + 1)])))) n++; }
+    const c = Object.fromEntries(Object.entries(r.cost).map(([k, v]) => [k, v * n]));
+    if (!n || !has(c) || !KNOWN.has(id)) { SFX.play('no'); return; }
+    pay(c); if (!q || q.id !== id) q = S.q[st.id] = { id, n: 0, done: 0, t0: 0 };
+    if (!q.n) q.t0 = Date.now(); q.n += n; SFX.play('place'); SYS.mast(STK[st.kind].spec, 0.5 * n);
+    burst(new V3(st.x, terrainH(st.x, st.z) + 1.1, st.z), STK[st.kind].fx, 8, { up: 1.4, life: 0.6 }); save(); renderStation();
+  }
+  function collect(st) {
+    const q = S.q[st.id]; settle(st, q); if (!q || !q.done) return;
+    const r = RECIPES[q.id], n = q.done; give(r.key, n); SYS.mast(STK[st.kind].spec, 2 * n); SYS.gain(1); q.done = 0; if (!q.n) delete S.q[st.id];
+    SFX.play('pick'); toast(`${ic(r.key, 26)} +${n} ${ITEMS[r.key][1]}`, `от ${STK[st.kind].name.toLowerCase()}`); burst(P.pos.clone().add(new V3(0, 1.3, 0)), 0xffd36a, 8, { up: 1.2, life: 0.6 });
+    ADV.checkMissions(); save(); renderStation();
+  }
+  function stationGone(p) {   // she took down a workshop of hers: what was in it comes back
+    const id = `p:${p.type}:${p.x.toFixed(2)},${p.z.toFixed(2)}`, q = S.q[id]; if (!q) return;
+    settle({ kind: p.type, id }, q); const r = RECIPES[q.id]; if (q.done) give(r.key, q.done); for (const [k, v] of Object.entries(r.cost)) give(k, v * q.n); delete S.q[id]; save();
+  }
+  const WK = { cur: null, fxT: 0 };
+  const workT = (k, r, up) => Math.round((r.kind === 'furn' ? 4 : r.kind === 'weapon' || up ? 5 : 3.5) * tMul(k) * 10) / 10;
+  let STC = null;   // the workshop whose window is open
+  function openStation(st) { STC = st; shopK = 'st'; $('shop').classList.add('on'); closeOthers('shop'); SFX.play('ui'); renderStation(); }
+  function renderStation() {
+    const st = STC; if (!st || shopK !== 'st') return; const K = STK[st.kind], lv = SYS.ml(K.spec);
+    $('shopt').textContent = `${K.icon} ${K.name}${st.own ? ' (твой)' : ` на ${SHOPS[st.who].who}`}`;
+    let h = `<li class="hd">${({ carp: '🪚 Дърводелство', smith: '🔨 Ковачество', tailor: '🧵 Шивачество' })[K.spec]} ур. ${lv} · колкото повече работиш, толкова по-бързо и по-хубаво</li>`;
+    const qr = QREC[st.kind] || [];
+    if (qr.length) {
+      const q = S.q[st.id]; settle(st, q);
+      if (q && (q.n || q.done)) { const r = RECIPES[q.id], T = QT[q.id] * tMul(st.kind), left = q.n ? Math.max(0, Math.ceil(T - (Date.now() - q.t0) / 1000)) : 0;
+        h += `<li class="${q.done ? 'eq' : ''}"><span class="ic">${ic(r.key, 30)}</span><div><b>${q.done ? `Готови: ${q.done} ${ITEMS[r.key][1]}` : 'Работи…'}</b><small id="stq">${q.n ? `още ${q.n} · следващата след ${left} с` : 'всичко е готово'}</small></div>${q.done ? '<button class="btn" data-take="1">Вземи</button>' : ''}</li>`; }
+      STC.sig = q ? `${q.n}|${q.done}` : '';
+      h += `<li class="hd">Сложи да работи само (докато вършиш друго)</li>` + qr.map((id) => { const r = RECIPES[id];
+        if (!KNOWN.has(id)) return `<li class="lock"><span class="ic">${ic('unknown', 30)}</span><div><b>${r.name}</b><small>научи при ${TEACHER[r.by]}</small></div></li>`;
+        return `<li><span class="ic">${ic(r.key, 30)}</span><div><b>${r.name}</b><small>${Math.round(QT[id] * tMul(st.kind))} с всяко</small>${reqBox(r.cost)}</div><button class="btn" data-q="${id}" data-n="1" ${has(r.cost) ? '' : 'disabled'}>+1</button><button class="btn" data-q="${id}" data-n="5">+5</button><button class="btn" data-q="${id}" data-n="all">Всичко</button></li>`; }).join('');
+    }
+    const cr = Object.entries(RECIPES).filter(([, r]) => stOf(r) === st.kind && r.kind !== 'item' && r.kind !== 'lesson');
+    if (cr.length) h += `<li class="hd">Изработи сама</li>` + cr.map(([id, r]) => {
+      if (!KNOWN.has(id)) return `<li class="lock"><span class="ic">${ic('unknown', 30)}</span><div><b>${r.name}</b><small>научи при ${TEACHER[r.by]}</small></div></li>`;
+      if (r.kind === 'weapon' && ADV.S.owned.includes(r.key)) { const gg = gearOf(r.key), nt = gg.t + 1, uc = nt <= 4 ? upCost(r.key, nt) : null, can = uc && lv >= SPEC[nt];
+        return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(r.key).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small>${uc ? reqBox(uc) : ''}</div>${uc ? `<button class="btn" data-up="${id}" ${can && has(uc) ? '' : 'disabled'}>T${nt} · ${workT(st.kind, r, true)} с</button>` : ''}</li>`; }
+      if (owns(r)) return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>имаш го</small></div></li>`;
+      return `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${emoIc(r.desc, 14)}${r.kind === 'furn' ? ` · имаш ${inv['f_' + r.key]}` : ''}</small>${reqBox(r.cost)}</div><button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>Изработи · ${workT(st.kind, r)} с</button></li>`;
+    }).join('');
+    $('slist').innerHTML = h;
+    $('slist').querySelectorAll('[data-q]').forEach((b) => b.onclick = () => enqueue(st, b.dataset.q, b.dataset.n === 'all' ? 'all' : +b.dataset.n));
+    $('slist').querySelectorAll('[data-take]').forEach((b) => b.onclick = () => collect(st));
+    $('slist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => startWork(st, b.dataset.mk, false));
+    $('slist').querySelectorAll('[data-up]').forEach((b) => b.onclick = () => startWork(st, b.dataset.up, true));
+  }
+  function startWork(st, id, up) {   // she stands at the workshop and makes it with her own hands
+    const r = RECIPES[id], K = STK[st.kind]; if (!r || !KNOWN.has(id) || P.act || WK.cur) { SFX.play('no'); return; }
+    let cost = r.cost;
+    if (up) { const nt = gearOf(r.key).t + 1; if (nt > 4 || SYS.ml(K.spec) < SPEC[nt]) { SFX.play('no'); return; } cost = upCost(r.key, nt); }
+    else if (owns(r)) { SFX.play('no'); return; }
+    if (!has(cost)) { SFX.play('no'); return; }
+    pay(cost); openShop(null);
+    const T = workT(st.kind, r, up); P.yaw = faceTo(st.x, st.z);
+    startAct(K.anim, T, { loop: true, speed: K.speed, end: () => finishWork() }); P.act.work = true;
+    WK.cur = { st, id, up, cost, T, t: 0 }; const bar = $('workbar'); if (bar) { bar.classList.add('on'); bar.querySelector('span').textContent = `${K.icon} ${r.name}…`; }
+  }
+  function finishWork() {
+    const w = WK.cur; if (!w) return; WK.cur = null; $('workbar')?.classList.remove('on');
+    const r = RECIPES[w.id], K = STK[w.st.kind], sk = K.spec, k = r.key; let name = r.name, sub = emoIc(r.desc, 18);
+    if (w.up) { const w0 = ADV.WEAP[k], nt = gearOf(k).t + 1, q = Math.max(rollQ(sk), gearOf(k).q || 0); S.gear[k] = { t: nt, q }; ADV.S.eq = k; name = `${w0.name} T${nt} · ${QN[q]}`; sub = `сила ×${gearMul(k).toFixed(2)}`; if (q >= 2) SYS.msg(`${w0.icon} ${QN[q]} изработка!`, `${w0.name} T${nt}`); }
+    else if (r.kind === 'furn') { give('f_' + k, 1); sub = `в раницата е: сложи го от „Строй“ (имаш ${inv['f_' + k]})`; }
+    else if (r.kind === 'tool') S.tools.push(k);
+    else if (r.kind === 'weapon') { ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; name = `${r.name} · ${QN[q]}`; hbTick(); }
+    else if (r.kind === 'cloth') { S.clothes.push(k); S.wear = k; dress(); }
+    SYS.mast(sk, w.up ? 8 : 6); SYS.gain(3); SFX.play('learn'); magicCircle(P.pos, 0xffd36a, 2, 1.2);
+    burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.2, w.st.z), [0xffd36a, 0xffffff], 14, { up: 2, life: 0.8 });
+    toast(`${ic(r.icon, 26)} ${name}`, sub); ADV.checkMissions(); renderInv(); renderQuest(); if (BM.on) renderBuild(); save();
+  }
+  function tickStations(dt) {
+    if (WK.cur) {
+      const w = WK.cur;
+      if (!P.act || !P.act.work) { for (const [k, n] of Object.entries(w.cost)) give(k, n); WK.cur = null; $('workbar')?.classList.remove('on'); toast('Работата спря', 'материалите са в раницата'); return; }
+      w.t += dt; const bar = $('workbar'); if (bar) bar.querySelector('i').style.width = `${Math.min(100, w.t / w.T * 100)}%`;
+      if ((WK.fxT -= dt) <= 0) { WK.fxT = 0.5; burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.0, w.st.z), STK[w.st.kind].fx, 5, { up: 1.3, life: 0.5, size: 0.3 }); SFX.play(w.st.kind === 'anvil' ? 'hit' : 'chop'); }
+    }
+    if ((WK.qT = (WK.qT || 0) - dt) <= 0) { WK.qT = 0.9;   // a working workshop puffs: sawdust, sparks, fluff
+      for (const st of allStations()) { const q = S.q[st.id]; if (!q || !q.n || Math.hypot(st.x - P.pos.x, st.z - P.pos.z) > 40) continue; settle(st, q); burst(new V3(st.x, terrainH(st.x, st.z) + 1.0, st.z), STK[st.kind].fx, 4, { up: 1.2, life: 0.6, size: 0.3 }); }
+      if (shopK === 'st' && STC) { const q = S.q[STC.id]; settle(STC, q); const sig = q ? `${q.n}|${q.done}` : '';
+        if (sig !== STC.sig) renderStation(); else if (q && q.n && $('stq')) $('stq').textContent = `още ${q.n} · следващата след ${Math.max(0, Math.ceil(QT[q.id] * tMul(STC.kind) - (Date.now() - q.t0) / 1000))} с`; }
+    }
+  }
+  function considerStations(add) {
+    for (const st of allStations()) { const K = STK[st.kind], q = S.q[st.id], extra = q && q.done ? ` · готови ${q.done}` : q && q.n ? ' · работи' : '';
+      add(st, st.x, st.z, 2.1, `${K.icon} ${K.name}${extra}`, () => openStation(st)); }
   }
   function openShop(k) {
     const on = !!k; shopK = k; $('shop').classList.toggle('on', on);
@@ -6364,11 +7094,11 @@ const CRAFT = (() => {
   }
   function tick() { if (glowL) { glowL.intensity = S.wear === 'glow' ? W.night * 14 : 0; glowL.position.set(P.pos.x, P.pos.y + 1.4, P.pos.z); } }
   return {
-    SHOPS, TOOLS, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); tick(); if (BAG.on && BAG.dirty) renderBag(); }, consider, openShop, dress, has: ownedT,
+    SHOPS, TOOLS, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); LIFE.tick(dt); tick(); tickStations(dt); if (BAG.on && BAG.dirty) renderBag(); }, STK, STN, allStations, openStation, stationGone, enqueue, collect, startWork, WK, settle, stOf, consider, openShop, dress, has: ownedT,
     RECIPES, TEACH, BASIC, axe, pick, migrate, testAll, openInv, renderBag, make, learnRecipe, src,
-    locked: (type) => UNLOCK[type] && !ownedT(UNLOCK[type]),
+    locked: (type) => STATIONS_T.includes(type) ? !KNOWN.has('s_' + type) : isFurn(type) ? !KNOWN.has('f_' + type) && !(inv['f_' + type] > 0) : type === 'chimney' ? !KNOWN.has('fl_market') : false,
     walkMul: () => S.wear === 'forest' ? 1.15 : 1, swimMul: () => S.wear === 'sea' ? 1.6 : 1, rideMul: () => ownedT('saddle') ? 1.25 : 1, regen: () => S.wear === 'warm' ? 3 : 6,
-    shopOpen: () => !!shopK,
+    shopOpen: () => !!shopK, stationOpen: () => shopK === 'st',
   };
 })();
 
@@ -6618,7 +7348,7 @@ function cutaway(dt = 0.016) {
   for (const h of houses) {
     const inside = h.cells.has(`${ci},${cj}`) && P.pos.y < h.base + 2.4;
     const hides = !inside && CAM.mode !== 'first' && segHitsBox(cam, head, h.box);
-    const want = (inside && CAM.mode !== 'first') || hides;
+    const want = hides && !inside;   // v22: inside, the house stays whole (roof and walls); the camera comes in with her instead
     h.cut = want ? 0.3 : Math.max(0, h.cut - dt);   // a little hysteresis so it does not flicker
     const dress = inside || want || Math.hypot(cam.x - h.c.x, cam.z - h.c.z) < (h.dressed ? 11 : 9);   // boards and curtains cost a draw call each and the glass is opaque: only when she can see in
     if (dress !== h.dressed) { h.dressed = dress; for (const w of h.walls) for (const ch of w.g.children) if (ch.userData.dress) ch.visible = dress; }
@@ -6685,9 +7415,9 @@ function frame(dt, draw = true) {
   for (let i = 0; i < n; i++) { clock += sdt; guard('update', update, sdt); }
   guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);
   try {
-  mixer.update(dt); PK.afterMixer();
+  HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
-  player.position.copy(P.pos); player.rotation.y = P.yaw; if (P.ride) player.position.y += PETS.saddle();
+  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; if (P.ride) player.position.y += PETS.saddle();
   {   // the rider leans with her animal; swimming she rolls with each stroke, noses down to dive and bobs; running she leans in and banks
     const m = P.ride ? PETS.rideFx() : null, turn = angDiff(P.yaw, P.lastYaw ?? P.yaw) / Math.max(dt, 1e-3); P.lastYaw = P.yaw;
     const wantX = m ? 0.18 + (m.gal || 0) * 0.22 + (m.ridePitch || 0) * 0.8 : 0, wantZ = m ? clamp(-turn * 0.08, -0.3, 0.3) : 0;
@@ -6724,6 +7454,8 @@ function frame(dt, draw = true) {
   { const f = TOUCH && !P.air && !PK.on() && Math.hypot(P.vel.x, P.vel.z) > 5; if (document.body.classList.contains('fast') !== f) document.body.classList.toggle('fast', f); }   // the slide button shows on the run
   { const sw = TOUCH && P.swim; if (document.body.classList.contains('swim') !== sw) { document.body.classList.toggle('swim', sw); const b = document.querySelector('.tb.sld'); if (b) b.textContent = sw ? 'Гмурни' : 'Плъзни'; } }   // in the water the slide button dives
   scene.updateMatrixWorld();
+  if (P.act?.bow && P.act.aim) HANDS.B.aim.copy(P.act.aim()).sub(P.pos).setY(P.act.aim().y - P.pos.y - 1.4);   // where the arrow should go, from her chest
+  guard('hands', () => HANDS.apply(dt, ADV.handsWant(), ADV.held()));
   updateHair(dt);
   updateGhost(); updateSites(dt); updateAim(dt);
   if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
@@ -6755,16 +7487,19 @@ function frame(dt, draw = true) {
     const hk = Math.round(P.pos.x / CELL) + ',' + Math.round(P.pos.z / CELL); let inH = null;
     for (const h of houses) if (h.cells.has(hk) && P.pos.y < h.base + 2.4) inH = h;   // decided before the sweep: only the house she stands in lets the lens through
     for (const p of pieces) {   // indoors the camera slides in front of walls instead of going through them
-      if (!p.boxes.length || (p.house && p.house === inH) || Math.abs(p.x - camTarget.x) > dist + 2 || Math.abs(p.z - camTarget.z) > dist + 2) continue;
+      if (!p.boxes.length || Math.abs(p.x - camTarget.x) > dist + 2 || Math.abs(p.z - camTarget.z) > dist + 2) continue;
       for (const b of p.boxes) hit(b);
     }
     for (const b of ruinBoxes(camTarget.x, camTarget.z, dist + 1)) hit(b);
     for (const st of SITES) {   // her blueprint houses: walls and roof, open while she is inside
-      if (!st.boxes || st.inside || Math.abs(st.x - camTarget.x) > dist + 6 || Math.abs(st.z - camTarget.z) > dist + 6) continue;
+      if (!st.boxes || Math.abs(st.x - camTarget.x) > dist + 6 || Math.abs(st.z - camTarget.z) > dist + 6) continue;
       for (const b of st.boxes) hit(b); if (st.roofBox) hit(st.roofBox);
     }
+    const roomIn = inH || SITE.room;   // indoors: a short arm under the ceiling, the room around her, never above the roof
+    if (roomIn) dist = Math.min(dist, 2.9);
     camArm = dist < camArm ? dist : camArm + (dist - camArm) * (1 - Math.exp(-5 * dt));   // snap in at once, ease back out
     camera.position.copy(camTarget).addScaledVector(dir, camArm); camNear = camArm;
+    if (roomIn) { const ceil = (inH ? inH.base : SITE.room.y) + 2.45; if (camera.position.y > ceil) camera.position.y = ceil; }
     const th = terrainH(camera.position.x, camera.position.z);
     if (P.subm && th + 0.5 < WATER - 0.35) camera.position.y = clamp(camera.position.y, th + 0.5, WATER - 0.35);   // stay under, never on the waterline
     else { const gy = Math.max(th, WATER) + 0.5; if (camera.position.y < gy) camera.position.y = gy; }
@@ -6820,7 +7555,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
+window.__cz = { scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },

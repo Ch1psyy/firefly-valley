@@ -144,6 +144,8 @@ body:not(.touch).building #hint{bottom:78px}
 #drillhud{position:fixed;left:50%;top:5%;transform:translateX(-50%);padding:6px 16px;background:rgba(8,18,40,.88);border:1.5px solid #5fd4ff;border-radius:20px;color:#e6f7ff;font-size:18px;display:none;z-index:5;pointer-events:none}#drillhud.on{display:block}
 #plist li.tip{background:rgba(255,255,255,.04)}#pets{max-height:84vh}.ren{background:none;border:0;cursor:pointer;font-size:12px;padding:0 2px}
 #slist li .btn+.btn{margin-left:4px}
+#slist li.lock{opacity:.55}
+#workbar{position:fixed;left:50%;top:30%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:5px;z-index:30;pointer-events:none;font:800 14px Nunito,sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}#workbar.on{display:flex}#workbar b{display:block;width:180px;height:10px;border-radius:6px;background:rgba(30,26,40,.6);overflow:hidden;box-shadow:0 0 0 2px rgba(255,255,255,.7)}#workbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd36a,#ff9a5c);border-radius:6px}
 
 #hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px rgba(255,40,90,.6);opacity:0;z-index:4}
 #uw{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .18s;overflow:hidden;background:radial-gradient(ellipse at 50% 12%,rgba(150,240,255,.14),rgba(4,58,98,.45) 92%)}
@@ -293,7 +295,7 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <div id="pets" class="panel dlg"><h2>Приятели</h2><p class="sub">Всяко диво същество има свой нрав. Спечели доверието му и то ще те следва.</p><ul id="plist"></ul><button class="btn alt x" id="petclose">✕</button></div>
 <div id="arms" class="panel dlg"><h2>Оръжия</h2><p class="sub">Сенките излизат нощем и живеят в Сенчестите хълмове. Победената сянка оставя 🔮.</p><ul id="alist"></ul><button class="btn alt x" id="armclose">✕</button></div>
 <div id="status" class="panel dlg"><h2>📊 Статус</h2><div id="stbody"></div><button class="btn alt x" id="stclose">✕</button></div>
-<div id="sysmsg"></div><div id="drillhud"></div>
+<div id="workbar"><span></span><b><i></i></b></div><div id="sysmsg"></div><div id="drillhud"></div>
 <div id="shop" class="panel dlg"><h2 id="shopt"></h2><ul id="slist"></ul><button class="btn alt x" id="shopclose">✕</button></div>
 <div id="bag" class="panel dlg" role="dialog" aria-label="Раница"><div class="baghd"><h2>Раница</h2><button class="btn alt" id="bagclose">✕</button></div>
 <div class="bagcols"><div class="bagL"><h3>Материали</h3><div id="bagmats" class="slots"></div><h3>Сечива и екипировка</h3><div id="bageq" class="slots"></div></div>
@@ -333,7 +335,7 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
 <script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"9e44692a50","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
-<script type="module" src="game.js?v=1797368257"></script>
+<script type="module" src="game.js?v=1797375483"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
