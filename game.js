@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797360302';
+import { icon } from './icons.js?v=1797360612';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -183,7 +183,7 @@ function applyLook() {
   { const e = Math.PI * renderer.toneMappingExposure, T = ART.TUT;   // the grass tutorial's two flat colours: lit = full sun + sky, shadow = cool blue
     ART.GR.uLitK.value.set((sunL.color.r * sunL.intensity + hemi.color.r * hemi.intensity) / T.NOON[0], (sunL.color.g * sunL.intensity + hemi.color.g * hemi.intensity) / T.NOON[1], (sunL.color.b * sunL.intensity + hemi.color.b * hemi.intensity) / T.NOON[2]).multiplyScalar(1 / e);   // noon is white: mornings and evenings tint it
     const lo = 1 - sstep(0.12, 0.45, sd.y);   // shade is the same grass, darker and a little cooler, lit only by the sky; at a low sun the sky is dimmer
-    ART.GR.uShdK.value.set(lerp(T.shade[0], 0.44, lo), lerp(T.shade[1], 0.5, lo), lerp(T.shade[2], 0.66, lo)).multiplyScalar(T.K * hemi.intensity / 1.12 / renderer.toneMappingExposure);
+    ART.GR.uShdK.value.set(lerp(T.shade[0], 0.5, lo), lerp(T.shade[1], 0.52, lo), lerp(T.shade[2], 0.6, lo)).multiplyScalar(T.K * hemi.intensity / 1.12 / renderer.toneMappingExposure);
     ART.GR.uDay.value = 1 - W.night; }
   W.lightDir = sd.y > -0.05 ? sd : sd.clone().negate();   // the moon lights the night from the other side
   BACK.look();
