@@ -94,7 +94,7 @@ body.touch #say{bottom:auto;top:110px}
 #title{padding-right:30px}body.touch #title{padding-right:30px}
 body.building #keys,body.building #quest{display:none}
 .tb.bt{display:none}
-.tb.sld{display:none;right:112px;bottom:104px;background:rgba(80,170,255,.85)}body.touch.fast .tb.sld{display:flex}body.touch.fast .tb[data-k=KeyB]{display:none}
+.tb.sld{display:none;right:112px;bottom:104px;background:rgba(80,170,255,.85)}body.touch.fast .tb.sld{display:flex}body.touch.fast .tb[data-k=KeyB]{display:none}body.touch.swim .tb.sld{display:flex}body.touch.swim .tb[data-k=KeyB]{display:none}
 #spd{position:fixed;inset:-5%;pointer-events:none;opacity:0;z-index:3;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,0) 0deg 5deg,rgba(255,255,255,.35) 5deg 5.5deg);-webkit-mask-image:radial-gradient(circle at 50% 50%,transparent 36%,#000 78%);mask-image:radial-gradient(circle at 50% 50%,transparent 36%,#000 78%)}
 body.touch #build{top:auto;bottom:calc(6px + env(safe-area-inset-bottom,0px));left:6px;right:6px;transform:none;max-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 body.touch #build button{flex:0 0 auto;min-height:48px;padding:3px 10px}
@@ -146,6 +146,10 @@ body:not(.touch).building #hint{bottom:78px}
 #slist li .btn+.btn{margin-left:4px}
 
 #hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px rgba(255,40,90,.6);opacity:0;z-index:4}
+#uw{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .18s;overflow:hidden;background:radial-gradient(ellipse at 50% 12%,rgba(150,240,255,.14),rgba(4,58,98,.45) 92%)}
+#uw::before{content:'';position:absolute;top:0;bottom:0;left:-200px;right:-200px;background:repeating-linear-gradient(105deg,transparent 0 70px,rgba(210,250,255,.09) 70px 96px,transparent 96px 170px);-webkit-mask-image:linear-gradient(#000,transparent 70%);mask-image:linear-gradient(#000,transparent 70%);animation:uwr 7s linear infinite paused}
+body.uw #uw{opacity:1}body.uw #uw::before{animation-play-state:running}
+@keyframes uwr{to{transform:translateX(176px)}}
 #hurt.on{animation:hurt .6s ease-out}@keyframes hurt{from{opacity:1}to{opacity:0}}
 body.inzone #stage{filter:saturate(.8) hue-rotate(-8deg)}
 .tb.wp{right:196px;bottom:112px;background:rgba(122,60,255,.75)}body.touch.building .tb.wp{display:none!important}
@@ -326,7 +330,7 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
-<script type="module" src="game.js?v=1797237558"></script>
+<script type="module" src="game.js?v=1797352981"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
