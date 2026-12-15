@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797354125';
+import { icon } from './icons.js?v=1797354854';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -178,7 +178,7 @@ function applyLook() {
   W.night = 1 - sstep(-0.12, 0.12, sd.y);
   skyU.night.value = W.night;
   ART.GR.uSunRad.value.set(sunL.color.r, sunL.color.g, sunL.color.b).multiplyScalar(sunL.intensity / Math.PI);   // what full sun gives
-  ART.GR.uShade.value.set(lerp(0.42, 1, W.night), lerp(0.68, 1, W.night), lerp(0.92, 1, W.night));            // teal shade by day; nights stay as they are
+  ART.GR.uShade.value.set(lerp(0.34, 1, W.night), lerp(0.7, 1, W.night), lerp(1.55, 1, W.night));             // the flat shadow's cool blue-teal by day; nights stay as they are
   W.lightDir = sd.y > -0.05 ? sd : sd.clone().negate();   // the moon lights the night from the other side
   BACK.look();
 }
@@ -289,11 +289,14 @@ const ART = (() => {
       float t = texture2D(uPatch, wq * 0.035).r;   // one tile = 28 m
       vec3 k = t < 0.5 ? mix(${kOf(PAL.dark, PAL.mid)}, vec3(1.0), t * 2.0) : mix(vec3(1.0), ${kOf(PAL.light, PAL.mid)}, t * 2.0 - 1.0);
       return mix(vec3(1.0), k, meadowW(vc));
-    }`;
-  const SHADE = `{ const vec3 LW = vec3(0.2126, 0.7152, 0.0722);   // flat shade: whatever the sun does not reach turns cool teal
-      float lit = clamp(dot(reflectedLight.directDiffuse, LW) / max(dot(diffuseColor.rgb * uSunRad, LW), 1e-4), 0.0, 1.0);
-      vec3 k = mix(uShade, vec3(1.0), smoothstep(0.4, 0.92, lit));
-      reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; }
+    }
+    vec3 pathTone(vec2 wq) { return mix(${v3(new THREE.Color(PAL.pathD))}, ${v3(new THREE.Color(PAL.pathL))}, texture2D(uPatch, wq * 0.035).r); }   // step 3: the path mix runs off the same patch image`;
+  const SHADE = `{ const vec3 LW = vec3(0.2126, 0.7152, 0.0722);   // step 6 of the tutorial: flat shadows. Lit stays lit (sun colour and all), the rest is one flat cool shade
+      vec2 cq = vCWP.xz; float cl = cn(cq * 0.03 + uT * vec2(0.018, 0.011)) * 0.65 + cn(cq * 0.075 + uT * vec2(0.03, 0.012)) * 0.35;
+      float cf = 1.0 - smoothstep(0.5, 0.64, cl) * uK;   // the drifting cloud shade is taken out before the ramp, so clouds never flip the grass into shadow
+      float lit = clamp(dot(reflectedLight.directDiffuse, LW) / max(dot(diffuseColor.rgb * uSunRad, LW) * cf, 1e-4), 0.0, 1.0);
+      float f = smoothstep(0.37, 0.43, lit);   // a constant ramp: in the sun or in a shadow, nothing between
+      reflectedLight.directDiffuse *= f; reflectedLight.indirectDiffuse *= mix(uShade, vec3(1.0), f); }
     #include <aomap_fragment>`;
   // wind: the leaves move a little, more at the top
   const windy = (m, amp) => { const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -456,12 +459,11 @@ const ART = (() => {
         float land = smoothstep(0.4, 1.4, vCWP.y);
         diffuseColor.rgb *= meadowTone(wq, vColor);              // flat painted patches
         float gp = meadowW(vColor) * smoothstep(0.9, 1.6, vCWP.y) * (1.0 - smoothstep(0.12, 0.3, pm)) * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(wq - uGF.xy)));
-        diffuseColor.rgb *= mix(vec3(1.0), mix(${kOf(PAL.root, PAL.mid)}, vec3(1.0), 0.5), gp);   // under the grass the ground is the shade between the blades
+        diffuseColor.rgb *= mix(vec3(1.0), mix(${kOf(PAL.root, PAL.mid)}, vec3(1.0), 0.3), gp);   // step 7: down between the leaves the ground is the dark root colour
         diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land);     // a hint of brush left
         float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55) * land;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.78, 0.7), smoothstep(0.12, 0.3, pm) * (1.0 - e) * 0.7 * land);
-        vec3 dc = texture2D(uDirt, wq * 0.2).rgb;
-        dc = mix(${v3(new THREE.Color(PAL.pathD))}, ${v3(new THREE.Color(PAL.pathL))}, smoothstep(0.17, 0.235, dot(dc, vec3(0.2126, 0.7152, 0.0722))));   // pink-tan path
+        vec3 dc = pathTone(wq);   // pink-tan path in the patch's flat tones
         diffuseColor.rgb = mix(diffuseColor.rgb, dc, e); }`)
       .replace('#include <aomap_fragment>', SHADE)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -874,11 +876,13 @@ function tuftRing(force) {
   tuftN.needsUpdate = true; tuftF.needsUpdate = true;
 }
 
-// ---- the meadow from the grass tutorial: a dense field of curved blade clumps, built on the GPU around her ----
-// Every clump sits on the terrain (same triangles as the ground), takes the ground's colour and the ground's normal,
-// so the grass and the ground read as one painted surface; lit tips, teal shade, gusts, and it parts around her.
+// ---- the meadow from the grass tutorial, followed step by step (her technique, our own art) ----
+//  1 a sprig of three curved leaves, scattered with a random turn, a tilt of up to 0.28 rad and a scale of 0..1.18
+//  2 on the ground mesh itself   3 one colour for ground and grass: the two-tone patch mix, the path mix; leaves at the path edge go beige
+//  4 the ground's normal on every leaf   5 no cast shadows, back faces culled   6 flat shadows (ART.SHADE)
+//  7 depth: a dark root band low over the ground   8 small flowers scattered the same way
 const GF = (() => {
-  const S = WEAK ? 0.56 : TOUCH ? 0.42 : 0.36, R = TOUCH ? 16.5 : 26, N = Math.ceil((2 * R) / S) + 2, MS = 128, MR = 0.5;   // clump spacing, radius, grid size; mask texels, m per texel
+  const S = WEAK ? 0.42 : TOUCH ? 0.3 : 0.26, R = TOUCH ? 16.5 : 26, N = Math.ceil((2 * R) / S) + 2, SF = 0.9, NF2 = Math.ceil((2 * R) / SF) + 2, MS = 128, MR = 0.5;
   // height + ground normal per height-grid point, exactly as buildChunk lights the ground
   const hn = new Float32Array(G1 * G1 * 4), HGc = (ix, iz) => HG[clamp(ix, 0, SEG) + clamp(iz, 0, SEG) * G1];
   for (let iz = 0; iz < G1; iz++) for (let ix = 0; ix < G1; ix++) {
@@ -888,66 +892,97 @@ const GF = (() => {
   const HNT = new THREE.DataTexture(hn, G1, G1, THREE.RGBAFormat, THREE.FloatType); HNT.minFilter = HNT.magFilter = THREE.NearestFilter; HNT.needsUpdate = true;
   const cgd = new Uint8Array(G1 * G1 * 4), CGT = new THREE.DataTexture(cgd, G1, G1); CGT.minFilter = CGT.magFilter = THREE.NearestFilter;
   const md = new Uint8Array(MS * MS).fill(255), GMT = new THREE.DataTexture(md, MS, MS, THREE.RedFormat); GMT.minFilter = GMT.magFilter = THREE.LinearFilter; GMT.needsUpdate = true;
-  // one clump: five curved blades leaning out from the root, three segments and a point each
+  // step 1: the sprig. Each leaf has a narrow foot, is widest a third of the way up and ends in a point, bent outward in an arc;
+  // its front face is the upper side, so culling the backs (step 5) keeps the leaves that lean away from the eye
   const pos = [], gb = [], idx = [], r = mulberry(9090);
-  for (let k = 0; k < 5; k++) {
-    const a = k * 1.2566 + (r() - 0.5) * 0.8, dx = Math.cos(a), dz = Math.sin(a), lean = 0.2 + r() * 0.4, hgt = 0.3 + r() * 0.22, w = 0.1 + r() * 0.05, o0 = 0.02 + r() * 0.05, b = pos.length / 3;
-    const at = (t) => { const out = o0 + lean * hgt * Math.pow(t, 1.7); return [dx * out, hgt * t * (1 - 0.18 * lean * t), dz * out]; };
-    for (const t of [0, 0.38, 0.72]) { const c = at(t), hw = w * (1 - t * 0.7) / 2; pos.push(c[0] - dz * hw, c[1], c[2] + dx * hw, c[0] + dz * hw, c[1], c[2] - dx * hw); gb.push(k, t, k, t); }
-    const c = at(1); pos.push(c[0], c[1], c[2]); gb.push(k, 1);
-    idx.push(b, b + 1, b + 3, b, b + 3, b + 2, b + 2, b + 3, b + 5, b + 2, b + 5, b + 4, b + 4, b + 5, b + 6);
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.094 + (r() - 0.5) * 0.9, dx = Math.cos(a), dz = Math.sin(a), lean = k === 0 ? 0.1 + r() * 0.15 : 0.32 + r() * 0.36, hgt = 0.55 + r() * 0.25, w = 0.085 + r() * 0.035, b = pos.length / 3;
+    const at = (t) => { const out = 0.015 + lean * hgt * Math.pow(t, 1.8); return [dx * out, hgt * t * (1 - 0.22 * lean * t), dz * out]; };
+    [0, 0.33, 0.66].forEach((t, s) => { const c = at(t), hw = w * [0.45, 1, 0.72][s] / 2; pos.push(c[0] - dz * hw, c[1], c[2] + dx * hw, c[0] + dz * hw, c[1], c[2] - dx * hw); gb.push(t, 0, t, 0); });
+    pos.push(...at(1)); gb.push(1, 0);
+    for (let s = 0; s < 2; s++) { const L = b + 2 * s; idx.push(L, L + 2, L + 1, L + 1, L + 2, L + 3); }
+    idx.push(b + 4, b + 6, b + 5);
   }
   const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('gb', new THREE.Float32BufferAttribute(gb, 2)); geo.setIndex(idx); geo.instanceCount = N * N;
-  const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGW: { value: new THREE.Vector4(0, 0, S, N) }, uGF: ART.GR.uGF, uGM0: { value: new V3(0, 0, MS * MR) } };
-  const VAR = 'varying vec3 vGC; varying float vH; varying vec4 vFl;';
-  const mat = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side: THREE.DoubleSide })), ob = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U); sh.uniforms.uPath.value = ART.pathTex();
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      uniform float uT; uniform sampler2D uHN, uGC, uGM, uPath; uniform vec4 uGW; uniform vec3 uGM0; attribute vec2 gb;
+  // step 8: a simple flower: a thin bent stem, five petals, a small heart
+  const fpos = [], fgb = [], fidx = [], SH = 0.5;
+  for (let s = 0; s <= 2; s++) { const t = s / 2, x = 0.04 * t * t, hw = 0.009 * (1 - 0.4 * t); fpos.push(x - hw, SH * t, 0, x + hw, SH * t, 0); fgb.push(t, 0, t, 0); }
+  fidx.push(0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5);
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566, b = fpos.length / 3, p = (ang, rr, up) => [0.04 + Math.cos(ang) * rr, SH + up, Math.sin(ang) * rr];
+    fpos.push(...p(0, 0, 0.01), ...p(a - 0.42, 0.06, 0.02), ...p(a + 0.42, 0.06, 0.02)); fgb.push(1, 1, 1, 1, 1, 1); fidx.push(b, b + 1, b + 2); }
+  { const b = fpos.length / 3; for (let k = 0; k < 3; k++) { const a = k * 2.094; fpos.push(0.04 + Math.cos(a) * 0.02, SH + 0.022, Math.sin(a) * 0.02); fgb.push(1, 2); } fidx.push(b, b + 1, b + 2); }
+  const fgeo = new THREE.InstancedBufferGeometry(); fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3)); fgeo.setAttribute('gb', new THREE.Float32BufferAttribute(fgb, 2)); fgeo.setIndex(fidx); fgeo.instanceCount = NF2 * NF2;
+  const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGW: { value: new THREE.Vector4(0, 0, S, N) }, uFW: { value: new THREE.Vector4(0, 0, SF, NF2) }, uGF: ART.GR.uGF, uGM0: { value: new V3(0, 0, MS * MR) } };
+  const VAR = 'varying vec3 vGC; varying float vHa, vFd;';
+  const HEAD = `uniform float uT; uniform sampler2D uHN, uGC, uGM, uPath; uniform vec4 uGW, uFW; uniform vec3 uGM0; attribute vec2 gb;
       ${ART.MEADOW}
       ${VAR}
       vec4 hash4(ivec2 c) { uvec2 v = uvec2(c + 65536); uvec4 q = uvec4(v.x, v.y, v.x ^ v.y, v.x + v.y) * 1664525u + 1013904223u;
         q.x += q.y * q.w; q.y += q.z * q.x; q.z += q.x * q.y; q.w += q.y * q.z; q ^= q >> 16u; q.x += q.y * q.w; q.y += q.z * q.x; q.z += q.x * q.y; q.w += q.y * q.z;
         return vec4(q & uvec4(0xffffu)) / 65535.0; }
-      vec4 triLerp(sampler2D t, ivec2 i, vec2 f) {   // the ground's own triangles: split along the same diagonal as the chunk mesh
+      vec4 triLerp(sampler2D t, ivec2 i, vec2 f) {   // step 2: the ground's own triangles, split along the same diagonal as the chunk mesh
         vec4 A = texelFetch(t, i, 0), B = texelFetch(t, i + ivec2(0, 1), 0), C = texelFetch(t, i + ivec2(1, 1), 0), D = texelFetch(t, i + ivec2(1, 0), 0);
-        return f.x + f.y <= 1.0 ? A + (D - A) * f.x + (B - A) * f.y : C + (B - C) * (1.0 - f.x) + (D - C) * (1.0 - f.y); }`)
-      .replace('#include <beginnormal_vertex>', `
-      int gn = int(uGW.w); vec2 cell = uGW.xy + vec2(float(gl_InstanceID % gn), float(gl_InstanceID / gn)) * uGW.z;
-      vec4 rr = hash4(ivec2(floor(cell / uGW.z + 0.5)));
-      vec2 root = cell + (rr.xy * 0.9 + 0.05) * uGW.z;
-      vec2 gq = clamp((root + ${WH.toFixed(1)}) / ${STEP.toFixed(1)}, vec2(0.0), vec2(${(SEG - 0.001).toFixed(3)})); ivec2 gi = ivec2(floor(gq));
-      vec4 hn = triLerp(uHN, gi, gq - vec2(gi)); vec3 gc = triLerp(uGC, gi, gq - vec2(gi)).rgb; gc *= gc;   // colour is stored as its square root
-      vec3 tn = normalize(hn.yzw);
-      float dens = smoothstep(0.9, 1.6, hn.x) * meadowW(gc) * (1.0 - smoothstep(0.45, 0.7, length(tn.xz) / max(tn.y, 0.05))) * step(0.05, gc.r + gc.g + gc.b);
-      dens *= 1.0 - smoothstep(0.12, 0.3, texture2D(uPath, (root + ${WH.toFixed(1)}) / ${WORLD.toFixed(1)}).r);
-      vec2 mq = (root - uGM0.xy) / uGM0.z; if (mq.x > 0.0 && mq.y > 0.0 && mq.x < 1.0 && mq.y < 1.0) dens *= texture2D(uGM, mq).r;
-      float gs = dens * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(root - uGF.xy))) * (0.72 + 0.6 * rr.z);
-      vGC = gc * meadowTone(root, gc) * (0.9 + 0.2 * fract(rr.z * 7.31)); vH = gb.y;
-      float fp = step(0.9, texture2D(uPatch, root * 0.011 + 0.37).r) * step(rr.z, 0.4) * step(gb.x, 0.5);   // flower patches: one blade of some clumps flowers
-      int fi = int(hash4(ivec2(floor(root / 9.0))).x * 4.99);
-      vFl = vec4(fi == 0 ? vec3(1.0, 0.85, 0.3) : fi == 1 ? vec3(0.96, 0.94, 0.88) : fi == 2 ? vec3(1.0, 0.5, 0.72) : fi == 3 ? vec3(0.42, 0.56, 0.9) : vec3(0.95, 0.52, 0.29), fp);
+        return f.x + f.y <= 1.0 ? A + (D - A) * f.x + (B - A) * f.y : C + (B - C) * (1.0 - f.x) + (D - C) * (1.0 - f.y); }
+      vec2 root; vec4 rr, hn; vec3 gc, tn; float dens, pm, fd;
+      void fieldAt(vec4 gw, int salt) {   // where this instance stands and what the ground there is like
+        int gn = int(gw.w); vec2 cell = gw.xy + vec2(float(gl_InstanceID % gn), float(gl_InstanceID / gn)) * gw.z;
+        rr = hash4(ivec2(floor(cell / gw.z + 0.5)) + ivec2(salt, -salt));
+        root = cell + (rr.xy * 0.9 + 0.05) * gw.z;
+        vec2 gq = clamp((root + ${WH.toFixed(1)}) / ${STEP.toFixed(1)}, vec2(0.0), vec2(${(SEG - 0.001).toFixed(3)})); ivec2 gi = ivec2(floor(gq));
+        hn = triLerp(uHN, gi, gq - vec2(gi)); gc = triLerp(uGC, gi, gq - vec2(gi)).rgb; gc *= gc;   // colour is stored as its square root
+        tn = normalize(hn.yzw);
+        pm = texture2D(uPath, (root + ${WH.toFixed(1)}) / ${WORLD.toFixed(1)}).r;
+        dens = smoothstep(0.9, 1.6, hn.x) * meadowW(gc) * (1.0 - smoothstep(0.45, 0.7, length(tn.xz) / max(tn.y, 0.05))) * step(0.05, gc.r + gc.g + gc.b);   // the "Grass" attribute: green land only
+        vec2 mq = (root - uGM0.xy) / uGM0.z; if (mq.x > 0.0 && mq.y > 0.0 && mq.x < 1.0 && mq.y < 1.0) dens *= texture2D(uGM, mq).r;
+        fd = 1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(root - uGF.xy));
+      }
+      vec2 windAt(float bend, float s) { const vec2 wd = vec2(0.94, 0.33);
+        float gust = sin(dot(root, wd) * 0.21 - uT * 1.9) * 0.5 + 0.5;   // gusts roll across the whole field
+        vec2 w = (wd * (0.05 + 0.17 * gust) + vec2(-wd.y, wd.x) * sin(uT * 3.1 + root.x * 1.7 + root.y * 1.3) * 0.03) * bend * s;
+        vec2 dp = root - uPl.xz; float pr = (1.0 - smoothstep(0.25, 1.0, length(dp))) * step(abs(hn.x - uPl.y), 1.4);
+        return w + normalize(dp + 1e-4) * pr * 0.34 * sqrt(bend) * s; }   // she parts the grass`;
+  const FRAG = (cull) => (sh) => sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\n${VAR}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = vGC * mix(mix(${ART.kOf(ART.PAL.root, ART.PAL.mid)}, vec3(1.0), 0.3), vec3(1.0), smoothstep(0.5, 1.3, vHa / (0.11 * vFd)));   // step 7: low down the field is its dark root colour`)
+    .replace('#include <normal_fragment_begin>', cull ? '#include <normal_fragment_begin>' : '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the ground normal\n#endif')
+    .replace('#include <aomap_fragment>', ART.SHADE);
+  const field = (side, key, vs) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side })), ob = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U); sh.uniforms.uPath.value = ART.pathTex();
+      sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); sh.fragmentShader = FRAG(side === THREE.FrontSide)(sh); };
+    m.customProgramCacheKey = () => key; return m; };
+  const mat = field(THREE.FrontSide, 'grass-field-2', (v) => v   // step 5: back faces culled
+    .replace('#include <beginnormal_vertex>', `
+      fieldAt(uGW, 0);
+      dens *= 1.0 - smoothstep(0.35, 0.55, pm);                                   // step 3: no leaves on the path...
+      vGC = mix(gc * meadowTone(root, gc), pathTone(root), smoothstep(0.12, 0.42, pm));   // ...and the leaves at its edge take the path's colour
+      float gs = dens * fd * rr.z * 1.18;                                          // step 1: scale 0..1.18
+      vFd = max(fd, 0.05);
+      vec3 objectNormal = tn;                                                       // step 4: the ground's normal on every leaf`)
+    .replace('#include <begin_vertex>', `
+      float ca = cos(rr.w * 6.2832), sa = sin(rr.w * 6.2832);                       // step 1: a random turn...
+      vec3 lp = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca);
+      float ta = fract(rr.z * 13.71) * 6.2832, tl = fract(rr.w * 7.37) * 0.28;       // ...and a tilt of up to 0.28 rad
+      lp = vec3(lp.x + cos(ta) * lp.y * sin(tl), lp.y * cos(tl), lp.z + sin(ta) * lp.y * sin(tl)) * gs;
+      vHa = lp.y;
+      vec2 sw = windAt(gb.x * gb.x, gs); lp.xz += sw; lp.y -= length(sw) * 0.35 * gb.x;
+      vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`));
+  const fmat = field(THREE.DoubleSide, 'grass-flowers-1', (v) => v
+    .replace('#include <beginnormal_vertex>', `
+      fieldAt(uFW, 7);
+      dens *= step(rr.z, 0.4) * (1.0 - smoothstep(0.2, 0.35, pm));                 // step 8: a few flowers wherever grass grows
+      float gs = dens * fd * (0.78 + 0.4 * fract(rr.z * 9.13));
+      vec3 pc = fract(rr.w * 5.31) < 0.72 ? vec3(0.807, 0.231, 0.069) : vec3(0.05, 0.138, 0.434);   // orange, some blue
+      vGC = gb.y < 0.5 ? gc * meadowTone(root, gc) : gb.y < 1.5 ? pc : vec3(1.0, 0.66, 0.08);
+      vFd = max(fd, 0.05);
       vec3 objectNormal = tn;`)
-      .replace('#include <begin_vertex>', `
+    .replace('#include <begin_vertex>', `
       float ca = cos(rr.w * 6.2832), sa = sin(rr.w * 6.2832);
-      vec3 lp = vec3(position.x * ca - position.z * sa, position.y * (1.0 + vFl.a * 0.35), position.x * sa + position.z * ca) * gs;
-      float bend = gb.y * gb.y; const vec2 wd = vec2(0.94, 0.33);
-      float gust = sin(dot(root, wd) * 0.21 - uT * 1.9) * 0.5 + 0.5;   // gusts roll across the whole field
-      vec2 sway = (wd * (0.05 + 0.17 * gust) + vec2(-wd.y, wd.x) * sin(uT * 3.1 + root.x * 1.7 + root.y * 1.3) * 0.03) * bend * gs;
-      vec2 dp = root - uPl.xz; float pr = (1.0 - smoothstep(0.25, 1.0, length(dp))) * step(abs(hn.x - uPl.y), 1.4);
-      sway += normalize(dp + 1e-4) * pr * 0.34 * gb.y * gs;   // she parts the grass
-      lp.xz += sway; lp.y -= pr * 0.16 * gb.y * gs;
-      vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\n${VAR}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 col = vGC * mix(mix(${ART.kOf(ART.PAL.root, ART.PAL.mid)}, vec3(1.0), 0.5), vec3(1.0), smoothstep(0.0, 0.6, vH));   // ground colour, a darker root
-        col = mix(col, col * ${ART.kOf(ART.PAL.tip, ART.PAL.light)} * 1.08, smoothstep(0.45, 1.0, vH));                                       // warm yellow-green tips
-        diffuseColor.rgb = mix(col, vFl.rgb, vFl.a * smoothstep(0.78, 0.84, vH)); }`)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // undo the back-face flip: both sides keep the ground normal\n#endif')
-      .replace('#include <aomap_fragment>', ART.SHADE);
-  };
-  mat.customProgramCacheKey = () => 'grass-field-1';
-  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; scene.add(mesh);
+      vec3 lp = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca) * gs;
+      vHa = gb.y < 0.5 ? lp.y : 9.0;
+      lp.xz += windAt(gb.x * gb.x, gs);
+      vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`));
+  const mesh = new THREE.Mesh(geo, mat), fmesh = new THREE.Mesh(fgeo, fmat);
+  for (const m of [mesh, fmesh]) { m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; scene.add(m); }   // step 5: the grass casts no shadow
   // where grass must not grow (floors, her buildings, the ruins) or stays short (things to pick up): a small mask that follows her
   let mAt = null, mN = -1, mT = 0;
   function mask(cx, cz, now) {
@@ -963,10 +998,10 @@ const GF = (() => {
     GMT.needsUpdate = true; U.uGM0.value.set(ox, oz, sz); mAt = [cx, cz]; mN = pieces.length; mT = now;
   }
   const fw = new V3();
-  return { mesh, U, S, R, N, mask,
+  return { mesh, fmesh, U, S, R, N, mask,
     update(now) {
       camera.getWorldDirection(fw); const fl = Math.hypot(fw.x, fw.z) || 1, ahead = TOUCH ? 0 : 5, cx = P.pos.x + fw.x / fl * ahead, cz = P.pos.z + fw.z / fl * ahead;
-      U.uGW.value.set((Math.floor(cx / S) - N / 2) * S, (Math.floor(cz / S) - N / 2) * S, S, N); U.uGF.value.set(cx, cz, R, 0);
+      U.uGW.value.set((Math.floor(cx / S) - N / 2) * S, (Math.floor(cz / S) - N / 2) * S, S, N); U.uFW.value.set((Math.floor(cx / SF) - NF2 / 2) * SF, (Math.floor(cz / SF) - NF2 / 2) * SF, SF, NF2); U.uGF.value.set(cx, cz, R, 0);
       if (!mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || pieces.length !== mN || now - mT > 1.5) mask(cx, cz, now);
       if (CGall || CGdirty.length) {   // colour is stored as its square root: more steps in the darks
         const enc = (i) => { const j = i * 3; cgd[i * 4] = Math.sqrt(Math.max(0, CG[j])) * 255; cgd[i * 4 + 1] = Math.sqrt(Math.max(0, CG[j + 1])) * 255; cgd[i * 4 + 2] = Math.sqrt(Math.max(0, CG[j + 2])) * 255; cgd[i * 4 + 3] = 255; };
