@@ -8,13 +8,13 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <style>@media (display-mode: standalone){#side,#clock,#hearts,#mute,#title,.tb.au,.tb.pv{translate:env(safe-area-inset-left) 0}#inv,#quest,.tb:not(.au):not(.pv){translate:calc(-1 * env(safe-area-inset-right)) 0}}</style>
+<script>if('serviceWorker' in navigator){if(/nosw/.test(location.search))navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})});else addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Долината на светулките</title>
 <meta name="claude:search" content="A cozy 3D life and crafting game in the browser: a girl explores a soft painted island valley, chops trees, mines stone, picks flowers, farms pumpkins, builds a house from snapped pieces, helps an old villager with tasks and discovers magic by experimenting with five runes that change the world. Day and night cycle, cloud shadows, fireflies. Works with keyboard and with touch on phones.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fonts/nunito.css">
 <style>
 :root{color-scheme:dark;--ink:#fff;--pink:#ff5f95;--sun:#ffd65a;--leaf:#8fe388;--night:#21304a;--panel:rgba(28,36,62,.86)}
 *{box-sizing:border-box;min-width:0}
@@ -328,9 +328,10 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <div id="drawbtns"><button id="dbook" class="btn alt">📖 Книга</button><button id="dclear" class="btn alt">Изчисти</button><button id="dcast" class="btn">Запази</button><button id="dclose" class="btn alt">✕</button></div></div>
 <div id="load">Долината се събужда…<small id="loadp">0%</small></div>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
-<script type="module" src="game.js?v=1797362349"></script>
+<script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"9e44692a50","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
+<script type="module" src="game.js?v=1797365851"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
