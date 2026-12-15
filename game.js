@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797356771';
+import { icon } from './icons.js?v=1797360302';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -140,8 +140,9 @@ const hemi = new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1); scene.add(hemi)
 const sunL = new THREE.DirectionalLight(0xffffff, 2.4);
 sunL.castShadow = renderer.shadowMap.enabled;
 sunL.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
-Object.assign(sunL.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 200 });   // tighter box: sharper shadows
-sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.04; sunL.shadow.intensity = 0.62;   // soft cosy shade, not black holes
+const SBOX = TOUCH ? 22 : 26;
+Object.assign(sunL.shadow.camera, { left: -SBOX, right: SBOX, top: SBOX, bottom: -SBOX, near: 1, far: 200 });
+sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.04; sunL.shadow.intensity = 0.62; sunL.shadow.radius = 2.5;   // soft cosy shade, not black holes
 scene.add(sunL, sunL.target);
 
 // a timetable of looks for the day, blended from one to the next (0 = midnight)
@@ -181,8 +182,8 @@ function applyLook() {
   ART.GR.uShade.value.set(lerp(0.34, 1, W.night), lerp(0.7, 1, W.night), lerp(1.55, 1, W.night));
   { const e = Math.PI * renderer.toneMappingExposure, T = ART.TUT;   // the grass tutorial's two flat colours: lit = full sun + sky, shadow = cool blue
     ART.GR.uLitK.value.set((sunL.color.r * sunL.intensity + hemi.color.r * hemi.intensity) / T.NOON[0], (sunL.color.g * sunL.intensity + hemi.color.g * hemi.intensity) / T.NOON[1], (sunL.color.b * sunL.intensity + hemi.color.b * hemi.intensity) / T.NOON[2]).multiplyScalar(1 / e);   // noon is white: mornings and evenings tint it
-    const lo = 0.55 * (1 - sstep(0.12, 0.45, sd.y));   // a low sun throws long shadows over whole fields: those stay a softer teal, not deep blue
-    ART.GR.uShdK.value.set(lerp(T.shade[0], 0.42, lo), lerp(T.shade[1], 0.5, lo), lerp(T.shade[2], 0.82, lo)).multiplyScalar(T.K * hemi.intensity / 1.12 / renderer.toneMappingExposure);
+    const lo = 1 - sstep(0.12, 0.45, sd.y);   // shade is the same grass, darker and a little cooler, lit only by the sky; at a low sun the sky is dimmer
+    ART.GR.uShdK.value.set(lerp(T.shade[0], 0.44, lo), lerp(T.shade[1], 0.5, lo), lerp(T.shade[2], 0.66, lo)).multiplyScalar(T.K * hemi.intensity / 1.12 / renderer.toneMappingExposure);
     ART.GR.uDay.value = 1 - W.night; }
   W.lightDir = sd.y > -0.05 ? sd : sd.clone().negate();   // the moon lights the night from the other side
   BACK.look();
@@ -275,7 +276,7 @@ const ART = (() => {
   const PAL = { deep: 0x347a5c, dark: 0x4a8c68, mid: 0x5fa36c, light: 0x8fc777, root: 0x2b5a48, tip: 0xc4e47e, pathD: 0x9a8475, pathL: 0xcdbfa9 };
   const v3 = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   // the tutorial's own colours, measured off its finished frame: what she sees on lit grass at midday (K = what midday light multiplies by)
-  const TUT = { ga: 0x5c9f6e, gb: 0x92c595, pd: 0xb8ad90, pl: 0xd2c8ab, orange: 0xe8834a, blue: 0x3f68b0, heart: 0xf2c94c, bot: [0.2, 0.26, 0.25], shade: [0.17, 0.3, 1.2], K: 1.02, NOON: [1.043, 0.998, 0.895] };
+  const TUT = { ga: 0x5c9f6e, gb: 0x92c595, pd: 0xb8ad90, pl: 0xd2c8ab, orange: 0xe8834a, blue: 0x3f68b0, heart: 0xf2c94c, bot: [0.2, 0.26, 0.25], shade: [0.5, 0.58, 0.76], K: 1.02, NOON: [1.043, 0.998, 0.895] };
   const v3k = (c) => { const k = new THREE.Color(c); return v3(k.setRGB((k.r + 0.04) / TUT.K, (k.g + 0.04) / TUT.K, (k.b + 0.04) / TUT.K)); };   // + what the tone mapping takes off the darks
   const kOf = (a, b) => { const A = new THREE.Color(a), B = new THREE.Color(b); return v3(new THREE.Color(A.r / B.r, A.g / B.g, A.b / B.b)); };   // linear ratio
   const pr = mulberry(5151);   // own dice: the other ART textures keep their rolls
@@ -307,13 +308,15 @@ const ART = (() => {
         ndl = dot(normal, directionalLights[0].direction);
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
           if (receiveShadow) { DirectionalLightShadow s0 = directionalLightShadows[0];
-            sunSh = getShadow(directionalShadowMap[0], s0.shadowMapSize, s0.shadowIntensity, s0.shadowBias, s0.shadowRadius, vDirectionalShadowCoord[0]); }
+            sunSh = getShadow(directionalShadowMap[0], s0.shadowMapSize, 1.0, s0.shadowBias, s0.shadowRadius, vDirectionalShadowCoord[0]);
+            vec2 sq = vDirectionalShadowCoord[0].xy / vDirectionalShadowCoord[0].w;   // the shadow map ends: let shadows thin out before its edge, no hard line
+            sunSh = mix(sunSh, 1.0, smoothstep(0.8, 0.97, max(abs(sq.x - 0.5), abs(sq.y - 0.5)) * 2.0)); }
         #endif
       #endif
       vec2 cq = vCWP.xz; float cs = smoothstep(0.5, 0.64, cn(cq * 0.03 + uT * vec2(0.018, 0.011)) * 0.65 + cn(cq * 0.075 + uT * vec2(0.03, 0.012)) * 0.35) * uK;
-      float lit = smoothstep(0.45, 0.55, sunSh) * smoothstep(-0.03, 0.05, ndl);   // the constant colour ramp: no half shades
+      float lit = smoothstep(0.1, 0.9, sunSh) * smoothstep(-0.05, 0.25, ndl);   // soft-edged like real shade; hills turning away darken gradually
       vec3 sunK = uLitK * (1.0 - 0.25 * cs) * mix(0.84, 1.0, smoothstep(0.1, 0.7, ndl));   // lit takes the sun's colour; drifting clouds and hills facing away dim it a little
-      reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuseColor.rgb * mix(uShdK, sunK, lit), uDay);   // shadow = the colour times cool blue
+      reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuseColor.rgb * mix(uShdK, sunK, lit), uDay);   // shadow = the same colour, darker and slightly cool
       reflectedLight.indirectDiffuse *= 1.0 - uDay; }   // nights keep the moon and the lamps as they were
     #include <aomap_fragment>`;
   // wind: the leaves move a little, more at the top
@@ -478,7 +481,7 @@ const ART = (() => {
         float mw = meadowW(vColor);
         diffuseColor.rgb = mix(diffuseColor.rgb, tutGrass(wq), mw);   // step 3: green land is the tutorial's grass colour, in its flat patches
         float gp = meadowW(vColor) * smoothstep(0.9, 1.6, vCWP.y) * (1.0 - smoothstep(0.12, 0.3, pm)) * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(wq - uGF.xy)));
-        diffuseColor.rgb *= mix(vec3(1.0), mix(TUT_BOT, vec3(1.0), 0.45), gp);   // step 7: down between the leaves the ground is the bottom colour
+        diffuseColor.rgb *= mix(vec3(1.0), mix(TUT_BOT, vec3(1.0), 0.62), gp);   // step 7: down between the leaves the ground is the bottom colour
         diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land * (1.0 - 0.7 * mw));     // a hint of brush left, barely any on the meadow
         float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55) * land;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.78, 0.7), smoothstep(0.12, 0.3, pm) * (1.0 - e) * 0.7 * land);
@@ -755,9 +758,19 @@ const TREECOL = [0x5fbf3a, 0x7ccc3e, 0x4aa83c, 0x95d44a, 0x5fbf3a, 0x7ccc3e, 0xe
 const PINECOL = [0x3a8a52, 0x4a9a58, 0x2f7a4c];
 // ---- pools: a node gets a slot (n.i) while she is near, gives it back when she leaves ----
 const POOLS = {};
+// what she cannot see is not drawn (her Vellum Games reel "my game deletes everything behind your back"): a mesh keeps its slots in a
+// plain array (L, LC) and every frame only the slots inside the camera's view, or able to throw a shadow into it, are copied to the GPU
+function cullable(m, cap) {
+  m.L = new Float32Array(cap * 16); m.LC = null; m.cap = cap;
+  m.setMatrixAt = function (i, mt) { mt.toArray(this.L, i * 16); this.cDirty = true; };
+  m.getMatrixAt = function (i, mt) { return mt.fromArray(this.L, i * 16); };
+  m.setColorAt = function (i, c) {
+    if (!this.LC) { this.LC = new Float32Array(cap * 3).fill(1); if (!this.instanceColor) this.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); }
+    c.toArray(this.LC, i * 3); this.cDirty = true; };
+}
 function pool(name, meshes, cap, r, apply) {
   POOLS[name] = { meshes, cap, r, free: Array.from({ length: cap }, (_, i) => cap - 1 - i), act: new Set(), apply };
-  for (const m of meshes) { m.count = cap; for (let i = 0; i < cap; i++) hide(m, i); m.count = 0; }
+  for (const m of meshes) { cullable(m, cap); m.count = cap; for (let i = 0; i < cap; i++) hide(m, i); m.count = 0; }
 }
 function grab(n) {
   const p = POOLS[n.pool]; if (n.i >= 0) return true; if (!p || !p.free.length) return false;
@@ -773,13 +786,51 @@ const FAR = (() => {
   const fb = new THREE.IcosahedronGeometry(2.4, 0).scale(1, 0.85, 1).translate(0, 4.8, 0), fp = new THREE.ConeGeometry(2.0, 8.5, 6).translate(0, 5.0, 0);
   const mb = toon(0xffffff, { flatShading: true }), mp = toon(0xffffff, { flatShading: true });
   const B = new THREE.InstancedMesh(fb, mb, 9000), Pn = new THREE.InstancedMesh(fp, mp, 9000);
-  for (const m of [B, Pn]) { m.count = 0; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; scene.add(m); }
-  const mesh = (n) => n.pine ? Pn : B;
+  for (const m of [B, Pn]) { m.count = 0; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; cullable(m, 9000); m.cell = new Uint16Array(9000); m.lc = 0; scene.add(m); }
+  const mesh = (n) => n.pine ? Pn : B, FC = 64, FN = Math.ceil(WORLD / FC);   // 64 m cells: only the cells in view are drawn
+  const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), BX = new THREE.Box3(), vis = new Uint8Array(FN * FN);
   return {
-    add(n) { const m = mesh(n); if (m.count >= 9000) return; n.fi = m.count++; this.showOne(n); m.setColorAt(n.fi, cA.set(n.pine ? PINECOL[n.pc] : TREECOL[n.cc]).multiplyScalar(0.78)); m.instanceColor.needsUpdate = true; },
+    B, Pn,
+    cull() {   // the far forest behind her or off to the side is not drawn; the list is rebuilt only when the cells in view change
+      PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+      let ch = B.cDirty || Pn.cDirty;
+      for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) { const x0 = i * FC - WORLD / 2, z0 = j * FC - WORLD / 2; BX.min.set(x0 - 6, -4, z0 - 6); BX.max.set(x0 + FC + 6, 125, z0 + FC + 6);
+        const v = FR.intersectsBox(BX) ? 1 : 0; if (vis[i + j * FN] !== v) { vis[i + j * FN] = v; ch = true; } }
+      if (!ch) return;
+      for (const m of [B, Pn]) { let k = 0; const G = m.instanceMatrix.array, GC = m.instanceColor && m.instanceColor.array;
+        for (let f = 0; f < m.lc; f++) { if (!vis[m.cell[f]] || m.L[f * 16 + 5] === 0) continue;   // off-view cell, or hidden while the real tree stands there
+          G.set(m.L.subarray(f * 16, f * 16 + 16), k * 16); if (GC && m.LC) GC.set(m.LC.subarray(f * 3, f * 3 + 3), k * 3); k++; }
+        m.count = k; m.instanceMatrix.needsUpdate = true; if (GC) m.instanceColor.needsUpdate = true; m.cDirty = false; }
+    },
+    add(n) { const m = mesh(n); if (m.lc >= 9000) return; n.fi = m.lc++; m.cell[n.fi] = clamp(Math.floor((n.x + WORLD / 2) / FC), 0, FN - 1) + clamp(Math.floor((n.z + WORLD / 2) / FC), 0, FN - 1) * FN; this.showOne(n); m.setColorAt(n.fi, cA.set(n.pine ? PINECOL[n.pc] : TREECOL[n.cc]).multiplyScalar(0.78)); m.instanceColor.needsUpdate = true; },
     showOne(n) { const m = mesh(n); E.set(0, n.yaw, 0); Q.setFromEuler(E); M4.compose(P3.set(n.x, n.y, n.z), Q, S3.setScalar(n.s)); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
     hideOne(n) { const m = mesh(n); M4.makeScale(0, 0, 0); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
   };
+})();
+const VIEW = (() => {
+  const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SP = new THREE.Sphere();
+  const RAD = { tree: [4.2, 5.2], rock: [0.4, 1.5], bush: [0.5, 1.1], flower: [0.25, 0.55] };   // centre lift and radius per unit of scale
+  let shown = 0, all = 0;
+  return {
+    get stats() { return { shown, all }; },
+    run() {
+      camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+      let SF = null;   // trees behind her can still throw a shadow in front of her: keep whatever the sun's shadow box holds
+      if (renderer.shadowMap.enabled && sunL.castShadow) { sunL.updateMatrixWorld(); sunL.target.updateMatrixWorld(); sunL.shadow.updateMatrices(sunL); SF = sunL.shadow.getFrustum(); }
+      shown = all = 0;
+      for (const k in POOLS) {
+        const p = POOLS[k], ms = p.meshes, rd = RAD[k] || [0.5, 2], casts = ms.some((m) => m.castShadow); let c = 0;
+        for (const n of p.act) { if (!(n.i >= 0)) continue; all++; const s = (n.s || 1) * (n.grow ?? 1);
+          SP.center.set(n.x, n.y + rd[0] * s, n.z); SP.radius = rd[1] * s + 0.6;
+          if (!n.fall && !FR.intersectsSphere(SP) && !(casts && SF && SF.intersectsSphere(SP))) continue;
+          const o = n.i * 16, d = c * 16; for (const m of ms) { m.instanceMatrix.array.set(m.L.subarray(o, o + 16), d); if (m.LC) m.instanceColor.array.set(m.LC.subarray(n.i * 3, n.i * 3 + 3), c * 3); }
+          c++; }
+        shown += c;
+        for (const m of ms) { m.count = c; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, Math.max(1, c) * 16); m.instanceMatrix.needsUpdate = true;
+          if (m.LC) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, Math.max(1, c) * 3); m.instanceColor.needsUpdate = true; } }
+      }
+      FAR.cull();
+    } };
 })();
 function setTree(n) {
   if (!(n.i >= 0)) { if (n.fi >= 0) { if (n.dead || n.removed) FAR.hideOne(n); else FAR.showOne(n); } return; }
@@ -901,7 +952,10 @@ function tuftRing(force) {
 //  4 the ground's normal on every leaf   5 no cast shadows, back faces culled   6 flat shadows (ART.SHADE)
 //  7 depth: a dark root band low over the ground   8 small flowers scattered the same way
 const GF = (() => {
-  const S = WEAK ? 0.38 : TOUCH ? 0.27 : 0.23, R = TOUCH ? 16.5 : 26, N = Math.ceil((2 * R) / S) + 2, SF = 0.6, NF2 = Math.ceil((2 * R) / SF) + 2, MS = 128, MR = 0.5;
+  // only what the camera sees (her Vellum Games reels): the field is cut into tiles of 16 x 16 clumps and only the tiles inside the view are drawn.
+  // Three rings: fine near her, then every 2nd clump made wider, then every 4th: far grass costs a quarter and still covers the ground
+  const LV = WEAK ? [0.3, 9, 16, 22] : TOUCH ? [0.18, 12, 21, 30] : [0.16, 15, 28, 42];   // base spacing, ring edges (m)
+  const S = LV[0], R = LV[3], SF = 0.6, RF = LV[2], MS = 128, MR = 0.5, TL = 16, MAXT = 128, BW = TOUCH ? 2.5 : 3;
   // height + ground normal per height-grid point, exactly as buildChunk lights the ground
   const hn = new Float32Array(G1 * G1 * 4), HGc = (ix, iz) => HG[clamp(ix, 0, SEG) + clamp(iz, 0, SEG) * G1];
   for (let iz = 0; iz < G1; iz++) for (let ix = 0; ix < G1; ix++) {
@@ -922,7 +976,8 @@ const GF = (() => {
     for (let s = 0; s < 2; s++) { const L = b + 2 * s; idx.push(L, L + 2, L + 1, L + 1, L + 2, L + 3); }
     idx.push(b + 4, b + 6, b + 5);
   }
-  const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('gb', new THREE.Float32BufferAttribute(gb, 2)); geo.setIndex(idx); geo.instanceCount = N * N;
+  const gPos = new THREE.Float32BufferAttribute(pos, 3), gGb = new THREE.Float32BufferAttribute(gb, 2), gIdx = new THREE.Uint16BufferAttribute(idx, 1);
+  const leafGeo = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', gPos); g.setAttribute('gb', gGb); g.setIndex(gIdx); g.instanceCount = 0; return g; };
   // step 8: a simple flower: a thin bent stem, five petals, a small heart
   const fpos = [], fgb = [], fidx = [], SH = 0.5;
   for (let s = 0; s <= 2; s++) { const t = s / 2, x = 0.04 * t * t, hw = 0.009 * (1 - 0.4 * t); fpos.push(x - hw, SH * t, 0, x + hw, SH * t, 0); fgb.push(t, 0, t, 0); }
@@ -930,10 +985,15 @@ const GF = (() => {
   for (let k = 0; k < 5; k++) { const a = k * 1.2566, b = fpos.length / 3, p = (ang, rr, up) => [0.04 + Math.cos(ang) * rr, SH + up, Math.sin(ang) * rr];
     fpos.push(...p(0, 0, 0.01), ...p(a - 0.42, 0.075, 0.02), ...p(a + 0.42, 0.075, 0.02)); fgb.push(1, 1, 1, 1, 1, 1); fidx.push(b, b + 1, b + 2); }
   { const b = fpos.length / 3; for (let k = 0; k < 3; k++) { const a = k * 2.094; fpos.push(0.04 + Math.cos(a) * 0.02, SH + 0.022, Math.sin(a) * 0.02); fgb.push(1, 2); } fidx.push(b, b + 1, b + 2); }
-  const fgeo = new THREE.InstancedBufferGeometry(); fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3)); fgeo.setAttribute('gb', new THREE.Float32BufferAttribute(fgb, 2)); fgeo.setIndex(fidx); fgeo.instanceCount = NF2 * NF2;
-  const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGW: { value: new THREE.Vector4(0, 0, S, N) }, uFW: { value: new THREE.Vector4(0, 0, SF, NF2) }, uGF: ART.GR.uGF, uGM0: { value: new V3(0, 0, MS * MR) } };
+  const fgeo = new THREE.InstancedBufferGeometry(); fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3)); fgeo.setAttribute('gb', new THREE.Float32BufferAttribute(fgb, 2)); fgeo.setIndex(fidx); fgeo.instanceCount = 0;
+  const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGF: ART.GR.uGF, uGM0: { value: new V3(0, 0, MS * MR) },
+    uCam: { value: new THREE.Vector4(0, 0, S, R) }, uEdge: { value: new THREE.Vector4(LV[1], LV[2], LV[3], BW) } };
+  // one list of visible tiles per ring: each texel holds the tile's first cell (in that ring's cells)
+  const tiles = (sp, mul, lv, maxL, r0, r1) => { const d = new Float32Array(MAXT * 4), t = new THREE.DataTexture(d, MAXT, 1, THREE.RGBAFormat, THREE.FloatType);
+    t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { d, t, sp, mul, r0, r1, n: 0, own: { uTiles: { value: t }, uLv: { value: new THREE.Vector4(sp, mul, maxL, lv) } } }; };
+  const RINGS = [tiles(S, 1, 0, 2, 0, LV[1]), tiles(S, 2, 1, 2, LV[1], LV[2]), tiles(S, 4, 2, 2, LV[2], LV[3])], FLW = tiles(SF, 1, 0, 0, 0, RF);
   const VAR = 'varying vec3 vGC; varying float vHa, vFd;';
-  const HEAD = `uniform float uT; uniform sampler2D uHN, uGC, uGM, uPath; uniform vec4 uGW, uFW; uniform vec3 uGM0; attribute vec2 gb;
+  const HEAD = `uniform float uT; uniform sampler2D uHN, uGC, uGM, uPath, uTiles; uniform vec4 uLv, uCam, uEdge; uniform vec3 uGM0; attribute vec2 gb;
       ${ART.MEADOW}
       ${VAR}
       vec4 hash4(ivec2 c) { uvec2 v = uvec2(c + 65536); uvec4 q = uvec4(v.x, v.y, v.x ^ v.y, v.x + v.y) * 1664525u + 1013904223u;
@@ -942,18 +1002,21 @@ const GF = (() => {
       vec4 triLerp(sampler2D t, ivec2 i, vec2 f) {   // step 2: the ground's own triangles, split along the same diagonal as the chunk mesh
         vec4 A = texelFetch(t, i, 0), B = texelFetch(t, i + ivec2(0, 1), 0), C = texelFetch(t, i + ivec2(1, 1), 0), D = texelFetch(t, i + ivec2(1, 0), 0);
         return f.x + f.y <= 1.0 ? A + (D - A) * f.x + (B - A) * f.y : C + (B - C) * (1.0 - f.x) + (D - C) * (1.0 - f.y); }
-      vec2 root; vec4 rr, hn; vec3 gc, tn; float dens, pm, fd;
-      void fieldAt(vec4 gw, int salt) {   // where this instance stands and what the ground there is like
-        int gn = int(gw.w); vec2 cell = gw.xy + vec2(float(gl_InstanceID % gn), float(gl_InstanceID / gn)) * gw.z;
-        rr = hash4(ivec2(floor(cell / gw.z + 0.5)) + ivec2(salt, -salt));
-        root = cell + (rr.xy * 0.9 + 0.05) * gw.z;
+      vec2 root; vec4 rr, hn; vec3 gc, tn; float dens, pm, fd, dCam; int lvK;
+      void fieldAt(int salt) {   // where this instance stands and what the ground there is like
+        int ti = gl_InstanceID / 256, li = gl_InstanceID - ti * 256;   // which visible tile, which clump in it
+        ivec2 bc = (ivec2(texelFetch(uTiles, ivec2(ti, 0), 0).xy) + ivec2(li % 16, li / 16)) * int(uLv.y);   // the same clump at the finest spacing
+        lvK = (((bc.x | bc.y) & 3) == 0) ? 2 : (((bc.x | bc.y) & 1) == 0) ? 1 : 0; lvK = min(lvK, int(uLv.z));   // how far out this clump keeps growing
+        rr = hash4(bc + ivec2(salt, -salt));
+        root = (vec2(bc) + (rr.xy * 0.9 + 0.05) * float(1 << lvK)) * uLv.x;   // a far clump is one of the near ones: the rings join without a seam
         vec2 gq = clamp((root + ${WH.toFixed(1)}) / ${STEP.toFixed(1)}, vec2(0.0), vec2(${(SEG - 0.001).toFixed(3)})); ivec2 gi = ivec2(floor(gq));
         hn = triLerp(uHN, gi, gq - vec2(gi)); gc = triLerp(uGC, gi, gq - vec2(gi)).rgb; gc *= gc;   // colour is stored as its square root
         tn = normalize(hn.yzw);
         pm = texture2D(uPath, (root + ${WH.toFixed(1)}) / ${WORLD.toFixed(1)}).r;
         dens = smoothstep(0.9, 1.6, hn.x) * meadowW(gc) * (1.0 - smoothstep(0.45, 0.7, length(tn.xz) / max(tn.y, 0.05))) * step(0.05, gc.r + gc.g + gc.b);   // the "Grass" attribute: green land only
         vec2 mq = (root - uGM0.xy) / uGM0.z; if (mq.x > 0.0 && mq.y > 0.0 && mq.x < 1.0 && mq.y < 1.0) dens *= texture2D(uGM, mq).r;
-        fd = 1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(root - uGF.xy));
+        dCam = length(root - uCam.xy);
+        fd = 1.0 - smoothstep(uCam.w * 0.8, uCam.w, dCam);
       }
       vec2 windAt(float bend, float s) { const vec2 wd = vec2(0.94, 0.33);
         float gust = sin(dot(root, wd) * 0.21 - uT * 1.9) * 0.5 + 0.5;   // gusts roll across the whole field
@@ -966,17 +1029,21 @@ const GF = (() => {
         diffuseColor.rgb = vGC * mix(TUT_BOT, vec3(1.0), smoothstep(0.0, 0.26, hq)) * mix(1.0, 1.16, smoothstep(0.26, 0.62, hq)); }`)
     .replace('#include <normal_fragment_begin>', cull ? '#include <normal_fragment_begin>' : '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the ground normal\n#endif')
     .replace('#include <aomap_fragment>', ART.SHADE);
-  const field = (side, key, vs) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side })), ob = m.onBeforeCompile;
-    m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U); sh.uniforms.uPath.value = ART.pathTex();
+  const field = (side, key, vs) => (own) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side })), ob = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U, own); sh.uniforms.uPath.value = ART.pathTex();
       sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); sh.fragmentShader = FRAG(side === THREE.FrontSide)(sh); };
     m.customProgramCacheKey = () => key; return m; };
-  const mat = field(THREE.FrontSide, 'grass-field-2', (v) => v   // step 5: back faces culled
+  const mat = field(THREE.FrontSide, 'grass-field-3', (v) => v   // step 5: back faces culled
     .replace('#include <beginnormal_vertex>', `
-      fieldAt(uGW, 0);
+      fieldAt(0);
       dens *= 1.0 - smoothstep(0.35, 0.55, pm);                                   // step 3: no leaves on the path...
+      float eIn = uLv.w < 0.5 ? -1.0 : uLv.w < 1.5 ? uEdge.x : uEdge.y, eOut = uLv.w < 0.5 ? uEdge.x : uLv.w < 1.5 ? uEdge.y : uEdge.z;
+      float t1 = smoothstep(uEdge.x - uEdge.w, uEdge.x, dCam), t2 = smoothstep(uEdge.y - uEdge.w, uEdge.y, dCam);
+      float k1 = lvK >= 1 ? 1.0 : 0.0, k2 = lvK >= 2 ? 1.0 : 0.0, lg = t1 * k1 + t2 * k2;          // clumps that go on outward grow wider...
+      dens *= (1.0 - t1 * (1.0 - k1)) * (1.0 - t2 * (1.0 - k2)) * step(eIn, dCam) * (1.0 - step(eOut, dCam));   // ...the others shrink away; each ring draws only its own
       vec3 tc = mix(gc, tutGrass(root), meadowW(gc)) * (0.9 + 0.2 * fract(rr.z * 7.31));
       vGC = mix(tc, pathTone(root) * 0.92, smoothstep(0.2, 0.45, pm));           // ...and the leaves at its edge take the path's colour
-      float gs = dens * fd * rr.z * 1.18;                                          // step 1: scale 0..1.18
+      float gs = dens * fd * (0.55 + 0.63 * rr.z);                                // step 1: scale up to 1.18, never a bare speck
       vFd = max(fd, 0.05);
       vec3 objectNormal = tn;                                                       // step 4: the ground's normal on every leaf`)
     .replace('#include <begin_vertex>', `
@@ -985,13 +1052,14 @@ const GF = (() => {
       float ta = fract(rr.z * 13.71) * 6.2832, tl = fract(rr.w * 7.37) * 0.28;       // ...and a tilt of up to 0.28 rad
       lp = vec3(lp.x + cos(ta) * lp.y * sin(tl), lp.y * cos(tl), lp.z + sin(ta) * lp.y * sin(tl)) * gs;
       vHa = lp.y;
+      lp.xz *= pow(1.8, lg); lp.y *= pow(1.16, lg);
       vec2 sw = windAt(gb.x * gb.x, gs); lp.xz += sw; lp.y -= length(sw) * 0.35 * gb.x;
       vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`));
-  const fmat = field(THREE.DoubleSide, 'grass-flowers-1', (v) => v
+  const fmat = field(THREE.DoubleSide, 'grass-flowers-2', (v) => v
     .replace('#include <beginnormal_vertex>', `
-      fieldAt(uFW, 7);
+      fieldAt(7);
       dens *= step(rr.z, 0.55) * (1.0 - smoothstep(0.2, 0.35, pm));                // step 8: small flowers sprinkled wherever grass grows
-      float gs = dens * fd * (0.78 + 0.4 * fract(rr.z * 9.13));
+      float gs = dens * fd * (1.0 - smoothstep(${(RF * 0.8).toFixed(1)}, ${RF.toFixed(1)}, dCam)) * (0.78 + 0.4 * fract(rr.z * 9.13));
       vec3 pc = fract(rr.w * 5.31) < 0.72 ? ${ART.v3k(ART.TUT.orange)} : ${ART.v3k(ART.TUT.blue)};   // orange, some blue: the tutorial's two
       vGC = gb.y < 0.5 ? mix(gc, tutGrass(root), meadowW(gc)) : gb.y < 1.5 ? pc : ${ART.v3k(ART.TUT.heart)};
       vFd = max(fd, 0.05);
@@ -1002,8 +1070,9 @@ const GF = (() => {
       vHa = gb.y < 0.5 ? lp.y : 9.0;
       lp.xz += windAt(gb.x * gb.x, gs);
       vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`));
-  const mesh = new THREE.Mesh(geo, mat), fmesh = new THREE.Mesh(fgeo, fmat);
-  for (const m of [mesh, fmesh]) { m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; scene.add(m); }   // step 5: the grass casts no shadow
+  for (const rg of RINGS) rg.mesh = new THREE.Mesh(leafGeo(), mat(rg.own)); FLW.mesh = new THREE.Mesh(fgeo, fmat(FLW.own));
+  const mesh = RINGS[0].mesh, fmesh = FLW.mesh;
+  for (const rg of [...RINGS, FLW]) { const m = rg.mesh; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; scene.add(m); }   // step 5: the grass casts no shadow
   // where grass must not grow (floors, her buildings, the ruins) or stays short (things to pick up): a small mask that follows her
   let mAt = null, mN = -1, mT = 0;
   function mask(cx, cz, now) {
@@ -1015,14 +1084,30 @@ const GF = (() => {
       if (p.ramp) { const ex = p.x + p.out.x * p.ramp.len, ez = p.z + p.out.z * p.ramp.len; cut(Math.min(p.x, ex) - 0.8, Math.min(p.z, ez) - 0.8, Math.max(p.x, ex) + 0.8, Math.max(p.z, ez) + 0.8, 0); } }
     for (const s of SITES) if (s.stage > 0 && Math.abs(s.x - cx) < sz && Math.abs(s.z - cz) < sz) for (let z = s.z - 7; z <= s.z + 7; z += MR) for (let x = s.x - 7; x <= s.x + 7; x += MR) { const g = siteGround(s, x, z); if (g !== null && g > terrainH(x, z) + 0.05) cut(x - MR, z - MR, x + MR, z + MR, 0); }
     if (Math.abs(RUINS.c.x - cx) < sz && Math.abs(RUINS.c.z - cz) < sz) for (const b of RUINS.boxes) if (b.max.y > terrainH((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) + 0.05) cut(b.min.x, b.min.z, b.max.x, b.max.z, 0);
-    for (const n of near(cx, cz, sz * 0.72)) if (!n.dead && !n.removed && (n.type === 'ground' || n.type === 'treasure' || n.type === 'clay')) cut(n.x - 0.55, n.z - 0.55, n.x + 0.55, n.z + 0.55, 60);   // things to pick up stay in sight
+    for (const n of near(cx, cz, sz * 0.72)) if (!n.dead && !n.removed && (n.type === 'ground' || n.type === 'treasure' || n.type === 'clay')) cut(n.x - 0.25, n.z - 0.25, n.x + 0.25, n.z + 0.25, 150);   // things to pick up sit IN the grass: it is only a little shorter right round them, so they still peek out
     GMT.needsUpdate = true; U.uGM0.value.set(ox, oz, sz); mAt = [cx, cz]; mN = pieces.length; mT = now;
   }
-  const fw = new V3();
-  return { mesh, fmesh, U, S, R, N, mask,
+  const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), BX = new THREE.Box3();
+  function cull(rg, cx, cz) {   // the tiles of this ring that touch the ring and the camera's view
+    const ts = rg.sp * rg.mul * TL, r1 = rg.r1 + ts * 0.1, r0 = Math.max(0, rg.r0 - ts * 0.1); let n = 0;
+    for (let j = Math.floor((cz - r1) / ts); j <= Math.floor((cz + r1) / ts); j++) for (let i = Math.floor((cx - r1) / ts); i <= Math.floor((cx + r1) / ts); i++) {
+      const x0 = i * ts, z0 = j * ts, x1 = x0 + ts, z1 = z0 + ts;
+      const nx = clamp(cx, x0, x1) - cx, nz = clamp(cz, z0, z1) - cz; if (nx * nx + nz * nz > r1 * r1) continue;   // outside the ring
+      const fx = Math.max(Math.abs(x0 - cx), Math.abs(x1 - cx)), fz = Math.max(Math.abs(z0 - cz), Math.abs(z1 - cz)); if (fx * fx + fz * fz < r0 * r0) continue;   // all inside the ring before
+      const h0 = terrainH(x0, z0), h1 = terrainH(x1, z0), h2 = terrainH(x0, z1), h3 = terrainH(x1, z1), h4 = terrainH(x0 + ts / 2, z0 + ts / 2);
+      const lo = Math.min(h0, h1, h2, h3, h4), hi = Math.max(h0, h1, h2, h3, h4); if (hi < 0.8) continue;   // under water: no grass
+      BX.min.set(x0 - 1, lo - 1.5, z0 - 1); BX.max.set(x1 + 1, hi + 2, z1 + 1); if (!FR.intersectsBox(BX)) continue;   // behind her back or off to the side: not drawn
+      if (n >= MAXT) break; rg.d[n * 4] = i * TL; rg.d[n * 4 + 1] = j * TL; n++;
+    }
+    rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * 256;
+  }
+  return { mesh, fmesh, U, S, R, N: 0, mask, RINGS, FLW, LV,
+    get tiles() { return RINGS.map((rg) => rg.n).concat(FLW.n); },
     update(now) {
-      camera.getWorldDirection(fw); const fl = Math.hypot(fw.x, fw.z) || 1, ahead = TOUCH ? 0 : 5, cx = P.pos.x + fw.x / fl * ahead, cz = P.pos.z + fw.z / fl * ahead;
-      U.uGW.value.set((Math.floor(cx / S) - N / 2) * S, (Math.floor(cz / S) - N / 2) * S, S, N); U.uFW.value.set((Math.floor(cx / SF) - NF2 / 2) * SF, (Math.floor(cz / SF) - NF2 / 2) * SF, SF, NF2); U.uGF.value.set(cx, cz, R, 0);
+      camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+      const cx = camera.position.x, cz = camera.position.z;   // distances count from the eye
+      U.uCam.value.set(cx, cz, S, R); U.uGF.value.set(cx, cz, R, 0);
+      for (const rg of RINGS) cull(rg, cx, cz); cull(FLW, cx, cz);
       if (!mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || pieces.length !== mN || now - mT > 1.5) mask(cx, cz, now);
       if (CGall || CGdirty.length) {   // colour is stored as its square root: more steps in the darks
         const enc = (i) => { const j = i * 3; cgd[i * 4] = Math.sqrt(Math.max(0, CG[j])) * 255; cgd[i * 4 + 1] = Math.sqrt(Math.max(0, CG[j + 1])) * 255; cgd[i * 4 + 2] = Math.sqrt(Math.max(0, CG[j + 2])) * 255; cgd[i * 4 + 3] = 255; };
@@ -6468,8 +6553,9 @@ function frame(dt, draw = true) {
   seaM.position.x = Math.round(camera.position.x / 10) * 10; seaM.position.z = Math.round(camera.position.z / 10) * 10;
   streamGround(); streamNature(); tuftRing(); ART.GR.uPl.value.copy(P.pos); GF.update(clock);
   const L = W.lightDir || new V3(0, 1, 0);
-  { const sn = 36 / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
+  { const sn = 2 * SBOX / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
     sunL.target.position.set(tx, P.pos.y, tz); sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
+  VIEW.run();   // after the camera and the sun are placed: only what can be seen goes to the GPU
   blob.position.set(P.pos.x, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.2) + 0.03, P.pos.z); blob.visible = !renderer.shadowMap.enabled && !P.swim;
   // ui timers
   toastT -= dt; if (toastT < 0 && $('toast').innerHTML) $('toast').innerHTML = '';
@@ -6484,7 +6570,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { GF, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
+window.__cz = { GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt, i === n - 1); },
