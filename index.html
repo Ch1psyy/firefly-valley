@@ -90,7 +90,7 @@ body.touch #inv{top:6px;left:auto;right:6px;transform:none;max-width:60vw;font-s
 body.touch #hint{bottom:auto;top:46%}
 body.touch #build{bottom:auto;top:96px}
 body.touch #say{bottom:auto;top:110px}
-#mute{position:absolute;right:6px;bottom:4px;border:0;background:none;font-size:16px;cursor:pointer;padding:2px;line-height:1;pointer-events:auto}
+#mute{position:absolute;right:6px;bottom:4px;border:0;background:none;font-size:16px;cursor:pointer;padding:2px;line-height:1;pointer-events:auto}#mute::after{content:'';position:absolute;inset:-9px}
 #title{padding-right:30px}body.touch #title{padding-right:30px}
 body.building #keys,body.building #quest{display:none}
 .tb.bt{display:none}
@@ -110,7 +110,7 @@ body:not(.touch).building #hint{bottom:78px}
 #hearts{font-size:13px;letter-spacing:-1px;line-height:1.2}#hearts i{font-style:normal}#hearts i.e{opacity:.55}
 #side{left:10px;top:90px;padding:5px;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:3;background:rgba(28,36,62,.55)}
 #minic{width:92px;height:92px;cursor:pointer;display:block}
-#sbtns{display:flex;gap:3px}#sbtns button{width:30px;height:30px;border:0;border-radius:9px;background:rgba(255,255,255,.14);font-size:16px;cursor:pointer;padding:0;line-height:30px}
+#sbtns{display:flex;gap:3px}#sbtns button::after{content:'';position:absolute;inset:-3px}#sbtns button{position:relative;width:30px;height:30px;border:0;border-radius:9px;background:rgba(255,255,255,.14);font-size:16px;cursor:pointer;padding:0;line-height:30px}
 .dlg{left:50%;top:50%;transform:translate(-50%,-50%);display:none;z-index:9;max-height:90vh;overflow:auto;width:min(560px,94vw)}
 .dlg.on{display:block}.dlg h2{margin:2px 40px 8px 0;font-size:20px;color:var(--sun)}.dlg .x{position:sticky;top:0;float:right;z-index:1;margin:-2px -4px 0 8px;min-height:34px;padding:4px 11px}
 #quest,#inv,#say{pointer-events:none}
@@ -183,7 +183,7 @@ body.touch .dlg{left:8px;transform:translateY(-50%);width:min(560px,calc(100vw -
 .tb[data-k=Space]{right:100px;bottom:12px}.tb[data-k=KeyQ]{right:22px;bottom:104px}.tb[data-k=KeyB]{right:92px;bottom:82px}
 .tb[data-k=KeyR]{right:22px;bottom:104px}.tb[data-k=KeyX]{right:168px;bottom:16px}
 .tb.wp{right:160px;bottom:90px}.tb.sld{right:92px;bottom:82px}.tb.pv{right:22px;top:auto;bottom:178px;width:44px;height:44px;font-size:18px}.tb.au{right:72px;top:auto;bottom:184px;width:64px;height:34px;border-radius:17px;font-size:12px}.tb.mt{right:160px;bottom:152px}#joy{bottom:10px}
-#side{padding:4px}#minic{width:74px;height:74px}#sbtns button{width:24px;height:24px;font-size:13px;line-height:24px}
+#side{padding:4px}#minic{width:74px;height:74px}#sbtns button{width:28px;height:28px;font-size:15px;line-height:28px}
 #mapc{width:min(80vh,80vw);height:min(80vh,80vw)}#mapp{display:none;padding:8px}#mapp.on{display:flex;gap:10px;align-items:center}#mapp h2{display:none}#places{flex-direction:column;align-items:flex-start;max-width:150px}
 body.touch.building .tb{transform:translateY(-58px)}
 #book{max-height:92vh;overflow:auto}
@@ -207,7 +207,7 @@ body:not(.touch) #garrow{bottom:62px}
 
 #tut{position:fixed;left:50%;top:56px;transform:translateX(-50%);max-width:min(460px,62vw);background:rgba(28,36,62,.88);color:#fff;border:2px solid #ffd36a;border-radius:16px;padding:8px 12px 8px 14px;display:none;z-index:30;font-size:14px;line-height:1.3;pointer-events:auto;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 #tut.on{display:block}#tut b{display:block;color:#ffd36a;font-size:12px;letter-spacing:.3px}#tut span{display:block}
-#tutskip{position:absolute;right:8px;top:6px;background:none;border:0;color:#cbd3ff;font:700 11px Nunito,sans-serif;cursor:pointer}
+#tutskip{position:absolute;right:8px;top:6px;background:none;border:0;color:#cbd3ff;font:700 11px Nunito,sans-serif;cursor:pointer;padding:10px 12px;margin:-6px -8px}
 #garrow{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:none;align-items:center;gap:6px;background:rgba(28,36,62,.75);color:#fff;border-radius:18px;padding:4px 12px 4px 6px;z-index:20;pointer-events:none;font-size:13px;font-weight:800}
 #garrow i{display:inline-flex;width:26px;height:26px;border-radius:50%;background:#ffd36a;color:#3a2430;align-items:center;justify-content:center;font-style:normal;font-size:14px}
 #chat{position:fixed;left:50%;bottom:62px;transform:translateX(-50%);display:none;flex-wrap:wrap;gap:6px;justify-content:center;max-width:min(520px,52vw);z-index:31;pointer-events:auto}
@@ -216,7 +216,7 @@ body:not(.touch) #garrow{bottom:62px}
 #chat input{width:150px;border:2px solid #ffd36a;border-radius:16px;padding:5px 10px;font:700 13px Nunito,sans-serif;outline:none}
 @media (orientation:landscape) and (max-height:520px){#tut{top:44px;font-size:12.5px;max-width:46vw;padding:6px 10px}#chat{bottom:44px;left:calc(50% - 30px);max-width:60vw;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}#chat button{padding:5px 9px;font-size:12px;white-space:nowrap;flex:none}#chat input{width:110px;flex:none}body.chatting #say{bottom:84px!important}#inv,body.touch #inv{flex-wrap:wrap!important;overflow:visible;max-width:46vw;font-size:11px;gap:4px}#garrow{bottom:44px}}
 body.chatting #garrow{display:none!important}
-@media (orientation:landscape) and (max-height:440px){.tb.au{right:auto;left:156px;top:50px;bottom:auto;width:56px;height:30px;font-size:11px}.tb.pv{right:auto;left:156px;top:86px;bottom:auto;width:36px;height:36px;font-size:15px}#quest,body.touch #quest{width:min(170px,27vw)!important;font-size:10px!important;padding:4px 8px!important;top:46px!important;font-size:0!important}#quest h2{font-size:11.5px!important;margin:0}#quest .prog{font-size:10.5px}}
+@media (orientation:landscape) and (max-height:440px){.tb.au{right:auto;left:156px;top:50px;bottom:auto;width:56px;height:34px;font-size:11px}.tb.pv{right:auto;left:156px;top:86px;bottom:auto;width:36px;height:36px;font-size:15px}#quest,body.touch #quest{width:min(170px,27vw)!important;font-size:10px!important;padding:4px 8px!important;top:46px!important;font-size:0!important}#quest h2{font-size:11.5px!important;margin:0}#quest .prog{font-size:10.5px}}
 body.saying #garrow{display:none!important}
 @media (orientation:landscape) and (max-height:440px){#shop{left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(470px,62vw)!important;max-height:72vh!important;font-size:12px!important;padding:8px 12px!important;z-index:40}#shop h2{font-size:15px!important;margin:0 0 4px}#slist li{padding:5px 8px!important;margin:4px 0!important}#slist .ic{font-size:20px!important}#slist .btn{padding:4px 9px!important;font-size:12px!important}body:has(#shop.on) #chat{display:none!important}}
 /* drawn icons */
@@ -255,9 +255,9 @@ body.touch #bag{left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,
 #bagdet{display:flex;align-items:center;gap:10px;margin-top:6px;padding:5px 9px;border-radius:10px;background:rgba(255,255,255,.09);min-height:52px;font-size:12.5px;line-height:1.25}
 #bagdet div{flex:1}#bagdet b{color:var(--sun);font-size:14px}#bagdet .btn{min-height:34px;padding:4px 12px;white-space:nowrap}
 @media (orientation:landscape) and (max-height:520px){
-#bag{padding:5px 8px;max-height:96vh}#bag .baghd h2{font-size:14px}#bagclose{min-height:26px;padding:1px 10px}
+#bag{padding:5px 8px;max-height:96vh}#bag .baghd h2{font-size:14px}#bagclose{min-height:34px;min-width:44px;padding:1px 10px}
 .slots{grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:3px;margin-bottom:5px}.sl{min-height:56px;padding:2px 1px 1px}.sl svg{width:36px;height:36px}.sl small{font-size:9px}
-.rh b{font-size:12.5px}.rq{font-size:11px;gap:1px 8px}.src{font-size:10px}.rc{padding:4px 6px}.rh .btn{min-height:28px;padding:2px 10px;font-size:12px}
+.rh b{font-size:12.5px}.rq{font-size:11px;gap:1px 8px}.src{font-size:10px}.rc{padding:4px 6px}.rh .btn{min-height:32px;padding:2px 10px;font-size:12px}
 #bagdet{min-height:38px;font-size:11px;padding:3px 8px;margin-top:4px}#bagdet>svg{width:30px;height:30px}#bagdet b{font-size:12.5px}#bagdet .btn{min-height:28px;font-size:12px}
 #inv,body.touch #inv{flex-wrap:nowrap!important;overflow:hidden;gap:6px}
 }
@@ -330,7 +330,7 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
-<script type="module" src="game.js?v=1797360612"></script>
+<script type="module" src="game.js?v=1797362349"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
