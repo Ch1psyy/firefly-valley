@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797352981';
+import { icon } from './icons.js?v=1797354125';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -282,8 +282,8 @@ const ART = (() => {
     for (let i = 0; i < q.length; i += 4) q[i] = q[i + 1] = q[i + 2] = Math.min(4, Math.max(0, Math.round((q[i] / 255 - 0.5) * 4.6 + 2))) * 63.75;
     x.putImageData(d, 0, 0);
   }, false);
-  const GR = { uPatch: { value: patch }, uSunRad: { value: new V3(1, 1, 1) }, uShade: { value: new V3(1, 1, 1) }, uPl: { value: new V3(0, -999, 0) } };
-  const MEADOW = `uniform sampler2D uPatch; uniform vec3 uSunRad, uShade, uPl;
+  const GR = { uPatch: { value: patch }, uSunRad: { value: new V3(1, 1, 1) }, uShade: { value: new V3(1, 1, 1) }, uPl: { value: new V3(0, -999, 0) }, uGF: { value: new THREE.Vector4(0, 0, 0, 0) } };
+  const MEADOW = `uniform sampler2D uPatch; uniform vec3 uSunRad, uShade, uPl; uniform vec4 uGF;
     float meadowW(vec3 vc) { return smoothstep(0.02, 0.09, vc.g - max(vc.r, vc.b)); }   // only green land: not sand, wheat, rock, snow, paths
     vec3 meadowTone(vec2 wq, vec3 vc) {
       float t = texture2D(uPatch, wq * 0.035).r;   // one tile = 28 m
@@ -455,6 +455,8 @@ const ART = (() => {
         vec3 dt = texture2D(uDet, wq * 0.16).rgb * 2.0;
         float land = smoothstep(0.4, 1.4, vCWP.y);
         diffuseColor.rgb *= meadowTone(wq, vColor);              // flat painted patches
+        float gp = meadowW(vColor) * smoothstep(0.9, 1.6, vCWP.y) * (1.0 - smoothstep(0.12, 0.3, pm)) * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(wq - uGF.xy)));
+        diffuseColor.rgb *= mix(vec3(1.0), mix(${kOf(PAL.root, PAL.mid)}, vec3(1.0), 0.5), gp);   // under the grass the ground is the shade between the blades
         diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land);     // a hint of brush left
         float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55) * land;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.78, 0.7), smoothstep(0.12, 0.3, pm) * (1.0 - e) * 0.7 * land);
@@ -469,7 +471,7 @@ const ART = (() => {
         totalEmissiveRadiance += vec3(0.45, 0.7, 0.55) * smoothstep(0.32, 0.52, c) * (1.0 - dp * 0.5) * 0.55;
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.55, 0.82, 0.92), dp); }`);
   }
-  return { det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL };
+  return { det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, pathTex: () => pathTex };
 })();
 
 // ---------------- terrain: a big painted valley, 1280 m across ----------------
@@ -568,6 +570,7 @@ function biomeColor(c, x, z, h, sl, roads) {
 const groundMat = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad }));
 { const ob = groundMat.onBeforeCompile; groundMat.onBeforeCompile = (sh) => { ob(sh); ART.groundShader(sh); }; }
 const CG = new Float32Array(G1 * G1 * 3);   // the ground colour near her, for the grass
+let CGdirty = [], CGall = true;   // the grass field re-reads CG where a chunk was just built
 const groundCol = (c, x, z) => { const o = (clamp(Math.round((x + WH) / STEP), 0, SEG) + clamp(Math.round((z + WH) / STEP), 0, SEG) * G1) * 3; return c.setRGB(CG[o], CG[o + 1], CG[o + 2]); };
 const groundColL = (c, x, z) => {   // the ground colour exactly as the chunk interpolates it (groundCol snaps to the nearest 4 m vertex)
   const gx = clamp((x + WH) / STEP, 0, SEG - 1e-4), gz = clamp((z + WH) / STEP, 0, SEG - 1e-4), ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz; let r = 0, g = 0, b = 0;
@@ -608,7 +611,7 @@ function buildChunk(cx, cz) {
   }
   chIndex.edge.forEach(([p, q], k) => { for (const [src, dst] of [[p, n * n + k * 2], [q, n * n + k * 2 + 1]]) { for (let a = 0; a < 3; a++) { pos[dst * 3 + a] = pos[src * 3 + a]; nor[dst * 3 + a] = nor[src * 3 + a]; colA[dst * 3 + a] = colA[src * 3 + a]; } pos[dst * 3 + 1] -= 3; } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(colA, 3)); g.setIndex(chIndex.idx);
-  g.computeBoundingSphere();
+  g.computeBoundingSphere(); CGdirty.push([cx, cz]);
   const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
   return m;
 }
@@ -856,7 +859,7 @@ function tuftRing(force) {
   for (let j = Math.floor((pz - R) / C); j <= Math.floor((pz + R) / C) && k < NG; j++) for (let i = Math.floor((px - R) / C); i <= Math.floor((px + R) / C) && k < NG; i++) {
     const hh = hash2(i * 0.731, j * 1.173); if (hh > 0.8) continue;
     const x = (i + hash2(i, j * 3.1)) * C, z = (j + hash2(i * 2.7, j)) * C; if ((x - px) ** 2 + (z - pz) ** 2 > R * R) continue;
-    const h = terrainH(x, z), weed = h < WATER - 0.9 && h > WATER - 7; if ((h < 0.9 && !weed) || (weed && hh > 0.45) || h > 95 || slopeAt(x, z) > 0.7 || ART.pathAt(x, z) > 0.3) continue;   // under the water a tuft is tall swaying weed
+    const h = terrainH(x, z), weed = h < WATER - 0.9 && h > WATER - 7; if (!weed || hh > 0.45 || h > 95 || slopeAt(x, z) > 0.7 || ART.pathAt(x, z) > 0.3) continue;   // under the water a tuft is tall swaying weed
     if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18 && groundAt(x, z, h + 9) > h + 0.05) continue;
     if ((pc.some((p) => Math.abs(x - p.x) < 1.1 && Math.abs(z - p.z) < 1.1) || sc.some((s) => Math.abs(x - s.x) < 7 && Math.abs(z - s.z) < 7)) && groundAt(x, z, h + 3) > h + 0.05) continue;   // not through floors
     const fade = Math.max(0.3, 1 - sstep(R - 7, R, Math.hypot(x - px, z - pz))); /* never near zero: phones (mediump) turn a tiny tuft's normal into NaN and draw it black */ const ts = (0.75 + hh * 0.7) * fade; place(tufts, k, x, h - 0.04, z, hh * 60, weed ? [ts, ts * 2.8, ts] : ts); if (weed) cA.setHex(0x3c9c7c); else { groundColL(cA, x, z); if (cA.r + cA.g + cA.b < 0.05) biomeColor(cA, x, z, h, slopeAt(x, z), false); } /* ground not coloured yet there: work it out now, or the tuft is black */ tufts.setColorAt(k, cA);
@@ -870,6 +873,109 @@ function tuftRing(force) {
   if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
   tuftN.needsUpdate = true; tuftF.needsUpdate = true;
 }
+
+// ---- the meadow from the grass tutorial: a dense field of curved blade clumps, built on the GPU around her ----
+// Every clump sits on the terrain (same triangles as the ground), takes the ground's colour and the ground's normal,
+// so the grass and the ground read as one painted surface; lit tips, teal shade, gusts, and it parts around her.
+const GF = (() => {
+  const S = WEAK ? 0.56 : TOUCH ? 0.42 : 0.36, R = TOUCH ? 16.5 : 26, N = Math.ceil((2 * R) / S) + 2, MS = 128, MR = 0.5;   // clump spacing, radius, grid size; mask texels, m per texel
+  // height + ground normal per height-grid point, exactly as buildChunk lights the ground
+  const hn = new Float32Array(G1 * G1 * 4), HGc = (ix, iz) => HG[clamp(ix, 0, SEG) + clamp(iz, 0, SEG) * G1];
+  for (let iz = 0; iz < G1; iz++) for (let ix = 0; ix < G1; ix++) {
+    const nx = HGc(ix - 1, iz) - HGc(ix + 1, iz), nz = HGc(ix, iz - 1) - HGc(ix, iz + 1), L = Math.hypot(nx, 2 * STEP, nz), o = (ix + iz * G1) * 4;
+    hn[o] = HG[ix + iz * G1]; hn[o + 1] = nx / L; hn[o + 2] = 2 * STEP / L; hn[o + 3] = nz / L;
+  }
+  const HNT = new THREE.DataTexture(hn, G1, G1, THREE.RGBAFormat, THREE.FloatType); HNT.minFilter = HNT.magFilter = THREE.NearestFilter; HNT.needsUpdate = true;
+  const cgd = new Uint8Array(G1 * G1 * 4), CGT = new THREE.DataTexture(cgd, G1, G1); CGT.minFilter = CGT.magFilter = THREE.NearestFilter;
+  const md = new Uint8Array(MS * MS).fill(255), GMT = new THREE.DataTexture(md, MS, MS, THREE.RedFormat); GMT.minFilter = GMT.magFilter = THREE.LinearFilter; GMT.needsUpdate = true;
+  // one clump: five curved blades leaning out from the root, three segments and a point each
+  const pos = [], gb = [], idx = [], r = mulberry(9090);
+  for (let k = 0; k < 5; k++) {
+    const a = k * 1.2566 + (r() - 0.5) * 0.8, dx = Math.cos(a), dz = Math.sin(a), lean = 0.2 + r() * 0.4, hgt = 0.3 + r() * 0.22, w = 0.1 + r() * 0.05, o0 = 0.02 + r() * 0.05, b = pos.length / 3;
+    const at = (t) => { const out = o0 + lean * hgt * Math.pow(t, 1.7); return [dx * out, hgt * t * (1 - 0.18 * lean * t), dz * out]; };
+    for (const t of [0, 0.38, 0.72]) { const c = at(t), hw = w * (1 - t * 0.7) / 2; pos.push(c[0] - dz * hw, c[1], c[2] + dx * hw, c[0] + dz * hw, c[1], c[2] - dx * hw); gb.push(k, t, k, t); }
+    const c = at(1); pos.push(c[0], c[1], c[2]); gb.push(k, 1);
+    idx.push(b, b + 1, b + 3, b, b + 3, b + 2, b + 2, b + 3, b + 5, b + 2, b + 5, b + 4, b + 4, b + 5, b + 6);
+  }
+  const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('gb', new THREE.Float32BufferAttribute(gb, 2)); geo.setIndex(idx); geo.instanceCount = N * N;
+  const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGW: { value: new THREE.Vector4(0, 0, S, N) }, uGF: ART.GR.uGF, uGM0: { value: new V3(0, 0, MS * MR) } };
+  const VAR = 'varying vec3 vGC; varying float vH; varying vec4 vFl;';
+  const mat = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side: THREE.DoubleSide })), ob = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U); sh.uniforms.uPath.value = ART.pathTex();
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+      uniform float uT; uniform sampler2D uHN, uGC, uGM, uPath; uniform vec4 uGW; uniform vec3 uGM0; attribute vec2 gb;
+      ${ART.MEADOW}
+      ${VAR}
+      vec4 hash4(ivec2 c) { uvec2 v = uvec2(c + 65536); uvec4 q = uvec4(v.x, v.y, v.x ^ v.y, v.x + v.y) * 1664525u + 1013904223u;
+        q.x += q.y * q.w; q.y += q.z * q.x; q.z += q.x * q.y; q.w += q.y * q.z; q ^= q >> 16u; q.x += q.y * q.w; q.y += q.z * q.x; q.z += q.x * q.y; q.w += q.y * q.z;
+        return vec4(q & uvec4(0xffffu)) / 65535.0; }
+      vec4 triLerp(sampler2D t, ivec2 i, vec2 f) {   // the ground's own triangles: split along the same diagonal as the chunk mesh
+        vec4 A = texelFetch(t, i, 0), B = texelFetch(t, i + ivec2(0, 1), 0), C = texelFetch(t, i + ivec2(1, 1), 0), D = texelFetch(t, i + ivec2(1, 0), 0);
+        return f.x + f.y <= 1.0 ? A + (D - A) * f.x + (B - A) * f.y : C + (B - C) * (1.0 - f.x) + (D - C) * (1.0 - f.y); }`)
+      .replace('#include <beginnormal_vertex>', `
+      int gn = int(uGW.w); vec2 cell = uGW.xy + vec2(float(gl_InstanceID % gn), float(gl_InstanceID / gn)) * uGW.z;
+      vec4 rr = hash4(ivec2(floor(cell / uGW.z + 0.5)));
+      vec2 root = cell + (rr.xy * 0.9 + 0.05) * uGW.z;
+      vec2 gq = clamp((root + ${WH.toFixed(1)}) / ${STEP.toFixed(1)}, vec2(0.0), vec2(${(SEG - 0.001).toFixed(3)})); ivec2 gi = ivec2(floor(gq));
+      vec4 hn = triLerp(uHN, gi, gq - vec2(gi)); vec3 gc = triLerp(uGC, gi, gq - vec2(gi)).rgb; gc *= gc;   // colour is stored as its square root
+      vec3 tn = normalize(hn.yzw);
+      float dens = smoothstep(0.9, 1.6, hn.x) * meadowW(gc) * (1.0 - smoothstep(0.45, 0.7, length(tn.xz) / max(tn.y, 0.05))) * step(0.05, gc.r + gc.g + gc.b);
+      dens *= 1.0 - smoothstep(0.12, 0.3, texture2D(uPath, (root + ${WH.toFixed(1)}) / ${WORLD.toFixed(1)}).r);
+      vec2 mq = (root - uGM0.xy) / uGM0.z; if (mq.x > 0.0 && mq.y > 0.0 && mq.x < 1.0 && mq.y < 1.0) dens *= texture2D(uGM, mq).r;
+      float gs = dens * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(root - uGF.xy))) * (0.72 + 0.6 * rr.z);
+      vGC = gc * meadowTone(root, gc) * (0.9 + 0.2 * fract(rr.z * 7.31)); vH = gb.y;
+      float fp = step(0.9, texture2D(uPatch, root * 0.011 + 0.37).r) * step(rr.z, 0.4) * step(gb.x, 0.5);   // flower patches: one blade of some clumps flowers
+      int fi = int(hash4(ivec2(floor(root / 9.0))).x * 4.99);
+      vFl = vec4(fi == 0 ? vec3(1.0, 0.85, 0.3) : fi == 1 ? vec3(0.96, 0.94, 0.88) : fi == 2 ? vec3(1.0, 0.5, 0.72) : fi == 3 ? vec3(0.42, 0.56, 0.9) : vec3(0.95, 0.52, 0.29), fp);
+      vec3 objectNormal = tn;`)
+      .replace('#include <begin_vertex>', `
+      float ca = cos(rr.w * 6.2832), sa = sin(rr.w * 6.2832);
+      vec3 lp = vec3(position.x * ca - position.z * sa, position.y * (1.0 + vFl.a * 0.35), position.x * sa + position.z * ca) * gs;
+      float bend = gb.y * gb.y; const vec2 wd = vec2(0.94, 0.33);
+      float gust = sin(dot(root, wd) * 0.21 - uT * 1.9) * 0.5 + 0.5;   // gusts roll across the whole field
+      vec2 sway = (wd * (0.05 + 0.17 * gust) + vec2(-wd.y, wd.x) * sin(uT * 3.1 + root.x * 1.7 + root.y * 1.3) * 0.03) * bend * gs;
+      vec2 dp = root - uPl.xz; float pr = (1.0 - smoothstep(0.25, 1.0, length(dp))) * step(abs(hn.x - uPl.y), 1.4);
+      sway += normalize(dp + 1e-4) * pr * 0.34 * gb.y * gs;   // she parts the grass
+      lp.xz += sway; lp.y -= pr * 0.16 * gb.y * gs;
+      vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\n${VAR}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 col = vGC * mix(mix(${ART.kOf(ART.PAL.root, ART.PAL.mid)}, vec3(1.0), 0.5), vec3(1.0), smoothstep(0.0, 0.6, vH));   // ground colour, a darker root
+        col = mix(col, col * ${ART.kOf(ART.PAL.tip, ART.PAL.light)} * 1.08, smoothstep(0.45, 1.0, vH));                                       // warm yellow-green tips
+        diffuseColor.rgb = mix(col, vFl.rgb, vFl.a * smoothstep(0.78, 0.84, vH)); }`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // undo the back-face flip: both sides keep the ground normal\n#endif')
+      .replace('#include <aomap_fragment>', ART.SHADE);
+  };
+  mat.customProgramCacheKey = () => 'grass-field-1';
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; scene.add(mesh);
+  // where grass must not grow (floors, her buildings, the ruins) or stays short (things to pick up): a small mask that follows her
+  let mAt = null, mN = -1, mT = 0;
+  function mask(cx, cz, now) {
+    const ox = Math.floor(cx / 4) * 4 - MS * MR / 2, oz = Math.floor(cz / 4) * 4 - MS * MR / 2, sz = MS * MR;
+    md.fill(255);
+    const cut = (x0, z0, x1, z1, v) => { const i0 = Math.max(0, Math.floor((x0 - ox) / MR)), i1 = Math.min(MS - 1, Math.ceil((x1 - ox) / MR)), j0 = Math.max(0, Math.floor((z0 - oz) / MR)), j1 = Math.min(MS - 1, Math.ceil((z1 - oz) / MR)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) md[i + j * MS] = Math.min(md[i + j * MS], v); };
+    for (const p of pieces) { if (p.x < ox - 3 || p.x > ox + sz + 3 || p.z < oz - 3 || p.z > oz + sz + 3) continue;
+      if (p.top !== undefined || p.type === 'fire' || p.type === 'lamp' || p.type === 'chimney') cut(p.x - 1.05, p.z - 1.05, p.x + 1.05, p.z + 1.05, 0);
+      if (p.ramp) { const ex = p.x + p.out.x * p.ramp.len, ez = p.z + p.out.z * p.ramp.len; cut(Math.min(p.x, ex) - 0.8, Math.min(p.z, ez) - 0.8, Math.max(p.x, ex) + 0.8, Math.max(p.z, ez) + 0.8, 0); } }
+    for (const s of SITES) if (s.stage > 0 && Math.abs(s.x - cx) < sz && Math.abs(s.z - cz) < sz) for (let z = s.z - 7; z <= s.z + 7; z += MR) for (let x = s.x - 7; x <= s.x + 7; x += MR) { const g = siteGround(s, x, z); if (g !== null && g > terrainH(x, z) + 0.05) cut(x - MR, z - MR, x + MR, z + MR, 0); }
+    if (Math.abs(RUINS.c.x - cx) < sz && Math.abs(RUINS.c.z - cz) < sz) for (const b of RUINS.boxes) if (b.max.y > terrainH((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) + 0.05) cut(b.min.x, b.min.z, b.max.x, b.max.z, 0);
+    for (const n of near(cx, cz, sz * 0.72)) if (!n.dead && !n.removed && (n.type === 'ground' || n.type === 'treasure' || n.type === 'clay')) cut(n.x - 0.55, n.z - 0.55, n.x + 0.55, n.z + 0.55, 60);   // things to pick up stay in sight
+    GMT.needsUpdate = true; U.uGM0.value.set(ox, oz, sz); mAt = [cx, cz]; mN = pieces.length; mT = now;
+  }
+  const fw = new V3();
+  return { mesh, U, S, R, N, mask,
+    update(now) {
+      camera.getWorldDirection(fw); const fl = Math.hypot(fw.x, fw.z) || 1, ahead = TOUCH ? 0 : 5, cx = P.pos.x + fw.x / fl * ahead, cz = P.pos.z + fw.z / fl * ahead;
+      U.uGW.value.set((Math.floor(cx / S) - N / 2) * S, (Math.floor(cz / S) - N / 2) * S, S, N); U.uGF.value.set(cx, cz, R, 0);
+      if (!mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || pieces.length !== mN || now - mT > 1.5) mask(cx, cz, now);
+      if (CGall || CGdirty.length) {   // colour is stored as its square root: more steps in the darks
+        const enc = (i) => { const j = i * 3; cgd[i * 4] = Math.sqrt(Math.max(0, CG[j])) * 255; cgd[i * 4 + 1] = Math.sqrt(Math.max(0, CG[j + 1])) * 255; cgd[i * 4 + 2] = Math.sqrt(Math.max(0, CG[j + 2])) * 255; cgd[i * 4 + 3] = 255; };
+        if (CGall) for (let i = 0; i < G1 * G1; i++) enc(i);
+        else for (const [ccx, ccz] of CGdirty) for (let j = 0; j <= CSEG; j++) for (let i = 0; i <= CSEG; i++) enc(ccx * CSEG + i + (ccz * CSEG + j) * G1);
+        CGall = false; CGdirty.length = 0; CGT.needsUpdate = true;
+      }
+    } };
+})();
 let streamAt = null;
 function streamNature(force) {
   const px = P.pos.x, pz = P.pos.z;
@@ -6304,7 +6410,7 @@ function frame(dt, draw = true) {
   if (shakeA > 0.002) { camera.position.x += (Math.random() - 0.5) * shakeA; camera.position.y += (Math.random() - 0.5) * shakeA; camera.position.z += (Math.random() - 0.5) * shakeA; shakeA *= Math.pow(0.004, dt); }
   sky.position.copy(camera.position); BACK.update(dt);
   seaM.position.x = Math.round(camera.position.x / 10) * 10; seaM.position.z = Math.round(camera.position.z / 10) * 10;
-  streamGround(); streamNature(); tuftRing(); ART.GR.uPl.value.copy(P.pos);
+  streamGround(); streamNature(); tuftRing(); ART.GR.uPl.value.copy(P.pos); GF.update(clock);
   const L = W.lightDir || new V3(0, 1, 0);
   { const sn = 36 / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
     sunL.target.position.set(tx, P.pos.y, tz); sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
@@ -6322,7 +6428,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { renderer, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
+window.__cz = { GF, ART, renderer, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt, i === n - 1); },
