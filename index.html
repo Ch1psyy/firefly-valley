@@ -218,6 +218,8 @@ body:not(.touch) #garrow{bottom:62px}
 body.chatting #garrow{display:none!important}
 @media (orientation:landscape) and (max-height:440px){.tb.au{right:auto;left:156px;top:50px;bottom:auto;width:56px;height:34px;font-size:11px}.tb.pv{right:auto;left:156px;top:86px;bottom:auto;width:36px;height:36px;font-size:15px}#quest,body.touch #quest{width:min(170px,27vw)!important;font-size:10px!important;padding:4px 8px!important;top:46px!important;font-size:0!important}#quest h2{font-size:11.5px!important;margin:0}#quest .prog{font-size:10.5px}}
 body.saying #garrow{display:none!important}
+body.tutwait #tut,body.chatting #tut,body.touch.saying #tut{display:none!important}   /* one voice at a time: while someone talks or teaches, the tutorial box waits */
+body.touch.tuton:not(.tutwait):not(.saying):not(.chatting) #hint{top:36%}
 @media (orientation:landscape) and (max-height:440px){#shop{left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(470px,62vw)!important;max-height:72vh!important;font-size:12px!important;padding:8px 12px!important;z-index:40}#shop h2{font-size:15px!important;margin:0 0 4px}#slist li{padding:5px 8px!important;margin:4px 0!important}#slist .ic{font-size:20px!important}#slist .btn{padding:4px 9px!important;font-size:12px!important}body:has(#shop.on) #chat{display:none!important}}
 /* drawn icons */
 #toast svg,#inv svg,.rq svg,.rh svg,.cq svg,#build svg,.tb svg,#alist .where svg,#slist small svg,#bagdet div svg{vertical-align:middle}
@@ -331,7 +333,7 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
 <script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"9e44692a50","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
-<script type="module" src="game.js?v=1797365851"></script>
+<script type="module" src="game.js?v=1797368257"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>

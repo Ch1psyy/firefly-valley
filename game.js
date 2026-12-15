@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797365851';
+import { icon } from './icons.js?v=1797368257';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -2499,6 +2499,7 @@ let hair = [];
 const npc = { name: 'Баба Роза', pos: new V3(-3, 0, -1.2), yaw: 0, g: null, mixer: null, acts: {}, talkT: 0 };
 
 // ---------------- inventory, discoveries, quests ----------------
+const ONE = { twig: 'клонка', pebble: 'камъче', herb: 'билка', mushroom: 'гъба', wood: 'дърво', stone: 'камък', seeds: 'семе', pumpkin: 'тиква', flowers: 'цвете' };   // the word for just one
 const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['🪵', 'дърва'], stone: ['🪨', 'камъни'], berries: ['🫐', 'боровинки'], flowers: ['🌸', 'цветя'], seeds: ['🌱', 'семена'], pumpkin: ['🎃', 'тикви'], clay: ['🟫', 'глина'], glass: ['🔷', 'стъкло'], coal: ['⚫', 'въглен'], ore: ['🔶', 'руда'], fiber: ['🧶', 'влакна'], fluff: ['☁️', 'пух'], plank: ['📏', 'дъски'], ingot: ['🔩', 'слитъци'], cloth: ['🧵', 'плат'], twig: ['🍂', 'клонки'], pebble: ['⚪', 'камъчета'], herb: ['🌿', 'билки'], mushroom: ['🍄', 'гъби'] };
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
@@ -2546,14 +2547,14 @@ function closeOthers(keep) {   // one dialog at a time
   if (keep !== 'pets') PETS.openPets(false); if (keep !== 'status') SYS.openStatus(false); if (keep !== 'shop') CRAFT.openShop(null); if (keep !== 'bag' && BAG.on) CRAFT.openInv(false); if (keep !== 'site') openSite(null);
 }
 const QUESTS = [
-  { title: 'Дърва за огнището', get say() { return 'Добре дошла в долината, мила! Огнището ми изстина. Ще ми донесеш ли 5 дърва? За дърво трябва брадва: събери от земята 3 клонки и 2 камъчета, отвори раницата (' + KB('E', '🎒') + ') и си направи каменна брадва. После застани до дърво и натисни ' + KB('десен бутон или F', 'Действие') + '.'; },
+  { title: 'Дърва за огнището', get say() { return 'Добре дошла в долината, мила! Огнището ми изстина. Ще ми донесеш ли 5 дърва?' + (inv.wood >= 5 ? ' О, ти вече носиш! Дай ми ги.' : CRAFT.axe() ? ' Брадвата ти ще свърши работа.' : ' За дърво трябва брадва: 3 клонки и 2 камъчета от земята, после раницата (' + KB('E', '🎒') + ') и „Направи“.'); }, knows: () => !!CRAFT.axe(),
     get goal() { return CRAFT.axe() || inv.wood >= 5 ? 'Донеси 5 дърва на Баба Роза' : inv.twig >= 3 && inv.pebble >= 2 ? `Отвори раницата (${KB('E', '🎒')}) и направи каменна брадва` : 'Събери 3 клонки и 2 камъчета за каменна брадва'; },
     need: () => inv.wood >= 5, prog: () => `${CRAFT.axe() || inv.wood >= 5 ? '' : `клонки ${Math.min(inv.twig, 3)}/3 · камъчета ${Math.min(inv.pebble, 2)}/2 · `}дърва ${Math.min(inv.wood, 5)}/5`, take: { wood: 5 },
     done: 'Благодаря! Ето ти семена за тикви. Цветята по поляните също дават семена.', reward: () => give('seeds', 4) },
   { title: 'Светещите камъни', say: 'В четирите краища на долината и на най-високия хълм свети по един камък. Казват, че който ги докосне, научава стара руна. Намери поне един!', goal: 'Намери и докосни светещ камък', need: () => learned.size >= 1, prog: () => `${learned.size}/1 руна`,
     get done() { return 'Научи руна! Натисни ' + KB('Q', 'Магия') + ', нарисувай руната и я запази в лентата (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.'; } },
-  { title: 'Първа градина', get say() { return 'Време е за градина. Влез в строене (' + KB('B', 'Строй') + '), сложи леха и засади семената в нея с ' + KB('десен бутон или F', 'Действие') + '.'; }, goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
-    get done() { return 'Прекрасно! Поливай я (' + KB('десен бутон или F', 'Действие') + ') и тиквата ще порасне по-бързо.'; } },
+  { title: 'Първа градина', get say() { return 'Време е за градина. Влез в строене (' + KB('B', '„Строй“') + '), сложи леха и засади семената в нея с ' + KB('десен бутон или F', '„Засади“') + '.'; }, goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
+    get done() { return 'Прекрасно! Поливай я (' + KB('десен бутон или F', '„Полей“') + ') и тиквата ще порасне по-бързо.'; } },
   { title: 'Голямата тиква', say: 'Донеси ми една тиква, когато узрее. Ще ти дам нещо, което ще ти трябва за прозорци.', goal: 'Донеси 1 тиква на Баба Роза', need: () => inv.pumpkin >= 1, prog: () => `${Math.min(inv.pumpkin, 1)}/1 🎃`, take: { pumpkin: 1 },
     done: 'Каква тиква! Вземи две парчета стъкло. Стъкло се прави и от пясък, ако знаеш как…', reward: () => give('glass', 2) },
   { title: 'Малки открития', say: 'Руните се смесват. Две руни заедно правят нещо съвсем ново. Направи 6 открития в книгата.', goal: 'Смеси руни: 6 открития', need: () => found.size >= 6, prog: () => `${Math.min(found.size, 6)}/6 открития`,
@@ -2570,7 +2571,13 @@ const QUESTS = [
     need: () => Object.keys(RUNES).every((r) => learned.has(r)), prog: () => `${Object.keys(RUNES).filter((r) => RUNES[r].far && learned.has(r)).length}/6 далечни руни`,
     done: 'Единайсет руни! Никой в долината не е знаел толкова. Смесвай ги: всяка двойка крие нещо свое.', reward: () => { give('shard', 5); give('glass', 3); } },
 ];
-let qi = 0, sayT = 0;
+let qi = 0, sayT = 0, lessonT = 0;
+const nearRosa = (r = 6) => npc.g && Math.hypot(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z) < r;
+function questIntro(q, i) {   // she tells the task; she shows it only if the girl has not seen it and cannot do it yet
+  q.started = true; say(q.say); clearTimeout(lessonT);
+  if (q.need()) { lessonT = setTimeout(() => { if (qi === i && nearRosa()) talk(); }, 3200); return; }   // she already has it: Роза takes it a moment later
+  if (!DEMO.seen.has('q' + i) && !q.knows?.()) lessonT = setTimeout(() => { if (qi === i && !DEMO.L && P.state === 'play') startLesson(questLesson(i), 'q' + i); }, 3500);
+}
 function talk() {
   const q = QUESTS[qi];
   npc.talkT = 2.5;
@@ -2578,9 +2585,11 @@ function talk() {
   if (q.started && q.need()) {
     if (q.take) pay(q.take);
     q.reward?.(); say(q.done); toast('Задачата е изпълнена', q.title, 1.4); SFX.play('quest');
-    qi++; save();
-    if (QUESTS[qi]) setTimeout(() => { QUESTS[qi].started = true; renderQuest(); }, 400);
-  } else { q.started = true; say(q.say); if (!DEMO.seen.has('q' + qi)) setTimeout(() => startLesson(questLesson(qi), 'q' + qi), 3500); }
+    clearTimeout(lessonT); if (DEMO.L && DEMO.key === 'q' + qi && DEMO.phase !== 'home') { DEMO.phase = 'home'; DEMO.t = 0; }   // her lesson for it is over
+    const i = ++qi; save();
+    if (QUESTS[i]) setTimeout(() => { if (qi !== i || QUESTS[i].started || !nearRosa(9) || DEMO.L) return; questIntro(QUESTS[i], i); renderQuest(); save(); }, 6500);   // the next task is said out loud, not started in silence
+  } else if (!q.started) questIntro(q, qi);
+  else say(q.say);   // asked again: the same words, no second lesson
   renderQuest(); openChat('rosa', npc.pos);
 }
 let sayAt = null;
@@ -3341,7 +3350,7 @@ function renderQuest() {
   const q = QUESTS[qi];
   document.body.classList.toggle('free', !q);
   if (!q) { $('quest').innerHTML = `<h2>Свободна игра</h2>Открития: ${found.size}/${Object.keys(FINDS).length}`; return; }
-  $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? 'Действие' : 'десен бутон или F'}). Тя е до къщичката в селото.`;
+  $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : GUIDED() || qi > 0 ? `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? '„Говори“' : 'десен бутон или F'}). Тя е до къщичката в селото.` : `<h2>Първи ден</h2>Разходи се и се огледай. Може някой тук да те познава.`;
 }
 function renderBook() {
   $('runes').innerHTML = Object.entries(RUNES).map(([k, r]) => `<button class="rune ${learned.has(k) ? '' : 'locked'} ${sel.includes(k) ? 'sel' : ''}" data-r="${k}" ${learned.has(k) ? '' : 'disabled'}>${learned.has(k) ? ic('r_' + k, 30) : '?'}<small>${learned.has(k) ? r.name + ' ' + GLYPH[k] : 'неизвестна'}</small></button>`).join('');
@@ -3911,7 +3920,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
     const aimed = CAM.mode === 'first' && (o === ptr.obj || (o.type === 'ground' && ptr.ok && Math.hypot(ptr.p.x - x, ptr.p.z - z) < 0.9));
     const s = L + a * 1.5 + pen - (aimed && !pen ? 3 : 0); if (s < bs) { bs = s; best = { o, x, z, label, fn }; }
   };
-  if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk);
+  if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk, DEMO.L && DEMO.a?.o === npc ? 2.5 : 0);   // while Роза teaches, the tree or the bed beside her comes first
   PETS.consider(consider); CRAFT.consider(consider); if (!skipLocked) siteConsider(consider);
   for (const n of near(P.pos.x, P.pos.z, 3)) {
     if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
@@ -3928,7 +3937,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
     else if (W.night > 0.5) consider(p, p.x, p.z, 2.2, 'Поспи до сутринта', () => { if (MG.skip) return; if (skipTo(0.26)) { MG.skip.sleep = true; ADV.S.home = [p.x, p.z]; toast('Лека нощ', 'сънят минава бързо'); } });
   }
   for (const p of pieces) if (p.type === 'bed' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4) {
-    if (!p.crop) consider(p, p.x, p.z, 2.3, inv.seeds ? 'Засади семена' : 'Нямаш семена', () => plant(p));
+    if (!p.crop) consider(p, p.x, p.z, 2.3, inv.seeds ? 'Засади семена' : 'Засади (нямаш семена)', () => plant(p));
     else if (p.crop.stage >= 3) consider(p, p.x, p.z, 2.3, 'Обери тиквите', () => harvest(p));
     else if (!p.crop.watered) consider(p, p.x, p.z, 2.3, 'Полей', () => water(p));
   }
@@ -3960,7 +3969,7 @@ function pick(n) {
   const quick = n.type === 'ground';
   startAct('Farm_Harvest', quick ? 0.8 : 1.2, { at: 0.5, speed: quick ? 1.5 : 1, face: faceTo(n.x, n.z), hit: () => {
     SFX.play('pick');
-    if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c); toast(`+${c} ${ITEMS[n.kind][0]}`, ITEMS[n.kind][1]); renderQuest(); }
+    if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c); toast(`+${c} ${ITEMS[n.kind][0]}`, c === 1 ? ONE[n.kind] || ITEMS[n.kind][1] : ITEMS[n.kind][1]); renderQuest(); }
     if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3); toast('+3 🫐'); burst(new V3(n.x, n.y + 0.6, n.z), 0x6a5cff, 8, { up: 2, life: 0.5 }); }
     if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1); give('fiber', 1); if (rnd() < 0.45) { give('seeds', 1); toast('+1 🌸 +1 🌱'); } else toast('+1 🌸'); }
     if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); toast('+3 🟫'); }
@@ -4055,7 +4064,7 @@ function openChat(id, pos) {
   else chip('🧭 Покажи ми пътя…', () => { el.innerHTML = ''; for (const d of destinations()) chip(`📍 ${d.name}`, () => { closeChat(); GUIDE.pin = d; say(`Следвай светулките до ${d.name}!`, P0.who, pos); }); chip('✕', closeChat); });
   if (id === 'rosa' && QUESTS[qi]?.started) chip('👀 Покажи ми как', () => { closeChat(); if (!startLesson(questLesson(qi), 'q' + qi)) say('Тук няма какво да ти покажа, мила – просто опитай!', 'Баба Роза', npc.pos); });
   if (id === 'rosa') chip('🍲 Научи ме да готвя', () => { closeChat(); CRAFT.openShop('rosa'); });
-  if (id === 'train') chip('👀 Покажи ми удар', () => { closeChat(); startLesson(drillLesson('fist', null)); });
+  if (id === 'train') chip('👀 Покажи ми удар', () => { closeChat(); DEMO.seen.delete('dfist'); SYS.startDrill?.('fist'); });   // her lesson, then the drill that counts the blows
   chip('❓ Какво да правя?', () => askNpc('Какво да правя сега? Дай ми един конкретен съвет.', 'help'));
   chip('✨ Разкажи нещо', () => askNpc('Разкажи ми нещо интересно за долината или за себе си.'));
   const inp = document.createElement('input'); inp.placeholder = 'Попитай…'; inp.maxLength = 80;
@@ -4120,6 +4129,11 @@ function rosaHome() {   // after greeting her in the field, Роза walks back 
   ESC.v = npc; ESC.back = true; ESC.home = h.clone(); ESC.far = 0;
 }
 function startEscort(d) {
+  if (DEMO.L && DEMO.a?.o === npc) endLesson(true);   // she cannot teach and lead at once
+  if (terrainH(d.x, d.z) < WATER + 0.3) {   // a place in the water (the lake): she leads to its nearest shore
+    const sx = npc.pos.x, sz = npc.pos.z, L = Math.hypot(d.x - sx, d.z - sz) || 1;
+    for (let k = 0; k <= L; k += 2) { const x = d.x + (sx - d.x) * k / L, z = d.z + (sz - d.z) * k / L; if (terrainH(x, z) > WATER + 0.4) { d = { ...d, x, z }; break; } }
+  }
   if (P.ride) { say('Слез от животното и ела с мен.', 'Баба Роза', npc.pos); }
   ESC.v = npc; ESC.to = d; ESC.home = ESC.home || npc.pos.clone(); ESC.back = false; ESC.far = 0; ESC.waitSay = 0;
   say(`Следвай ме, мила! Отиваме до ${d.name}.`, 'Баба Роза', npc.pos); SFX.play('quest');
@@ -4133,7 +4147,7 @@ function updateEscort(dt) {   // Роза walks ahead, waits when you fall behin
   else if (ESC.meet) {   // she comes over to say hello; if the girl runs far off she goes home and waits
     sp = dp > 60 || P.swim ? 0 : dp > 8 ? 2.8 : 1.8;
     if (dp > 60 && (ESC.far += dt) > 15) { ESC.meet = false; ESC.back = true; }
-    if (dg < 2.2) { ESC.meet = false; ESC.v = null; npc.yaw = Math.atan2(dx, dz); npc.g.rotation.y = npc.yaw; P.yaw = faceTo(npc.pos.x, npc.pos.z); talk(); setTimeout(rosaHome, 14000); return false; }
+    if (dg < 2.2) { ESC.meet = false; ESC.v = null; ADV.S.met = true; npc.yaw = Math.atan2(dx, dz); npc.g.rotation.y = npc.yaw; P.yaw = faceTo(npc.pos.x, npc.pos.z); talk(); setTimeout(rosaHome, 14000); return false; }
   }
   else if (dp > 30) { if ((ESC.far += dt) > 20) { say('Ще те чакам у дома, мила.', 'Баба Роза', npc.pos); ESC.back = true; } }
   else { ESC.far = 0; sp = dp > 9 ? 0 : dp > 5 ? 1.6 : 2.8; if (dp > 9 && (ESC.waitSay -= dt) <= 0) { ESC.waitSay = 7; say('Хайде, тук съм!', 'Баба Роза', npc.pos); } }
@@ -4186,26 +4200,26 @@ const spotNear = (a, d = 2.5) => { const f = fwdOf(Math.atan2(P.pos.x - a.x, P.p
 function questLesson(i) {
   const L = {
     0: () => { const n = nearTree(); return n && { tgt: { x: n.x, z: n.z, name: 'Дърво' }, stand: 1.3, anim: 'TreeChopping_Loop', dur: 4.2,
-      go: 'Ела, ще ти покажа как се секат дърва.', show: 'Заставаш близо до дървото… и замах, замах! Виждаш ли трески?', get turn() { return CRAFT.axe() ? 'Сега ти! Застани до дървото и натисни „Отсечи“.' : 'Сега ти! Първо брадва: 3 клонки и 2 камъчета от земята, после раницата и „Направи“. С нея дървото пада.'; }, base: () => inv.wood, done: (b) => inv.wood > b,
+      go: 'Ела, ще ти покажа как се секат дърва.', show: 'Заставаш близо до дървото… и замах, замах! Виждаш ли трески?', get turn() { return CRAFT.axe() ? 'Сега ти! Застани до дървото и натисни ' + KB('десен бутон или F', '„Отсечи“') + '.' : 'Сега ти! Първо брадва: 3 клонки и 2 камъчета от земята, после раницата (' + KB('E', '🎒') + ') и „Направи“. С нея дървото пада.'; }, base: () => inv.wood, done: (b) => inv.wood > b,
       fx: (t, a) => { burst(new V3(n.x, terrainH(n.x, n.z) + 1, n.z), [0xc98a4a, 0x8a5a2a], 5, { up: 2, life: 0.5 }); SFX.play('chop'); } }; },
     1: () => { const n = nearStone(); if (n && !GUIDED()) { const s = spotNear(npc, 2); return { tgt: { ...s, name: 'Тук' }, stand: 0, anim: 'Chest_Open', dur: 3.2, here: true,
-      go: 'Гледай!', show: 'Когато намериш светещ камък, слагаш ръка на него ето така… и той ти шепне руната.', turn: 'Камъните светят най-силно нощем. Качи се някъде високо, огледай се – и докосни един с „Действие“.', base: () => learned.size, done: (b) => learned.size > b,
+      go: 'Гледай!', show: 'Когато намериш светещ камък, слагаш ръка на него ето така… и той ти шепне руната.', turn: 'Камъните светят най-силно нощем. Качи се някъде високо, огледай се – и докосни един с ' + KB('десен бутон или F', '„Докосни“') + '.', base: () => learned.size, done: (b) => learned.size > b,
       fx: () => { magicCircle(new V3(s.x, terrainH(s.x, s.z) + 0.05, s.z), 0x9ad8ff, 2.2, 1.2); SFX.play('learn'); } }; }
       return n && { tgt: { x: n.x, z: n.z, name: 'Светещ камък' }, stand: 1.6, anim: 'Chest_Open', dur: 3.2, lead: true,
-      go: 'Хайде с мен – ще те заведа до светещ камък.', show: 'Слагаш ръка на камъка ето така… и той ти шепне руната.', turn: 'Твой ред – докосни камъка с „Действие“.', base: () => learned.size, done: (b) => learned.size > b,
+      go: 'Хайде с мен – ще те заведа до светещ камък.', show: 'Слагаш ръка на камъка ето така… и той ти шепне руната.', turn: 'Твой ред – докосни камъка с ' + KB('десен бутон или F', '„Докосни“') + '.', base: () => learned.size, done: (b) => learned.size > b,
       fx: () => { magicCircle(new V3(n.x, terrainH(n.x, n.z) + 0.05, n.z), 0x9ad8ff, 2.2, 1.2); SFX.play('learn'); } }; },
     2: () => { const s = spotNear(npc); return { tgt: { ...s, name: 'Леха' }, stand: 0.9, anim: 'Farm_PlantSeed', dur: 3.6, anim2: 'Farm_Watering',
-      go: 'Ела – ще ти покажа как се прави градина.', show: 'Копаеш дупчица, слагаш семенце… и поливаш. Ето, поникна!', turn: 'Сега ти: влез в „Строй“, сложи леха и засади семена с „Действие“.', base: () => 0, done: () => QUESTS[2].need(),
+      go: 'Ела – ще ти покажа как се прави градина.', show: 'Копаеш дупчица, слагаш семенце… и поливаш. Ето, поникна!', turn: 'Сега ти: влез в ' + KB('строене (B)', '„Строй“') + ', сложи леха и засади семена с ' + KB('десен бутон или F', '„Засади“') + '.', base: () => 0, done: () => QUESTS[2].need(),
       fx: (t, a) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.2, s.z);
         if (t < 1.8) burst(g, [0x8a5a2a, 0x6a4020], 4, { up: 1.2, life: 0.4 }); else { if (!DEMO.sprout) { DEMO.sprout = demoProp(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 6), toon(0x6fcf5a)), s.x, s.z, terrainH(s.x, s.z) + 0.12); DEMO.sprout.scale.setScalar(0.1); } burst(g.setY(g.y + 0.6), 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } } }; },
     3: () => { const s = spotNear(npc); return { tgt: { ...s, name: 'Лехата' }, stand: 0.9, anim: 'Farm_Watering', dur: 3.2, anim2: 'Farm_Harvest',
       go: 'Ела, да ти покажа как расте тиква.', show: 'Поливаш всеки ден… и когато узрее, я откъсваш ето така!', turn: 'Сега ти – поливай лехата си, а когато тиквата узрее, обери я.', base: () => inv.pumpkin || 0, done: (b) => (inv.pumpkin || 0) > b,
       fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.6, s.z); if (t < 1.6) { burst(g, 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } else { if (!DEMO.pump) DEMO.pump = demoProp(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), toon(0xff9a3a)), s.x, s.z, terrainH(s.x, s.z) + 0.22); DEMO.pump.position.y += 0.02; burst(g, 0xffc04a, 3, { up: 1.5, life: 0.4 }); } } }; },
     4: () => ({ tgt: { ...spotNear(npc, 2), name: 'Тук' }, stand: 0, anim: 'Spell_Simple_Shoot', dur: 3.4, here: true,
-      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни „Магия“, нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
+      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни ' + KB('Q', '„Магия“') + ', нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
       fx: (t, a) => { const f = fwdOf(a.o.yaw), p = new V3(a.x + f.x * 1.6, terrainH(a.x, a.z) + 1.1, a.z + f.z * 1.6); magicCircle(p.clone().setY(p.y - 1.05), t < 1.7 ? 0xff8ad8 : 0x8ad8ff, 1.6, 0.8); burst(p, [0xff8ad8, 0x8ad8ff, 0xfff27a], 6, { up: 1.5, life: 0.6, add: true }); SFX.play(t < 1.7 ? 'charge' : 'discover'); } }),
     5: () => { const s = spotNear(npc, 3); return { tgt: { ...s, name: 'Тук' }, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
-      go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни „Строй“ и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
+      go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни ' + KB('B', '„Строй“') + ' и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
       fx: (t) => { burst(new V3(s.x, terrainH(s.x, s.z) + 0.8, s.z), [0xc98a4a, 0xe8c090], 5, { up: 1.6, life: 0.45 }); SFX.play('place');
         if (!DEMO.wall) { DEMO.wall = demoProp(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.55 })), s.x, s.z); } DEMO.wall.scale.y = Math.min(22, DEMO.wall.scale.y + 4); DEMO.wall.position.y = terrainH(s.x, s.z) + DEMO.wall.scale.y * 0.05; } }; },
     6: () => { const s = spotNear(npc, 2.5); return { tgt: { ...s, name: 'Тук' }, stand: 1.8, anim: 'Spell_Simple_Shoot', dur: 3,
@@ -4220,8 +4234,8 @@ function drillLesson(k, start) {
   const kind = k === 'bow' ? 'target' : k === 'magic' ? 'crystal' : 'straw';
   const e = ADV.foes.filter((f) => f.dummy === kind && !f.gone).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
   if (!e) return null;
-  const txt = { fist: ['Гледай: краката здраво, юмрукът напред – раз, два!', 'Сега ти – натисни „Удар“ до чучелото!'], sword: ['Мечът следва тялото – замах отляво, замах отдясно.', 'Твой ред – удряй с меча!'],
-    bow: ['Цели се спокойно… пусни… в центъра!', 'Сега ти – стреляй по мишената с „Удар“!'], magic: ['Рисуваш руната и я пращаш право в кристала.', 'Сега ти – избери магия от лентата и я хвърли в кристала!'] }[k];
+  const txt = { fist: ['Гледай: краката здраво, юмрукът напред – раз, два!', 'Сега ти – ' + KB('ляв бутон', '„Удар“') + ' до чучелото!'], sword: ['Мечът следва тялото – замах отляво, замах отдясно.', 'Твой ред – удряй с меча!'],
+    bow: ['Цели се спокойно… пусни… в центъра!', 'Сега ти – стреляй по мишената с ' + KB('ляв бутон', '„Удар“') + '!'], magic: ['Рисуваш руната и я пращаш право в кристала.', 'Сега ти – избери магия от лентата и я хвърли в кристала!'] }[k];
   const far = k === 'bow' || k === 'magic';
   return { who: 'train', tgt: { x: e.x, z: e.z, name: 'Чучелото' }, stand: far ? 6 : 1.2, anim: D[0], anim2: D[1], dur: 4, ts: 1,
     go: 'Чакай – първо гледай мен.', show: txt[0], turn: txt[1], base: () => 0, done: () => (SYS.drillN?.() || 0) >= 1, praise: 'Браво! Продължавай така!', onShown: start, quick: true,
@@ -4229,7 +4243,8 @@ function drillLesson(k, start) {
 }
 function startLesson(L, key) {
   if (!L) return false;
-  endLesson(true);
+  const wasRosa = DEMO.L && DEMO.a?.o === npc; clearTimeout(lessonT);
+  endLesson(true); if (wasRosa && L.who && L.who !== 'rosa') setTimeout(rosaHome, 0);   // a lesson elsewhere does not leave her standing in a field
   const a = actorOf(L.who || 'rosa'); if (!a) { L.onShown?.(); return false; }
   if (L.who !== 'train' && ESC.v) ESC.v = null;
   if (a.o === npc && P.ride && !L.here) a.say('Слез от животното, мила, и гледай.');
@@ -4277,7 +4292,7 @@ function updateDemo(dt, who) {   // returns true while this villager is busy tea
   if (DEMO.phase === 'turn') {
     a.face(Math.atan2(P.pos.x - a.x, P.pos.z - a.z), dt); a.play('Idle_FoldArms_Loop');
     if (L.done(DEMO.b0)) { a.say(L.praise || 'Браво, мила! Точно така!'); SFX.play('quest'); burst(new V3(a.x, a.o.g.position.y + 2.2, a.z), [0xff8ad8, 0xfff27a], 8, { up: 2, life: 0.8, add: true }); DEMO.phase = 'home'; DEMO.t = -1.5; return true; }
-    if ((DEMO.hint = (DEMO.hint ?? 14) - dt) <= 0) { DEMO.hint = 14; a.say(L.turn); }
+    if ((DEMO.hint = (DEMO.hint ?? 25) - dt) <= 0) { DEMO.hint = 25; a.say(L.turn); }
     if (DEMO.t > (L.quick ? 25 : 90) || dp > 40) { if (!L.quick) a.say('Ще те чакам у дома, ако ти трябва помощ.'); DEMO.phase = 'home'; DEMO.t = 0; }
     return true;
   }
@@ -4294,9 +4309,9 @@ const GUIDE = { pin: null, last: null, dots: [], reachedT: 0 };
 for (let i = 0; i < 10; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(0.5); sp.visible = false; scene.add(sp); GUIDE.dots.push(sp); }
 function nearestNode(f, r = 60) { let b = null, bd = r; for (const n of nodes) { if (!f(n)) continue; const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; b = n; } } return b; }
 function guideTarget() {
+  const t = TUT.target(); if (t) return t;
   if (DEMO.L) return demoTarget();
   if (ESC.v) return null;   // someone is walking you there
-  const t = TUT.target(); if (t) return t;
   if (GUIDE.pin) return { ...GUIDE.pin, name: GUIDE.pin.name || 'Целта' };
   const q = QUESTS[qi]; if (!q) return null;
   if ((q.started && q.need()) || (!q.started && GUIDED())) return { x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' };
@@ -4322,20 +4337,28 @@ function updateGuide(dt) {
     ar.style.display = show ? 'flex' : 'none';
     if (show) { const a = Math.atan2(t.x - P.pos.x, t.z - P.pos.z) - camYaw + Math.PI; ar.firstChild.style.transform = `rotate(${-a}rad)`; const txt = `${t.name} · ${d | 0} м`; if (ar.lastChild.textContent !== txt) ar.lastChild.textContent = txt; }
   }
-  if (GUIDE.pin && t && d < 3) { toast('📍 Пристигна!', GUIDE.pin.name || ''); GUIDE.pin = null; }
+  if (GUIDE.pin && t && d < 3 && t.x === GUIDE.pin.x && t.z === GUIDE.pin.z) { toast('📍 Пристигна!', GUIDE.pin.name || ''); GUIDE.pin = null; }
 }
 // ---------------- tutorial: learn by playing ----------------
-const TUT = { i: lsGet(LS('cozy_tut')) === '99' ? 99 : 0, s0: null, yaw0: 0, look: 0, w0: 0, foe: null, a0: null };
+const TUT = { i: (() => { const v = parseInt(lsGet(LS('cozy_tut')) || '0', 10); return v >= 0 && v <= 99 ? v : 0; })(), s0: null, yaw0: 0, look: 0, w0: 0, foe: null, a0: null };   // the step she reached is kept, so opening the game again does not start the lessons over
 const TUT_STEPS = [
   { title: 'Разходка', touch: 'Плъзни левия кръг, за да вървиш.', keys: 'Ходи с W A S D.', start: () => { TUT.s0 = P.pos.clone(); }, done: () => P.pos.distanceTo(TUT.s0) > 6 },
-  { title: 'Огледай се', touch: 'Плъзни с пръст по дясната половина, за да завъртиш камерата.', keys: 'Кликни в играта и мърдай мишката, за да се огледаш. Esc пуска мишката.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { TUT.look += Math.abs(camYaw - TUT.yaw0); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
-  { title: 'Брадва и дърва', live: true, get touch() { return tutAxe('„Вземи“', '🎒', '„Отсечи“'); }, get keys() { return tutAxe('десен бутон или F', 'E', 'десен бутон или F'); }, start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2,
+  { title: 'Огледай се', touch: 'Плъзни с пръст по дясната половина, за да завъртиш камерата.', keys: 'Кликни в играта и мърдай мишката, за да се огледаш. Esc пуска мишката.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { if (performance.now() - lastMouse < 250) TUT.look += Math.abs(angDiff(camYaw, TUT.yaw0)); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
+  { title: 'Брадва и дърва', live: true, get touch() { return tutAxe('„Вземи“', '🎒', '„Отсечи“'); }, get keys() { return tutAxe('десен бутон или F', 'E', 'десен бутон или F'); }, start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2 || (!!CRAFT.axe() && (inv.wood >= 2 || qi > 0)),
     target: () => { if (!GUIDED()) return null; const k = CRAFT.axe() ? null : inv.twig < 3 ? 'twig' : inv.pebble < 2 ? 'pebble' : 'bag'; if (k === 'bag') return null;
       const n = nearestNode(k ? (n) => n.type === 'ground' && n.kind === k && !n.dead : (n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: k ? Cap(ITEMS[k][1]) : 'Дърво' }; } },
-  { title: 'Баба Роза', get touch() { return GUIDED() ? 'Иди при Баба Роза и натисни „Говори“. Тя ще ти даде задачи.' : 'Някой идва към теб… Когато дойде, натисни „Говори“.'; }, get keys() { return GUIDED() ? 'Иди при Баба Роза и натисни десен бутон или F.' : 'Някой идва към теб… Когато дойде, натисни десен бутон или F.'; }, done: () => QUESTS[0].started || qi > 0, target: () => GUIDED() ? { x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' } : null },
-  { title: 'Строене', touch: 'Натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“.', keys: 'Натисни B, избери с колелцето и кликни на земята.', start: () => { if (inv.wood < 4) give('wood', 4 - inv.wood); }, done: () => pieces.some((p) => p.mine) },
+  { title: 'Баба Роза', get touch() { return GUIDED() ? 'Иди при Баба Роза и натисни „Говори“. Тя ще ти даде задачи.' : 'Някой идва към теб… Изчакай я.'; }, get keys() { return GUIDED() ? 'Иди при Баба Роза и натисни десен бутон или F.' : 'Някой идва към теб… Изчакай я.'; }, done: () => QUESTS[0].started || qi > 0, target: () => GUIDED() ? { x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' } : null },
+  { title: 'Строене', touch: 'На открито място натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“. „Готово“ излиза.', keys: 'На открито място натисни B, избери с колелцето и кликни на земята. B пак излиза.', start: () => { if (lsGet(LS('cozy_tutw')) !== '1') { give('wood', 2); lsSet(LS('cozy_tutw'), '1'); toast('+2 🪵', 'за първото ти строене – дървата за Роза си остават'); } }, done: () => pieces.some((p) => p.mine) || SITES.length > 0, end: () => { if (BP.on) endBlueprint(); if (BM.on) setBuild(false); } },
   { title: 'Битка', touch: 'Сянка! Натисни „Удар“ – тя сама се цели в най-близката.', keys: 'Сянка! Удряй с ляв бутон – тя сама се цели в най-близката.',
-    start: () => { const f = fwdOf(P.yaw); TUT.foe = ADV.spawnFoe(P.pos.x + f.x * 6, P.pos.z + f.z * 6); if (TUT.foe) TUT.foe.born = 1; }, done: () => !TUT.foe || TUT.foe.gone, target: () => TUT.foe && !TUT.foe.gone ? { x: TUT.foe.x, z: TUT.foe.z, name: 'Сянка' } : null },
+    start: () => { TUT.foe = null; TUT.foeT = 0; }, done: () => TUT.foeT > 0 && (!TUT.foe || TUT.foe.hp <= 0),
+    tick: (dt) => {   // the first shadow is a gentle one: it waits until she is not busy, stays in the day and inside the village, and dies in two blows
+      if (TUT.foe) { if (TUT.foe.gone && TUT.foe.hp > 0) TUT.foe = null; return; }
+      if (P.state !== 'play' || P.swim || P.ride || DEMO.L || ESC.v || CHAT.id || BM.on) return;
+      let x = null, z = null; for (const off of [0, 0.7, -0.7, 1.4, -1.4, 2.4, -2.4, Math.PI]) { const f = fwdOf(camYaw + Math.PI + off), tx = P.pos.x + f.x * 5, tz = P.pos.z + f.z * 5; if (terrainH(tx, tz) > WATER + 0.4 && !boxesNear(tx, tz, 0.6).some((b) => tx > b.min.x - 0.6 && tx < b.max.x + 0.6 && tz > b.min.z - 0.6 && tz < b.max.z + 0.6)) { x = tx; z = tz; break; } }
+      if (x === null) return; TUT.foe = ADV.spawnFoe(x, z);
+      if (TUT.foe) { Object.assign(TUT.foe, { born: 1, tut: true, hp: 1.6, max: 1.6, cd: 1.6 }); TUT.foeT++; }
+    },
+    target: () => TUT.foe && !TUT.foe.gone ? { x: TUT.foe.x, z: TUT.foe.z, name: 'Сянка' } : null },
   { title: 'Авто', touch: 'Натисни „🤖 Авто“ – тя сама ще събира и ще се бие. Натисни пак, за да спре.', keys: 'Натисни T – тя сама ще събира и ще се бие. Пак T, за да спре.', start: () => { TUT.a0 = AUTO.on; }, done: () => AUTO.on !== TUT.a0 },
   { title: 'Камера', touch: 'Натисни 👁: през очите ѝ, отзад, отпред. Точката в средата цели.', keys: 'Натисни F5 (или C): през очите ѝ, отзад, отпред. Точката в средата цели.', start: () => { TUT.c0 = CAM.mode; }, done: () => CAM.mode !== TUT.c0 },
 ];
@@ -4347,7 +4370,7 @@ function tutAxe(use, bag, cut) {   // the wood step walks her through her first 
 TUT.target = () => { const st = TUT_STEPS[TUT.i]; return st?.target ? st.target() : null; };
 function tutShow() {
   const el = $('tut'), st = TUT_STEPS[TUT.i]; if (!el) return;
-  el.classList.toggle('on', !!st); if (!st) return;
+  el.classList.toggle('on', !!st); document.body.classList.toggle('tuton', !!st); if (!st) return;
   el.querySelector('b').textContent = `${TUT.i + 1}/${TUT_STEPS.length} · ${st.title}`;
   el.querySelector('span').textContent = TOUCH ? st.touch : st.keys;
 }
@@ -4355,12 +4378,15 @@ setTimeout(() => { const b = $('tutskip'); if (b) b.onclick = (e) => { e.stopPro
 function tutEnd() { TUT.i = 99; lsSet(LS('cozy_tut'), '99'); tutShow(); }
 function updateTut() {
   const st = TUT_STEPS[TUT.i]; if (!st || P.state === 'load') return;
+  const busy = TUT.i >= 4 && (!!DEMO.L || !!ESC.v || !!CHAT.id); document.body.classList.toggle('tutwait', busy); if (busy) return;   // one voice at a time: Роза first, then the tutorial
   if (!st.started) { st.started = true; st.start?.(); tutShow(); }
   else if (st.live) { const sp = $('tut').querySelector('span'), tx = TOUCH ? st.touch : st.keys; if (sp.textContent !== tx) sp.textContent = tx; }   // a step whose advice follows what she has in the bag
+  st.tick?.();
   if (!st.done()) return;
-  SFX.play('quest'); TUT.i++;
-  if (TUT.i >= TUT_STEPS.length) { toast('🌟 Готова си!', 'Светулките винаги ще те водят до следващата задача'); tutEnd(); return; }
-  toast('Браво!', TUT_STEPS[TUT.i].title); tutShow();
+  st.end?.(); SFX.play('quest'); TUT.i++;
+  if (TUT.i >= TUT_STEPS.length) { toast('🌟 Готова си!', GUIDED() ? 'светулките ще те водят до следващата задача' : 'нататък долината е твоя – разглеждай'); tutEnd(); return; }
+  lsSet(LS('cozy_tut'), String(TUT.i));
+  toast('Браво!', 'следва: ' + TUT_STEPS[TUT.i].title); tutShow();
 }
 let bigBtn = null;
 function moveInput() {
@@ -4872,8 +4898,8 @@ function updateWorld(dt, t) {
 function updateNPC(dt) {
   if (!npc.g) return;
   npc.mixer.update(dt);
-  if (!ESC.v && !GUIDED() && !ADV.S.met && qi === 0 && !QUESTS[0].started && !DEMO.L && !CHAT.id && P.state === 'play' && !P.swim && !P.ride && (TUT.i >= 3 || clock > 180)) {
-    ADV.S.met = true; npc.homePos = npc.homePos || npc.pos.clone(); ESC.v = npc; ESC.meet = true; ESC.home = npc.homePos.clone(); ESC.back = false; ESC.far = 0; ESC.waitT = 0;
+  if (!ESC.v && !GUIDED() && !ADV.S.met && qi === 0 && !QUESTS[0].started && !DEMO.L && !CHAT.id && P.state === 'play' && !P.swim && !P.ride && (TUT.i >= 3 || clock > 180) && clock - (ESC.meetAt ?? -999) > 60) {
+    ESC.meetAt = clock; npc.homePos = npc.homePos || npc.pos.clone(); ESC.v = npc; ESC.meet = true; ESC.home = npc.homePos.clone(); ESC.back = false; ESC.far = 0; ESC.waitT = 0;
     say('Ей, мила! Почакай!', 'Баба Роза', npc.pos); SFX.play('discover');
   }
   if (updateDemo(dt, 'rosa')) { npc.marker.visible = false; return; }
@@ -5004,7 +5030,7 @@ function buildVillage() {
   const f = makePiece('fire', 0, 1, 0, false); lightFire(f, true);
   makePiece('lamp', -4, -1, 0, false); makePiece('lamp', -1, -1, 0, false);
   for (const [i, j] of [[0, 0], [0, -1], [-1, 0], [1, 0], [0, 2], [0, 3]]) makePiece('path', i, j, 0, false);
-  npc.pos.set(-4.6, groundAt(-4.6, -2.6, 9), -1.7); npc.home = 0.4;
+  npc.pos.set(-4.6, groundAt(-4.6, -2.6, 9), -1.7); npc.home = 0.4; npc.homePos = npc.pos.clone();
   // the craftsfolk lane
   const cottage = (i0, j0, w, d, door, rr) => {
     for (let i = i0; i < i0 + w; i++) for (let j = j0; j < j0 + d; j++) makePiece('floor', i, j, 0, false);
@@ -5150,7 +5176,7 @@ assetsP.then(async ([hero, mine]) => {
   $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
   loadSave(); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);
   streamGround(true); streamNature(true); tuftRing(true);
-  if (!QUESTS[qi]?.started && qi === 0) toast('Добре дошла в долината!', !GUIDED() ? 'разходи се и се огледай' : TOUCH ? 'иди при Баба Роза и натисни Действие' : 'иди при Баба Роза: десен бутон или F');
+  if (!QUESTS[qi]?.started && qi === 0 && TUT.i === 0) toast('Добре дошла в долината!', !GUIDED() ? 'разходи се и се огледай' : TOUCH ? 'иди при Баба Роза и натисни „Говори“' : 'иди при Баба Роза: десен бутон или F');
   else if (qi > 0) { const r = bedRecap(); if (r) toast('Добре дошла отново', r); }
   renderInv(); renderQuest(); renderBook();
   P.pos.y = groundAt(P.pos.x, P.pos.z, 99); P.state = 'play';
@@ -5327,7 +5353,7 @@ const ADV = (() => {
       const e = foes[k];
       if (e.dummy) { tickDummy(e, dt); continue; }
       const dP = Math.hypot(px - e.x, pz - e.z);
-      if (!e.gone && (dP > 60 || (!night && !inZone(e.x, e.z, 8) && dP > 6))) { e.gone = true; burst(new V3(e.x, e.y + 0.5, e.z), 0x7a3cff, 8, { up: 1, life: 0.6, add: true }); }
+      if (!e.gone && (e.tut ? dP > 40 : dP > 60 || (!night && !inZone(e.x, e.z, 8) && dP > 6))) { e.gone = true; burst(new V3(e.x, e.y + 0.5, e.z), 0x7a3cff, 8, { up: 1, life: 0.6, add: true }); }
       if (e.gone) { e.g.scale.multiplyScalar(Math.pow(0.002, dt)); if (e.g.scale.x < 0.03) { scene.remove(e.g); e.body.material.dispose(); e.aura.material.dispose(); foes.splice(k, 1); } else e.g.position.y += dt * 1.5; continue; }
       e.born = Math.min(1, e.born + dt * 2); e.t += dt; e.cd -= dt; e.stun -= dt; e.slow -= dt; e.root -= dt; e.blind -= dt; e.frozen -= dt; if (e.slow <= 0) e.slowK = 0;
       if (e.sleep > 0) {   // asleep: it does nothing, and a small one left in peace simply drifts away
@@ -5336,7 +5362,7 @@ const ADV = (() => {
       }
       if (e.hit > 0) { e.hit -= dt; if (e.hit <= 0) { e.body.material.emissive.setHex(0x24104a); e.body.material.emissiveIntensity = 0.5; } }
       let vx = 0, vz = 0; const sp = (e.big ? 2.2 : 3.1) * (e.slow > 0 ? (e.slowK || 0.4) : 1);
-      const chase = dP < (e.big ? 20 : 14) && Math.hypot(px, pz) > 20 && P.state !== 'load' && !(e.blind > 0);
+      const chase = dP < (e.big ? 20 : 14) && (e.tut || Math.hypot(px, pz) > 20) && P.state !== 'load' && !(e.blind > 0);   // the tutorial shadow is the only one that may follow her into the village
       if (chase && !e.chased && e.t - (e.noticeT ?? -9) > 6) { SFX.play('foeNotice', e); e.noticeT = e.t; } e.chased = chase;
       if (e.stun <= 0 && e.root <= 0 && !(e.sleep > 0)) {
         if (chase) { vx = (px - e.x) / dP * sp; vz = (pz - e.z) / dP * sp; }
@@ -5344,7 +5370,7 @@ const ADV = (() => {
       }
       e.kb.multiplyScalar(Math.pow(0.02, dt));
       let nx = e.x + (vx + e.kb.x) * dt, nz = e.z + (vz + e.kb.z) * dt;
-      if (terrainH(nx, nz) < 0.4 || Math.hypot(nx, nz) < 20) { nx = e.x; nz = e.z; e.wander += Math.PI; }
+      if (terrainH(nx, nz) < 0.4 || (!e.tut && Math.hypot(nx, nz) < 20)) { nx = e.x; nz = e.z; e.wander += Math.PI; }
       e.x = nx; e.z = nz;
       const gy = terrainH(e.x, e.z), hop = e.stun > 0 || e.root > 0 || e.sleep > 0 ? 0 : Math.abs(Math.sin(e.t * (e.big ? 4 : 6.5))) * (chase ? 0.45 : 0.2);
       e.vy -= 18 * dt; e.y = Math.max(gy, e.y + e.vy * dt); if (e.y <= gy) e.vy = 0;
@@ -5358,7 +5384,7 @@ const ADV = (() => {
       if (e.slow > 0 && rnd() < dt * 6) burst(new V3(e.x, e.y + 0.6, e.z), 0x4cc9ff, 1, { up: 0.5, life: 0.5, add: true });
       if (rnd() < dt * 3) burst(new V3(e.x + (rnd() - 0.5) * 0.6 * e.sc, e.y + 0.8 * e.sc, e.z + (rnd() - 0.5) * 0.6 * e.sc), 0x6a3cff, 1, { up: 0.6, life: 0.9, g: -0.5, add: true, size: 0.6 });
       const reach = 0.55 * e.sc + 0.45;
-      if (dP < reach && Math.abs(P.pos.y - e.y) < 1.6 && e.cd <= 0 && e.stun <= 0 && !(e.sleep > 0) && !(e.blind > 0)) { e.cd = 1.2; hurt(e.big ? 2 : 1, e); }
+      if (dP < reach && Math.abs(P.pos.y - e.y) < 1.6 && e.cd <= 0 && e.stun <= 0 && !(e.sleep > 0) && !(e.blind > 0)) { e.cd = e.tut ? 2.6 : 1.2; hurt(e.big ? 2 : 1, e); }
     }
   }
 
@@ -6524,11 +6550,12 @@ const SYS = (() => {
     if (b.id === 'svnew' || b.id === 'svprev') {   // two taps; the world she leaves is kept whole and can be brought back
       if (TEST) return;
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = b.id === 'svnew' ? '🌱 Сигурна ли си? Натисни пак' : '↩ Натисни пак, за да се върнеш'; SFX.play('ui'); return; }
-      save(); const KEYS = [SAVE, 'cozy_tut', 'cozy_demo', 'cozy_moves', 'cozy_auto'], cur = {};
+      save(); const KEYS = [SAVE, 'cozy_tut', 'cozy_tutw', 'cozy_demo', 'cozy_moves', 'cozy_auto', 'cozy_cam'], cur = {};
       for (const k of KEYS) { const v = localStorage.getItem(k); if (v !== null) cur[k] = v; }
+      const empty = qi === 0 && !pieces.some((p) => p.mine) && !SITES.length && learned.size === 0 && (inv.wood || 0) < 6;   // a world just begun is not worth keeping over the one she left
       let back = null; if (b.id === 'svprev') { try { back = JSON.parse(localStorage.getItem(PREVW)); } catch (e) { back = null; } if (!back) return; }
       SAVE_OFF = true;
-      try { for (const k of KEYS) localStorage.removeItem(k); if (back) for (const [k, v] of Object.entries(back)) localStorage.setItem(k, v); localStorage.setItem(PREVW, JSON.stringify(cur)); }
+      try { for (const k of KEYS) localStorage.removeItem(k); if (back) for (const [k, v] of Object.entries(back)) localStorage.setItem(k, v); if (!(b.id === 'svnew' && empty && localStorage.getItem(PREVW))) localStorage.setItem(PREVW, JSON.stringify(cur)); }
       catch (e) { for (const [k, v] of Object.entries(cur)) try { localStorage.setItem(k, v); } catch (e2) {} SAVE_OFF = false; toast('Не стана', 'няма място за запис'); return; }
       toast(b.id === 'svnew' ? '🌱 Нов свят' : '↩ Предишният свят', 'другият свят е запазен в Статус'); setTimeout(() => location.reload(), 900); return;
     }
@@ -6706,6 +6733,7 @@ function frame(dt, draw = true) {
   if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
   if (PL.on && panelOpen()) document.exitPointerLock();   // every panel needs the cursor back
   if (CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, 0.9 * dt);
+  if (DEMO.L && DEMO.phase === 'show' && DEMO.a && DEMO.t < 2 && performance.now() - lastMouse > 400) camYaw += angDiff(Math.atan2(P.pos.x - DEMO.a.x, P.pos.z - DEMO.a.z), camYaw) * Math.min(1, 3 * dt);   // a lesson starts: the view turns to the teacher, so the showing is not behind her back
   P.sneakK = lerp(P.sneakK || 0, P.sneak ? 1 : 0, Math.min(1, 10 * dt));   // sneaking: eyes and camera a quarter of a metre lower
   camTarget.lerp(new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : 1.5) - 0.25 * P.sneakK, P.pos.z), Math.min(1, 8 * dt));
   const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist, 6.5) : camDist;
