@@ -225,6 +225,8 @@ body.chatting #garrow{display:none!important}
 @media (orientation:landscape) and (max-height:440px){.tb.au{right:auto;left:156px;top:50px;bottom:auto;width:56px;height:34px;font-size:11px}.tb.pv{right:auto;left:156px;top:86px;bottom:auto;width:36px;height:36px;font-size:15px}#quest,body.touch #quest{width:min(170px,27vw)!important;font-size:10px!important;padding:4px 8px!important;top:46px!important;font-size:0!important}#quest h2{font-size:11.5px!important;margin:0}#quest .prog{font-size:10.5px}}
 body.saying #garrow{display:none!important}
 body.tutwait #tut,body.chatting #tut,body.touch.saying #tut{display:none!important}   /* one voice at a time: while someone talks or teaches, the tutorial box waits */
+body:has(#status.on #svpick) #tut{display:none!important}   /* v26: the start-village picker of „Нов свят“ is never covered by the tutorial box */
+#slist li.svtabs{background:none;padding:2px 0;justify-content:center}#slist li.svtabs .btn{flex:1}   /* v26: Купи / Продай */
 body.touch.tuton:not(.tutwait):not(.saying):not(.chatting) #hint{top:36%}
 @media (orientation:landscape) and (max-height:440px){#shop{left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(470px,62vw)!important;max-height:72vh!important;font-size:12px!important;padding:8px 12px!important;z-index:40}#shop h2{font-size:15px!important;margin:0 0 4px}#slist li{padding:5px 8px!important;margin:4px 0!important}#slist .ic{font-size:20px!important}#slist .btn{padding:4px 9px!important;font-size:12px!important}body:has(#shop.on) #chat{display:none!important}}
 /* drawn icons */
@@ -316,6 +318,28 @@ body:not(.touch) #skbar .tb{position:relative;right:auto;bottom:auto;top:auto;le
 #seedtg{display:none;position:fixed;left:50%;bottom:136px;transform:translateX(-50%);pointer-events:auto;align-items:center;gap:5px;padding:4px 9px;border-radius:14px;border:2px solid rgba(255,255,255,.55);background:var(--panel);color:#fff;font:inherit;font-size:14px;font-weight:700;touch-action:none;cursor:pointer}   /* v24: pumpkin or wheat seeds, beside an empty bed */
 #seedtg.on{display:flex}#seedtg span{display:flex;align-items:center;gap:3px;padding:2px 7px;border-radius:10px;opacity:.55}#seedtg span.sel{opacity:1;background:rgba(255,214,90,.25);box-shadow:0 0 0 1.5px var(--sun)}#seedtg i{font-style:normal;opacity:.8}#seedtg small{font-size:11px;opacity:.75;border:1px solid rgba(255,255,255,.5);border-radius:4px;padding:0 4px}
 body.touch #seedtg{bottom:auto;top:calc(22% + 34px)}body.drawing #seedtg,body.building #seedtg,body.blueprint #seedtg{display:none!important}
+/* v26: tiers: a small „Т3“ on a bag slot with a dot for each step of spark, the workshop's tier chips, the tier tag in rows and lists */
+.tqb{position:absolute;left:3px;top:2px;display:flex;flex-direction:column;align-items:center;gap:1px;font:900 11px/1 sans-serif;font-style:normal;color:#1d1830;background:var(--tc);border-radius:6px;padding:2px 4px;box-shadow:0 1px 0 rgba(0,0,0,.35);pointer-events:none}
+.tqb u{display:flex;gap:1px;text-decoration:none}.tqb s{display:block;width:5px;height:5px;border-radius:50%;background:var(--ec);box-shadow:0 0 0 1px #1d1830,0 0 4px var(--ec)}
+.tqt{display:inline-block;font:900 11px/1.25 sans-serif;color:#1d1830;background:var(--tc);border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;box-shadow:inset 0 -2px 0 var(--ec)}
+.tqc{display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:rgba(255,255,255,.07);border-radius:10px;padding:5px 8px}.tqc>span{font-weight:800;font-size:12px}.tqc button{border:2px solid transparent;background:rgba(255,255,255,.1);border-radius:9px;padding:3px 4px;min-height:34px;min-width:44px;cursor:pointer}.tqc button.on{border-color:var(--sun);background:rgba(255,214,90,.28)}.tqc small{opacity:.75;font-size:11px}
+.tql{display:block;margin-top:3px;line-height:1.7}.tql .tqt{margin-right:2px}#quest .tql{color:#ffe7a0;opacity:1;font-weight:700;margin-top:0;line-height:1.3}
+.tqh{flex:1;font-size:12px;font-weight:800;color:#ffe7a0;text-align:center}
+.tqst{background:rgba(255,214,90,.1);border:1px solid rgba(255,214,90,.4);border-radius:8px;padding:6px 8px;margin:6px 0;display:flex;flex-direction:column;gap:2px}.tqst b{color:#ffe7a0}.tqst small{opacity:.8;font-size:11px}
+@media (orientation:landscape) and (max-height:520px){.tqb{font-size:10.5px;padding:1px 3px;left:2px;top:1px}.tqb s{width:5px;height:5px}.tqc{padding:3px 6px;gap:4px}.tqc small{display:none}.tqc button{min-height:32px;min-width:42px}.tqh{font-size:10.5px}}
+/* v26: dreams, visions and tablets; the story's page in the book */
+#vision{position:fixed;inset:0;z-index:19;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,rgba(70,50,140,.72),rgba(14,10,36,.94));cursor:pointer;touch-action:none}
+#vision.on{display:flex;animation:visin .6s ease-out}@keyframes visin{from{opacity:0}to{opacity:1}}
+body.vis #tut{display:none!important}   /* v26: a dream or a tablet speaks alone: the tutorial box waits */
+#vision .vb{max-width:min(620px,86vw);text-align:center;padding:18px 22px}
+#vision h3{margin:0 0 10px;font-size:15px;letter-spacing:3px;text-transform:uppercase;color:#d8c8ff;opacity:.85}
+#vision p{margin:0 0 14px;font-size:19px;line-height:1.5;color:#fff;text-shadow:0 0 14px rgba(190,160,255,.6)}#vision p.in{animation:visp .9s ease-out}@keyframes visp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#vision small{font-size:12px;opacity:.6}
+@media (max-height:440px){#vision p{font-size:16px;margin-bottom:8px}#vision h3{margin-bottom:6px}}
+#quest .gq{color:#d8c8ff;opacity:1;margin-top:3px}
+#godsbook .gq{color:#d8c8ff;opacity:1}#godsbook .seals{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}#godsbook .seals span{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.25);opacity:.6}
+#godsbook .seals span.got{opacity:1;border-color:var(--c);color:var(--c);box-shadow:0 0 8px var(--c)}#godsbook ol,#godsbook ul{margin:4px 0 8px;padding-left:20px;font-size:13px}#godsbook li{margin:3px 0}
+#godsbook h4{margin:8px 0 2px;font-size:14px;color:var(--sun)}#godsbook ul.lore{list-style:none;padding-left:0}#godsbook ul.lore li{padding:6px 8px;background:rgba(255,255,255,.05);border-radius:8px}#godsbook ul.lore small{opacity:.6}#godsbook li.no{opacity:.6}
 </style>
 </head>
 <body>
@@ -356,7 +380,10 @@ body.touch #seedtg{bottom:auto;top:calc(22% + 34px)}body.drawing #seedtg,body.bu
 <div class="row"><button class="btn" id="castbtn">Запази в лентата</button><button class="btn alt" id="clearbtn">Изчисти</button><button class="btn alt" id="closebtn">Затвори</button></div>
 <h2 style="margin-top:12px;font-size:16px">Открития <span id="fcount"></span></h2>
 <ul id="finds"></ul>
+<h2 id="godsh" style="margin-top:12px;font-size:16px;display:none">Градът на боговете</h2>
+<div id="godsbook" style="display:none"></div>
 </div>
+<div id="vision" role="dialog" aria-label="Видение"><div class="vb"><h3 id="visiont"></h3><p id="visionp"></p><small id="visionn"></small></div></div>
 <div id="build" class="panel"></div>
 <div id="bp" class="panel"><span id="bpt"></span><button class="btn alt" data-a="rot">↻ Завърти</button><button class="btn" data-a="ok">✓ Потвърди мястото</button><button class="btn alt" data-a="no">✕ Откажи</button></div>
 <div id="site" class="panel dlg" role="dialog" aria-label="Строеж"><h2 id="sitet"></h2><div id="siteb"></div><button class="btn alt x" id="siteclose">✕</button></div>
@@ -369,7 +396,7 @@ body.touch #seedtg{bottom:auto;top:calc(22% + 34px)}body.drawing #seedtg,body.bu
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
 <script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"859954a6e4","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
-<script type="module" src="game.js?v=1797395802"></script>
+<script type="module" src="game.js?v=1797423864"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>

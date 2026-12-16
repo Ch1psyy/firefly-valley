@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797395802';
-import * as WZ from './world.js?v=1797395802';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
+import { icon } from './icons.js?v=1797423864';
+import * as WZ from './world.js?v=1797423864';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -62,9 +62,10 @@ const START = SAVE0 ? null : (() => { const z = TEST ? new URLSearchParams(locat
 const [ZID, ZL, ZNAT] = (() => {   // a zone that cannot be laid out falls back to the valley: she is never stuck on a black screen
   const z = WZ.ZONES[ZQ] ? ZQ : SAVE0 && WZ.ZONES[SAVE0.zone] ? SAVE0.zone : START || 'valley';
   if (z === 'valley') return ['valley', null, null];
-  try { return [z, WZ.zoneLayout(z), WZ.zoneNature(z)]; } catch (e) { console.warn('zone', z, e); return ['valley', null, null]; }
+  try { if (WZ.ZONES[z].sky) { const S = WZ.skyZone(z, SAVE0); return [z, S.layout, S.nature]; } return [z, WZ.zoneLayout(z), WZ.zoneNature(z)]; } catch (e) { console.warn('zone', z, e); return ['valley', null, null]; }
 })();
 const ZN = WZ.ZONES[ZID], INVALLEY = ZID === 'valley';
+const SKYZ = ZN.sky ? WZ.skyZone(ZID, SAVE0) : null;   // v26: a star path or the city of the gods: islands over a sea of clouds
 const HOME = INVALLEY ? { x: 2, z: 2 } : { x: ZL.plaza.x, z: ZL.plaza.z };   // the middle of the settlement: the valley's fountain or the zone's square
 const ORG = INVALLEY ? { x: 0, z: 0 } : HOME;   // what the valley measures from its origin, a zone measures from its square
 function loadScreen(t) {   // #load says „Пътуваш към …“ and the land · kind · tier instead of „Долината се събужда…“
@@ -93,6 +94,101 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe6f5, 40, 200);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1400);
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+// ---------------- v26: every land looks like its place on the map ----------------
+// its own sky and air through the day, its own grass colours and height, water, trees, small plants, rocks and weather.
+// The valley keeps exactly its own look: LK is null there and nothing of this runs
+const LK = INVALLEY || !ZNAT || ZN.sky ? null : (() => {   // v26 merge: above the clouds GODS dresses the sky itself
+  const L = ZN.land, z = ZID, Z = ZNAT.look;
+  // the sky by the hour: [dawn, morning, noon, golden hour, dusk, night], each over the valley's own timetable (LOOKS)
+  const SKY = {
+    vetria: [{ top: 0x7a8ed8, hor: 0xffd2dc, fog: 0xeadde8, sun: 0xffc2b4, hs: 0xece2ff, hg: 0x7c7c9e },   // cool and bright, alpenglow at dusk
+      { top: 0x3c8ce8, hor: 0xd6ecfc, fog: 0xdaeaf8, sun: 0xfff6ec, si: 2.5, hs: 0xe4f2ff, hg: 0x8c9eb8, hi: 1.12, near: 60, far: 270 },
+      { top: 0x2c80e8, hor: 0xd2e8fc, fog: 0xd6e6f8, sun: 0xfffaf2, si: 2.7, hs: 0xe2f0ff, hg: 0x90a2bc, hi: 1.16, near: 80, far: 310 },
+      { top: 0x6888d8, hor: 0xffdcc8, fog: 0xf2dcd4, sun: 0xffd2a8, hs: 0xf0e4f2, hg: 0x7c7a92 },
+      { top: 0x383a8a, hor: 0xff9ec4, fog: 0xc89cc4, sun: 0xff8eb4, hs: 0xb8a2da, hg: 0x4a4668 },
+      { top: 0x0c1a42, hor: 0x2e4880, fog: 0x22345e, sun: 0xb4ccff, hs: 0x7490cc, hg: 0x2e3a5c }],
+    zharania: [{ top: 0x8a86c4, hor: 0xffc292, fog: 0xf0c8a6, sun: 0xffaa72, hs: 0xffdab8, hg: 0x8a5a46 },   // warm and hazy, a red dusk
+      { top: 0x5a96d4, hor: 0xf4dab0, fog: 0xf0d0a4, sun: 0xfff0d0, si: 2.6, hs: 0xfff0dc, hg: 0xb27a56, hi: 1.05, near: 45, far: 220 },
+      { top: 0x4a8ed8, hor: 0xf6dcae, fog: 0xf2d0a0, sun: 0xfff2d2, si: 2.8, hs: 0xfff2e0, hg: 0xba7e5c, hi: 1.08, near: 50, far: 230 },
+      { top: 0x7a78c4, hor: 0xffae6c, fog: 0xffbe86, sun: 0xffa44c, hs: 0xffd6a6, hg: 0x9a5e3e },
+      { top: 0x48286a, hor: 0xff6838, fog: 0xd0705a, sun: 0xff5636, hs: 0xc8806e, hg: 0x5a2c30 },
+      { top: 0x140e30, hor: 0x3c2a58, fog: 0x2a2040, sun: 0xc4b2ff, hs: 0x7c6cb0, hg: 0x3a2a36 }],
+    morenia: [{ top: 0x8a9ad8, hor: 0xffd2c4, fog: 0xf0dcd8, sun: 0xffb8a2, hs: 0xffe2e2, hg: 0x6a6c88 },   // soft and humid, a peach dusk over the sea
+      { top: 0x5a9ee2, hor: 0xd8f0f2, fog: 0xd0eaee, sun: 0xfff6e6, si: 2.35, hs: 0xdcf4ff, hg: 0x6a8c90, hi: 1.14, near: 48, far: 225 },
+      { top: 0x4a98e4, hor: 0xd2ecf0, fog: 0xcce8ee, sun: 0xfff4e4, si: 2.5, hs: 0xd8f2ff, hg: 0x6c9094, hi: 1.16, near: 58, far: 245 },
+      { top: 0x7a88d6, hor: 0xffd0aa, fog: 0xf8d8c2, sun: 0xffc08c, hs: 0xffe8d2, hg: 0x7a6c72 },
+      { top: 0x44448c, hor: 0xffa69c, fog: 0xd8a2b2, sun: 0xff8e86, hs: 0xc0a2ce, hg: 0x443e5c },
+      { top: 0x0c1838, hor: 0x26426c, fog: 0x1a3050, sun: 0xaac4ff, hs: 0x6a80c4, hg: 0x22304a }],
+    gorania: [{ top: 0x7a8ec6, hor: 0xf6d8a8, fog: 0xd6d6ae, sun: 0xffc890, hs: 0xf0f0c8, hg: 0x4a5a3a },   // green-gold light under a deep blue
+      { top: 0x4c92d8, hor: 0xd6eac6, fog: 0xc6deb6, sun: 0xfff0c8, si: 2.4, hs: 0xe0f0d0, hg: 0x5a7048, hi: 1.05, near: 40, far: 200 },
+      { top: 0x408edc, hor: 0xcee6c2, fog: 0xc2dab2, sun: 0xfff2d0, si: 2.6, hs: 0xdcf0d0, hg: 0x5c7448, hi: 1.1, near: 48, far: 215 },
+      { top: 0x6a8ec6, hor: 0xf8cc96, fog: 0xd8cca4, sun: 0xffc87a, hs: 0xf2e8c8, hg: 0x4c5a3c },
+      { top: 0x2e3c6a, hor: 0xe89c72, fog: 0x8a8a7c, sun: 0xff9a5a, hs: 0xa0a090, hg: 0x2a3a2c },
+      { top: 0x08142c, hor: 0x1c3448, fog: 0x142a30, sun: 0xa8c8e8, hs: 0x5a7aa0, hg: 0x1c2a28 }],
+  }[L];
+  const ZSKY = {   // a few zones have their own weather
+    orlovo: [{}, { top: 0x6496d0, hor: 0xdce6f0, fog: 0xd2dcea, si: 2.2, near: 40, far: 190, clouds: 0.6 }, { top: 0x5a90d0, hor: 0xdae4f0, fog: 0xd0dcea, si: 2.3, near: 45, far: 200, clouds: 0.65 }, {}, {}, {}],
+    burnite: [{ top: 0x5a5a7c, hor: 0xb8a0b0 }, { top: 0x56607a, hor: 0xa8b0c0, fog: 0x98a2b4, sun: 0xd8dce8, si: 1.5, hs: 0xb8c0d2, hg: 0x6a7082, near: 28, far: 135, clouds: 0.85 },
+      { top: 0x525c76, hor: 0xa4aec0, fog: 0x96a0b2, sun: 0xdadeea, si: 1.6, hs: 0xbac2d4, hg: 0x6a7084, near: 30, far: 140, clouds: 0.9 },
+      { top: 0x4a4e6a, hor: 0xc0a2a8, fog: 0xa898a4, sun: 0xffc8b0, si: 1.5 }, { top: 0x26283e, hor: 0x8a6a8a, fog: 0x6a5a70, si: 0.9 }, {}],
+    chervena: [{}, { top: 0x7c8cb0, hor: 0xe8bc98, fog: 0xd8aa8c, near: 40, far: 200 }, { top: 0x7488b0, hor: 0xe6bc96, fog: 0xd6a88a, near: 42, far: 210 }, {}, { top: 0x381a40, hor: 0xe04a28, fog: 0xa04838 }, { top: 0x1a0a14, hor: 0x521c14, fog: 0x34120e }],
+    pepelnite: [{ top: 0x8a7c9c, hor: 0xe8a088 }, { top: 0x8a8ea8, hor: 0xdaa888, fog: 0xb89080, sun: 0xffdab4, si: 2.2, hs: 0xe8c8b8, hg: 0x6a4a40, near: 32, far: 165, clouds: 0.25 },
+      { top: 0x8890aa, hor: 0xd8a888, fog: 0xb4907e, sun: 0xffdcb6, si: 2.3, hs: 0xe8cab8, hg: 0x6a4c40, near: 34, far: 170, clouds: 0.25 },
+      { top: 0x5a4c78, hor: 0xff8a50, fog: 0xc88060 }, { top: 0x30183c, hor: 0xd04a2a, fog: 0x8a3c2c }, { top: 0x180a10, hor: 0x4a1810, fog: 0x30100c, hg: 0x5a2010 }],
+    divata: [{ fog: 0x8a9478, near: 10, far: 70 }, { top: 0x4a76a8, hor: 0x9ab898, fog: 0x6e8c72, si: 1.6, hs: 0x9ab894, hg: 0x2a3a24, hi: 0.9, exp: 0.94, near: 10, far: 80 }, { top: 0x4a7aac, hor: 0x9cba9a, fog: 0x708e74, si: 1.7, hs: 0x9cba96, hg: 0x2c3c26, hi: 0.92, exp: 0.95, near: 12, far: 88 },
+      { fog: 0x8a8a5e, si: 1.6, near: 10, far: 78 }, { fog: 0x484a46, near: 8, far: 64 }, { fog: 0x10221e, near: 10, far: 78 }],
+    dalbokite: [{}, { near: 60, far: 270 }, { near: 70, far: 290 }, {}, {}, {}],
+  }[z] || [];
+  const sky = SKY.map((o, i) => ({ ...o, ...(ZSKY[i] || {}) }));
+  // the grass shader's two flat greens, the path tones, the flower colours of the meadow (ART.TUT)
+  const TUT = {
+    vetria: { ga: 0x4c8a66, gb: 0x92c290, pd: 0xa6a29c, pl: 0xcac6bc, orange: 0xf6f2ff, blue: 0x4a6ad8, heart: 0xf2d25c, bot: [0.22, 0.28, 0.3], shade: [0.48, 0.58, 0.84] },
+    zharania: { ga: 0x7c9a46, gb: 0xb0b25c, pd: 0xc8925e, pl: 0xe2b886, orange: 0xff7a3a, blue: 0xd04a8a, heart: 0xffd040, bot: [0.3, 0.26, 0.2], shade: [0.62, 0.52, 0.62] },
+    morenia: { ga: 0x58a06e, gb: 0xa8d28a, pd: 0xd2c29e, pl: 0xeadcb8, orange: 0xff8aa8, blue: 0x5a9ad8, heart: 0xfff0a0, bot: [0.2, 0.27, 0.26], shade: [0.5, 0.6, 0.78] },
+    gorania: { ga: 0x2e6a3e, gb: 0x5c9a56, pd: 0x8a6c50, pl: 0xae9070, orange: 0xf4f0e0, blue: 0x6a6ad0, heart: 0xf2c94c, bot: [0.16, 0.22, 0.18], shade: [0.42, 0.54, 0.62] },
+  }[L];
+  if (z === 'divata') Object.assign(TUT, { ga: 0x2c5c3a, gb: 0x5a8a4a, pd: 0x6e5440, pl: 0x8e7458, orange: 0xbfe6ff, blue: 0x8a6ae0 });
+  if (z === 'orlovo' || z === 'burnite') Object.assign(TUT, { ga: 0x54887a, gb: 0x9ac4a8 });
+  const grass = { vetria: { h: 0.72, bend: 1.7, lean: 0.12 }, zharania: { h: 0.85, bend: 1.2, lean: 0.04 }, morenia: { h: 1.0, bend: 1.35, lean: 0.06 }, gorania: { h: 1.22, bend: 0.8, lean: 0 } }[L];
+  if (z === 'divata') grass.h = 1.35; if (z === 'burnite') { grass.bend = 2.2; grass.lean = 0.18; }
+  const water = { vetria: [0xc4f2ff, 0x76cbe8, 0x2c76b8], zharania: [0xa8f0d6, 0x46c6bc, 0x2086a6], morenia: [0xa0fff0, 0x2ee0e0, 0x0a62b8], gorania: [0x9ae6c0, 0x3cb0a0, 0x1a6a78] }[L];
+  const fogT = { vetria: 0xe2ecfa, zharania: 0xf2c898, morenia: 0xc6e8ee, gorania: 0xb8d6ac }[L];
+  // bushes, their berries and the meadow flowers of each land
+  const bush = { vetria: [0x3f7a6a, 0x4a8670, 0x55907a], zharania: [0x8a9050, 0x9a9a5a, 0x7c8448], morenia: [0x5aae4c, 0x6cbc52, 0x4c9e46], gorania: [0x2f7a3a, 0x3a8a40, 0x2a6a36] }[L];
+  const berry = { vetria: 0x4a62e0, zharania: 0xe83a2a, morenia: 0xff8a1c, gorania: 0xd81e3a }[L];
+  const flowers = { vetria: [0xffffff, 0x4a6ae8, 0xb98cff, 0xf4f0ff, 0x7ea0ff, 0xffffff], zharania: [0xff6a2a, 0xffc23a, 0xe8402a, 0xff9a3a, 0xf2e04a, 0xd04a8a],
+    morenia: [0xff9ab8, 0xffffff, 0xffe06a, 0xff7eb6, 0x9ad8ff, 0xf6c0e0], gorania: [0xffffff, 0xf2d24c, 0xb07ae0, 0xff9ab0, 0xe8f4c8, 0x8a6ae0] }[L];
+  // the ground's own touches, drawn per pixel over the land's colours: soft snow with glints; cracked clay, glowing lava and hot cracks in the basalt; rippled sand
+  const ice = `{ vec3 vc = vColor; float sn = smoothstep(0.45, 0.62, min(vc.r, min(vc.g, vc.b))) * smoothstep(-0.02, 0.03, vc.b - vc.r);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 1.0) * mix(0.93, 1.03, texture2D(uDet, vCWP.xz * 0.03).r), sn * 0.8);   // snow lies soft: no brush grit
+      vec2 gq = floor(vCWP.xz * 3.0); float gh = fract(sin(dot(gq, vec2(12.9898, 78.233))) * 43758.5453);
+      totalEmissiveRadiance += vec3(0.75, 0.85, 1.0) * sn * step(0.993, gh) * max(0.0, sin(uT * 2.3 + gh * 60.0)) * (1.0 - smoothstep(8.0, 26.0, distance(vCWP.xz, cameraPosition.xz))); }`;   // glints near her
+  const LAVAK = z === 'pepelnite' ? '1.4' : z === 'chervena' ? '1.1' : '0.0';
+  const fire = `{ vec3 vc = vColor; vec3 nw = normalize(cross(dFdx(vCWP), dFdy(vCWP))); float flt = smoothstep(0.9, 0.97, abs(nw.y));
+      vec2 q = vCWP.xz * 0.42, qi = floor(q), qf = fract(q); float d1 = 8.0, d2 = 8.0;   // cells of dried clay
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = fract(sin(vec2(dot(qi + o, vec2(127.1, 311.7)), dot(qi + o, vec2(269.5, 183.3)))) * 43758.5453), r = o + h - qf; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+      float edge = 1.0 - smoothstep(0.0, 0.08, sqrt(d2) - sqrt(d1)), aa = 1.0 - smoothstep(0.06, 0.2, fwidth(q.x));
+      float clay = smoothstep(0.44, 0.3, vc.g) * smoothstep(0.1, 0.25, vc.r - vc.b) * flt * smoothstep(0.45, 0.6, texture2D(uDet, vCWP.xz * 0.0035).r + 0.12);
+      diffuseColor.rgb *= 1.0 - edge * aa * clay * 0.42;
+      float bas = 1.0 - smoothstep(0.07, 0.16, max(vc.r, max(vc.g, vc.b)));   // black basalt: hot cracks glow in it
+      float pulse = 0.75 + 0.25 * sin(uT * 1.7 + vCWP.x * 0.21 + vCWP.z * 0.17);
+      totalEmissiveRadiance += vec3(1.0, 0.32, 0.05) * edge * bas * aa * pulse * ${LAVAK}; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.25, 0.05), edge * bas * aa * 0.6 * min(1.0, ${LAVAK}));
+      float lv = smoothstep(0.55, 0.8, vc.r - vc.g - vc.b);   // a lava river
+      if (lv > 0.0) { float fl = texture2D(uDet, vCWP.xz * 0.045 + uT * vec2(0.012, 0.007)).r * 0.6 + texture2D(uDet, vCWP.xz * 0.11 - uT * vec2(0.006, 0.013)).r * 0.4;
+        vec3 hot = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.72, 0.22), smoothstep(0.42, 0.62, fl));
+        diffuseColor.rgb = mix(diffuseColor.rgb, hot * 0.35, lv); totalEmissiveRadiance += hot * lv * (1.0 + 0.3 * pulse); } }`;
+  const sea = `{ vec3 vc = vColor; float sd = smoothstep(0.7, 0.85, vc.r) * smoothstep(0.6, 0.72, vc.g) * smoothstep(0.6, 0.45, vc.b);   // beach sand: wind ripples
+      float rp = sin(dot(vCWP.xz, vec2(0.83, 0.55)) * 3.1 + sin(vCWP.x * 0.21) * 2.0 + sin(vCWP.z * 0.17) * 1.6);
+      diffuseColor.rgb *= 1.0 - sd * (0.035 + 0.035 * rp) * (1.0 - smoothstep(0.15, 0.45, fwidth(vCWP.x * 3.1))); }`;
+  const frag = { vetria: ice, zharania: fire, morenia: sea, gorania: '' }[L];
+  const groundFrag = frag ? (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + frag); } : null;
+  const volc = { zharava: [1.32, 230], iskrovets: [1.73, 260], plamengrad: [0.83, 245], pepelnite: [-0.1, 300] }[z] || null;   // Гръмник on the horizon: its bearing from each zone, read off the world map
+  const treecol = { morenia: [0x5fbf3a, 0x6cc840, 0x4aa83c, 0x7ccc3e, 0x58b84a, 0x6ab846, 0x8ad04a, 0x4caa50], gorania: [0x3f8a34, 0x4a9a38, 0x2f7a32, 0x5aa83c, 0x3a8a3c, 0x4a9234, 0x7a9a32, 0x6aa83a] }[L] || null;
+  return { land: L, z, Z, sky, TUT, grass, water, fogT, ash: !!Z.ash, snowAt: Z.snowAt, bush, berry, flowers, groundFrag, volc, treecol,
+    cloudK: z === 'burnite' ? 0x6e7488 : z === 'pepelnite' ? 0xb8a49a : L === 'zharania' ? 0xffe8d0 : 0xffffff,   // the painted clouds: storm grey, ash brown
+    cloudA: 1 };
+})();
 
 // ---------------- sky, light, day timetable ----------------
 const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new V3() }, sunCol: { value: new THREE.Color() }, night: { value: 0 } };
@@ -143,10 +239,13 @@ const BACK = (() => {
     const C = (h) => new THREE.Color(h);
     PAL = B === 'snow' ? { lo: rock2, hi: rock, top: snow, snowAt: 0.5, mesa: false } : B === 'desert' ? { lo: C(0x8a3e2c), hi: C(0xd0784a), top: C(0xe6a46c), snowAt: 2, mesa: true }
       : B === 'coast' ? { lo: C(0x4e7c62), hi: C(0x86b47e), top: C(0x9cc48a), snowAt: 2, mesa: false } : { lo: C(0x2c4a3a), hi: C(0x4f7352), top: C(0x5f8460), snowAt: 2, mesa: false };
-    const n = B === 'coast' ? 22 : 30;
+    const n = ZN.sky ? 0 : B === 'coast' ? 22 : 30;
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + (rnd() - 0.5) * 0.1; if (sea(a)) continue;
       const k = B === 'snow' ? [90, 170] : B === 'desert' ? [40, 70] : B === 'coast' ? [30, 55] : [55, 95];
       peak(a, 630 + rnd() * 40, k[0] + rnd() * k[1], (B === 'desert' ? 60 : 75) + rnd() * 60, B === 'desert' ? 8 : 7); }
+    if (LK && LK.land === 'vetria') { PAL = { lo: C(0x6c789a), hi: C(0xa2acc6), top: C(0xf8faff), snowAt: 0.3, mesa: false }; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + rnd() * 0.25; if (!sea(a)) peak(a, 720 + rnd() * 40, 210 + rnd() * 160, 120 + rnd() * 60, 9); } }   // v26: Ветрия's white high range behind
+    if (LK && LK.land === 'morenia') for (let i = 0, k = 0; i < 80 && k < 6; i++) { const a = rnd() * Math.PI * 2; if (sea(a) && sea(a + 0.08) && sea(a - 0.08)) { PAL = { lo: C(0x3e6c56), hi: C(0x6a9a6a), top: C(0x7aa872), snowAt: 2, mesa: false }; peak(a, 600 + rnd() * 120, 10 + rnd() * 24, 26 + rnd() * 36, 7); k++; } }   // v26: islands far out at sea
+    if (LK && LK.volc) { PAL = { lo: C(0x3a2a30), hi: C(0x6a3c34), top: C(0xff7a30), snowAt: 0.88, mesa: false }; peak(LK.volc[0], 690, LK.volc[1], 300, 14); }   // v26: the volcano Гръмник
   }
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); mg.computeVertexNormals();
   const mm = new THREE.ShaderMaterial({ fog: false, vertexColors: true, uniforms: skyU,
@@ -191,6 +290,17 @@ const BACK = (() => {
     look() { tint.copy(skyU.sunCol.value).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1 - skyU.night.value * 0.75); cmat.color.copy(tint); cmat.opacity = 1 - skyU.night.value * 0.55; },
   };
 })();
+if (LK) {   // v26: the painted clouds take the land's colour (storm grey, ash brown, thin and warm over the desert); Гръмник glows and smokes
+  const bg = scene.getObjectByName('backdrop'), cm = bg.children[1].material, ck = new THREE.Color(LK.cloudK), lk = BACK.look;
+  BACK.look = () => { lk(); cm.color.multiply(ck); cm.opacity *= LK.cloudA; };
+  if (LK.volc) { const [a, h] = LK.volc, x = Math.sin(a) * 690, z = -Math.cos(a) * 690, cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g2 = cv.getContext('2d'), gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,200,120,1)'); gr.addColorStop(0.35, 'rgba(255,110,40,.6)'); gr.addColorStop(1, 'rgba(255,60,20,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+    glow.position.set(x, h * 0.97, z); glow.scale.set(110, 70, 1); glow.renderOrder = -4; bg.add(glow);
+    const puffs = []; for (let i = 0; i < 7; i++) { const sm = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow.material.map, color: 0x6a5a5a, depthWrite: false, fog: false, transparent: true, opacity: 0.5 })); sm.renderOrder = -4; bg.add(sm); puffs.push(sm); }
+    const ub = BACK.update; let st = 0; BACK.update = (dt) => { ub(dt); st += dt; const n = skyU.night.value;
+      glow.material.opacity = 0.55 + 0.45 * n + 0.08 * Math.sin(st * 1.3); puffs.forEach((p, i) => { const t = (st * 0.02 + i / puffs.length) % 1; p.position.set(x + t * 60, h + 10 + t * 170, z + t * 20); p.scale.setScalar(50 + t * 160); p.material.opacity = Math.sin(Math.PI * t) * 0.55; p.material.color.setRGB(0.42 - 0.25 * n, 0.36 - 0.22 * n, 0.36 - 0.22 * n); }); }; }
+}
 const hemi = new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1); scene.add(hemi);
 const sunL = new THREE.DirectionalLight(0xffffff, 2.4);
 sunL.castShadow = renderer.shadowMap.enabled;
@@ -215,6 +325,7 @@ const LOOKS = [
 ];
 const DAY_LEN = 480;
 const FOGT = INVALLEY ? null : new THREE.Color({ snow: 0xdde8f8, desert: 0xf4c08a, coast: 0xbfe8ec, forest: 0xb4d4aa }[ZN.biome] || 0xffffff);   // v25: each land's own air
+if (LK) { [2, 3, 4, 5, 6].forEach((i, k) => Object.assign(LOOKS[i], LK.sky[k])); for (const i of [0, 1, 7, 8]) Object.assign(LOOKS[i], LK.sky[5]); }   // v26: the land's own sky, air and light by the hour
 const W = { t: 0.3, day: 1, night: 0 };
 const cA = new THREE.Color(), cB = new THREE.Color();
 const mixC = (out, a, b, u) => out.copy(cA.setHex(a)).lerp(cB.setHex(b), u);
@@ -224,7 +335,7 @@ function applyLook() {
   const a = LOOKS[i], b = LOOKS[i + 1], u = smooth((W.t - a.t) / (b.t - a.t));
   mixC(skyU.top.value, a.top, b.top, u); mixC(skyU.hor.value, a.hor, b.hor, u);
   mixC(scene.fog.color, a.fog, b.fog, u);
-  if (FOGT) { const k = 0.3 * (1 - W.night); scene.fog.color.lerp(FOGT, k); skyU.hor.value.lerp(FOGT, k * 0.6); }   // v25: frosty, dusty, sea-blue or green haze
+  if (FOGT && !LK) { const k = 0.3 * (1 - W.night); scene.fog.color.lerp(FOGT, k); skyU.hor.value.lerp(FOGT, k * 0.6); }   // v25: frosty, dusty, sea-blue or green haze
   mixC(sunL.color, a.sun, b.sun, u); sunL.intensity = lerp(a.si, b.si, u);
   mixC(hemi.color, a.hs, b.hs, u); mixC(hemi.groundColor, a.hg, b.hg, u); hemi.intensity = lerp(a.hi, b.hi, u);
   renderer.toneMappingExposure = lerp(a.exp, b.exp, u);
@@ -275,6 +386,7 @@ const matCache = {};
 const toon = (c, o = {}) => { const k = c + JSON.stringify(o); return matCache[k] || (matCache[k] = clouds(new THREE.MeshToonMaterial({ color: c, gradientMap: grad, ...o }))); };
 
 // ---------------- painted look: textures and plant shapes, all drawn here in code ----------------
+const ART_EX = {};   // v26
 const ART = (() => {
   const ar = mulberry(7771);
   const paint = (w, h, draw, srgb = true) => {
@@ -334,6 +446,7 @@ const ART = (() => {
   const v3 = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   // the tutorial's own colours, measured off its finished frame: what she sees on lit grass at midday (K = what midday light multiplies by)
   const TUT = { ga: 0x5c9f6e, gb: 0x92c595, pd: 0xb8ad90, pl: 0xd2c8ab, orange: 0xe8834a, blue: 0x3f68b0, heart: 0xf2c94c, bot: [0.2, 0.26, 0.25], shade: [0.5, 0.58, 0.76], K: 1.02, NOON: [1.043, 0.998, 0.895] };
+  if (LK) Object.assign(TUT, LK.TUT);   // v26: each land's own grass, paths and meadow flowers
   const v3k = (c) => { const k = new THREE.Color(c); return v3(k.setRGB((k.r + 0.04) / TUT.K, (k.g + 0.04) / TUT.K, (k.b + 0.04) / TUT.K)); };   // + what the tone mapping takes off the darks
   const kOf = (a, b) => { const A = new THREE.Color(a), B = new THREE.Color(b); return v3(new THREE.Color(A.r / B.r, A.g / B.g, A.b / B.b)); };   // linear ratio
   const pr = mulberry(5151);   // own dice: the other ART textures keep their rolls
@@ -587,8 +700,10 @@ const ART = (() => {
         float c = cn(cq + uT * vec2(0.09, 0.05)) * cn(cq * 1.7 - uT * vec2(0.06, 0.11));
         totalEmissiveRadiance += vec3(0.45, 0.7, 0.55) * smoothstep(0.32, 0.52, c) * (1.0 - dp * 0.5) * 0.55;
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.55, 0.82, 0.92), dp); }`);
+    if (LK && LK.groundFrag) LK.groundFrag(sh);   // v26: snow, cracked earth, glowing lava, moss: each land's own ground
     sh.fragmentShader = shadeOnce(sh.fragmentShader);
   }
+  Object.assign(ART_EX, { blobsGeo, crown, ramp, SOLID });   // v26: the plant makers, for the lands' own trees
   return { shadeOnce, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
 })();
 
@@ -835,7 +950,7 @@ function roadMap(cx, S) {   // on the map: the bridges and the pier, which stand
 }
 const riverD = INVALLEY ? (x, z) => (x < 14 || z < -256 || z > 86) ? 99 : polyD(x, z, RIVER)   // the cut-off lies past the 45 m the banks reach: no step in the ground at its edge
   : (x, z) => { let b = 99; for (const r of ZRIV) b = Math.min(b, polyD(x, z, r.p)); return b; };   // v25: a zone's rivers
-const ZHf = INVALLEY ? null : WZ.zoneHeight(ZID), ZCf = INVALLEY ? null : WZ.zoneColor(ZID);   // v25: a zone's ground and colours come from world.js
+const ZHf = INVALLEY ? null : ZN.sky ? SKYZ.H : godsPadH(WZ.zoneHeight(ZID)), ZCf = INVALLEY ? null : ZN.sky ? SKYZ.C : WZ.zoneColor(ZID);   // v25: a zone's ground and colours come from world.js
 function heightFn(x, z) {
   if (ZHf) return ZHf(x, z);
   const n1 = fbm(x * 0.0025 + 3.1, z * 0.0025 - 7.3), n2 = fbm(x * 0.004 - 11, z * 0.004 + 5), n3 = fbm(x * 0.016 + 3.1, z * 0.016 - 7.3);
@@ -1028,6 +1143,7 @@ const WATERW = 2600; let seaM;
   seaM = new THREE.Mesh(new THREE.PlaneGeometry(WATERW, WATERW, 64, 64), wm);
   seaM.rotation.x = -Math.PI / 2; seaM.position.y = WATER; scene.add(seaM);
 }
+if (LK) { const ob = seaM.material.onBeforeCompile; seaM.material.onBeforeCompile = (sh) => { ob(sh); const [a, b, c] = LK.water; sh.uniforms.uShal.value.set(a).multiplyScalar(0.8); sh.uniforms.uMid.value.set(b).multiplyScalar(0.72); sh.uniforms.uDeep.value.set(c).multiplyScalar(0.8); }; }   // v26: ice-blue, green-blue, turquoise, forest-green water
 { // v25: the land goes on past the edge: a skirt of rising hills hides the sea plane wherever the edge is land (a coast keeps its sea)
   const ring = [], pos = [], col = [], idx = [], c = new THREE.Color(), far = new THREE.Color(INVALLEY ? 0x5b7d62 : { snow: 0x9aa6c2, desert: 0xb0603e, coast: 0x5e8c6a, forest: 0x3c5c44 }[ZN.biome]);
   for (let s = 0; s < 4; s++) for (let k = 0; k < 80; k++) { const t = -WH + k * 16; ring.push(s === 0 ? [t, -WH] : s === 1 ? [WH, t] : s === 2 ? [-t, WH] : [-WH, -t]); }
@@ -1154,23 +1270,23 @@ const FAR = (() => {
   const B = new THREE.InstancedMesh(card(0), cardMat(), 9000), Pn = new THREE.InstancedMesh(card(0.5), cardMat(), 9000);
   for (const m of [B, Pn]) m.material.color = lit;   // one colour for both: the light of the hour
   for (const m of [B, Pn]) { m.count = 0; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; cullable(m, 9000); m.cell = new Uint16Array(9000); m.lc = 0; scene.add(m); }
-  const mesh = (n) => n.pine ? Pn : B, FC = 64, FN = Math.ceil(WORLD / FC);   // 64 m cells: only the cells in view are drawn
+  const MS = [B, Pn], mesh = (n) => n.tk ? MS[n.tkf] : n.pine ? Pn : B, FC = 64, FN = Math.ceil(WORLD / FC);   // 64 m cells: only the cells in view are drawn
   const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), BX = new THREE.Box3(), vis = new Uint8Array(FN * FN);
   return {
     B, Pn,
     cull() {   // the far forest behind her or off to the side is not drawn; the list is rebuilt only when the cells in view change
       PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
-      let ch = B.cDirty || Pn.cDirty;
+      let ch = MS.some((m) => m.cDirty);
       for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) { const x0 = i * FC - WORLD / 2, z0 = j * FC - WORLD / 2; BX.min.set(x0 - 6, -4, z0 - 6); BX.max.set(x0 + FC + 6, 125, z0 + FC + 6);
         const v = FR.intersectsBox(BX) ? 1 : 0; if (vis[i + j * FN] !== v) { vis[i + j * FN] = v; ch = true; } }
       if (!ch) return;
-      for (const m of [B, Pn]) { let k = 0; const G = m.instanceMatrix.array, GC = m.instanceColor && m.instanceColor.array;
+      for (const m of MS) { let k = 0; const G = m.instanceMatrix.array, GC = m.instanceColor && m.instanceColor.array;
         for (let f = 0; f < m.lc; f++) { if (!vis[m.cell[f]] || m.L[f * 16 + 5] === 0) continue;   // off-view cell, or hidden while the real tree stands there
           const L = m.L, o = f * 16, d = k * 16; for (let q = 0; q < 16; q++) G[d + q] = L[o + q];
           if (GC && m.LC) { GC[k * 3] = m.LC[f * 3]; GC[k * 3 + 1] = m.LC[f * 3 + 1]; GC[k * 3 + 2] = m.LC[f * 3 + 2]; } k++; }
         m.count = k; m.instanceMatrix.needsUpdate = true; if (GC) m.instanceColor.needsUpdate = true; m.cDirty = false; }
     },
-    add(n) { const m = mesh(n); if (m.lc >= 9000) return; n.fi = m.lc++; m.cell[n.fi] = clamp(Math.floor((n.x + WORLD / 2) / FC), 0, FN - 1) + clamp(Math.floor((n.z + WORLD / 2) / FC), 0, FN - 1) * FN; this.showOne(n); m.setColorAt(n.fi, cA.set(n.pine ? PINECOL[n.pc] : TREECOL[n.cc]).multiplyScalar(0.78)); m.instanceColor.needsUpdate = true; },
+    add(n) { const m = mesh(n); if (m.lc >= 9000) return; n.fi = m.lc++; m.cell[n.fi] = clamp(Math.floor((n.x + WORLD / 2) / FC), 0, FN - 1) + clamp(Math.floor((n.z + WORLD / 2) / FC), 0, FN - 1) * FN; this.showOne(n); m.setColorAt(n.fi, cA.set(n.tk ? n.tcol : n.pine ? PINECOL[n.pc] : TREECOL[n.cc]).multiplyScalar(0.78)); m.instanceColor.needsUpdate = true; },
     showOne(n) { const m = mesh(n); E.set(0, n.yaw, 0); Q.setFromEuler(E); M4.compose(P3.set(n.x, n.y, n.z), Q, S3.setScalar(n.s)); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
     hideOne(n) { const m = mesh(n); M4.makeScale(0, 0, 0); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
     bake() {   // paint the broad tree and the pine, each with its trunk, from the side, in midday light
@@ -1185,7 +1301,12 @@ const FAR = (() => {
         for (const [i, set] of [[0, tree], [1, pine]]) { for (const o of sc.children.filter((c) => c.isInstancedMesh)) sc.remove(o); for (const o of set) sc.add(o); RT.viewport.set(i * 512, 0, 512, 512); renderer.setRenderTarget(RT); renderer.render(sc, cam); }
       } finally { RT.viewport.set(0, 0, 1024, 512); renderer.setRenderTarget(prevRT); renderer.setClearColor(pc, pa); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sh; }
       for (const o of [...tree, ...pine]) o.dispose();
+      if (TK) TK.bake();   // v26: the lands' own kinds
     },
+    more(tex, w, h, u0, uw) {   // v26: a far card mesh for one of a land's own tree kinds (TK): its picture is the cell u0..u0+uw of tex
+      const g = new THREE.PlaneGeometry(w * 2, h + 0.2).translate(0, (h - 0.2) / 2, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * uw);
+      const m = new THREE.InstancedMesh(g, cardMat(), 9000); m.material.map = tex; m.material.color = lit;
+      m.count = 0; m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; cullable(m, 9000); m.cell = new Uint16Array(9000); m.lc = 0; scene.add(m); MS.push(m); return MS.length - 1; },
     light() {   // the cards carry no light of their own: they follow the sky
       const k = (hemi.intensity * 0.45 + sunL.intensity * 0.23) / 1.047;
       lit.setRGB(clamp(k * (0.6 + hemi.color.r * 0.4), 0.12, 1.3), clamp(k * (0.6 + hemi.color.g * 0.4), 0.12, 1.3), clamp(k * (0.6 + hemi.color.b * 0.4), 0.14, 1.3));
@@ -1222,6 +1343,7 @@ const VIEW = (() => {
     } };
 })();
 function setTree(n) {
+  if (n.tk) return TK.set(n);   // v26: a land's own tree kind
   if (!(n.i >= 0)) { if (n.fi >= 0) { if (n.dead || n.removed) FAR.hideOne(n); else FAR.showOne(n); } return; }
   if (n.dead) { hide(crowns, n.i); hide(pines, n.i); hide(trunks, n.i); place(stumps, n.i, n.x, n.y, n.z, n.yaw, n.s); return; }
   hide(stumps, n.i);
@@ -1257,6 +1379,123 @@ pool('tree', [trunks, crowns, pines, stumps], NT, TOUCH ? 62 : 100, (n) => { col
 pool('rock', [rocksM], NR, TOUCH ? 80 : 110, (n) => { col(rocksM, n.i, ROCKCOL[n.rc]); setRock(n); });
 pool('bush', [bushM, berriesM], NB, TOUCH ? 60 : 85, (n) => { col(bushM, n.i, [0x5aae3c, 0x4c9e3a, 0x6cbc44][n.i % 3]); setBush(n); });
 pool('flower', [stemsM, headsM], NF, TOUCH ? 45 : 65, (n) => { col(headsM, n.i, FLOWERCOL[n.fc]); setFlower(n); });
+// ---- v26: the lands' own trees, painted the same toon way as the valley's: frosted pines and birches (Ветрия); acacias, cacti, dead trees and
+// palms (Жарания); palms and umbrella pines (Морения); tall firs (Горания). Each kind is one more instanced mesh in the tree pool, so they are
+// chopped, fall, regrow and burn like the others; far off each kind has its own painted card (FAR.more) ----
+const TK = !LK ? null : (() => {
+  const { blobsGeo } = ART_EX, cc = new THREE.Color(), K = new THREE.Color(), M = new THREE.Matrix4(), Qk = new THREE.Quaternion(), Vk = new V3();
+  // a solid part: no index, the leaf sheet's solid spot as uv, a colour per triangle from its middle (f gets the colour, the middle and the normal's y)
+  const solid = (g, f) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3), uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+      f(cc, x, y, z, (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3); for (let j = 0; j < 3; j++) { c.set([cc.r, cc.g, cc.b], (i + j) * 3); uv.set([0.5, 0.11], (i + j) * 2); } }
+    const o = new THREE.BufferGeometry(); o.setAttribute('position', p); o.setAttribute('normal', n); o.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.setAttribute('color', new THREE.BufferAttribute(c, 3)); return o; };
+  const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(M.compose(Vk.set(x, y, z), Qk.setFromEuler(new THREE.Euler(rx, ry, rz)), S3.set(1, 1, 1)));
+  const split = (g) => g.groups.map((gr) => { const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'color']) { const a = g.attributes[k]; o.setAttribute(k, new THREE.BufferAttribute(a.array.slice(gr.start * a.itemSize, (gr.start + gr.count) * a.itemSize), a.itemSize)); } return o; });
+  const tint = (g, hex, k = 1) => { K.set(hex); const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * K.r * k, c.getY(i) * K.g * k, c.getZ(i) * K.b * k); return g; };
+  const squash = (g, y0, k) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, y0 + (p.getY(i) - y0) * k); g.computeBoundingSphere(); return g; };
+  const SOLIDM = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad }));   // plain painted body: cactus, dead wood
+  const two = (solids, cards) => mergeGeometries([mergeGeometries(solids), mergeGeometries(cards)], true);
+  const leafy = (blobs, n, size, seed, hex, y0, k) => { const g = tint(blobsGeo(blobs, n, size, seed), hex); if (y0 !== undefined) squash(g, y0, k); return split(g); };
+  // a trunk that bends and narrows; bark colour from height and side
+  const trunk = (r0, r1, h, seg, rows, bend, f) => { const g = new THREE.CylinderGeometry(r1, r0, h, seg, rows, true).translate(0, h / 2, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const t = p.getY(i) / h; p.setX(i, p.getX(i) + bend[0] * t * t); p.setZ(i, p.getZ(i) + bend[1] * t * t); } g.computeVertexNormals(); return solid(g, f); };
+  const KINDS = {
+    // a pine under snow: the valley's needle pine with white on the upper sprigs and a white top; its trunk is the shared one
+    fpine: () => { const g = ART.pineGeo.clone(), col = g.attributes.color.clone(), uv = g.attributes.uv, n0 = g.groups[0].count, green = new THREE.Color(0x3a8a52), snow = new THREE.Color(0xeef4ff);
+      g.setAttribute('color', col);
+      for (let i = 0; i < col.count; i++) { cc.setRGB(col.getX(i), col.getY(i), col.getZ(i)).multiply(green);
+        if (i >= n0) { const card = Math.floor((i - n0) / 6), top = i >= col.count - 42, sn = top || hash2(card * 0.37, card * 1.91) < 0.58;
+          if (sn) cc.lerp(snow, uv.getY(i) > 0.9 ? 0.92 : 0.5); }
+        col.setXYZ(i, cc.r, cc.g, cc.b); }
+      return { geo: g, mat: ART.pineMat, trunk: true, box: [4.2, 9.2], cols: [0xffffff, 0xf2f6ff, 0xe6f0ea], stump: 1 }; },
+    // a birch: thin white trunk with dark marks, a light airy crown
+    birch: () => { const tr = trunk(0.17, 0.09, 5.4, 7, 12, [0.12, -0.08], (c, x, y, z) => { const a = Math.atan2(z, x), m = hash2(Math.floor(y * 3.4) * 1.7, Math.floor(a * 1.4) * 2.3); c.set(y < 0.3 ? 0x5a544a : m > 0.72 ? 0x34343a : 0xf2eee4); });
+      const [s, cd] = leafy([[0.1, 5.5, 0, 1.05], [0.75, 4.7, 0.3, 0.8], [-0.65, 4.85, -0.4, 0.85], [0.25, 4.0, -0.65, 0.7], [-0.35, 3.9, 0.6, 0.72], [0.12, 6.25, 0.1, 0.7]], 10, 0.85, 71, 0xa6cc58);
+      return { geo: two([tr, s], [cd]), mat: ART.leafMat, box: [2.4, 7.4], cols: [0xffffff, 0xfff4c8, 0xf4ffe8, 0xffe49a], stump: 0.6 }; },
+    // an acacia: a leaning forked trunk under a wide flat crown
+    acacia: () => { const bark = (c, x, y) => c.set(0x6a5040).multiplyScalar(0.8 + 0.06 * y), tr = trunk(0.24, 0.14, 3.3, 7, 6, [0.5, 0.15], bark);
+      const br = [[0.62, 2.6, 0.2, 0.75, 0.4], [0.5, 2.9, 0.1, 0.55, 3.2], [0.45, 2.8, 0.1, 0.6, 1.9]].map(([L, y, x, tl, yw]) => at(solid(new THREE.CylinderGeometry(0.07, 0.12, 1.9 * L + 0.6, 5, 1, true).translate(0, (1.9 * L + 0.6) / 2, 0), bark).rotateZ(-tl).rotateY(yw), 0.4 + x, y, 0.12));
+      const [s, cd] = leafy([[0.4, 4.4, 0, 1.5], [1.8, 4.1, 0.3, 1.2], [-1.0, 4.2, -0.4, 1.25], [0.8, 4.2, -1.3, 1.1], [0.1, 4.1, 1.3, 1.1], [2.6, 3.9, -0.6, 0.85], [-1.8, 4.0, 0.8, 0.85]], 9, 1.0, 83, 0x8aa83e, 4.15, 0.42);
+      return { geo: two([tr, ...br, s], [cd]), mat: ART.leafMat, box: [4.0, 5.6], cols: [0xffffff, 0xf6f0d0, 0xe8f0c8], stump: 0.9 }; },
+    // a column cactus with two arms and a pink flower on top
+    cactus: () => { const rib = (c, x, y, z, ny) => { const a = Math.atan2(z, x); c.set(0x4f9a58).lerp(K.set(0x2f6e40), 0.5 + 0.5 * Math.cos(a * 10)).multiplyScalar(0.85 + 0.25 * Math.max(0, ny)); };
+      const part = (r, L, x, y, z, rz = 0) => at(solid(new THREE.CapsuleGeometry(r, L, 3, 10), rib), x, y, z, 0, 0, rz);
+      const fl = at(solid(new THREE.SphereGeometry(0.16, 6, 4), (c) => c.set(0xff7aa8)), 0, 3.95, 0);
+      return { geo: mergeGeometries([part(0.34, 3.0, 0, 1.84, 0), part(0.19, 0.5, 0.42, 1.55, 0, Math.PI / 2), part(0.22, 1.1, 0.7, 2.15, 0), part(0.18, 0.4, -0.38, 2.2, 0, Math.PI / 2), part(0.2, 0.8, -0.62, 2.6, 0), fl]),
+        mat: SOLIDM, box: [1.6, 4.4], cols: [0xffffff, 0xe8f4e0, 0xf4ffe8], stump: 0 }; },
+    // a dead tree: bare, grey and crooked
+    dead: () => { const bark = (c, x, y) => c.set(0x8a7c6e).multiplyScalar(0.7 + 0.08 * y), tr = trunk(0.28, 0.1, 4.4, 7, 7, [0.35, -0.25], bark);
+      const br = [[1.6, 2.2, 0.9, 0.3], [1.3, 2.9, 0.8, 2.4], [1.1, 3.4, 0.6, 4.3], [0.9, 3.9, 0.7, 1.2], [1.0, 1.6, 1.1, 3.7]].map(([L, y, tl, yw]) => at(solid(new THREE.CylinderGeometry(0.025, 0.08, L, 5, 1, true).translate(0, L / 2, 0), bark).rotateZ(-tl).rotateY(yw), 0.35 * (y / 4.4) ** 2, y, -0.25 * (y / 4.4) ** 2));
+      return { geo: mergeGeometries([tr, ...br]), mat: SOLIDM, box: [2.6, 5.4], cols: [0xffffff, 0xe8e0d8, 0xd8d0cc], stump: 1 }; },
+    // a palm: a curved ringed trunk, a crown of long feathered fronds, coconuts
+    palm: () => { const H = 6.6, bx = 1.0, tr = trunk(0.26, 0.15, H, 7, 14, [bx, 0], (c, x, y) => c.set(Math.floor(y * 2.4) % 2 ? 0x9a7a52 : 0x7c5e3e));
+      const fr = []; for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283 + (k % 2) * 0.2, d = new V3(Math.cos(a), 0, Math.sin(a)), sd = new V3(-d.z, 0, d.x), L = 2.9 + (k % 3) * 0.35, pos = [], N = 8;
+        const P = (t) => new V3(bx, H, 0).addScaledVector(d, L * t).add(new V3(0, 0.75 * t - 2.1 * t * t, 0));
+        for (let s = 0; s < N; s++) { const t0 = s / N, t1 = (s + 1) / N, A = P(t0), B = P(t1), w0 = 0.62 * Math.sin(Math.PI * Math.pow(t0, 0.75)) * (s % 2 ? 0.7 : 1), w1 = 0.62 * Math.sin(Math.PI * Math.pow(t1, 0.75)) * (s % 2 ? 1 : 0.7);
+          for (const sg of [-1, 1]) { const A2 = A.clone().addScaledVector(sd, sg * w0).add(new V3(0, -0.18 * w0, 0)), B2 = B.clone().addScaledVector(sd, sg * w1).add(new V3(0, -0.18 * w1, 0)); pos.push(...A.toArray(), ...B.toArray(), ...A2.toArray(), ...B.toArray(), ...B2.toArray(), ...A2.toArray()); } }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+        fr.push(solid(g, (c, x, y, z, ny) => c.set(0x5aa040).lerp(K.set(0x9ac85a), clamp(Math.hypot(x - bx, z) / 3.4, 0, 1) * 0.6).multiplyScalar(0.8 + 0.25 * Math.abs(ny)))); }
+      const nuts = [0, 2.1, 4.2].map((a) => at(solid(new THREE.SphereGeometry(0.17, 6, 4), (c) => c.set(0x6a4a2a)), bx + Math.cos(a) * 0.25, H - 0.25, Math.sin(a) * 0.25));
+      return { geo: mergeGeometries([tr, ...fr, ...nuts]), mat: ART.pineMat[0], box: [4.0, 8.2], cols: [0xffffff, 0xf0f8e0, 0xfff8e0], stump: 0.8 }; },
+    // an umbrella pine by the sea: a tall bare trunk, a flat dark crown
+    upine: () => { const bark = (c, x, y) => c.set(0x9a5a3a).multiplyScalar(0.72 + 0.04 * y), tr = trunk(0.26, 0.15, 6.2, 7, 8, [0.25, 0.1], bark);
+      const br = [[1.3, 5.0, 0.75, 0.5], [1.2, 5.2, 0.8, 3.4], [1.0, 5.4, 0.6, 1.9]].map(([L, y, tl, yw]) => at(solid(new THREE.CylinderGeometry(0.06, 0.11, L, 5, 1, true).translate(0, L / 2, 0), bark).rotateZ(-tl).rotateY(yw), 0.17, y, 0.07));
+      const [s, cd] = leafy([[0.3, 6.9, 0.1, 1.5], [1.5, 6.6, 0.4, 1.2], [-0.9, 6.7, -0.2, 1.25], [0.5, 6.7, -1.2, 1.15], [0.1, 6.6, 1.3, 1.1], [0.6, 7.4, -0.2, 1.05]], 11, 1.05, 97, 0x2f6a4a, 6.8, 0.68);
+      return { geo: two([tr, ...br, s], [cd]), mat: ART.leafMat, box: [3.4, 8.8], cols: [0xffffff, 0xe8f4f0, 0xf0f6e8], stump: 1 }; },
+    // a tall dark fir of the old forest: the valley's pine stretched a third taller; the shared trunk
+    fir: () => { const g = ART.pineGeo.clone(); g.scale(1, 1.32, 1); return { geo: g, mat: ART.pineMat, trunk: true, box: [4.2, 12.2], cols: [0x2c6e4a, 0x306f52, 0x285e44, 0x3a7a4e], stump: 1.1 }; },
+  };
+  const USE = { vetria: ['fpine', 'birch'], zharania: ['acacia', 'cactus', 'dead', 'palm'], morenia: ['palm', 'upine'], gorania: ['fir'] }[LK.land];
+  const KD = {}, RT = new THREE.WebGLRenderTarget(512 * USE.length, 512); RT.texture.generateMipmaps = true; RT.texture.minFilter = THREE.LinearMipmapLinearFilter;
+  USE.forEach((k, i) => { const D = KD[k] = KINDS[k](); D.mesh = kind(D.geo, D.mat, NT); D.u0 = i / USE.length; });
+  { const P0 = POOLS.tree, ap = P0.apply;   // into the tree pool: every slot starts hidden, and a slot taken by one of these gets its colour
+    for (const D of Object.values(KD)) { const m = D.mesh; cullable(m, NT); m.count = NT; for (let i = 0; i < NT; i++) hide(m, i); m.count = 0; P0.meshes.push(m); }
+    P0.apply = (n) => { if (n.tk) col(KD[n.tk].mesh, n.i, n.tcol); ap(n); }; }
+  const one = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.frustumCulled = false; return m; };
+  return { KD, USE, RT,
+    plant(x, z, h, pine, u) { const k = ZNAT.look.kind(x, z, h, u, pine); if (!k || !KD[k]) return false; this.add(x, z, k); return true; },
+    add(x, z, k) {   // as addTree, with the same four rolls of nature's dice
+      const D = KD[k]; if (D.far === undefined) D.far = FAR.more(RT.texture, D.box[0], D.box[1], D.u0, 1 / USE.length);
+      const n = addNode({ type: 'tree', pool: 'tree', i: -1, fi: -1, x, z, y: terrainH(x, z) - 0.05, yaw: nrnd() * 6.28, s: 0.8 + nrnd() * 0.5, pine: !!D.trunk, hp: 3, r: 0.4, solid: true, cc: Math.floor(nrnd() * TREECOL.length), pc: Math.floor(nrnd() * 3), tk: k, tkf: D.far });
+      n.tcol = D.cols[Math.floor(hash2(x * 0.37, z * 0.71) * D.cols.length) % D.cols.length]; FAR.add(n); return n; },
+    set(n) {   // setTree for these kinds
+      if (!(n.i >= 0)) { if (n.fi >= 0) { if (n.dead || n.removed) FAR.hideOne(n); else FAR.showOne(n); } return; }
+      const D = KD[n.tk]; hide(crowns, n.i); hide(pines, n.i);
+      if (n.dead) { hide(D.mesh, n.i); hide(trunks, n.i); if (D.stump) place(stumps, n.i, n.x, n.y, n.z, n.yaw, n.s * D.stump); else hide(stumps, n.i); return; }
+      hide(stumps, n.i);
+      const s = n.s * (n.grow ?? 1), tilt = n.fall ? smooth(n.fall) * 1.45 : n.shake ? Math.sin(n.shake * 40) * 0.04 * n.shake : 0;
+      if (D.trunk) place(trunks, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0); else hide(trunks, n.i);
+      place(D.mesh, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0); },
+    bake() {   // the far cards, painted as FAR paints the valley's trees
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1)); const sl = new THREE.DirectionalLight(0xffffff, 2.4); sl.position.set(5, 9, 10); sc.add(sl);
+      const prevRT = renderer.getRenderTarget(), pc = renderer.getClearColor(new THREE.Color()), pa = renderer.getClearAlpha(), ac = renderer.autoClear, sh = renderer.shadowMap.autoUpdate, made = [];
+      try { renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0x000000, 0);
+        RT.viewport.set(0, 0, RT.width, 512); renderer.setRenderTarget(RT); renderer.clear();
+        USE.forEach((k, i) => { const D = KD[k], set = [one(D.geo, D.mat)]; if (D.trunk) set.push(one(trunkGeo, trunks.material)); made.push(...set);
+          for (const o of sc.children.filter((c) => c.isInstancedMesh)) sc.remove(o); for (const o of set) sc.add(o);
+          const cam = new THREE.OrthographicCamera(-D.box[0], D.box[0], D.box[1], -0.2, 0.1, 80); cam.position.set(0, 0, 30); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+          RT.viewport.set(i * 512, 0, 512, 512); renderer.setRenderTarget(RT); renderer.render(sc, cam); });
+      } finally { RT.viewport.set(0, 0, RT.width, 512); renderer.setRenderTarget(prevRT); renderer.setClearColor(pc, pa); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sh; }
+      for (const o of made) o.dispose(); },
+  };
+})();
+if (LK) {   // v26: the land's rocks (snow caps, red strata, pale sea stone, thick moss), bushes, berries and meadow flowers
+  const g = ART.rockGeo.clone(), p = g.attributes.position, nn = g.attributes.normal, cl = g.attributes.color.clone(), c = new THREE.Color(), T = new THREE.Color(), S = new THREE.Color(), L = new THREE.Color(), X = new THREE.Color();
+  const R = { vetria: [0xf4f8ff, 0x9aa4bc, 0x5c6480, 0xc4d2ea], zharania: [0xe8a070, 0xc0603a, 0x7a3a28, 0xd88a58], morenia: [0xf0ece4, 0xbab4aa, 0x6e7068, 0x5a6a48], gorania: [0x6a9a3a, 0x8a907c, 0x4e5448, 0x7aa848] }[LK.land];
+  T.set(R[0]); S.set(R[1]); L.set(R[2]); X.set(R[3]);
+  for (let i = 0; i < p.count; i += 3) { const ny = nn.getY(i), y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, h = hash2(p.getX(i) * 4, p.getZ(i) * 4);
+    c.copy(S).lerp(L, sstep(-0.1, -0.7, ny));
+    if (LK.land === 'vetria') c.lerp(T, sstep(0.3, 0.55, ny)).lerp(X, sstep(-0.2, 0.2, ny) * (1 - sstep(0.3, 0.55, ny)) * 0.4);   // snow on every upward face, blue in the shade
+    else if (LK.land === 'zharania') c.lerp(X, Math.sin(y * 9) > 0 ? 0.7 : 0).lerp(T, sstep(0.55, 0.85, ny));   // red layers, a pale top
+    else if (LK.land === 'morenia') c.lerp(T, sstep(0.2, 0.7, ny)).lerp(X, sstep(-0.3, -0.7, ny) * 0.8);   // pale stone, weed at the foot
+    else c.lerp(T, ny > 0.15 && h > 0.18 ? 0.92 : 0).lerp(X, ny > 0.6 && h > 0.6 ? 0.6 : 0);   // thick moss
+    for (let j = 0; j < 3; j++) cl.setXYZ(i + j, c.r, c.g, c.b); }
+  g.setAttribute('color', cl); rocksM.geometry = g;
+  POOLS.bush.apply = (n) => { col(bushM, n.i, LK.bush[n.i % 3]); setBush(n); };
+  berriesM.material = toon(LK.berry);
+  FLOWERCOL.splice(0, FLOWERCOL.length, ...LK.flowers);
+  if (LK.treecol) TREECOL.splice(0, TREECOL.length, ...LK.treecol);
+}
 const land = (x, z) => { const h = terrainH(x, z); return h > 0.9 && h < 112 && slopeAt(x, z) < 0.7; };
 const offRoad = (x, z) => roadD(x, z) > 1.5 && riverD(x, z) > 9;
 // v25: a zone's rocks: its land's stone colour, and an ore drawn from its list (the finer ores are rarer); a rock with a rare ore shows its colour
@@ -1289,7 +1528,7 @@ function genNature() {
     if (!away(x, z, Z ? TR : 16)) continue;
     const h = terrainH(x, z); if (H(i, j, 3) > (Z ? (h < 1.2 || h > SNOW ? 0 : Z.trees.density(x, z, h, slopeAt(x, z))) : treeDensity(x, z, h)) || slopeAt(x, z) > 0.7 || !offRoad(x, z)) continue;
     const pine = Z ? H(i, j, 4) < Z.trees.pine(x, z, h) : REG.forest(x, z) > 0.4 ? H(i, j, 4) < 0.8 : h > 40 ? H(i, j, 4) < 0.85 : H(i, j, 4) < 0.2;
-    addTree(x, z, { pine });
+    if (!TK || !TK.plant(x, z, h, pine, H(i, j, 5))) addTree(x, z, { pine });   // v26: the land's own kind of tree where it has one
   }
   // rocks: more on slopes, under the cliffs and on the mountain
   for (let j = -45; j <= 45; j++) for (let i = -45; i <= 45; i++) {
@@ -1352,6 +1591,7 @@ function tuftRing(force) {
 //  2 on the ground mesh itself   3 one colour for ground and grass: the two-tone patch mix, the path mix; leaves at the path edge go beige
 //  4 the ground's normal on every leaf   5 no cast shadows, back faces culled   6 flat shadows (ART.SHADE)
 //  7 depth: a dark root band low over the ground   8 small flowers scattered the same way
+const BARE = [];   // v26: turned rects {x, z, yaw, hw, hd} where no grass grows: a zone's houses, terraces, quays
 const GF = (() => {
   // only what the camera sees (her Vellum Games reels): the field is cut into tiles of 16 x 16 clumps and only the tiles inside the view are drawn.
   // Three rings: fine near her, then every 2nd clump made wider, then every 4th: far grass costs a quarter and still covers the ground
@@ -1487,6 +1727,8 @@ const GF = (() => {
     if (PLOT.x1 > ox && PLOT.x0 < ox + sz && PLOT.z1 > oz && PLOT.z0 < oz + sz) cut(PLOT.x0, PLOT.z0, PLOT.x1, PLOT.z1, 110);   // v24: her plot is a mown meadow, it reads as a place to build
     for (const s of SITES) if (s.stage > 0 && Math.abs(s.x - cx) < sz && Math.abs(s.z - cz) < sz) for (let z = s.z - 7; z <= s.z + 7; z += MR) for (let x = s.x - 7; x <= s.x + 7; x += MR) { const g = siteGround(s, x, z); if (g !== null && g > terrainH(x, z) + 0.05) cut(x - MR, z - MR, x + MR, z + MR, 0); }
     if (Math.abs(RUINS.c.x - cx) < sz && Math.abs(RUINS.c.z - cz) < sz) for (const b of RUINS.boxes) if (b.max.y > terrainH((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) + 0.05) cut(b.min.x, b.min.z, b.max.x, b.max.z, 0);
+    for (const b of BARE) { const r = Math.hypot(b.hw, b.hd) + 0.5; if (b.x + r < ox || b.x - r > ox + sz || b.z + r < oz || b.z - r > oz + sz) continue; const c = Math.cos(b.yaw), s = Math.sin(b.yaw);   // v26: under a zone's floors
+      for (let z = b.z - r; z <= b.z + r; z += MR) for (let x = b.x - r; x <= b.x + r; x += MR) { const dx = x - b.x, dz = z - b.z; if (Math.abs(dx * c - dz * s) < b.hw + 0.3 && Math.abs(dx * s + dz * c) < b.hd + 0.3) cut(x - MR / 2, z - MR / 2, x + MR / 2, z + MR / 2, 0); } }
     for (const n of near(cx, cz, sz * 0.72)) if (!n.dead && !n.removed && (n.type === 'ground' || n.type === 'treasure' || n.type === 'clay')) { const lo = n.kind === 'twig' || n.kind === 'pebble', r = n.kind === 'twig' ? 0.42 : lo ? 0.3 : 0.25; cut(n.x - r, n.z - r, n.x + r, n.z + r, lo ? 100 : 150); }   // low things get lower grass, never bare ground   // things to pick up sit IN the grass: it is only a little shorter right round them, so they still peek out
     GMT.needsUpdate = true; U.uGM0.value.set(ox, oz, sz); mAt = [cx, cz]; mN = pieces.length; mT = now;
   }
@@ -1525,6 +1767,271 @@ const GF = (() => {
         CGall = false; CGdirty.length = 0; CGT.needsUpdate = true;
       }
     } };
+})();
+if (LK) for (const rg of GF.RINGS) {   // v26: the land's grass: short and bent by the wind up north, tall in the old forest
+  const m = rg.mesh.material, ob = m.onBeforeCompile, key = m.customProgramCacheKey(), G = LK.grass;
+  m.onBeforeCompile = (sh) => { ob(sh); sh.vertexShader = sh.vertexShader.replace('vHa = lp.y;', `lp.y *= ${G.h.toFixed(3)}; vHa = lp.y;`)
+    .replace('vec2 sw = windAt(gb.x * gb.x, gs);', `vec2 sw = windAt(gb.x * gb.x * ${G.bend.toFixed(3)}, gs) + vec2(0.94, 0.33) * ${G.lean.toFixed(3)} * gb.x * gb.x * gs;`); };
+  m.customProgramCacheKey = () => `${key}-${LK.land}-${G.h}-${G.bend}`;
+}
+// ---- v26: the land's big features, built once with the zone: giant old trees in Горания, stone pillars in its canyons, red rock towers in
+// Жарания, black spires in the ash, sea stacks ringed with foam in Морения, frost needles on Ветрия's heights. All instanced, all solid ----
+const LAND = !LK ? null : (() => {
+  const { blobsGeo } = ART_EX, cc = new THREE.Color(), K = new THREE.Color(), list = { giant: [], pillar: [], stack: [] };
+  const paint = (g, f) => { g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i += 3) { const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+      f(cc, x, y, z, (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3); for (let j = 0; j < 3; j++) c.set([cc.r, cc.g, cc.b], (i + j) * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.count * 2).fill(0.5), 2)); else { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.11); } return g; };
+  const lump = (g, k, seed) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), w = 1 + (hash2(Math.floor(a * 2.6 + seed) * 1.3, Math.floor(y * 0.45) * 2.1 + seed) - 0.5) * k; p.setXYZ(i, x * w, y, z * w); } return g; };
+  // the giant: a broad trunk with roots, thick limbs and a crown three times a valley tree's
+  const giantGeo = () => { const bark = (c, x, y, z, ny) => c.set(0x5e4a3c).lerp(K.set(0x4f7a34), y < 3.5 ? 0.55 * (1 - y / 3.5) + (ny > 0.3 ? 0.3 : 0) : 0).multiplyScalar(0.8 + 0.03 * Math.min(y, 8));
+    const tr = paint(lump(new THREE.CylinderGeometry(0.85, 1.5, 11, 10, 6, true).translate(0, 5.5, 0), 0.25, 3), bark);
+    const roots = [0, 1, 2, 3, 4, 5].map((k) => { const a = k / 6 * 6.283 + 0.3; return paint(new THREE.ConeGeometry(0.55, 3.2, 5, 1, true).rotateZ(-(Math.PI / 2 + 0.3)).translate(1.5, 0.45, 0).rotateY(-a), bark); });
+    const limbs = [[2.4, 8.4, 0.9, 0.4], [2.2, 9.2, 0.8, 2.5], [2.0, 9.6, 0.7, 4.4], [1.8, 10.2, 0.5, 5.6]].map(([L, y, tl, yw]) => paint(new THREE.CylinderGeometry(0.22, 0.42, L + 1.2, 6, 1, true).translate(0, (L + 1.2) / 2, 0).rotateZ(-tl).rotateY(yw).translate(0, y, 0), bark));
+    const crown = blobsGeo([[0, 14.2, 0, 4.0], [3.6, 12.6, 1.0, 3.1], [-3.4, 12.8, -1.2, 3.2], [1.0, 12.4, -3.6, 3.0], [-1.2, 12.5, 3.4, 3.0], [0.5, 16.4, 0.3, 2.7], [2.6, 14.8, -2.4, 2.4], [-2.6, 14.6, 2.2, 2.4]], 11, 3.0, 113);
+    { const c = crown.attributes.color; K.set(LK.z === 'divata' ? 0x2f6a34 : 0x3f8238); for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * K.r, c.getY(i) * K.g, c.getZ(i) * K.b); }
+    const [cs, cd] = crown.groups.map((gr) => { const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'color']) { const a = crown.attributes[k]; o.setAttribute(k, new THREE.BufferAttribute(a.array.slice(gr.start * a.itemSize, (gr.start + gr.count) * a.itemSize), a.itemSize)); } return o; });
+    return mergeGeometries([mergeGeometries([tr, ...roots, ...limbs, cs]), cd], true); };
+  // a pillar of layered stone; its colours and cap come from the land
+  const PC = { vetria: [0x8a94ac, 0xa8b2c8, 0xf4f8ff, 0], zharania: [0xc0603a, 0xe0925c, 0xd8a070, 1], morenia: [0xb8b0a4, 0xd2ccc0, 0xf6f4ee, 0], gorania: [0x8a8070, 0xb0946c, 0x5a8a34, 0] }[LK.land];
+  const pillarGeo = (ash) => {   // a weathered tower: wider at the foot, bulges and ledges, layers that wander, its top capped by snow, moss, pale stone or a harder red slab
+    const g = new THREE.CylinderGeometry(1, 1, 1, 9, 12).translate(0, 0.5, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r0 = Math.hypot(x, z), a = Math.atan2(z, x);
+      const R = (1 - 0.48 * y) * (1 + 0.14 * Math.sin(y * 7.3 + 1.3) + 0.07 * Math.sin(y * 15.1)) * (1 + 0.2 * Math.sin(3 * a + y * 4.7) + 0.1 * Math.sin(5 * a - y * 9.3));
+      p.setXYZ(i, Math.cos(a) * R * r0, y + (r0 < 0.01 ? 0.05 : 0), Math.sin(a) * R * r0); }
+    const top = ash ? 0x2e2830 : PC[2], A = ash ? 0x3a3238 : PC[0], B2 = ash ? 0x4a4048 : PC[1];
+    const body = paint(g, (c, x, y, z, ny) => { if (ny > 0.55) return c.set(top); const t = y * 5 + 0.5 * Math.sin(3 * Math.atan2(z, x)); c.set(A).lerp(K.set(B2), Math.floor(t) % 2 ? 0.75 : 0.1).multiplyScalar(0.78 + 0.3 * y); });
+    const parts = [body]; if (PC[3] && !ash) parts.push(paint(new THREE.CylinderGeometry(0.62, 0.5, 0.07, 9, 1).translate(0.04, 1.02, 0), (c, x, y, z, ny) => c.set(ny > 0.5 ? 0xb0663e : 0x8a4a30)));   // a hoodoo's harder cap
+    return mergeGeometries(parts); };
+  const foamGeo = () => { const g = new THREE.RingGeometry(0.9, 1.6, 20, 1).rotateX(-Math.PI / 2), p = g.attributes.position, a = new Float32Array(p.count); for (let i = 0; i < p.count; i++) a[i] = Math.hypot(p.getX(i), p.getZ(i)) < 1.2 ? 1 : 0; g.setAttribute('rim', new THREE.BufferAttribute(a, 1)); return g; };
+  const foamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: cloudU.uT, uNight: skyU.night },
+    vertexShader: 'attribute float rim; varying float vR; varying vec2 vP; void main(){ vR = rim; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform float uT, uNight; varying float vR; varying vec2 vP; void main(){ float k = vR * (0.55 + 0.35 * sin(uT * 1.6 + vP.x * 0.4 + vP.y * 0.3)) + (1.0 - vR) * 0.25 * (0.5 + 0.5 * sin(uT * 2.2 - vP.x * 0.7)); gl_FragColor = vec4(vec3(mix(1.0, 0.35, uNight)), k); }' });
+  let giantM = null, pillarM = null, ashM = null, foamM = null, gAt = null;
+  const solidRing = (x, z, y, r, n) => { addNode({ type: 'deco', x, z, y, r: r * 0.7, solid: true, land: 1 }); for (let k = 0; k < n; k++) { const a = k / n * 6.283; addNode({ type: 'deco', x: x + Math.cos(a) * r * 0.75, z: z + Math.sin(a) * r * 0.75, y, r: r * 0.42, solid: true, land: 2 }); } };
+  const clearUnder = (x, z, r) => { for (const n of near(x, z, r, (n) => n.type === 'tree' || n.type === 'rock' || n.type === 'bush' || n.type === 'flower')) { if (n.removed) continue; n.dead = true; n.removed = true; unindex(n); if (n.type === 'tree') setTree(n); else if (n.type === 'rock') setRock(n); } };   // nothing stands inside a giant or a pillar
+  const M = new THREE.Matrix4(), Qb = new THREE.Quaternion(), Sb = new V3(), Pb = new V3();
+  return { list,
+    build() {
+      const Z = ZNAT.look, T = ZN.town, TR = ZN.townR, keep = [[T[0], T[1], TR * 1.7]];
+      if (ZL) { for (const o of [ZL.ruin, ZL.portal, ...(ZL.gates || []), ...(ZL.places || [])]) if (o && Array.isArray(o.at)) keep.push([o.at[0], o.at[1], 34]); }
+      const free = (x, z, r) => keep.every(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) > kr + r) && roadD(x, z) > r + 6 && riverD(x, z) > r + 6 && Math.abs(x) < WH - 30 && Math.abs(z) < WH - 30 && !list.giant.concat(list.pillar, list.stack).some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 6);
+      const land = LK.land, z = LK.z, zs = [...z].reduce((a, ch) => a + ch.charCodeAt(0), 0) * 0.37;   // each zone its own layout
+      const H = (i, j, s) => hash2(i * 1.73 + s * 3.1 + zs, j * 0.67 - s * 1.9 - zs * 0.6);
+      const GN = { divata: 0.2, koren: 0.16, mahovo: 0.14, kamenitsa: 0.05, skalograd: 0.04 }[z] || 0;   // giants: share of 36 m cells in the woods
+      const PN = { skalograd: 0.16, kamenitsa: 0.12, iskrovets: 0.07, zharava: 0.035, plamengrad: 0.03, chervena: 0.05, pepelnite: 0.05, burnite: 0.02, orlovo: 0.015, mahovo: 0.02, koren: 0.02, divata: 0.03 }[z] || 0;
+      for (let j = -17; j <= 17; j++) for (let i = -17; i <= 17; i++) {
+        const x = i * 36 + (H(i, j, 1) - 0.5) * 26, zz = j * 36 + (H(i, j, 2) - 0.5) * 26, h = terrainH(x, zz), sl = slopeAt(x, zz), u = H(i, j, 3);
+        if (GN && h > 2 && h < 95 && sl < 0.35 && u < GN * (0.4 + 1.6 * Z.forest(x, zz, h)) && free(x, zz, 6)) { const s = 1.35 + H(i, j, 4) * 0.6; list.giant.push({ x, z: zz, y: h - 0.4, s, r: 1.8 * s, yaw: H(i, j, 5) * 6.28 }); continue; }
+        if (PN && h > 1.5 && h < 110 && sl < 0.6) { const cn = land === 'gorania' ? Z.canyon(x, zz) : 0, dn = Z.dunes(x, zz), ash = Z.ash(x, zz);
+          const want = land === 'gorania' ? PN * (0.3 + 4 * cn) : land === 'zharania' ? PN * (1 - dn) * (ash > 0.5 ? 1.4 : 1) : land === 'vetria' ? PN * (h > LK.snowAt - 10 ? 2 : 0.2) : 0;
+          if (u < want && free(x, zz, 3)) { const s = 0.8 + H(i, j, 6) * 0.7, w = (2.2 + H(i, j, 7) * 2.6) * s; list.pillar.push({ x, z: zz, y: h - 0.6, w, ht: (land === 'vetria' ? 6 : 9) + H(i, j, 8) * (land === 'zharania' ? 22 : land === 'vetria' ? 8 : 16) * s, r: w, yaw: H(i, j, 9) * 6.28, ash: land === 'zharania' && ash > 0.5 }); } }
+      }
+      if (land === 'morenia') for (let j = -30; j <= 30; j++) for (let i = -30; i <= 30; i++) {   // sea stacks in the shallows off the coast
+        const x = i * 20 + (H(i, j, 11) - 0.5) * 14, zz = j * 20 + (H(i, j, 12) - 0.5) * 14, h = terrainH(x, zz);
+        if (h > -1.2 || h < -9 || H(i, j, 13) > (z === 'dalbokite' ? 0.05 : 0.035)) continue;
+        if (!(terrainH(x + 30, zz) > 0.5 || terrainH(x - 30, zz) > 0.5 || terrainH(x, zz + 30) > 0.5 || terrainH(x, zz - 30) > 0.5 || z === 'dalbokite')) continue;   // near a shore
+        if (!free(x, zz, 3)) continue; const s = 0.7 + H(i, j, 14) * 0.8, w = (2.4 + H(i, j, 15) * 3) * s; list.stack.push({ x, z: zz, y: h - 0.5, w, ht: -h + 4 + H(i, j, 16) * 12 * s, r: w, yaw: H(i, j, 17) * 6.28 });
+      }
+      const put = (m, i, o, sx, sy) => { Qb.setFromAxisAngle(Sb.set(0, 1, 0), o.yaw); M.compose(Pb.set(o.x, o.y, o.z), Qb, Sb.set(sx, sy, sx)); m.setMatrixAt(i, M); };
+      if (list.giant.length) { giantM = kind(giantGeo(), ART.leafMat, list.giant.length); list.giant.forEach((o) => { clearUnder(o.x, o.z, 3.4 * o.s); solidRing(o.x, o.z, o.y, 1.8 * o.s, 6); }); giantM.name = 'giants'; gAt = null; this.stream(); }
+      const pl = list.pillar.filter((o) => !o.ash), pa = list.pillar.filter((o) => o.ash);
+      for (const [arr, ash] of [[pl, false], [pa, true]]) if (arr.length) { const m = kind(pillarGeo(ash), clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad })), arr.length); arr.forEach((o, i) => { put(m, i, o, o.w, o.ht); clearUnder(o.x, o.z, o.w * 1.1); solidRing(o.x, o.z, o.y, o.w, 7); }); m.count = arr.length; m.name = ash ? 'spires' : 'pillars'; if (ash) ashM = m; else pillarM = m; }
+      if (list.stack.length) { const m = kind(pillarGeo(false), clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad })), list.stack.length); list.stack.forEach((o, i) => { put(m, i, o, o.w, o.ht); solidRing(o.x, o.z, o.y, o.w, 7); }); m.count = list.stack.length; m.name = 'stacks';
+        foamM = new THREE.InstancedMesh(foamGeo(), foamMat, list.stack.length); foamM.frustumCulled = false; foamM.renderOrder = 2; list.stack.forEach((o, i) => { Qb.setFromAxisAngle(Sb.set(0, 1, 0), o.yaw); M.compose(Pb.set(o.x, WATER + 0.04, o.z), Qb, Sb.set(o.w * 0.9, 1, o.w * 0.9)); foamM.setMatrixAt(i, M); }); scene.add(foamM); }
+    },
+    stream() {   // only the giants inside the fog are drawn (a thousand triangles each, and their shadows)
+      if (!giantM) return; const px = P.pos.x, pz = P.pos.z, R = Math.min(330, scene.fog.far + 40); if (gAt && Math.hypot(px - gAt[0], pz - gAt[1]) < 12 && Math.abs(R - gAt[2]) < 20) return; gAt = [px, pz, R];
+      let k = 0; for (const o of list.giant) if (Math.hypot(o.x - px, o.z - pz) < R + 14 * o.s) { Qb.setFromAxisAngle(Sb.set(0, 1, 0), o.yaw); M.compose(Pb.set(o.x, o.y, o.z), Qb, Sb.set(o.s, o.s, o.s)); giantM.setMatrixAt(k++, M); }
+      giantM.count = k; giantM.instanceMatrix.needsUpdate = true; },
+    get meshes() { return { giantM, pillarM, ashM, foamM }; },
+  };
+})();
+// ---- v26: the land's small plants, in a ring that follows her (like the tufts): wind-bent tussocks, junipers and snowy shrubs up north;
+// dry grass, dry shrubs, agaves and prickly pears in the desert; reeds, beach grass and sea-pink cushions by the sea; ferns and toadstools
+// in the old forest (and in the wild wood a few that glow at night). Never on roads, paths, the square, floors or building sites ----
+const DECO = !LK ? null : (() => {
+  const cc = new THREE.Color(), K = new THREE.Color(), rr = mulberry(2727), M = new THREE.Matrix4(), Qd = new THREE.Quaternion(), Vd = new V3();
+  const vcol = (g, f) => { g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals(); const p = g.attributes.position, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { f(cc, p.getX(i), p.getY(i), p.getZ(i), i); c.set([cc.r, cc.g, cc.b], i * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.count * 2).fill(0.5), 2)); return g; };
+  const tri = (pts) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); return g; };
+  const MAT = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide }));
+  // blades fanning from a point, leaning with the wind (lean), from a root colour to a tip colour
+  const tuft = (n, hgt, lean, w, root, tip, seed) => { const r = mulberry(seed), pts = [];
+    for (let k = 0; k < n; k++) { const a = k / n * 6.283 + r() * 0.6, sp = 0.05 + r() * 0.12, H = hgt * (0.7 + r() * 0.5), bx = Math.cos(a) * sp, bz = Math.sin(a) * sp, tx = bx * 2.2 + 0.94 * lean * H, tz = bz * 2.2 + 0.33 * lean * H, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+      pts.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, H, tz); }
+    const A = new THREE.Color(root), B = new THREE.Color(tip); return vcol(tri(pts), (c, x, y) => c.copy(A).lerp(B, clamp(y / hgt, 0, 1))); };
+  const blobs = (bl, n, s, seed, hex, snowTop) => { const g = ART_EX.blobsGeo(bl, n, s, seed), c = g.attributes.color, p = g.attributes.position; K.set(hex);
+    for (let i = 0; i < c.count; i++) { cc.setRGB(c.getX(i) * K.r, c.getY(i) * K.g, c.getZ(i) * K.b); if (snowTop && p.getY(i) > snowTop) cc.lerp(K.set(0xf4f8ff), 0.85), K.set(hex); c.setXYZ(i, cc.r, cc.g, cc.b); } return g; };
+  const KINDS = {
+    tussock: () => [tuft(9, 0.55, 0.45, 0.035, 0x5a7a62, 0xd8d0a4, 11), MAT],
+    heath: () => [blobs([[0, 0.28, 0, 0.42], [0.38, 0.2, 0.1, 0.3], [-0.34, 0.22, -0.14, 0.32], [0.05, 0.42, -0.05, 0.26]], 5, 0.38, 21, 0x3c6c5c), ART.bushMat],
+    snowshrub: () => [blobs([[0, 0.3, 0, 0.4], [0.32, 0.22, 0.12, 0.3], [-0.3, 0.24, -0.1, 0.3]], 5, 0.36, 23, 0x3c6c5c, 0.38), ART.bushMat],
+    drygrass: () => [tuft(10, 0.5, 0.1, 0.03, 0x8a7a48, 0xe8c880, 13), MAT],
+    dryshrub: () => { const r = mulberry(17), parts = [];   // a twiggy dry bush
+      for (let k = 0; k < 13; k++) { const a = r() * 6.283, L = 0.45 + r() * 0.5, g = new THREE.ConeGeometry(0.025, L, 3, 1, true).translate(0, L / 2, 0).rotateZ(0.35 + r() * 0.6).rotateY(a); parts.push(vcol(g, (c, x, y) => c.set(0x7a6a50).lerp(K.set(0xb8a47a), clamp(y / 0.8, 0, 1)))); }
+      for (let k = 0; k < 5; k++) { const a = r() * 6.283, d = 0.2 + r() * 0.25; parts.push(vcol(new THREE.IcosahedronGeometry(0.1 + r() * 0.06, 0).translate(Math.cos(a) * d, 0.35 + r() * 0.35, Math.sin(a) * d), (c) => c.set(0x8a8a4a))); }
+      return [mergeGeometries(parts), MAT]; },
+    agave: () => { const r = mulberry(19), pts = [];   // a rosette of thick pointed leaves
+      for (let k = 0; k < 13; k++) { const a = k / 13 * 6.283 + r() * 0.3, up = 0.35 + (k % 3) * 0.18, L = 0.65 + r() * 0.2, ca = Math.cos(a), sa = Math.sin(a), w = 0.09;
+        const B1 = [-sa * w, 0.02, ca * w], B2 = [sa * w, 0.02, -ca * w], T = [ca * L, L * up + 0.05, sa * L], Mx = [ca * L * 0.45, L * up * 0.6 + 0.12, sa * L * 0.45];
+        pts.push(...B1, ...B2, ...Mx, ...B1, ...Mx, ...T, ...B2, ...T, ...Mx); }
+      return [vcol(tri(pts), (c, x, y) => c.set(0x6a9a8c).lerp(K.set(0x9ab8a0), clamp(y / 0.6, 0, 1))), MAT]; },
+    prickly: () => { const parts = []; for (const [x, y, z, a, s] of [[0, 0.3, 0, 0, 1], [0.22, 0.62, 0.05, 0.5, 0.8], [-0.2, 0.58, -0.04, -0.6, 0.85], [0.05, 0.9, 0.02, 0.15, 0.7]]) parts.push(vcol(new THREE.SphereGeometry(0.24 * s, 7, 5).scale(1, 1.3, 0.32).rotateZ(a).translate(x, y, z), (c, px, py) => c.set(0x5a9a4c).multiplyScalar(0.85 + 0.3 * py)));
+      for (const [x, y] of [[0.3, 0.95], [-0.25, 0.92], [0.08, 1.2]]) parts.push(vcol(new THREE.SphereGeometry(0.05, 5, 3).translate(x, y, 0), (c) => c.set(0xe8406a)));
+      return [mergeGeometries(parts), MAT]; },
+    reed: () => { const r = mulberry(29), parts = [tuft(12, 1.7, 0.08, 0.025, 0x4a7a3a, 0xb8c46a, 31)];
+      for (let k = 0; k < 3; k++) { const a = r() * 6.283, d = 0.08 + r() * 0.12, H = 1.6 + r() * 0.5; parts.push(vcol(new THREE.CylinderGeometry(0.012, 0.012, H, 3, 1, true).translate(Math.cos(a) * d, H / 2, Math.sin(a) * d), (c) => c.set(0x7a8a4a)));
+        parts.push(vcol(new THREE.CapsuleGeometry(0.045, 0.22, 2, 5).translate(Math.cos(a) * d, H + 0.12, Math.sin(a) * d), (c) => c.set(0x6a4028))); }
+      return [mergeGeometries(parts), MAT]; },
+    beachgrass: () => [tuft(10, 0.6, 0.3, 0.03, 0x8a9a5a, 0xe0dca0, 37), MAT],
+    thrift: () => { const parts = [vcol(new THREE.SphereGeometry(0.22, 7, 3, 0, 6.283, 0, Math.PI / 2).scale(1, 0.6, 1), (c) => c.set(0x5a8a4a))];
+      for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283, d = k ? 0.13 : 0; parts.push(vcol(new THREE.IcosahedronGeometry(0.06, 0).translate(Math.cos(a) * d, 0.17 + (k ? 0 : 0.04), Math.sin(a) * d), (c) => c.set(0xff8ab4))); }
+      return [mergeGeometries(parts), MAT]; },
+    fern: () => { const r = mulberry(41), pts = [];   // arching fronds with leaflets
+      for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283 + r() * 0.4, d = new V3(Math.cos(a), 0, Math.sin(a)), sd = new V3(-d.z, 0, d.x), L = 0.8 + r() * 0.35, N = 7;
+        const P = (t) => new V3().addScaledVector(d, L * t).add(new V3(0, 0.75 * t - 0.6 * t * t, 0));
+        for (let s = 0; s < N; s++) { const t0 = s / N, t1 = (s + 1) / N, A = P(t0), B = P(t1), w = 0.2 * Math.sin(Math.PI * Math.min(1, t1 * 1.1));
+          for (const sg of [-1, 1]) { const C2 = A.clone().lerp(B, 0.5).addScaledVector(sd, sg * w).add(new V3(0, -0.04, 0)); pts.push(...A.toArray(), ...B.toArray(), ...C2.toArray()); } } }
+      return [vcol(tri(pts), (c, x, y, z) => c.set(0x3a7a34).lerp(K.set(0x8ac04c), clamp(Math.hypot(x, z) / 1.1, 0, 1))), MAT]; },
+    toadstool: () => { const parts = [];   // red caps with white spots
+      for (const [x, z, s] of [[0, 0, 1], [0.22, 0.12, 0.7], [-0.15, 0.2, 0.55]]) { const H = 0.28 * s;
+        parts.push(vcol(new THREE.CylinderGeometry(0.035 * s + 0.01, 0.05 * s + 0.01, H, 6, 1, true).translate(x, H / 2, z), (c) => c.set(0xf4ecd8)));
+        parts.push(vcol(new THREE.SphereGeometry(0.15 * s, 8, 4, 0, 6.283, 0, Math.PI / 2).scale(1, 0.75, 1).translate(x, H - 0.01, z), (c, px, py, pz, i) => c.set(hash2(Math.round(px * 40), Math.round(pz * 40) + i % 3) > 0.84 ? 0xfff8f0 : 0xd8202a))); }
+      return [mergeGeometries(parts), MAT]; },
+    glowcap: () => { const parts = []; for (const [x, z, s] of [[0, 0, 1], [0.18, -0.1, 0.7], [-0.14, 0.16, 0.6], [0.1, 0.22, 0.5]]) { const H = 0.22 * s;
+        parts.push(vcol(new THREE.CylinderGeometry(0.03 * s + 0.008, 0.04 * s + 0.01, H, 5, 1, true).translate(x, H / 2, z), (c) => c.set(0xd8e4f0)));
+        parts.push(vcol(new THREE.SphereGeometry(0.11 * s, 7, 3, 0, 6.283, 0, Math.PI / 2).scale(1, 0.7, 1).translate(x, H - 0.01, z), (c) => c.set(0x6ab0ff))); }
+      return [mergeGeometries(parts), GLOWM]; },
+  };
+  const GLOWM = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, emissive: 0x2a7aff, emissiveIntensity: 0.2 }));
+  const USE = { vetria: ['tussock', 'heath', 'snowshrub'], zharania: ['drygrass', 'dryshrub', 'agave', 'prickly', 'reed'], morenia: ['reed', 'beachgrass', 'thrift'], gorania: ['fern', 'toadstool', 'reed'].concat(LK.z === 'divata' ? ['glowcap'] : []) }[LK.land];
+  const CAP = TOUCH ? 320 : 560, KM = {};
+  USE.forEach((k, i) => { const [g, m] = KINDS[k](); KM[k] = kind(g, m, CAP, { shadow: false }); KM[k].castShadow = false; KM[k].name = 'deco-' + k; KM[k].ix = i; });
+  const Z = ZNAT.look, gc = new THREE.Color(), cnt = {};
+  const pick = (x, z, h, u) => {   // which plant grows here, from the ground colour, the height and a roll
+    groundCol(gc, x, z); const r = gc.r, g = gc.g, b = gc.b; if (r + g + b < 0.02) return null;   // ground not built here yet
+    const green = g - Math.max(r, b) > 0.03, snow = Math.min(r, g, b) > 0.45 && b >= r - 0.02, sand = r > 0.6 && g > 0.42 && b < 0.5 && r - b > 0.25 && !green, red = r - b > 0.25 && g < 0.42, dark = Math.max(r, g, b) < 0.16, wet = h < 1.3 && h > -0.7;
+    switch (LK.land) {
+      case 'vetria': return snow ? (u < 0.03 ? 'snowshrub' : null) : green ? (u < 0.2 ? 'tussock' : u < 0.235 ? 'heath' : null) : u < 0.02 ? 'heath' : null;
+      case 'zharania': if (r - g - b > 0.4) return null; if (dark) return u < 0.025 ? 'dryshrub' : null; if (green) return wet && u < 0.4 ? 'reed' : u < 0.15 ? 'drygrass' : null;
+        if (sand) return u < 0.02 ? 'drygrass' : null; return red || b < 0.3 ? (u < 0.07 ? 'drygrass' : u < 0.11 ? 'dryshrub' : u < 0.125 ? 'agave' : u < 0.135 ? 'prickly' : null) : null;
+      case 'morenia': if (wet && !sand) return u < 0.42 ? 'reed' : null; if (sand) return h > 1.1 && h < 9 && u < 0.14 ? 'beachgrass' : null; return green ? (u < 0.025 ? 'thrift' : u < 0.06 ? 'beachgrass' : null) : null;
+      default: { if (wet) return u < 0.3 ? 'reed' : null; const fo = Z.forest(x, z, h);
+        if (fo > 0.25) return u < 0.28 ? 'fern' : u < 0.34 ? 'toadstool' : KM.glowcap && u < 0.39 ? 'glowcap' : null; return green ? (u < 0.05 ? 'fern' : u < 0.056 ? 'toadstool' : null) : null; }
+    }
+  };
+  let at = null, mN = -1, tNext = 0;
+  function stream(force, now = 0) {
+    const px = P.pos.x, pz = P.pos.z;
+    if (!force && at && Math.hypot(px - at[0], pz - at[1]) < 8 && pieces.length === mN && now < tNext) return;
+    at = [px, pz]; mN = pieces.length; tNext = now + 4;
+    const R = TOUCH ? 44 : 64, C = 2.3, T = ZN.town, TR = ZN.townR, pr = (ZL ? ZL.plaza.r : 20) + 5;
+    const pc = pieces.filter((p) => Math.abs(p.x - px) < R + 2 && Math.abs(p.z - pz) < R + 2), sc = SITES.filter((s) => s.stage > 0 && Math.abs(s.x - px) < R + 8 && Math.abs(s.z - pz) < R + 8);
+    for (const k of USE) cnt[k] = 0;
+    for (let j = Math.floor((pz - R) / C); j <= Math.floor((pz + R) / C); j++) for (let i = Math.floor((px - R) / C); i <= Math.floor((px + R) / C); i++) {
+      const u = hash2(i * 0.913 + 7.1, j * 1.37 - 3.3); if (u > 0.45) continue;
+      const x = (i + hash2(i * 3.1, j + 0.7)) * C, z = (j + hash2(i + 0.3, j * 2.7)) * C; if ((x - px) ** 2 + (z - pz) ** 2 > R * R) continue;
+      const h = terrainH(x, z); if (h < -0.7 || h > 120) continue;
+      const k = pick(x, z, h, u); if (!k || cnt[k] >= CAP) continue;
+      if (slopeAt(x, z) > 0.75 || roadD(x, z) < 1.6 || ART.pathAt(x, z) > 0.25) continue;
+      const dt = Math.hypot(x - T[0], z - T[1]); if (dt < pr) continue;
+      if (dt < TR * 1.6 && near(x, z, 1.2, (n) => n.type === 'deco' && n.solid).length) continue;   // not inside a house wall or a fence
+      if (pc.some((p) => Math.abs(x - p.x) < 1.2 && Math.abs(z - p.z) < 1.2) || sc.some((s) => Math.abs(x - s.x) < 7 && Math.abs(z - s.z) < 7)) continue;
+      const s = 0.75 + hash2(i * 1.7, j * 0.3) * 0.6, yaw = hash2(i * 0.2, j * 1.9) * 6.283, m = KM[k];
+      Qd.setFromAxisAngle(Vd.set(0, 1, 0), yaw); M.compose(Vd.set(x, Math.max(h, WATER - 0.6) - 0.03, z), Qd, S3.set(s, s, s)); m.setMatrixAt(cnt[k]++, M);
+    }
+    for (const k of USE) { KM[k].count = cnt[k]; KM[k].instanceMatrix.needsUpdate = true; }
+  }
+  return { KM, USE, stream, get counts() { return { ...cnt }; }, glow(n) { GLOWM.emissiveIntensity = 0.15 + 1.1 * n; } };
+})();
+// ---- v26: the land's weather and life in the air: snow in the high north and a storm with lightning over Бурните върхове; embers, falling ash
+// and smoke over the lava; fireflies and spores in the wild wood; gulls over the sea. All drawn in a few calls, moved in the shaders ----
+const LANDFX = !LK ? null : (() => {
+  const z = LK.z, land = LK.land, U = { uT: { value: 0 }, uCam: { value: new V3() }, uPx: { value: 300 } }, fields = [];
+  // a box of drifting points that wraps round the camera: o = count, box, colour, size, fall, rise, drift, wobble, additive, blink
+  const field = (o) => { const n = TOUCH ? o.n[0] : o.n[1], g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), rn = new Float32Array(n), r = mulberry(o.seed);
+    for (let i = 0; i < n; i++) { p[i * 3] = (r() * 2 - 1) * o.box[0]; p[i * 3 + 1] = r() * o.box[1]; p[i * 3 + 2] = (r() * 2 - 1) * o.box[0]; rn[i] = r(); }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('rn', new THREE.BufferAttribute(rn, 1));
+    const own = { uCol: { value: new THREE.Color(o.col) }, uA: { value: 1 } };
+    const m = new THREE.ShaderMaterial({ uniforms: { ...U, ...own }, transparent: true, depthWrite: false, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending,
+      vertexShader: `uniform float uT, uPx; uniform vec3 uCam; attribute float rn; varying float vA, vB;
+        void main() { float t = uT * (0.7 + 0.6 * rn); vec3 q = position;
+          q.y += (${o.rise.toFixed(3)} - ${o.fall.toFixed(3)}) * t;
+          q.x += ${o.drift[0].toFixed(3)} * t + sin(t * 0.8 + rn * 40.0) * ${o.wob.toFixed(3)}; q.z += ${o.drift[1].toFixed(3)} * t + cos(t * 0.6 + rn * 23.0) * ${o.wob.toFixed(3)};
+          const float B = ${o.box[0].toFixed(1)}, BY = ${o.box[1].toFixed(1)};
+          vec3 w = vec3(uCam.x + mod(q.x - uCam.x + B, 2.0 * B) - B, uCam.y - BY * ${o.low.toFixed(2)} + mod(q.y - uCam.y + BY * ${o.low.toFixed(2)}, BY), uCam.z + mod(q.z - uCam.z + B, 2.0 * B) - B);
+          vec2 e = abs(w.xz - uCam.xz) / B; vA = (1.0 - smoothstep(0.7, 1.0, max(e.x, e.y))) * smoothstep(0.0, 0.12, (w.y - uCam.y) / BY + ${o.low.toFixed(2)}) * (1.0 - smoothstep(0.85, 1.0, (w.y - uCam.y) / BY + ${o.low.toFixed(2)}));
+          vB = ${o.blink ? 'max(0.0, sin(uT * (1.3 + rn) + rn * 60.0))' : '1.0'};
+          vec4 mv = viewMatrix * vec4(w, 1.0); gl_Position = projectionMatrix * mv;
+          gl_PointSize = ${o.size.toFixed(3)} * (0.6 + 0.8 * fract(rn * 7.13)) * uPx / max(-mv.z, 0.5); }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uA; varying float vA, vB; void main() { float d = length(gl_PointCoord - 0.5); float a = (1.0 - smoothstep(${o.soft ? '0.1' : '0.3'}, 0.5, d)) * vA * vB * uA; if (a < 0.01) discard; gl_FragColor = vec4(uCol, a); }` });
+    const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 4; scene.add(pts); fields.push({ pts, own, o }); return own; };
+  const snowK = { orlovo: 1, burnite: 1.6, oblakovgrad: 0.25 }[z] || 0;
+  if (snowK) field({ n: [Math.round(700 * snowK), Math.round(1500 * snowK)], box: [34, 26], low: 0.35, col: 0xffffff, size: z === 'burnite' ? 0.16 : 0.13, fall: z === 'burnite' ? 3.2 : 1.6, rise: 0, drift: z === 'burnite' ? [2.6, 0.9] : [0.5, 0.2], wob: 0.9, seed: 7 });
+  const ashK = { pepelnite: 1, chervena: 0.55 }[z] || 0, emb = ashK ? field({ n: [Math.round(160 * ashK), Math.round(320 * ashK)], box: [30, 18], low: 0.25, col: 0xff8a2a, size: 0.09, fall: 0, rise: 1.4, drift: [0.4, 0.2], wob: 1.4, add: true, blink: true, seed: 9 }) : null;
+  if (ashK) field({ n: [Math.round(320 * ashK), Math.round(700 * ashK)], box: [32, 22], low: 0.3, col: 0x8a8088, size: 0.11, fall: 0.6, rise: 0, drift: [0.6, 0.3], wob: 1.2, seed: 11 });
+  const ffK = { divata: 1, koren: 0.45, mahovo: 0.3 }[z] || 0, ff = ffK ? field({ n: [Math.round(140 * ffK), Math.round(260 * ffK)], box: [26, 6], low: 0.15, col: 0xd8ff6a, size: 0.12, fall: 0, rise: 0, drift: [0, 0], wob: 2.2, add: true, blink: true, soft: true, seed: 13 }) : null;
+  const sp = ffK ? field({ n: [Math.round(220 * ffK), Math.round(420 * ffK)], box: [24, 12], low: 0.2, col: 0xf2f0d8, size: 0.06, fall: 0.08, rise: 0.12, drift: [0.15, 0.05], wob: 1.6, seed: 15 }) : null;
+  // smoke columns over the lava and the volcano's crater: soft puffs rising and spreading
+  let smoke = null;
+  const smokeAt = (spots) => { if (!spots.length) return; const per = 9, g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1); g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('uv', b.attributes.uv);
+    const base = new Float32Array(spots.length * per * 4); spots.forEach(([x, y, zz, s], i) => { for (let k = 0; k < per; k++) base.set([x, y, zz, s], (i * per + k) * 4); });
+    const ph = new Float32Array(spots.length * per); for (let i = 0; i < ph.length; i++) ph[i] = (i % per) / per + hash2(i * 0.7, 3.1) * 0.08;
+    g.setAttribute('aB', new THREE.InstancedBufferAttribute(base, 4)); g.setAttribute('aP', new THREE.InstancedBufferAttribute(ph, 1)); g.instanceCount = spots.length * per;
+    const m = new THREE.ShaderMaterial({ uniforms: { ...U, uCol: { value: new THREE.Color(0x5a5058) }, uNight: skyU.night }, transparent: true, depthWrite: false,
+      vertexShader: `uniform float uT; attribute vec4 aB; attribute float aP; varying vec2 vU; varying float vA;
+        void main() { float t = fract(uT * 0.045 + aP), s = aB.w; vec3 c = aB.xyz + vec3(sin(aP * 31.0) * t * 6.0 * s + t * t * 10.0 * s, t * 38.0 * s, cos(aP * 17.0) * t * 6.0 * s);
+          float sz = s * (3.0 + 11.0 * t); vec4 mv = viewMatrix * vec4(c, 1.0); mv.xy += position.xy * sz; gl_Position = projectionMatrix * mv; vU = uv; vA = sin(3.1416 * t) * (1.0 - t * 0.4); }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uNight; varying vec2 vU; varying float vA; void main() { float d = length(vU - 0.5); float a = (1.0 - smoothstep(0.15, 0.5, d)) * vA * 0.5; if (a < 0.01) discard; gl_FragColor = vec4(uCol * (1.0 - 0.6 * uNight), a); }` });
+    smoke = new THREE.Mesh(g, m); smoke.frustumCulled = false; smoke.renderOrder = 5; scene.add(smoke); };
+  if (ashK) { const c = new THREE.Color(), spots = [];   // over lava found in the ground colour, and the crater
+    for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) { const x = i * 50 + 13, zz = j * 50 - 7, h = terrainH(x, zz); biomeColor(c, x, zz, h, slopeAt(x, zz)); if (c.r - c.g - c.b > 0.55 && spots.length < 10 && hash2(i, j) < 0.6) spots.push([x, h, zz, 1]); }
+    for (const f of ZN.feat || []) if (f.k === 'volcano') spots.push([f.at[0], terrainH(f.at[0], f.at[1]) + 2, f.at[1], f.r > 200 ? 3 : 1.8]);
+    smokeAt(spots); }
+  // gulls: a few white birds circling over the shore
+  const gulls = []; let gullM = null;
+  if (land === 'morenia') { const pts = [0, 0, -0.35, -0.12, 0, 0.1, 0.12, 0, 0.1, 0, 0.03, -0.1, -0.95, 0.12, 0.05, 0, 0, 0.18, 0, 0.03, -0.1, 0.95, 0.12, 0.05, 0, 0, 0.18];
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.computeVertexNormals();
+    const c = new Float32Array(pts.length); for (let i = 0; i < pts.length / 3; i++) { const tip = Math.abs(pts[i * 3]) > 0.8; c.set(tip ? [0.15, 0.15, 0.18] : [0.95, 0.95, 0.97], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide }); m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uT: U.uT }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed.y += abs(position.x) * 0.55 * sin(uT * 7.0 + float(gl_InstanceID) * 1.9);\n#endif'); };
+    m.customProgramCacheKey = () => 'gull-1';
+    gullM = new THREE.InstancedMesh(g, m, 8); gullM.frustumCulled = false; gullM.castShadow = false; scene.add(gullM);
+    for (let i = 0; i < 8; i++) gulls.push({ a: i * 0.8, r: 18 + (i % 3) * 9, y: 16 + (i % 4) * 4, w: (0.28 + (i % 3) * 0.06) * (i % 2 ? 1 : -1), c: null, s: 1.3 + (i % 3) * 0.3 }); }
+  // the storm: now and then a bolt far off, a flash over everything, thunder after it
+  let bolt = null, nextBolt = 3, flash = 0, boltT = 0, thunder = -1, thunderV = 0;
+  if (z === 'burnite') { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 6 * 3), 3));
+    bolt = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xeef4ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); bolt.frustumCulled = false; bolt.visible = false; bolt.renderOrder = 6; scene.add(bolt); }
+  const strike = () => { const a = camYaw + Math.PI + (Math.random() - 0.5) * 1.8, d = 170 + Math.random() * 230, bx = P.pos.x + Math.sin(a) * d, bz = P.pos.z + Math.cos(a) * d, by = Math.max(terrainH(bx, bz), 0), p = bolt.geometry.attributes.position, A = p.array;
+    const pts = []; let x = bx, y = by + 230, zz = bz; for (let k = 0; k <= 16; k++) { pts.push([x, y, zz]); y -= 230 / 16; x += (Math.random() - 0.5) * 22; zz += (Math.random() - 0.5) * 22; }
+    pts[16] = [bx, by, bz]; const br = [], b0 = 6 + Math.floor(Math.random() * 4); { let [x2, y2, z2] = pts[b0]; br.push([x2, y2, z2]); for (let k = 0; k < 5; k++) { x2 += (Math.random() - 0.5) * 26 + 8; y2 -= 16; z2 += (Math.random() - 0.5) * 26; br.push([x2, y2, z2]); } }
+    const cx = camera.position.x, cz = camera.position.z; let o = 0;
+    const seg = (P1, P2, w) => { const dx = P2[0] - P1[0], dz = P2[2] - P1[2], tx = cz - P1[2], tz = -(cx - P1[0]), tl = Math.hypot(tx, tz) || 1, ox = tx / tl * w, oz = tz / tl * w;
+      for (const v of [[P1[0] - ox, P1[1], P1[2] - oz], [P1[0] + ox, P1[1], P1[2] + oz], [P2[0] + ox, P2[1], P2[2] + oz], [P1[0] - ox, P1[1], P1[2] - oz], [P2[0] + ox, P2[1], P2[2] + oz], [P2[0] - ox, P2[1], P2[2] - oz]]) { A.set(v, o); o += 3; } };
+    for (let k = 0; k < 16; k++) seg(pts[k], pts[k + 1], 1.3); for (let k = 0; k < 5; k++) seg(br[k], br[k + 1], 0.7);
+    A.fill(0, o); p.needsUpdate = true; bolt.visible = true; boltT = 0.22; flash = 1; thunder = 0.4 + d / 340; thunderV = d; };
+  return {
+    update(dt) {
+      U.uT.value += dt; U.uCam.value.copy(camera.position); U.uPx.value = renderer.domElement.height * 0.5 / Math.tan(camera.fov * Math.PI / 360);
+      const n = W.night;
+      if (ff) ff.uA.value = 0.3 + 0.7 * n; if (sp) sp.uA.value = 0.75 - 0.5 * n; if (emb) emb.uA.value = 0.6 + 0.4 * n;
+      if (DECO) { DECO.stream(false, clock); DECO.glow(n); } if (LAND) LAND.stream();
+      if (gullM) for (let i = 0; i < gulls.length; i++) { const q = gulls[i];
+        if (!q.c || Math.hypot(q.c[0] - P.pos.x, q.c[1] - P.pos.z) > 140) q.c = [P.pos.x + (hash2(i, clock * 0.01) - 0.5) * 120, P.pos.z + (hash2(clock * 0.01, i) - 0.5) * 120];
+        q.a += q.w * dt; const x = q.c[0] + Math.cos(q.a) * q.r, zz = q.c[1] + Math.sin(q.a) * q.r, y = Math.max(terrainH(x, zz), WATER) + q.y + Math.sin(q.a * 3) * 1.5;
+        M4.compose(P3.set(x, y, zz), Q.setFromEuler(E.set(0, -q.a + (q.w > 0 ? Math.PI : 0), q.w > 0 ? 0.25 : -0.25)), S3.setScalar(q.s)); gullM.setMatrixAt(i, M4); }
+      if (gullM) gullM.instanceMatrix.needsUpdate = true;
+      if (bolt) {
+        nextBolt -= dt; if (nextBolt <= 0) { strike(); nextBolt = 5 + Math.random() * 9; }
+        if (boltT > 0) { boltT -= dt; if (boltT <= 0) bolt.visible = false; }
+        if (thunder > 0) { thunder -= dt; if (thunder <= 0) SFX.play('thunder', { x: P.pos.x + 32 * clamp(thunderV / 480, 0, 0.8), z: P.pos.z }); }
+        if (flash > 0) { flash = Math.max(0, flash - dt * 3.2); const f = flash * (0.6 + 0.4 * Math.sin(flash * 40)) ;
+          hemi.intensity += f * 2.4; skyU.top.value.lerp(cA.setRGB(0.75, 0.8, 0.95), f * 0.5); skyU.hor.value.lerp(cA.setRGB(0.95, 0.95, 1.0), f * 0.6); scene.fog.color.lerp(cA.setRGB(0.85, 0.88, 0.95), f * 0.4); }
+      }
+    },
+    strike: () => bolt && strike(), fields, get smoke() { return smoke; },
+  };
 })();
 // ---- v24 the wheat field at Вятърната могила: chunky golden wheat as in her picture, grown on the GPU the way the grass is (GF) ----
 // tiles of 8 x 8 cells in three rings from the eye: full ears near, simpler far, nothing past the last ring (there the yellow ground carries the look);
@@ -3133,6 +3640,7 @@ Object.assign(ITEMS, { d_juice: ['🧃', 'горски сок'], d_tea: ['🍵',
 Object.assign(ITEMS, { wheat: ['🌾', 'жито'], wseed: ['🫘', 'житни семена'], flour: ['🫙', 'брашно'], d_bread: ['🍞', 'хляб'], d_tikvenik: ['🥮', 'тиквеник'] });   // v24: the wheat field, Роза's quern, bread
 Object.assign(ITEMS, { silver: ['🥈', 'сребърна руда'], copper: ['🟠', 'медна руда'], crystal: ['💎', 'небесен кристал'], frost: ['❄️', 'леден кристал'], fireopal: ['🔥', 'огнен опал'], obsidian: ['⬛', 'обсидиан'],
   salt: ['🧂', 'сол'], seaglass: ['🟢', 'морско стъкло'], pearl: ['🫧', 'бисер'], coral: ['🪸', 'червен корал'], amber: ['🟡', 'кехлибар'], jade: ['💚', 'горски нефрит'], heartwood: ['🪵', 'вековна сърцевина'] });   // v25: what the rocks of the four lands hold
+Object.assign(ITEMS, { coin: ['🪙', 'жълтици'] });   // v26: the coins of the lands: merchants, the bank, teachers and inns
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
 const KNOWN = new Set(['axe0', 'pick0']);   // recipe ids she knows; the two stone tools are basic knowledge
@@ -3162,15 +3670,220 @@ function discover(k) {
   if (!FINDS[k] || found.has(k)) return;
   found.add(k); toast('Ново откритие!', FINDS[k], 1.4); setTimeout(() => SFX.play('discover'), 350); renderBook(); save();
 }
-function give(k, n) { inv[k] = Math.max(0, (inv[k] || 0) + n); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (BAG.on) BAG.dirty = true; }
+// ---------------- v26: tiers and sparks ----------------
+// Every gathered thing has a tier (Т1–Т8) and a spark (.0–.4), written '3.2'. inv[k] stays the whole count, so every line that reads inv.wood
+// still works; ADV.S.tq[k] keeps how many of them are above Т1.0 ({ '3.2': 5 }). The rest is Т1.0: an old save is all Т1.0, a plain give(k, n)
+// is Т1.0, and spending without a tier takes Т1.0 first, then the lowest. Shards stay without a tier: a land's foes leave its stones instead.
+// For shops and the bank: give(k, n, '3.2'), have(k, '3.2'), tierOf(k or node), TIERS.list(k), TIERS.take(k, n).
+// Her level L gathers up to Т(L+1), that last one three times slower; sparks only up to Т L and .1–.4 as far as her level and the mastery
+// of the work allow (her map's legend: level 3 → Т1–Т4, Т4 very slow, sparkling things up to Т3.3).
+const TIERS = (() => {
+  const KEYS = new Set(['wood', 'stone', 'ore', 'clay', 'fiber', 'flowers', 'berries', 'herb', 'mushroom', 'twig', 'pebble', 'plank', 'ingot', 'cloth',
+    'silver', 'copper', 'crystal', 'frost', 'fireopal', 'obsidian', 'salt', 'seaglass', 'pearl', 'coral', 'amber', 'jade', 'heartwood']);   // seeds, crops, food, glass, shards and furniture have no tier
+  const GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'ground']);
+  const TCOL = ['#6fd26a', '#6fd26a', '#6fd26a', '#f2c94a', '#f2c94a', '#f5994a', '#f5994a', '#ef6a86', '#ef6a86'];   // her map's legend: Т1–2 green, Т3–4 gold, Т5–6 orange, Т7–8 red
+  const ECOL = [0xffffff, 0x8dffb4, 0x6fd4ff, 0xd28cff, 0xffe07a], ECSS = ECOL.map((c) => '#' + c.toString(16).padStart(6, '0'));   // a spark: .1 green, .2 blue, .3 violet, .4 gold
+  const SKN = { chop: '🪓 Дърварство', mine: '⛏️ Копаене', gather: '🧺 Бране' };
+  const PLAIN = new WeakSet();   // the costs of things that have no tier (furniture, food): at a workshop any tier pays for them
+  const S0 = {}; let ctx = null, stopT = -9;
+  const M = () => { try { return ADV.S.tq || (ADV.S.tq = {}); } catch (e) { return S0; } };   // ADV is built further down the file; until then nothing has a tier
+  const lvl = () => { try { return Math.max(1, ADV.S.sys?.lvl || 1); } catch (e) { return 1; } };
+  const ml = (k) => { try { return SYS.ml(k); } catch (e) { return 1; } };
+  const qk = (t, e = 0) => `${t}.${e}`, tOf = (q) => +String(q || '1.0').split('.')[0] || 1, eOf = (q) => +String(q || '1.0').split('.')[1] || 0;
+  const cmp = (a, b) => tOf(a) - tOf(b) || eOf(a) - eOf(b);
+  const valid = (q) => typeof q === 'string' && /^[1-8]\.[0-4]$/.test(q);
+  const sum = (m) => { let s = 0; for (const q in m) s += m[q]; return s; };
+  // ---- the bag ----
+  function fix(k) {   // the tiers above Т1.0 never hold more than she has: what was spent without a tier came off Т1.0, then the lowest
+    const all = M(), m = all[k]; if (!m) return;
+    let over = sum(m) - (inv[k] || 0);
+    if (over > 0) for (const q of Object.keys(m).sort(cmp)) { const d = Math.min(m[q], over); m[q] -= d; over -= d; if (over <= 0) break; }
+    for (const q of Object.keys(m)) if (!(m[q] > 0) || !valid(q) || q === '1.0') delete m[q];
+    if (!Object.keys(m).length) delete all[k];
+  }
+  function cnt(k, q) { fix(k); const m = M()[k] || {}; return !q || q === '1.0' ? Math.max(0, (inv[k] || 0) - sum(m)) : m[q] || 0; }
+  function list(k) {   // [['1.0', 12], ['3.2', 5]]: lowest first
+    fix(k); const m = M()[k] || {}, out = Object.entries(m).filter(([, c]) => c > 0).sort((a, b) => cmp(a[0], b[0])), one = cnt(k, '1.0');
+    if (one > 0) out.unshift(['1.0', one]); return out;
+  }
+  const best = (k) => { const l = list(k); return l.length ? l[l.length - 1][0] : '1.0'; };
+  function add(k, c, q) { const all = M(), m = all[k] = all[k] || {}; m[q] = Math.max(0, (m[q] || 0) + c); fix(k); }
+  const which = (k, q) => !KEYS.has(k) ? null : q !== undefined && q !== null ? (valid(q) ? q : null) : ctx;   // a give with no tier inside a workshop's work is that workshop's tier
+  function take(k, c) { const out = []; for (const [q, h] of list(k)) { if (c <= 0) break; const d = Math.min(h, c); give(k, -d, q); out.push([q, d]); c -= d; } return out; }   // lowest first; says what went, so it can come back with its tier
+  const num = (k) => ctx && KEYS.has(k) ? cnt(k, ctx) : (inv[k] || 0);   // has(), pay() and the „2 от 5“ lines count only the workshop's tier while it works
+  function at(q, fn) { const o = ctx; ctx = q || null; try { return fn(); } finally { ctx = o; } }
+  const on = (cost, fn) => ctx && PLAIN.has(cost) ? at(null, fn) : fn();
+  // ---- words and badges ----
+  const txt = (q) => `Т${tOf(q)}${eOf(q) ? '.' + eOf(q) : ''}`;   // „Т3“, „Т3.2“
+  const sty = (q) => `--tc:${TCOL[tOf(q)]};--ec:${ECSS[eOf(q)]}`;
+  const tag = (q) => `<span class="tqt" style="${sty(q)}">${txt(q)}${eOf(q) ? '✦' : ''}</span>`;
+  const ctxTag = (k) => ctx && ctx !== '1.0' && KEYS.has(k) ? tag(ctx) + ' ' : '';
+  const badge = (q, more) => `<i class="tqb" style="${sty(q)}">Т${tOf(q)}${more ? '+' : ''}${eOf(q) ? `<u>${'<s></s>'.repeat(eOf(q))}</u>` : ''}</i>`;
+  const line = () => { const L = lvl(); return `Ниво ${L} · събираш до Т${Math.min(8, L + 1)} · искри до .${Math.min(4, L)}`; };
+  const capOf = (k) => Math.min(4, lvl(), ml(k));
+  const statusHTML = () => `<div class="tqst"><b>${line()}</b><small>${lvl() < 8 ? `Т${lvl() + 1} се събира много бавно, по-горе още не може. ` : ''}Искрящото (✦) се събира до Т${Math.min(8, lvl())}; колко силна искра, казва майсторството: ${Object.entries(SKN).map(([k, nm]) => `${nm} до .${capOf(k)}`).join(' · ')}.</small></div>`;
+  const gm = (m, e) => 1 + 0.3 * (m - 1) + 0.08 * e;   // a weapon, an axe or a pick of a higher tier: stronger, faster
+  const gmul = (g) => gm(g?.m || 1, g?.e || 0), gmulQ = (q) => gm(tOf(q), eOf(q));
+  const armQ = (q) => Math.min(0.55, 0.07 * (tOf(q) - 1) + 0.03 * eOf(q)), gq = (g) => qk(g?.m || 1, g?.e || 0);   // how much of a blow a dress of that tier takes
+  function badges(root) {   // the bag: a small „Т3“ on the icon, a dot for every step of spark, „+“ when she has more than one tier of it
+    if (!root) return;
+    for (const b of root.querySelectorAll('.sl[data-s^="i:"]')) { const k = b.dataset.s.slice(2); if (!KEYS.has(k) || !(inv[k] > 0) || b.querySelector('.tqb')) continue; const l = list(k), q = l.length ? l[l.length - 1][0] : '1.0'; if (q !== '1.0') b.insertAdjacentHTML('beforeend', badge(q, l.length > 1)); }
+    for (const b of root.querySelectorAll('.sl[data-s^="w:"],.sl[data-s^="t:"],.sl[data-s^="c:"]')) { const [t, k] = b.dataset.s.split(':'), q = gq(CRAFT.gearOf(t === 'c' ? 'c_' + k : k)); if (q !== '1.0' && (t !== 't' || /^(axe|pick)$/.test(k)) && !b.querySelector('.tqb')) b.insertAdjacentHTML('beforeend', badge(q)); }
+    const hd = root.querySelector('.baghd'); if (hd) { let s = hd.querySelector('.tqh'); if (!s) { s = document.createElement('span'); s.className = 'tqh'; hd.querySelector('h2')?.after(s); } s.textContent = line(); }
+  }
+  function detail(el, sel) {   // the line under a thing in the bag: every tier she has of it, or the tier of a tool or a dress
+    const div = el && el.querySelector('div'); if (!div || !sel) return; const [t, k] = sel.split(':');
+    if (t === 'i' && KEYS.has(k) && inv[k] > 0) { const l = list(k); if (l.length > 1 || (l[0] && l[0][0] !== '1.0')) div.insertAdjacentHTML('beforeend', `<span class="tql">${l.map(([q, c]) => `${tag(q)}&nbsp;×${c}`).join(' ')}</span>`); }
+    else if ((t === 't' && /^(axe|pick)$/.test(k)) || t === 'c') { const q = gq(CRAFT.gearOf(t === 'c' ? 'c_' + k : k)); div.insertAdjacentHTML('beforeend', `<span class="tql">${tag(q)} ${t === 'c' ? (armQ(q) > 0 ? `поема ${Math.round(armQ(q) * 100)}% от всеки удар` : 'ушита от Т2 и нагоре пази от удари') : `сече и копае ×${gmulQ(q).toFixed(2)}`}</span>`); }
+  }
+  // ---- the nodes of the world ----
+  const hh = (x, z, s) => hash2(x * 0.7311 + s * 13.17, z * 1.1373 - s * 7.31);
+  const FARR = 400;   // past about this many metres from the settlement a land's upper tier begins (a wild land: the deeper, the higher)
+  function of(n) {   // a node's tier, worked out once from where it stands: the same spot always gives the same tier
+    if (n.tq) return n.tq; if (!GATHER.has(n.type)) return '1.0';
+    let t = 1, e = 0; const u = hh(n.x, n.z, 1), v = hh(n.x, n.z, 2), w = hh(n.x, n.z, 3);
+    if (!INVALLEY && ZNAT) {
+      const b = ZNAT.band || [ZNAT.tier, ZNAT.tier];
+      t = ZN.kind === 'wild' ? ZNAT.tierAt(n.x, n.z) : Math.hypot(n.x - HOME.x, n.z - HOME.z) + (u - 0.5) * 160 > FARR ? b[1] : b[0];
+      if (v < ZNAT.enchant.chanceAt(n.x, n.z) * 0.6) { const W = ZNAT.enchant.weights; let r = w * W.reduce((a, c) => a + c, 0); e = 1; for (let i = 0; i < 4; i++) { r -= W[i]; if (r <= 0) { e = i + 1; break; } } }
+    } else if (v < 0.04) e = 1;   // the valley is Т1; now and then a first little spark
+    return (n.tq = qk(clamp(t, 1, 8), e));
+  }
+  const skill = (n) => n.type === 'tree' ? 'chop' : n.type === 'rock' ? 'mine' : 'gather';
+  function can(n) {   // 0: as always, 1: one tier above her level, three times slower, -1: too hard yet
+    if (!n || !GATHER.has(n.type)) return 0;
+    const q = of(n), t = tOf(q), e = eOf(q), L = lvl();
+    if (t > L + 1) return -1;
+    if (e > 0 && (t > L || e > capOf(skill(n)))) return -1;
+    return t > L ? 1 : 0;
+  }
+  function why(n) {   // the words keep „нужно е ниво 4“ on one line (no-break spaces)
+    const q = of(n), t = tOf(q), e = eOf(q), L = lvl();
+    if (t > L + 1) return [`Твърде трудно – нужно е ниво ${t - 1}`, `това е ${txt(q)}, а ти си ниво ${L}: събираш до Т${L + 1}`];
+    if (t > L || e > L) return [`Твърде трудно – нужно е ниво ${Math.max(t, e)}`, `искрящо ${txt(q)}: искрите се събират до твоето ниво`];
+    const k = skill(n); return ['Искрата е твърде силна', `${txt(q)} иска ${SKN[k]} ур. ${e} (сега ${ml(k)})`];
+  }
+  function stop(n) {   // she tries a node above her: nothing breaks, she hears exactly what she needs
+    if (!n || can(n) >= 0) return false;
+    P.yaw = faceTo(n.x, n.z); if (clock - stopT > 1.4) { stopT = clock; SFX.play('no'); shake(0.08); const w = why(n); toast(w[0], w[1]); }
+    return true;
+  }
+  function slow(n) {   // a plant or a thing on the ground one tier above her level: three goes, the first two only loosen it
+    if (can(n) !== 1) return false;
+    n.tqw = (n.tqw || 0) + 1; if (n.tqw >= 3) { n.tqw = 0; return false; }
+    const k = n.tqw; startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(n.x, n.z), hit: () => { SFX.play('pick'); burst(new V3(n.x, n.y + 0.3, n.z), [0xd8c8a0, 0xffffff], 5, { up: 1.2, life: 0.4 }); toast(`${k}/3 …`, `${txt(of(n))} е над нивото ти: бавно`); } });
+    return true;
+  }
+  const hit = (n, tool) => (tool ? gmul(CRAFT.gearOf(tool)) : 1) / (1 + 0.25 * (tOf(of(n)) - 1) + 0.1 * eOf(of(n))) / (can(n) === 1 ? 3 : 1);   // a better tool cuts faster, a higher tier is harder, one above her level three times slower
+  const xpOf = (q) => (1 + 0.5 * (tOf(q) - 1)) * (1 + 0.25 * eOf(q));   // Т1 1, Т3 2, Т8 4.5; each step of spark a quarter more
+  const xp = (n) => xpOf(of(n));
+  const sub = (n, s = '') => { const q = of(n); return q === '1.0' ? s : `${s ? s + ' · ' : ''}${txt(q)}${eOf(q) ? ' ✦ искрящо' : ''}${can(n) === 1 ? ' · бавно' : ''}`; };
+  function label(t) {   // the hint and the big button say the tier of what is in front of her
+    const n = t && t.o; if (!n || !GATHER.has(n.type) || n.dead) return t; const q = of(n), c = can(n); if (q === '1.0') return t;
+    if (c < 0) return { ...t, label: `${t.label} · ${txt(q)} 🔒`, fn: () => stop(n), locked: true };
+    const fn = c === 1 && n.type !== 'tree' && n.type !== 'rock' ? () => { if (!slow(n)) t.fn(); } : t.fn;
+    return { ...t, label: `${t.label} · ${txt(q)}${eOf(q) ? '✦' : ''}${c ? ' бавно' : ''}`, fn };
+  }
+  function picked(n) {   // anything picked by hand teaches picking; above Т1.0 it teaches her level too
+    const x = xp(n); try { SYS.mast('gather', x); if (of(n) !== '1.0') SYS.gain(0.5 * x); } catch (e) { }
+    spent(n);
+  }
+  // ---- foes: what they leave is of their land's tier ----
+  function foeQ(e) {
+    if (INVALLEY || !ZNAT || e.dummy) return '1.0';
+    const t = clamp(ZNAT.tierAt(e.x, e.z), 1, 8); let s = 0;
+    if (rnd() < ZNAT.enchant.chance * (e.big ? 1.5 : 0.6)) { const W = ZNAT.enchant.weights; let r = rnd() * W.reduce((a, c) => a + c, 0); s = 1; for (let i = 0; i < 4; i++) { r -= W[i]; if (r <= 0) { s = i + 1; break; } } }
+    return qk(t, s);
+  }
+  const foeXp = (e) => INVALLEY || !ZNAT || e.dummy ? 1 : xpOf(qk(clamp(ZNAT.tierAt(e.x, e.z), 1, 8)));
+  function loot(e) {   // a land's wild thing carries a little of the land: one of its stones (three from a big one), of the land's tier
+    if (INVALLEY || !ZNAT || e.dummy || !(e.big || rnd() < 0.4)) return '';
+    const q = foeQ(e), L = ZNAT.ores.filter((o) => (o.from || 1) <= tOf(q)); if (!L.length) return '';
+    let r = rnd() * L.reduce((a, o) => a + o.w, 0), k = L[0].k; for (const o of L) { r -= o.w; if (r <= 0) { k = o.k; break; } }
+    if (!ITEMS[k]) return '';
+    const c = e.big ? 3 : 1; give(k, c, q); return ` +${c} ${ITEMS[k][0]} ${txt(q)}`;
+  }
+  // ---- a workshop's bonus: another part of the game (a capital's guild) may set hook.out(st, recipe, { t, e }) → { t, e } ----
+  const hook = { out: null };
+  function out(st, r, q) { if (!q || !hook.out) return q; try { const o = hook.out(st, r, { t: tOf(q), e: eOf(q) }); return o ? qk(clamp(o.t | 0, 1, 8), clamp(o.e | 0, 0, 4)) : q; } catch (e) { return q; } }
+  // ---- what is spent stays spent: zones[id].nodes keeps [key, the second it grows back] ----
+  const DEAD = new Set(); let applied = false;
+  const SAVED = (() => { try { const l = !INVALLEY && SAVE0?.zones?.[ZID]?.nodes; return Array.isArray(l) ? l.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1])) : []; } catch (e) { return []; } })();
+  const nkey = (n) => n.type[0] + Math.round(n.x * 10) + ',' + Math.round(n.z * 10);
+  const setter = (n) => n.type === 'tree' ? setTree(n) : n.type === 'rock' ? setRock(n) : n.type === 'bush' ? setBush(n) : n.type === 'flower' ? setFlower(n) : n.type === 'ground' ? setGround(n) : 0;
+  function spent(n) { if (n && GATHER.has(n.type)) { n.tqR = false; DEAD.add(n); } }
+  function saveNodes() {
+    if (!applied) return SAVED;   // not on the map yet: keep what the save had
+    const now = Date.now() / 1000, o = [];
+    for (const n of DEAD) { if (!n.dead && !n.fall) { DEAD.delete(n); continue; } o.push([nkey(n), Math.round(now + (n.respawn > 0 ? n.respawn : 180))]); }
+    return o;
+  }
+  function applyNodes() {
+    applied = true; if (!SAVED.length) return;
+    const by = new Map(); for (const n of nodes) if (GATHER.has(n.type) && !n.removed) by.set(nkey(n), n);
+    const now = Date.now() / 1000;
+    for (const [k, until] of SAVED) { const n = by.get(k), left = until - now; if (!n || !(left > 0)) continue; n.dead = true; n.fall = 0; n.respawn = left; n.tqR = true; DEAD.add(n); setter(n); }
+  }
+  // ---- sparks over enchanted things near her: one cloud of points, moved by the GPU ----
+  let SP = null, spT = 0, tk = 0, lastL = 0, armed = false;
+  function makeSparks() {
+    const N = 480, g = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 3), aP = new Float32Array(N * 4);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aP', new THREE.BufferAttribute(aP, 4)); g.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uH: { value: 300 }, uMap: { value: glowTex } }, transparent: true, depthWrite: false,   // normal blending: an additive glow vanishes on bright sand at noon
+      vertexShader: `attribute vec4 aP; attribute vec3 color; uniform float uT, uH; varying vec3 vC; varying float vA;
+        void main() { float ph = aP.x * 6.2832, k = uT * (0.5 + aP.x * 0.6);
+          vec3 p = position + vec3(cos(k + ph) * aP.y, (0.5 + 0.5 * sin(k * 1.7 + ph * 3.0)) * aP.z, sin(k + ph) * aP.y);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+          vA = 0.6 + 0.4 * sin(uT * 4.0 + ph * 7.0); gl_PointSize = clamp(aP.w * uH * (0.6 + 0.4 * vA) / max(-mv.z, 0.5), 2.0, 56.0); vC = color; }`,
+      fragmentShader: `uniform sampler2D uMap; varying vec3 vC; varying float vA; void main() { float a = texture2D(uMap, gl_PointCoord).a; if (a < 0.02) discard; gl_FragColor = vec4(mix(vC, vec3(1.0), a * a * 0.7), min(1.0, a * 1.6) * vA); }` });   // a white heart in a coloured glow
+    const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = 4; pts.visible = false; pts.name = 'sparks'; scene.add(pts);
+    return { g, mat, pts, pos, col, aP, N };
+  }
+  const cS = new THREE.Color();
+  function sparkle(dt) {
+    if (!SP) SP = makeSparks();
+    SP.mat.uniforms.uT.value = clock; SP.mat.uniforms.uH.value = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5;
+    if ((spT -= dt) > 0) return; spT = 0.4;   // who sparkles is asked again only twice a second; the twinkle itself is in the shader
+    const px = P.pos.x, pz = P.pos.z, L = near(px, pz, TOUCH ? 34 : 46, (n) => GATHER.has(n.type) && !n.dead && !n.removed && !n.fall && !n.burn && (n.grow ?? 1) > 0.9 && eOf(of(n)) > 0);
+    L.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
+    let k = 0;
+    for (const n of L) {
+      const e = eOf(of(n)), s = n.s || 1, [y, r, h, z] = n.type === 'tree' ? [n.y + 1.2 * s, 1.3 * s + 0.3, 2.8 * s, 0.8] : n.type === 'rock' ? [n.y + 0.3, (n.r || 0.8) * 1.05 + 0.3, 1.3 * s, 0.7] : n.type === 'bush' ? [n.y + 0.2, 0.85, 0.9, 0.5] : [n.y + 0.08, 0.45, 0.6, 0.4];   // around it, not inside: centre height, orbit, rise, size in metres
+      cS.setHex(ECOL[e]);
+      for (let j = 0; j < 1 + 2 * e && k < SP.N; j++, k++) { SP.pos.set([n.x, y, n.z], k * 3); SP.col.set([cS.r, cS.g, cS.b], k * 3); SP.aP.set([hh(n.x, n.z, 5 + j), r * (0.7 + 0.3 * hh(n.x, n.z, 9 + j)), h, z], k * 4); }
+      if (k >= SP.N) break;
+    }
+    SP.g.setDrawRange(0, k); SP.pts.visible = k > 0;
+    for (const a of ['position', 'color', 'aP']) { const at = SP.g.attributes[a]; at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, k) * at.itemSize); at.needsUpdate = true; }
+  }
+  function update(dt) {
+    if (P.state !== 'play') return;
+    if (!applied) applyNodes();
+    if (!armed) { armed = true; const a0 = SK.absorb; SK.absorb = (n, from) => { n = a0(n, from); const w = ADV.S.wear, k = w ? armQ(gq(CRAFT.gearOf('c_' + w))) : 0; return n > 0 && k > 0 ? n * (1 - k) : n; }; }   // a dress of a higher tier takes part of every blow
+    const L = lvl(); if (L !== lastL) { if (lastL && L > lastL) toast(`Ниво ${L} · събираш до Т${Math.min(8, L + 1)}`, `${L < 8 ? `Т${L + 1} се събира много бавно · ` : ''}искрящо до Т${Math.min(8, L)}.${Math.min(4, L)}`, 1.2); lastL = L; renderQuest(); if (BAG.on) BAG.dirty = true; }
+    if ((tk -= dt) <= 0) { tk = 0.5;   // a spent node of a higher tier takes longer to grow back; once grown it leaves the list
+      for (const n of DEAD) { if (!n.dead && !n.fall && !(n.respawn > 0)) { DEAD.delete(n); n.tqR = false; continue; } if (n.respawn > 0 && !n.tqR) { n.tqR = true; n.respawn *= 1 + 0.2 * (tOf(of(n)) - 1); } } }
+    sparkle(dt);
+  }
+  return { KEYS, GATHER, PLAIN, qk, tOf, eOf, cmp, txt, tag, ctxTag, badge, line, statusHTML, badges, detail, cnt, list, best, add, which, take, num, fix, at, on, get ctx() { return ctx; },
+    of, can, why, stop, slow, hit, xp, xpOf, sub, label, picked, spent, foeQ, foeXp, loot, out, hook, saveNodes, applyNodes, update, gmul, gmulQ, armQ, gq, capOf, lvl, DEAD, nkey };
+})();
+const have = (k, tq) => tq ? TIERS.cnt(k, tq) : inv[k] || 0;   // how many of k she has: of one tier, or of all
+const tierOf = (x) => typeof x === 'string' ? TIERS.best(x) : x ? TIERS.of(x) : '1.0';   // an item key: the best tier she has of it; a node: its tier
+window.__tiers = Object.assign(TIERS, { give: (k, n, tq) => give(k, n, tq), have, tierOf });   // for tests and the other parts of the game
+{ const it0 = interactTarget; interactTarget = (skip) => { const t = TIERS.label(it0(skip)); return skip && t?.locked ? null : t; }; }   // the hint names the tier; a node above her says why instead of breaking
+{ const g0 = gatherNode; gatherNode = (n) => { if (TIERS.can(n) !== 0) return null; const r = TIERS.at(TIERS.of(n), () => g0(n)); if (r) TIERS.picked(n); return r; }; }   // the spell picks only what her hands could, in its tier
+{ const rq0 = renderQuest; renderQuest = () => { rq0(); if (!INVALLEY) $('quest').insertAdjacentHTML('beforeend', `<div class="prog tql">${TIERS.line()}</div>`); }; }   // in a land: what her level lets her gather
+
+function give(k, n, tq) { const q = TIERS.which(k, tq); inv[k] = Math.max(0, (inv[k] || 0) + n); if (q && q !== '1.0') TIERS.add(k, n, q); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (BAG.on) BAG.dirty = true; }   // v26: tq '3.2' = Т3.2; none = Т1.0, or a workshop's tier while she works there
 const INVT = {}, BAG = { on: false, dirty: false, sel: null }; let invN = 0;
-const has = (cost) => Object.entries(cost).every(([k, n]) => inv[k] >= n);
-const pay = (cost) => Object.entries(cost).forEach(([k, n]) => give(k, -n));
+const has = (cost) => TIERS.on(cost, () => Object.entries(cost).every(([k, n]) => TIERS.num(k) >= n));
+const pay = (cost) => TIERS.on(cost, () => Object.entries(cost).forEach(([k, n]) => give(k, -n)));
 const costText = (cost) => Object.entries(cost).map(([k, n]) => `${n}${ITEMS[k][0]}`).join(' ');   // plain text: the hint line and labels
-const costHTML = (cost, size = 16) => Object.entries(cost).map(([k, n]) => `<span class="cq${inv[k] >= n ? '' : ' no'}">${n}${ic(k, size)}</span>`).join(' ');
+const costHTML = (cost, size = 16) => TIERS.on(cost, () => Object.entries(cost).map(([k, n]) => `<span class="cq${TIERS.num(k) >= n ? '' : ' no'}">${n}${ic(k, size)}</span>`).join(' '));
 const Cap = (t) => t[0].toUpperCase() + t.slice(1);
 // "2 от 5 дъски" for every ingredient: green when she has enough, red when short
-const reqHTML = (cost, size = 18) => Object.entries(cost).map(([k, n]) => `<span class="rqi ${inv[k] >= n ? 'ok' : 'no'}">${ic(k, size)} ${Math.min(inv[k], 999)} от ${n} ${ITEMS[k][1]}</span>`).join('');
+const reqHTML = (cost, size = 18) => TIERS.on(cost, () => Object.entries(cost).map(([k, n]) => `<span class="rqi ${TIERS.num(k) >= n ? 'ok' : 'no'}">${ic(k, size)} ${TIERS.ctxTag(k)}${Math.min(TIERS.num(k), 999)} от ${n} ${ITEMS[k][1]}</span>`).join(''));
 
 const KB = (key, btn) => TOUCH ? btn : key;
 document.querySelectorAll('.dlg > .x').forEach((x) => x.parentNode.prepend(x));   // ✕ first, so it stays pinned while the list scrolls
@@ -4628,6 +5341,8 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
   };
   if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk, DEMO.L && DEMO.a?.o === npc ? 2.5 : 0);   // while Роза teaches, the tree or the bed beside her comes first
   PETS.consider(consider); ZT.consider(consider); CRAFT.consider(consider); FOOD.consider(consider); if (!skipLocked) siteConsider(consider);
+  SV.consider(consider);   // v26: merchants, banks, teachers, elders, inns and market stalls
+  GODS.consider(consider);   // v26: tablets, stones, chests, seals, portals, the gate, rests, shrines, teachers, the Mirror
   if (!skipLocked) WHEAT.consider(consider);   // v24: reap the wheat field (not in the auto mode: it would reap on and on)
   for (const n of near(P.pos.x, P.pos.z, 3)) {
     if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
@@ -4662,25 +5377,26 @@ function refuse(what, n) {   // no tool: nothing is chopped; she is told exactly
 function chop(n) {
   const tool = CRAFT.axe(), iron = tool === 'axe'; if (!tool) return refuse('axe', n);
   startAct('TreeChopping_Loop', 1.15, { tool, at: 0.55, face: faceTo(n.x, n.z), loop: true, hit: () => {
-    n.hp -= iron ? 1.5 : 1; n.shake = 1; hitstop(0.035); SFX.play('chop', n); burst(new V3(n.x, n.y + 1.0, n.z), [0xd59a62, 0x8a5d3b, 0x7ccc62], 8, { up: 2, life: 0.6 });
-    if (n.hp <= 0) { const w = (iron ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0); fell(n, P.yaw); give('wood', w); SYS.mast('chop', 2); SYS.gain(1); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`); }
+    n.hp -= (iron ? 1.5 : 1) * TIERS.hit(n, iron && 'axe'); n.shake = 1; hitstop(0.035); SFX.play('chop', n); burst(new V3(n.x, n.y + 1.0, n.z), [0xd59a62, 0x8a5d3b, 0x7ccc62], 8, { up: 2, life: 0.6 });
+    if (n.hp <= 0) { const w = (iron ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0); fell(n, P.yaw); give('wood', w, TIERS.of(n)); SYS.mast('chop', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`, TIERS.sub(n)); }
   } });
 }
 function mine(n) {
   const tool = CRAFT.pick(), iron = tool === 'pick'; if (!tool) return refuse('pick', n);
   startAct('Melee_Hook', 0.95, { tool, at: 0.45, face: faceTo(n.x, n.z), hit: () => {
-    n.hp -= iron ? 1.5 : 1; n.shake = 1; hitstop(0.035); SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
-    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = iron ? 3 : 2; give('stone', st); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give(n.ore || 'ore', ore); SYS.mast('mine', 2); SYS.gain(1); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : ''); }   // v25: a zone's rock gives its own ore
+    n.hp -= (iron ? 1.5 : 1) * TIERS.hit(n, iron && 'pick'); n.shake = 1; hitstop(0.035); SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
+    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = iron ? 3 : 2; give('stone', st, TIERS.of(n)); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give(n.ore || 'ore', ore, TIERS.of(n)); SYS.mast('mine', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, TIERS.sub(n, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : '')); }   // v25: a zone's rock gives its own ore
   } });
 }
 function pick(n) {
   const quick = n.type === 'ground';
   startAct('Farm_Harvest', quick ? 0.8 : 1.2, { at: 0.5, speed: quick ? 1.5 : 1, face: faceTo(n.x, n.z), hit: () => {
     SFX.play('pick');
-    if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c); toast(`+${c} ${ITEMS[n.kind][0]}`, c === 1 ? ONE[n.kind] || ITEMS[n.kind][1] : ITEMS[n.kind][1]); renderQuest(); }
-    if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3); toast('+3 🫐'); burst(new V3(n.x, n.y + 0.6, n.z), 0x6a5cff, 8, { up: 2, life: 0.5 }); }
-    if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1); give('fiber', 1); if (rnd() < 0.45) { give('seeds', 1); toast('+1 🌸 +1 🌱'); } else toast('+1 🌸'); }
+    if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c, TIERS.of(n)); toast(`+${c} ${ITEMS[n.kind][0]}`, TIERS.sub(n, c === 1 ? ONE[n.kind] || ITEMS[n.kind][1] : ITEMS[n.kind][1])); renderQuest(); }
+    if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3, TIERS.of(n)); toast('+3 🫐', TIERS.sub(n)); burst(new V3(n.x, n.y + 0.6, n.z), 0x6a5cff, 8, { up: 2, life: 0.5 }); }
+    if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1, TIERS.of(n)); give('fiber', 1, TIERS.of(n)); if (rnd() < 0.45) { give('seeds', 1); toast('+1 🌸 +1 🌱', TIERS.sub(n)); } else toast('+1 🌸', TIERS.sub(n)); }
     if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); toast('+3 🟫'); }
+    if (n.dead) TIERS.picked(n);   // v26: picking teaches 🧺 Бране; a spent zone node is remembered
   } });
 }
 function learn(n) {
@@ -4741,7 +5457,7 @@ function updateAuto(dt) {
   // walk to the nearest thing worth gathering, within a short stroll
   let best = null, bd = 9;
   for (const n of near(P.pos.x, P.pos.z, 9)) {
-    if (!AUTO_GATHER.has(n.type) || n.dead || n.fall || n.burn || (n.grow ?? 1) < 0.9 || n.type === 'treasure' || (n.type === 'tree' && !CRAFT.axe()) || (n.type === 'rock' && !CRAFT.pick())) continue;
+    if (!AUTO_GATHER.has(n.type) || n.dead || n.fall || n.burn || (n.grow ?? 1) < 0.9 || n.type === 'treasure' || (n.type === 'tree' && !CRAFT.axe()) || (n.type === 'rock' && !CRAFT.pick()) || TIERS.can(n) < 0) continue;
     const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; best = n; }
   }
   if (best) AUTO.walk = { x: best.x, z: best.z };
@@ -5701,7 +6417,7 @@ const LIFE = (() => {
   const MEAL = ['Мм, топъл хляб с мед!', 'Приятен апетит!', 'Супата на баба Роза е най-хубавата.', 'Една ябълка и пак съм като нова.'];
   const keyOf = (o) => o === npc ? 'rosa' : o.k, posOf = (o) => o === npc ? o.pos : o;
   const actor = (o) => o.A || (o.A = actorOf(keyOf(o)));
-  const all = () => CRAFT.V.concat(npc.g ? [npc] : []);
+  const all = () => CRAFT.V.concat(npc.g ? [npc] : [], ZT.V);   // v26: and a zone's people
   const A1 = new V3(), A2 = new V3(), A3 = new V3(), K1 = new V3(), F1 = new V3(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
   function goalOf(k, h) {
     if (h >= 22 || h < 6) return 'bed';
@@ -5796,7 +6512,7 @@ const LIFE = (() => {
   function step(o, dt, d) {   // false: she is where her day puts her and does the usual (works, or Роза waits by her door)
     const k = keyOf(o), A = actor(o); if (!A) return false; if (!o.B) bones(o);
     fx(o, dt, d);
-    const g = goalOf(k, hour());
+    const g = goalOf(k, o.hOff ? (hour() + o.hOff + 24) % 24 : hour());   // v26: hOff: who lives far sets off earlier
     if (o.mode && o.goal !== g) rise(o);
     o.goal = g;
     if (o.mode === 'bed') { sleep(o, k, dt); return true; }
@@ -5815,10 +6531,10 @@ const LIFE = (() => {
     if (g === 'bed') { lie(o, k); return true; }
     if ((g === 'lunch' || g === 'fire') && VSEATS[SEAT[k]]) { sit(o, k); return true; }
     if (g === 'talk') {
-      const mate = CRAFT.V.find((q) => q.k === PAIR[k]); o.atTalk = true; o.speakT = (o.speakT || 0) - dt;
-      const want = d < 3 ? Math.atan2(P.pos.x - A.x, P.pos.z - A.z) : mate?.atTalk ? Math.atan2(mate.x - A.x, mate.z - A.z) : Math.atan2(-A.x, 2 - A.z);
+      const mate = (o.n ? ZT.V : CRAFT.V).find((q) => q.k === PAIR[k]); o.atTalk = true; o.speakT = (o.speakT || 0) - dt;
+      const want = d < 3 ? Math.atan2(P.pos.x - A.x, P.pos.z - A.z) : mate?.atTalk ? Math.atan2(mate.x - A.x, mate.z - A.z) : o.tf ?? Math.atan2(-A.x, 2 - A.z);
       A.face(want, dt, 4); A.play(o.speakT > 0 ? 'Yes' : k === 'smith' || k === 'carp' ? 'Idle_FoldArms_Loop' : 'Idle_Loop');
-      if (k === 'smith' || k === 'tailor' || k === 'bank') pairChat(o, mate, dt, d);
+      if (k === 'smith' || k === 'tailor' || k === 'bank' || o.lead) pairChat(o, mate, dt, d);
       return true;
     }
     return false;
@@ -5827,14 +6543,14 @@ const LIFE = (() => {
   function tick(dt) {   // by the fire and at the noon meal somebody says something now and then
     chatT -= dt; if (chatT > 0) return; chatT = 5 + Math.random() * 4;
     const near = all().filter((o) => o.mode === 'sit' && Math.hypot(P.pos.x - posOf(o).x, P.pos.z - posOf(o).z) < 16); if (!near.length) return;
-    const o = near[(Math.random() * near.length) | 0], L = o.goal === 'lunch' ? MEAL : FIRE; bubble(o, L[(Math.random() * L.length) | 0]); o.speakT = 2.2;
+    const o = near[(Math.random() * near.length) | 0], L = o.goal === 'lunch' ? o.meal || MEAL : o.fire || FIRE; bubble(o, L[(Math.random() * L.length) | 0]); o.speakT = 2.2;
   }
   function rosa(dt) {   // Роза lives her day too, once she has met the girl and is not busy teaching or leading her
     const busy = !ADV.S.met || ESC.v === npc || (DEMO.L && DEMO.a?.o === npc);
     if (busy) { rise(npc); return false; }
     const r = step(npc, dt, Math.hypot(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z)); if (r) npc.talkT -= dt; return r;
   }
-  return { step, rise, rosa, tick, bubble, hour, goalOf };
+  return { step, rise, rosa, tick, bubble, hour, goalOf, SEAT, PAIR, TALK, CHAT };   // v26: the zones write their people's seats, friends and talk spots here
 })();
 
 // ---------------- NPC ----------------
@@ -5896,7 +6612,7 @@ function save() {
     hbTick();
     const here = { pos: P.pos.toArray(), pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), sites: saveSites() };
     const o = { inv, learned: [...learned], found: [...found], qi, started: QUESTS[qi]?.started, t: W.t, day: W.day, stats, adv: ADV.state(), hb: { i: HB.i, slots: HB.slots }, known: [...KNOWN], seen: [...SEEN], zone: ZID, arrive: null, zones: ZKEEP.zones };
-    if (INVALLEY) Object.assign(o, here); else { Object.assign(o, ZKEEP.valley); ZKEEP.zones[ZID] = { ...here, nodes: [] }; }   // v25: where she is goes to its own slot
+    if (INVALLEY) Object.assign(o, here); else { Object.assign(o, ZKEEP.valley); ZKEEP.zones[ZID] = { ...here, nodes: TIERS.saveNodes() }; }   // v25: where she is goes to its own slot
     localStorage.setItem(SAVE, JSON.stringify(o));
     if (START && !TEST) try { localStorage.removeItem('cozy_start'); } catch (e) { /* only a hint for the first boot */ }
     if (!save.asked && !TEST && (qi >= 1 || pieces.some((p) => p.mine))) { save.asked = true; navigator.storage?.persisted?.().then((p) => p || navigator.storage.persist()).catch(() => {}); }   // a home-screen game she has played in is not cache to be cleared
@@ -6058,14 +6774,14 @@ const TOWN = (() => {
   const inR = (x, z, r) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
   // what the village keeps clear: the houses, the square, the streets, the yards
   const HARD = [...Object.values(B).map((b) => rect(b, 0.6)), [-11, -11, 15, 15], [-1.4, -66, 5.4, 66], [-66, -1.4, 66, 5.4], [18.5, 5.5, 29, 11], [13, 16.5, 20.5, 24], [-18.5, 15.5, -13, 25], [-32, 15.5, -20, 26.5], [-22, -12, -18, -6]];
-  const inTown = !INVALLEY ? (x, z) => Math.hypot(x - C.x, z - C.z) < ZN.townR * 0.8   // v25: a zone's settlement is a circle round its square
+  const inTown = !INVALLEY ? (x, z) => Math.hypot(x - C.x, z - C.z) < ZN.townR * 0.8 || (ZL.nob || []).some((q) => Math.hypot(x - q[0], z - q[1]) < q[2])   // v25: a zone's settlement is a circle round its square (v26: and its houses past it, the quay)
     : (x, z) => (x > -40 && x < 44 && z > -40 && z < 32) || (Math.abs(x - 2) < 5 && Math.abs(z) < 68) || (Math.abs(z - 2) < 5 && Math.abs(x) < 68);
   const onPlot = (x, z, m = 0) => INVALLEY && x > PLOT.x0 - m && x < PLOT.x1 + m && z > PLOT.z0 - m && z < PLOT.z1 + m;
   const lane = !INVALLEY ? (x, z) => { const d = Math.hypot(x - C.x, z - C.z); return d < ZL.plaza.r + 1.5 || (d < ZN.townR && roadD(x, z) < 0.3); }
     : (x, z) => (Math.abs(x - 2) < 3.4 && Math.abs(z) < 66) || (Math.abs(z - 2) < 3.4 && Math.abs(x) < 66);   // the walking line of a street: nothing stands on it
   const WHY = 'в селото не се строи: твоят парцел е до южната порта', ZWHY = 'тук живеят хора: строи извън селото';
   const atGate = (x, z) => ZT.EXITS.some((e) => Math.abs(e.at[0] - x) < 60 && Math.abs(e.at[1] - z) < 60);   // v25: nothing waits for her where a road comes in from another land
-  const safe = !INVALLEY ? (x, z) => ZNAT.safe(x, z) || atGate(x, z) : (x, z) => inTown(x, z) || onPlot(x, z, 8) || atGate(x, z);   // no shadows come into the village or onto her plot at night
+  const safe = !INVALLEY ? (x, z) => ZNAT.safe(x, z) || atGate(x, z) || (ZL.nob || []).some((q) => Math.hypot(x - q[0], z - q[1]) < q[2]) : (x, z) => inTown(x, z) || onPlot(x, z, 8) || atGate(x, z);   // no shadows come into the village or onto her plot at night
   const why = (x, z) => inTown(x, z) && !onPlot(x, z) ? (INVALLEY ? WHY : ZWHY) : '';
   const plotDest = () => ({ k: 'plot', name: '🏡 Моят парцел', x: PLOT.gx + 3, z: PLOT.gz });
   const ownHere = (x, z) => pieces.some((p) => p.mine && p.type === 'floor' && Math.abs(p.x - x) <= 1.05 && Math.abs(p.z - z) <= 1.05) || siteFloorAt(x, z) !== null;   // her own house kept in the village
@@ -6373,7 +7089,7 @@ const ZT = (() => {
     { const PAVE = clouds(tm(TX.brick, 0xf0e4cc, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), geo = new THREE.CircleGeometry(C.r + 1, 40).rotateX(-Math.PI / 2), p = geo.attributes.position, uv = geo.attributes.uv;
       for (let k = 0; k < p.count; k++) { const x = C.x + p.getX(k), z = C.z + p.getZ(k); p.setY(k, terrainH(x, z) + 0.05); uv.setXY(k, uv.getX(k) * 9, uv.getY(k) * 9); }   // the flagstones follow the ground
       geo.translate(C.x, 0, C.z); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, PAVE); m.receiveShadow = true; m.name = 'square'; scene.add(m); }
-    for (const l of L.lots) TOWN.cottage({ i0: l.i0, j0: l.j0, w: l.w, d: l.d, door: l.door, rr: l.roof });
+    ZB.build(L, BOARDS);   // v26: every land builds its own houses, each with a room inside (was: TOWN.cottage on every lot)
     const g = new THREE.Group(); scene.add(g);   // every yard thing and fence in one group, baked: a handful of draw calls, not a hundred
     for (const p of L.props) {
       if (!PIECES[p.type]) continue;
@@ -6383,13 +7099,13 @@ const ZT = (() => {
       if (p.type === 'lamp') halo(g, x, t.position.y + 1.8, z, 1.1);
     }
     for (const [i, j, r] of L.fences) { const e = edgePos(i, j, r), t = new THREE.Group(); t.position.set(e.x, terrainH(e.x, e.z), e.z); t.rotation.y = e.rot; buildMesh('fence', t); g.add(t); addNode({ type: 'deco', x: e.x, z: e.z, y: t.position.y, r: 1.0, solid: true }); }
-    for (const l of L.lots) {   // a board by every door: who lives there
+    for (const l of ZB.on ? [] : L.lots) {   // a board by every door: who lives there (v26: ZB hangs the boards over the doors)
       const v = L.npcs.find((n) => n.id === l.who || n.id === l.id); if (!v) continue;
       const [i, j, r] = l.door, e = edgePos(i, j, r), [nx, nz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][r], x = e.x + nx * 1.2 + nz * 1.6, z = e.z + nz * 1.2 - nx * 1.6, y = terrainH(x, z);
       tbox(0.14, 2.5, 0.14, x, y + 1.25, z, M.timber, g); addNode({ type: 'deco', x, z, y, r: 0.2, solid: true });
       BOARDS.push([v.name, roleOf(v), x, y + 2.05, z, Math.atan2(nx, nz), 1.9, 0.5]);
     }
-    for (const s of [L.ruin, L.portal]) if (s) {   // the old ruin and the portal: a ring of standing stones and a glow, so she knows them when she finds them
+    for (const s of []) if (s) {   // v26: GODS builds the ruin and the portal now. Was: the old ruin and the portal: a ring of standing stones and a glow, so she knows them when she finds them
       const [x, z] = s.at, y = terrainH(x, z), st = toon(s === L.portal ? 0xb8b4d8 : 0xb3aa9c), R = s === L.portal ? 3.2 : 4.5;
       for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R, h = 1.6 + (k % 3) * 0.7; tbox(0.7, h, 0.55, px, terrainH(px, pz) + h / 2 - 0.2, pz, st, g).rotation.y = -a; addNode({ type: 'deco', x: px, z: pz, y: terrainH(px, pz), r: 0.5, solid: true }); }
       if (s === L.portal) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.16, 8, 28), new THREE.MeshBasicMaterial({ color: 0xc9b8ff })); ring.position.set(x, y + 2.2, z); scene.add(ring); halo(g, x, y + 2.2, z, 2.6); }
@@ -6423,12 +7139,15 @@ const ZT = (() => {
       addNode({ type: 'deco', x, z, y: g.position.y, r: 0.4, solid: true });
       V.push({ n, g, m, mixer, acts, x, z, yaw, home: yaw, talkT: 0, sign: sign(n), pos: new V3(x, g.position.y + 1.7, z) });
     });
+    ZB.people(V);   // v26: a bed, a seat, a workplace and a friend for each; their day runs on LIFE
   }
   function update(dt) {
     if (!INVALLEY && sayAt && Math.hypot(P.pos.x - sayAt.x, P.pos.z - sayAt.z) > 7 && sayT > 0) sayT = Math.min(sayT, 0.5);   // she walked off: the line fades, as with Роза (the valley keeps Роза's own rule: she calls from afar)
     for (const t of veils) t.material.opacity = (t.geometry.parameters.width > 50 ? 0.3 : 0.26) + Math.sin(clock * 1.3 + t.position.x) * 0.06;
+    ZB.tick(dt);   // v26: the room she is in, the rooms near her, the doors, the roofs
     for (const v of V) {
       const dx = P.pos.x - v.x, dz = P.pos.z - v.z, d = Math.hypot(dx, dz); v.talkT -= dt;
+      if (ZB.live(v, dt, d)) continue;   // v26: they live their day
       if (d > 60) { v.sign.visible = false; continue; }
       v.mixer.update(dt);
       const want = d < 3.4 || v.talkT > 0 ? Math.atan2(dx, dz) : v.home; v.yaw += angDiff(want, v.yaw) * Math.min(1, 4 * dt); v.g.rotation.y = v.yaw;
@@ -6486,6 +7205,1720 @@ const ZT = (() => {
     toast(`Добре дошла ${vIn(ZN.name)}!`, `${WZ.LANDS[ZN.land].name} · поговори с ${v.n.name}`, 6);
   }
   return { V, EXITS, build, valleyArches, spawn, update, consider, go, wake, hello, talk, roleOf };
+})();
+// ---------------- v26: the zone towns: every land builds its own way, every house opens and has a room, and its people live their day ----------------
+// world.js lays the town out (WZ.zoneLayout: lots turned to their street, the people, their homes and meals); here it is built from parts.
+// A house: a stone plinth, a floor you walk on (BRIDGES), walls with a doorway (RUINS boxes: she, the camera and the walkers' paths all respect them),
+// windows on both faces, a roof that lifts away when it hides her, a door leaf that swings open for whoever comes. The room inside is built when she is near.
+const ZB = (() => {
+  if (INVALLEY || !ZL || !ZL.lots || ZN.sky) return { build() {}, people() {}, live: () => false, tick() {}, after() {}, room: null, H: [] };   // v26 merge: no towns above the clouds (GODS builds the islands)
+  const L = ZL, X = L.extra || {}, C = L.plaza, LAND = ZN.land, KIND = ZN.kind, rnd = mulberry((ZN.seed || 7) * 977 + 13);
+  const T = 0.22, H1 = 3.0, DW = 1.5, DH = 2.4;   // wall thickness, a storey, the doorway
+  const MC = {}, mt = (tex, c, o) => MC[tex + c + (o ? 'o' : '')] || (MC[tex + c + (o ? 'o' : '')] = clouds(tm(TX[tex], c, o)));
+  const pick = (a, s) => a[Math.abs(s | 0) % a.length];
+  const S = ({
+    vetria: { wall: ['plank', [0x8a6a58, 0x7a5c4c, 0x947262]], up: ['plank', [0x6e5446, 0x7c604e]], base: ['brick', 0xc4c8d2], roof: [0x5a7296, 0x6a7c98, 0x4e6488, 0x7a8ca8], acc: [0x7ec8f0, 0x8fd4f4, 0x5fb4e4], trim: ['timber', 0x6a5444], pitch: 1.25, ov: 0.55, baseH: 1.05, win: 'round', posts: true },
+    zharania: { wall: ['plaster', [0xf3c48e, 0xeab27c, 0xf6d4a2, 0xe2a674, 0xf8dcb4]], base: ['plaster', 0xc98a5c], roof: [0xe0aa78], acc: [0xe0485c, 0x2f9aa6, 0xf2b33a, 0x9a5ad0], trim: ['timber', 0x9a6440], pitch: 0, ov: 0, flat: true, baseH: 0.35, win: 'arch' },
+    morenia: { wall: ['plaster', [0xffffff, 0xfdfcf8, 0xf4f8ff, 0xa8d0f4, 0x86b8ec]], base: ['brick', 0xeceae4], roof: [0xd86a40, 0x3a70b8, 0xe07c50, 0x4a80c4], acc: [0x2a6ac0, 0x3a90d8, 0x1f5aa4], trim: ['plank', 0xf4f4f4], pitch: 0.5, ov: 0.45, baseH: 0.45, win: 'square', shut: true },
+    gorania: { wall: ['timber', [0xb07a50, 0xa06c44, 0xbc885c]], base: ['brick', 0xb0aa9c], roof: [0x6a9a48, 0x5e8c3e, 0x78a852], acc: [0xc8503a, 0xe8b84a, 0x7ab05a], trim: ['timber', 0x7a5636], pitch: 0.85, ov: 0.6, baseH: 0.5, win: 'square', logs: true, moss: true },
+  })[LAND] || {};
+  if (ZID === 'kamenitsa') Object.assign(S, { wall: ['brick', [0xfaf6ee, 0xf0eadc, 0xfcf8f0]], logs: false });   // Каменица: white stone
+  if (ZID === 'skalograd') Object.assign(S, { wall: ['brick', [0xc4bcac, 0xb8b0a0, 0xd0c8b8]], logs: false, roof: [0x5e6670, 0x525a64, 0x6a747e] });   // Скалоград: grey stone, dark slate
+  const STONE = mt('brick', S.base ? S.base[1] : 0xc0c0c8), TRIM = mt(S.trim[0], S.trim[1]), FLOOR = mt('plank', 0xe8d2b8), DARK = toon(0x2a2228);
+  const ROCK = toon(0x9c8e7e), ROCK2 = toon(0x867a6c), LEAF = toon(0x4f8f3e), LEAF2 = toon(0x5fa04a), BARK = mt('timber', 0x9a7458);
+  const CLOTH = (c) => toon(c), FIREB = new THREE.MeshBasicMaterial({ color: 0xff8a3a });
+  const H = [], TERR = [], STAIRS = [], DECKS = [], anims = [], BOARDS = [];
+  // ---- a house's own frame: local x along the front, local +z out of the door; w() takes a local point to the world ----
+  function frame(o) {
+    const c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+    o.c = c; o.s = s; o.al = Math.abs(Math.sin(2 * o.yaw)) < 0.02;
+    o.w = (lx, lz) => [o.x + lx * c + lz * s, o.z - lx * s + lz * c];
+    o.lo = (x, z) => { const dx = x - o.x, dz = z - o.z; return [dx * c - dz * s, dx * s + dz * c]; };
+    return o;
+  }
+  const B3 = (x0, y0, z0, x1, y1, z1) => new THREE.Box3(new V3(x0, y0, z0), new V3(x1, y1, z1));
+  function wallBox(o, ax, az, bx, bz, y0, y1, t = T, step = 0.45) {   // a straight wall from local a to b as world boxes, cut small when the house is turned
+    const len = Math.hypot(bx - ax, bz - az); if (len < 0.05) return;
+    const n = o.al ? 1 : Math.max(1, Math.ceil(len / step)), ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz * t / 2, nz = ux * t / 2;
+    for (let k = 0; k < n; k++) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const u of [k / n, (k + 1) / n]) for (const sd of [-1, 1]) { const [x, z] = o.w(ax + (bx - ax) * u + nx * sd, az + (bz - az) * u + nz * sd); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      RUINS.boxes.push(B3(x0, y0, z0, x1, y1, z1)); }
+  }
+  function deck(o, lx, lz, w, len, y, yEnd) {   // a floor she walks on: a rect along local z (len) and x (w); yEnd: a ramp or stair to that height at the far (+z) end
+    const [x, z] = o.w(lx, lz), d = { x: o.s, z: o.c }, b = { x, z, d, L: len, w, y: yEnd === undefined ? () => y : (a) => y + (yEnd - y) * clamp((a + len / 2) / len, 0, 1), zb: 1 };
+    BRIDGES.push(b); return b;
+  }
+  const clearR = [];   // what the trees, rocks and bushes must keep out of
+  const clearO = (o, W, D, m = 1.5) => { BARE.push({ x: o.x, z: o.z, yaw: o.yaw || 0, hw: W / 2, hd: D / 2 }); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const a of [-1, 1]) for (const b of [-1, 1]) { const [x, z] = o.w(a * (W / 2 + m), b * (D / 2 + m)); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } clearR.push([x0, z0, x1, z1]); };   // and no grass under it
+  // ---- a triangular prism: the gable ends and the ceiling under a pitched roof (ridge along x) ----
+  function prism(W, D, rise) {
+    const p = [], n = [], u = [], tri = (a, b, c, nn, uv) => { p.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) n.push(...nn); u.push(...uv); };
+    for (const sx of [-1, 1]) { const x = sx * W / 2, A = [x, 0, -D / 2], B = [x, 0, D / 2], Cc = [x, rise, 0];
+      if (sx > 0) tri(A, Cc, B, [1, 0, 0], [0, 0, D / 2 * 0.9, rise * 0.9, D * 0.9, 0]); else tri(A, B, Cc, [-1, 0, 0], [0, 0, D * 0.9, 0, D / 2 * 0.9, rise * 0.9]); }
+    const a = [-W / 2, 0, -D / 2], b = [W / 2, 0, -D / 2], c = [W / 2, 0, D / 2], d = [-W / 2, 0, D / 2];
+    tri(a, b, c, [0, -1, 0], [0, 0, W * 0.9, 0, W * 0.9, D * 0.9]); tri(a, c, d, [0, -1, 0], [0, 0, W * 0.9, D * 0.9, 0, D * 0.9]);   // the ceiling seen from the room
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); return g;
+  }
+  const mesh = (geo, m, g, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  const grp = (g, x = 0, y = 0, z = 0, ry = 0) => { const q = new THREE.Group(); q.position.set(x, y, z); q.rotation.y = ry; g.add(q); return q; };
+  // a wall along local x (length len, outward +z), a doorway cut where asked
+  function wallRun(g, len, h, ops, m, t = T, y0 = 0) {
+    let x = -len / 2; const seg = (a, b, ya, yb) => { if (b - a > 0.02 && yb - ya > 0.02) tbox(b - a, yb - ya, t, (a + b) / 2, y0 + (ya + yb) / 2, 0, m, g); };
+    for (const o of ops.slice().sort((p, q) => p.c - q.c)) { seg(x, o.c - o.w / 2, 0, h); seg(o.c - o.w / 2, o.c + o.w / 2, o.h, h); x = o.c + o.w / 2; }
+    seg(x, len / 2, 0, h);
+  }
+  function logRun(g, len, h, ops, m, y0, ext, off) {   // round logs stacked, their ends crossing out past the corners
+    for (let y = off; y < h - 0.05; y += 0.3) {
+      let x = -len / 2 - ext; const segs = [];
+      for (const o of ops.filter((q) => y < q.h).sort((p, q) => p.c - q.c)) { segs.push([x, o.c - o.w / 2]); x = o.c + o.w / 2; }
+      segs.push([x, len / 2 + ext]);
+      for (const [a, b] of segs) if (b - a > 0.12) cyl(0.165, 0.165, b - a, (a + b) / 2, y0 + y, 0, m, g, 7).rotation.z = Math.PI / 2;
+    }
+  }
+  // ---- windows: glass on both faces (no holes to cut), a frame, the land's own touch ----
+  function win(g, x, yc, t, acc) {
+    const z1 = t / 2 + 0.025, z0 = -t / 2 - 0.025, sty = S.win;
+    if (sty === 'round') {
+      for (const z of [z1, z0]) { const p = cyl(0.42, 0.42, 0.04, x, yc, z, M.glass, g, 16); p.rotation.x = Math.PI / 2; p.castShadow = false; }
+      mesh(new THREE.TorusGeometry(0.45, 0.075, 6, 18), TRIM, g, x, yc, z1 + 0.01); tbox(0.06, 0.86, 0.05, x, yc, z1 + 0.025, TRIM, g); tbox(0.86, 0.06, 0.05, x, yc, z1 + 0.025, TRIM, g);
+      mesh(new THREE.TorusGeometry(0.45, 0.06, 6, 18), TRIM, g, x, yc, z0 - 0.01); tbox(0.05, 0.86, 0.04, x, yc, z0 - 0.02, TRIM, g); tbox(0.86, 0.05, 0.04, x, yc, z0 - 0.02, TRIM, g);   // the same frame and cross inside
+      tbox(0.95, 0.09, 0.2, x, yc - 0.52, z1 + 0.07, STONE, g); return;
+    }
+    const w = 0.82, h = sty === 'arch' ? 0.78 : 0.95;
+    for (const z of [z1, z0]) tbox(w, h, 0.04, x, yc, z, M.glass, g).castShadow = false;
+    if (sty === 'arch') {
+      for (const z of [z1, z0]) { const a = mesh(new THREE.CylinderGeometry(w / 2, w / 2, 0.04, 12, 1, false, Math.PI / 2, Math.PI), M.glass, g, x, yc + h / 2, z); a.rotation.x = Math.PI / 2; a.castShadow = false; }
+      const r = mesh(new THREE.TorusGeometry(w / 2 + 0.05, 0.07, 5, 12, Math.PI), toon(acc), g, x, yc + h / 2, z1 + 0.02);
+      for (const s of [-1, 1]) tbox(0.1, h, 0.08, x + s * (w / 2 + 0.05), yc, z1 + 0.02, toon(acc), g);
+      for (const s of [-1, 1]) tbox(0.08, h, 0.06, x + s * (w / 2 + 0.04), yc, z0 - 0.02, TRIM, g); tbox(w + 0.16, 0.07, 0.06, x, yc - h / 2 - 0.02, z0 - 0.02, TRIM, g); tbox(0.05, h, 0.04, x, yc, z0 - 0.03, TRIM, g);   // inside: a frame and a bar
+      tbox(w + 0.24, 0.08, 0.24, x, yc - h / 2 - 0.04, z1 + 0.08, STONE, g); return;
+    }
+    for (const s of [-1, 1]) { tbox(w + 0.2, 0.1, 0.08, x, yc + s * (h / 2 + 0.05), z1 + 0.02, TRIM, g); tbox(0.1, h + 0.2, 0.08, x + s * (w / 2 + 0.05), yc, z1 + 0.02, TRIM, g); }
+    tbox(0.06, h, 0.05, x, yc, z1 + 0.03, TRIM, g);
+    for (const s of [-1, 1]) { tbox(w + 0.16, 0.08, 0.06, x, yc + s * (h / 2 + 0.04), z0 - 0.02, TRIM, g); tbox(0.08, h + 0.16, 0.06, x + s * (w / 2 + 0.04), yc, z0 - 0.02, TRIM, g); } tbox(0.05, h, 0.04, x, yc, z0 - 0.03, TRIM, g);   // inside: the frame and the bar
+    if (S.shut) for (const s of [-1, 1]) tbox(0.42, h + 0.06, 0.06, x + s * (w / 2 + 0.3), yc, z1 + 0.06, toon(acc), g);
+    tbox(w + 0.3, 0.08, 0.24, x, yc - h / 2 - 0.09, z1 + 0.08, STONE, g);
+    if (S.logs || (S.shut && (x * 7 | 0) % 2)) flowerBox(g, x, yc - h / 2 - 0.2, z1 + 0.18, w + 0.1);
+  }
+  function windows(g, len, t, y0, door, acc, every = 2.5) {   // along one wall group (x along it, +z out)
+    const n = Math.max(1, Math.floor((len - 0.8) / every));
+    for (let k = 0; k < n; k++) { const x = -len / 2 + (k + 0.5) * len / n; if (door !== null && Math.abs(x - door) < 1.45) continue; if (Math.abs(x) > len / 2 - 0.65) continue; win(g, x, y0 + 1.6, t, acc); }
+  }
+  // ---- the roof: pitched (a prism for the gable ends and the ceiling, two slabs, a ridge) or flat with a parapet ----
+  function roof(o, g, wm) {
+    const W = o.W, D = o.D, Hw = o.Hw, s0 = o.seed;
+    if (S.flat) {
+      tbox(W + 0.3, 0.32, D + 0.3, 0, Hw + 0.16, 0, wm, g);   // its underside is the room's ceiling
+      for (const s of [-1, 1]) { tbox(W + 0.3, 0.6, 0.22, 0, Hw + 0.62, s * (D / 2 + 0.04), wm, g); tbox(0.22, 0.6, D - 0.14, s * (W / 2 + 0.04), Hw + 0.62, 0, wm, g); }
+      for (let x = -W / 2 + 0.3; x <= W / 2; x += 1.25) tbox(0.34, 0.24, 0.3, x, Hw + 1.02, D / 2 + 0.04, wm, g);   // a toothed top on the street side
+      for (const s of [-1, 1]) cyl(0.07, 0.07, 0.5, s * W * 0.3, Hw + 0.2, D / 2 + 0.35, TRIM, g, 6).rotation.x = Math.PI / 2;   // rain spouts
+      if (s0 % 3 !== 0 && !o.big) {   // a roof terrace: a cloth on four poles, pots, a rolled rug
+        const cw = Math.min(3.4, W * 0.5), cd = Math.min(2.8, D * 0.5), cx = (s0 % 2 ? 1 : -1) * (W / 2 - cw / 2 - 0.4), cz = -D / 2 + cd / 2 + 0.4;
+        for (const a of [-1, 1]) for (const b of [-1, 1]) tbox(0.1, 1.9, 0.1, cx + a * cw / 2, Hw + 1.25, cz + b * cd / 2, TRIM, g);
+        const cl = tbox(cw + 0.3, 0.05, cd + 0.3, cx, Hw + 2.2, cz, s0 % 4 ? CLOTH(pick(S.acc, s0)) : M.stripes, g, 0.5); cl.rotation.z = 0.06;
+        for (let k = 0; k < 3; k++) cyl(0.18, 0.13, 0.45, -cx * 0.6 + k * 0.5 - 0.5, Hw + 0.55, D / 2 - 0.7, toon(0xc0643a), g, 8);
+      }
+      return;
+    }
+    const rz = o.ridgeZ, sW = rz ? D : W, sD = rz ? W : D, rg = grp(g, 0, Hw, 0, rz ? Math.PI / 2 : 0);
+    const rise = S.pitch * sD / 2, a = Math.atan2(rise, sD / 2), ov = S.ov, ovx = 0.38, rm = mt('slateW', pick(S.roof, s0 >> 4));
+    mesh(prism(sW, sD, rise), o.upM || wm, rg);
+    for (const s of [-1, 1]) {
+      const Ls = (sD / 2 + ov) / Math.cos(a) + 0.12, sl = tbox(sW + 2 * ovx, 0.2, Ls, 0, (rise - ov * Math.tan(a)) / 2 + 0.1, s * (sD / 2 + ov) / 2, rm, rg, 1.2); sl.rotation.x = s * a;
+      tbox(sW + 2 * ovx + 0.04, 0.16, 0.12, 0, -ov * Math.tan(a) + 0.02, s * (sD / 2 + ov + 0.02), TRIM, rg);   // the eaves board
+      if (ZN.biome === 'snow') { const sn = tbox(sW + 2 * ovx - 0.1, 0.12, Ls * 0.55, 0, rise * 0.72 + 0.2, s * sD * 0.14, toon(0xf4f8ff), rg, 1); sn.rotation.x = s * a; }
+    }
+    tbox(sW + 2 * ovx + 0.06, 0.22, 0.26, 0, rise + 0.1, 0, TRIM, rg);
+    if (S.moss) for (let k = 0; k < 5; k++) { const s = k % 2 ? 1 : -1, u = 0.25 + ((s0 >> k) % 5) * 0.12, m = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (k % 3) * 0.12, 7, 5), k % 2 ? LEAF : LEAF2); m.scale.y = 0.4;
+      m.position.set(-sW / 2 + (k + 0.5) * sW / 5, rise * (1 - u) + 0.25, s * u * sD / 2); rg.add(m); }
+    if (o.chim) { const h = rise + 1.0, cx = sW * 0.28 * (s0 % 2 ? 1 : -1), cz = -sD * 0.18; tbox(0.62, h, 0.62, cx, h / 2 - 0.2, cz, STONE, rg); tbox(0.78, 0.2, 0.78, cx, h - 0.1, cz, STONE, rg); cyl(0.13, 0.16, 0.36, cx, h + 0.15, cz, toon(0x9a5a3a), rg, 8); }
+    if (LAND === 'vetria' && s0 % 3 === 0) { const vg = grp(rg, sW / 2 - 0.3, rise + 0.2, 0); tbox(0.06, 1.2, 0.06, 0, 0.6, 0, M.iron, vg); tbox(0.7, 0.05, 0.12, 0.1, 1.05, 0, M.iron, vg); vg.userData.keep = true; anims.push({ k: 'vane', g: vg }); }   // a little weather vane
+  }
+  // ---- one house, from its lot ----
+  const CH = new Map(), chunk = (x, z) => { const k = Math.floor(x / 40) + ',' + Math.floor(z / 40); if (!CH.has(k)) { const g = new THREE.Group(); g.name = 'zb_chunk'; scene.add(g); CH.set(k, g); } return CH.get(k); };
+  function place(l) {
+    const o = frame({ l, id: l.id, who: l.who, x: l.x, z: l.z, yaw: l.yaw, W: l.W, D: l.D, st: l.st || 1, kind: l.kind, furn: l.furn, on: l.on, seed: (l.seed || 1) | 0, role: l.role, craft: l.craft, job: l.job, sp: l.sp, big: l.big, stay: !!l.stay });
+    o.dx = 0; o.beds = []; o.seats = []; o.sol = []; o.work = null; o.cut = 0; o.lit = null;
+    if (o.kind === 'tent') return tent(o);
+    if (o.kind === 'suntemple') return sunTemple(o);
+    const W = o.W, D = o.D;
+    let y1 = -1e9, y0 = 1e9; for (let a = -1; a <= 1.01; a += 0.25) for (let b = -1; b <= 1.01; b += 0.25) { const [x, z] = o.w(a * W / 2, b * D / 2), h = terrainH(x, z); y1 = Math.max(y1, h); y0 = Math.min(y0, h); }
+    o.y0 = y0; o.y = y1 + 0.32;
+    if (o.on === 'terrace') { const t = TERR.find((q) => { const [lx, lz] = q.o.lo(o.x, o.z); return Math.abs(lx) < q.W / 2 && Math.abs(lz) < q.D / 2; }); if (t) { o.y = t.top + 0.28; o.gy = t.top; o.y0 = t.top - 0.3; } }
+    if (o.on === 'tree') { const t = X.trees[l.tree]; o.y = t.y0 + t.h; o.y0 = o.y - 0.4; o.gy = o.y; o.tree = t; }
+    if (o.on === 'stilt') { o.y = HB.py || WATER + 1.35; o.y0 = Math.min(o.y0, WATER - 1.6); }
+    const cliff = o.on === 'cliff', tower = o.kind === 'tower' || o.kind === 'lighthouse';
+    const h1 = o.kind === 'temple' ? 4.6 : H1; o.h1 = h1; o.Hw = h1 + (o.st - 1) * H1; o.chim = !S.flat && !cliff && !tower && (['inn', 'home', 'hall', 'elder'].includes(o.furn) || /smelt|weapons|metal/.test(o.craft || '') || o.job === 'smith' || o.job === 'bake');
+    o.ridgeZ = o.W < o.D - 0.4 || o.seed % 4 === 0;
+    const s0 = o.seed, wm = cliff ? mt('brick', 0xb8ae9c) : mt(S.wall[0], pick(S.wall[1], s0)), acc = pick(S.acc, s0 >> 3); o.acc = acc; o.wm = wm;
+    if (S.up && o.st > 1) o.upM = mt(S.up[0], pick(S.up[1], s0 >> 2));
+    const g = grp(chunk(o.x, o.z), o.x, o.y, o.z, o.yaw), rg = new THREE.Group(); rg.position.copy(g.position); rg.rotation.y = o.yaw; scene.add(rg); o.rg = rg; o.g = g;
+    const tW = S.logs && !cliff ? 0.33 : T, hw = W / 2, hd = D / 2; o.tW = tW;
+    // the plinth into the ground (stilts over the water, a deck in a tree), the floor
+    if (o.on === 'stilt') { const ph = o.y - o.y0; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) cyl(0.15, 0.17, ph, a * (hw - 0.2), -ph / 2, b * (hd - 0.2), BARK, g, 7); tbox(W + 0.4, 0.3, D + 0.4, 0, -0.16, 0, mt('plank', 0xb08a64), g); }
+    else if (o.on !== 'tree') { const ph = o.y - o.y0 + 0.5; tbox(W + 0.24, ph, D + 0.24, 0, -0.02 - ph / 2, 0, STONE, g); }
+    tbox(W - 2 * tW + 0.04, 0.06, D - 2 * tW + 0.04, 0, 0.0, 0, FLOOR, g);
+    // the walls: the ground storey in the town's mesh, any upper storey with the roof (it lifts away with it)
+    const walls = (gg, yb, h, m, dOps, tt, ext) => {
+      const Wd = W + 2 * ext, Dd = D + 2 * ext, f = grp(gg, 0, 0, Dd / 2 - tt / 2), b = grp(gg, 0, 0, -Dd / 2 + tt / 2, Math.PI), r = grp(gg, Wd / 2 - tt / 2, 0, 0, Math.PI / 2), lf = grp(gg, -Wd / 2 + tt / 2, 0, 0, -Math.PI / 2);
+      if (S.logs && !cliff) { logRun(f, Wd, h, dOps, m, yb, 0.32, 0.16); logRun(b, Wd, h, [], m, yb, 0.32, 0.16); logRun(r, Dd - 2 * tt, h, [], m, yb, 0.32 + tt, 0.31); logRun(lf, Dd - 2 * tt, h, [], m, yb, 0.32 + tt, 0.31); }
+      else { wallRun(f, Wd, h, dOps, m, tt, yb); wallRun(b, Wd, h, [], m, tt, yb); wallRun(r, Dd - 2 * tt, h, [], m, tt, yb); wallRun(lf, Dd - 2 * tt, h, [], m, tt, yb); }
+      return { f, b, r, lf, Wd, Dd };
+    };
+    const ops = [{ c: o.dx, w: DW, h: DH }], up = o.st > 1, ex = up && (LAND === 'vetria' || LAND === 'gorania') ? 0.16 : 0;
+    const w1 = walls(g, 0, h1, wm, ops, tW, 0);
+    if (S.baseH && !S.logs && !cliff) walls(g, 0, S.baseH, STONE, [{ c: o.dx, w: DW, h: 9 }], tW + 0.12, 0.06);   // the stone foot of the wall
+    const every = tower ? 9 : o.kind === 'temple' ? 3.2 : 2.5;
+    windows(w1.f, w1.Wd, tW, 0, o.dx, acc, every); windows(w1.b, w1.Wd, tW, 0, null, acc, every); windows(w1.r, w1.Dd - 2 * tW, tW, 0, null, acc, every); windows(w1.lf, w1.Dd - 2 * tW, tW, 0, null, acc, every);
+    if (S.posts && !cliff) for (const a of [-1, 1]) for (const b of [-1, 1]) tbox(0.3, h1, 0.3, a * (hw - 0.1), h1 / 2, b * (hd - 0.1), TRIM, g);
+    if (up) {
+      const um = o.upM || wm, hu = H1 * (o.st - 1), w2 = walls(rg, H1, hu, um, [], tW, ex);
+      for (const s of [-1, 1]) { tbox(W + 2 * ex + 0.24, 0.24, 0.3, 0, H1, s * (hd + ex), TRIM, rg); tbox(0.3, 0.24, D + 2 * ex, s * (hw + ex), H1, 0, TRIM, rg); }
+      tbox(W - 2 * tW, 0.14, D - 2 * tW, 0, H1 - 0.07, 0, FLOOR, rg);   // the ceiling of the room below
+      for (let k = 1; k < o.st; k++) { windows(w2.f, w2.Wd, tW, k * H1, null, acc, tower ? 3.5 : 2.5); windows(w2.b, w2.Wd, tW, k * H1, null, acc, tower ? 3.5 : 2.5); if (!tower || k % 2) { windows(w2.r, w2.Dd - 2 * tW, tW, k * H1, null, acc, 3); windows(w2.lf, w2.Dd - 2 * tW, tW, k * H1, null, acc, 3); } }
+      if (S.posts) for (const a of [-1, 1]) for (const b of [-1, 1]) tbox(0.3, hu, 0.3, a * (hw + ex - 0.1), H1 + hu / 2, b * (hd + ex - 0.1), TRIM, rg);
+    }
+    // the doorway: a frame, the land's own touch over it, a lantern, the step out
+    const fz = hd - tW / 2;
+    for (const s of [-1, 1]) tbox(0.16, DH + 0.1, tW + 0.1, o.dx + s * (DW / 2 + 0.08), (DH + 0.1) / 2, fz, TRIM, g);
+    tbox(DW + 0.5, 0.2, tW + 0.12, o.dx, DH + 0.1, fz, TRIM, g);
+    if (S.win === 'arch') mesh(new THREE.TorusGeometry(DW / 2 + 0.12, 0.13, 5, 14, Math.PI), toon(acc), g, o.dx, DH + 0.1, hd + 0.02);
+    if (LAND === 'zharania' || (LAND === 'morenia' && s0 % 2)) { const aw = tbox(DW + 1.3, 0.05, 1.15, o.dx, DH + 0.55, hd + 0.5, s0 % 3 ? CLOTH(pick(S.acc, s0 >> 1)) : M.stripes, g, 0.5); aw.rotation.x = 0.34; }
+    if (LAND === 'vetria') {   // wind chimes by the door; a sky-blue banner on some
+      const cx = o.dx - DW / 2 - 0.65; tbox(0.5, 0.05, 0.05, cx, 2.75, hd + 0.3, TRIM, g);
+      for (let k = 0; k < 4; k++) cyl(0.025, 0.025, 0.3 + k * 0.08, cx - 0.18 + k * 0.12, 2.55 - k * 0.04, hd + 0.3, toon(0xdbe6f2), g, 5);
+      if (s0 % 2) { const bx = hw - 0.4; cyl(0.04, 0.04, 1.1, bx, 2.7, hd + 0.5, M.iron, g, 5).rotation.x = Math.PI / 2;
+        const bn = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.5), toon(acc, { side: THREE.DoubleSide })); bn.position.set(bx, 1.95, hd + 0.95); bn.rotation.y = Math.PI / 2; g.add(bn);
+        const st = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.16), toon(0xffffff, { side: THREE.DoubleSide })); st.position.set(bx + 0.005, 2.1, hd + 0.95); st.rotation.y = Math.PI / 2; g.add(st); }
+    }
+    if (LAND === 'gorania') { for (let k = 0; k < 4; k++) cyl(0.13, 0.13, 1.2, -hw - 0.35, 0.15 + (k % 2) * 0.26, -hd + 0.8 + (k >> 1) * 0.28 + (k % 2) * 0.14, BARK, g, 7).rotation.x = Math.PI / 2;   // a log pile
+      for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 5, 0, 6.3, 0, 1.6), toon(k % 2 ? 0xd84a3a : 0xe8d8b8)); m.position.set(hw + 0.25, 0.1 - (o.y - o.y0) * 0.0, hd - 0.6 - k * 0.35); g.add(m); } }
+    lantern(g, o.dx + DW / 2 + 0.45, 2.15, hd + 0.3, 0.8); tbox(0.06, 0.06, 0.34, o.dx + DW / 2 + 0.45, 2.48, hd + 0.13, M.iron, g);
+    if (l.sign) halo(g, o.dx + DW / 2 + 0.45, 2.15, hd + 0.3, 1.1);
+    if (!o.tree) {   // the doorstep, and steps down to the street when the floor stands high
+      tbox(DW + 0.9, 0.2, 1.3, o.dx, -0.1, hd + 0.62, STONE, g); deck(o, o.dx, hd + 0.62, DW + 0.9, 1.3, o.y);
+      const gAt = (lz) => { const [x, z] = o.w(o.dx, lz); let h = Math.max(terrainH(x, z), WATER - 0.3); if (HB.o) { const [qx, qz] = HB.o.lo(x, z); if (Math.abs(qx) < 10 && Math.abs(qz) < HB.L / 2) h = Math.max(h, HB.qy); } return h; };   // the ground, or the quay
+      let gy = o.gy !== undefined ? o.gy : gAt(hd + 1.7), len = (o.y - gy) / 0.45;
+      if (o.gy === undefined) for (let k = 0; k < 4; k++) { gy = gAt(hd + 1.27 + len); len = Math.min(12, Math.max(0, (o.y - gy) / 0.45)); }   // the steps reach the ground at their foot, not at the doorstep (a falling shore)
+      const drop = o.y - gy;
+      if (drop > 0.35 && o.on !== 'stilt') {   // steps down to the street
+        const n = Math.max(2, Math.ceil(drop / 0.19));
+        for (let k = 0; k < n; k++) { const top = -drop * (k + 0.5) / n, bot = -drop - 0.4; tbox(DW + 0.5, top - bot, len / n + 0.02, o.dx, (top + bot) / 2, hd + 1.27 + (k + 0.5) * len / n, STONE, g); }
+        deck(o, o.dx, hd + 1.27 + len / 2, DW + 0.5, len, o.y, gy); o.foot = o.w(o.dx, hd + 1.27 + len + 0.6);   // where the steps come down: kept clear
+        if (drop > 1.1) for (const s of [-1, 1]) wallBox(o, o.dx + s * (DW / 2 + 0.35), hd + 1.27, o.dx + s * (DW / 2 + 0.35), hd + 1.27 + len, gy - 0.3, o.y + 0.9, 0.16);
+      }
+    }
+    if (o.kind === 'lighthouse') lighthouse(o, g, rg); else if (o.kind === 'tower') towerTop(o, rg); else if (o.kind === 'temple') temple(o, g, rg); else if (cliff) { tbox(W + 0.5, 0.5, D + 0.5, 0, o.Hw + 0.25, 0, ROCK, rg); } else roof(o, rg, o.upM || wm);
+    // what she bumps into: the walls, the doorway left open
+    const yb0 = o.y - 0.35, yb1 = o.y + (tower ? Math.max(o.Hw, 14) : o.Hw) + 0.3, bz = hd - tW / 2;
+    wallBox(o, -hw, bz, o.dx - DW / 2, bz, yb0, yb1, tW); wallBox(o, o.dx + DW / 2, bz, hw, bz, yb0, yb1, tW);
+    wallBox(o, -hw, -bz, hw, -bz, yb0, yb1, tW); wallBox(o, hw - tW / 2, -hd, hw - tW / 2, hd, yb0, yb1, tW); wallBox(o, -hw + tW / 2, -hd, -hw + tW / 2, hd, yb0, yb1, tW);
+    if (!o.tree && o.on !== 'stilt' && o.y - o.y0 > 0.5) {   // a high floor: the plinth and the doorstep are solid, nobody walks in under them
+      for (let z = -hd + 0.45; z < hd - 0.2; z += 0.8) wallBox(o, -hw + 0.35, z, hw - 0.35, z, o.y0 - 1, o.y - 0.3, 0.85, 0.8);
+      if (!o.tree) for (const z of [hd + 0.3, hd + 0.95]) wallBox(o, o.dx - DW / 2 - 0.1, z, o.dx + DW / 2 + 0.1, z, o.y0 - 1, o.y - 0.3, 0.7, 0.8); }
+    o.floor = deck(o, 0, 0, W - 0.05, D - 0.05, o.y);
+    if (l.sign) BOARDS.push([l.sign[0], l.sign[1], ...((p) => [p[0], o.y + DH + (S.win === 'arch' ? 1.15 : 0.5), p[1]])(o.w(o.dx, hd + (S.win === 'arch' ? 0.3 : 0.17))), o.yaw, 1.9, 0.5]);
+    if (o.big && LAND === 'gorania') {   // the old tree the house is built round: the trunk through the room and the roof, the crown above
+      const th = o.Hw + 8.5; cyl(0.8, 1.05, th, 0, th / 2 - 0.1, 0, BARK, g, 10);
+      for (let k = 0; k < 6; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(k ? 2.8 : 3.8, 9, 7), k % 2 ? LEAF : LEAF2); m.scale.y = 0.62; m.position.set(Math.cos(k * 1.2) * (k ? 3.0 : 0), th + (k ? -0.6 : 0.9), Math.sin(k * 1.2) * (k ? 3.0 : 0)); m.castShadow = true; g.add(m); }
+      RUINS.boxes.push(B3(o.x - 0.78, o.y - 0.3, o.z - 0.78, o.x + 0.78, o.y + th, o.z + 0.78)); }
+    o.dp = o.w(o.dx, hd + 0.4); o.door = { lx: o.dx - DW / 2 + 0.03, lz: hd - tW / 2, w: DW - 0.06, a: 0 };
+    o.room = { x: o.x, y: o.y, z: o.z }; o.R = Math.hypot(hw, hd);
+    clearO(o, W, D);
+    return o;
+  }
+  function sunTemple(o) {   // Пламенград's sun temple: a round floor with a sun laid in it, seven columns open to the square, a gold sun over the altar
+    const R = Math.min(o.W, o.D) / 2 - 0.2, CR = R - 0.55, CH = 3.3; let lo = 1e9, hi = -1e9;
+    for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283; for (const r of [0, R * 0.6, R]) { const h = terrainH(o.x + Math.cos(a) * r, o.z + Math.sin(a) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); } }
+    const top = hi + 0.18, y = top; o.y = top; o.y0 = lo; o.Hw = CH + 0.6; o.R = R + 0.6;
+    const g = grp(chunk(o.x, o.z), o.x, top, o.z, o.yaw), sand = mt('plaster', 0xf0d6a8), sand2 = toon(0xd8b07a), gold = toon(0xf2bd4a), red = toon(0xc8482a);
+    cyl(R, R + 0.15, top - lo + 0.4, 0, -(top - lo + 0.4) / 2, 0, sand2, g, 28);   // the platform, sunk on its low side
+    if (top - lo > 0.32) cyl(R + 0.6, R + 0.7, (top - lo) / 2 + 0.3, 0, -(top - lo) / 2 - 0.15 + ((top - lo) / 2 + 0.3) / 2 - 0.3, 0, sand2, g, 28);   // a step all round
+    mesh(new THREE.CircleGeometry(R - 0.02, 28).rotateX(-Math.PI / 2), sand, g, 0, 0.012, 0);
+    mesh(new THREE.RingGeometry(1.05, 1.35, 28).rotateX(-Math.PI / 2), gold, g, 0, 0.02, 0); mesh(new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), red, g, 0, 0.02, 0);
+    for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283, r = tbox(k % 2 ? 0.14 : 0.24, 0.02, k % 2 ? 1.3 : 2.1, Math.sin(a) * (1.45 + (k % 2 ? 0.65 : 1.05)), 0.02, Math.cos(a) * (1.45 + (k % 2 ? 0.65 : 1.05)), k % 2 ? red : gold, g); r.rotation.y = a; }
+    for (let k = 0; k < 8; k++) { if (k === 0) continue;   // the front (local +z, the square) stays open: she walks in between the two front columns
+      const a = k / 8 * 6.283, cx = Math.sin(a) * CR, cz = Math.cos(a) * CR, [wx, wz] = o.w(cx, cz);
+      tbox(0.62, 0.22, 0.62, cx, 0.11, cz, sand2, g); cyl(0.24, 0.29, CH - 0.4, cx, (CH - 0.4) / 2 + 0.2, cz, sand, g, 10); tbox(0.62, 0.24, 0.62, cx, CH - 0.08, cz, gold, g);
+      RUINS.boxes.push(B3(wx - 0.3, top - 0.2, wz - 0.3, wx + 0.3, top + CH, wz + 0.3)); }
+    for (const [r, h, yy, m] of [[CR + 0.38, 0.5, CH + 0.25, toon(0xe8c890, { side: THREE.DoubleSide })], [CR + 0.42, 0.09, CH + 0.52, toon(0xf2bd4a, { side: THREE.DoubleSide })]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 32, 1, true, Math.PI / 4, 1.5 * Math.PI), m); c.position.y = yy; c.castShadow = true; g.add(c); }   // a band round the top from front column to front column, open over the way in
+    // the altar at the back, a fire bowl on it, the sun above, turning slowly; it glows at night
+    tbox(1.3, 0.95, 0.8, 0, 0.475, -1.6, sand2, g); tbox(1.45, 0.1, 0.95, 0, 0.98, -1.6, gold, g); brazier(grp(g, 0, 0.05, -1.6), 0, 0, 0.75);
+    const sun = grp(g, 0, 2.75, -2.3); sun.userData.keep = true; const sm = toon(0xffd66a, { emissive: 0xffa21c, emissiveIntensity: 0.7 });
+    mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 24).rotateX(Math.PI / 2), sm, sun);
+    for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, c = mesh(new THREE.ConeGeometry(0.11, 0.42, 4), sm, sun, Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0); c.rotation.z = a - Math.PI / 2; }
+    halo(g, 0, 2.75, -2.15, 2.2); cyl(0.07, 0.07, 1.9, 0, 1.9, -2.42, gold, g, 6); anims.push({ k: 'wheel', g: sun });
+    for (const s of [-1, 1]) brazier(grp(g, s * (R - 0.35) * Math.sin(0.55), 0, (R - 0.35) * Math.cos(0.55)), 0, 0, 0.8);   // two fire bowls by the way in
+    { const [ax, az] = o.w(0, -1.6); addNode({ type: 'deco', x: ax, z: az, y: top, r: 0.75, solid: true }); }
+    for (const s of [-1, 1]) { const [bx, bz] = o.w(s * (R - 0.35) * Math.sin(0.55), (R - 0.35) * Math.cos(0.55)); addNode({ type: 'deco', x: bx, z: bz, y: top, r: 0.3, solid: true }); }
+    deck(o, 0, 0, R * 1.42, R * 1.42, top);
+    { const f = CR * Math.SQRT1_2, [sx, sz] = o.w(0, f + 0.26); tbox(2 * f + 0.62, 0.3, 0.42, 0, CH + 0.08, f, gold, g); if (o.l.sign) BOARDS.push([o.l.sign[0], o.l.sign[1], sx, top + CH - 0.32, sz, o.yaw, 2.6, 0.62]); }   // a gold lintel over the way in, the board under it
+    { const [wx, wz] = o.w(0, -0.75); o.work = { x: wx, z: wz, yaw: o.yaw }; }   // Зорана stands before the altar, facing whoever comes in
+    o.room = null; o.open = true; o.door = null; o.dp = o.w(0, R + 0.9); clearO(o, 2 * R, 2 * R);
+    return o;
+  }
+  function tent(o) {   // the trackers' tents: canvas on a ridge pole, open at the front
+    const W = o.W, D = o.D, y = terrainH(o.x, o.z); o.y = y; o.Hw = 2.2; o.R = Math.hypot(W, D) / 2;
+    const g = grp(chunk(o.x, o.z), o.x, y, o.z, o.yaw), cl = toon(pick([0xc8b07a, 0x8a9a6a, 0xb8784a], o.seed), { side: THREE.DoubleSide }), a = Math.atan2(2.2, W / 2), Ls = Math.hypot(2.2, W / 2) + 0.1;
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(D, Ls), cl); p.position.set(s * W / 4, 1.1, 0); p.rotation.set(0, Math.PI / 2, 0); p.rotateX(s * (Math.PI / 2 - a)); p.castShadow = true; g.add(p); }
+    const back = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, 2.2)])), cl); back.position.z = -D / 2; g.add(back);
+    for (const z of [-D / 2, D / 2]) tbox(0.1, 2.35, 0.1, 0, 1.17, z, TRIM, g); cyl(0.05, 0.05, D + 0.4, 0, 2.25, 0, TRIM, g, 5).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) wallBox(o, s * W * 0.42, -D / 2, s * W * 0.42, D / 2, y - 0.3, y + 1.6, 0.2);
+    wallBox(o, -W / 2, -D / 2, W / 2, -D / 2, y - 0.3, y + 1.6, 0.2);
+    o.room = { x: o.x, y, z: o.z }; o.dp = o.w(0, D / 2 + 0.4); o.tent = true; clearO(o, W, D);
+    return o;
+  }
+  // ---- the rooms: one plan per kind of house, run twice: first only what stays (what she bumps into, beds, seats, where the owner works), then the things to see, when she comes near ----
+  const QUILTS = [0xf28fa8, 0xa8452e, 0xb38ad6, 0x6aa84a, 0x3a7ad0, 0xe8b84a, 0x5fb3a8, 0xd86a4a];
+  function kit(o, g) {
+    const yw = (ly) => ly + o.yaw;
+    const K = {
+      g, o, iw: o.W / 2 - (o.tW || T) - 0.08, id: o.D / 2 - (o.tW || T) - 0.08,
+      solid(lx, lz, r) { if (g) return; const [x, z] = o.w(lx, lz); o.sol.push(addNode({ type: 'deco', x, z, y: o.y, r, solid: true })); },
+      sub(lx, lz, ly = 0, y = 0) { return grp(g, lx, y, lz, ly); },
+      cot(lx, lz, ly, who) {   // a bed: the head toward local -z of the bed, turned by ly
+        const c = Math.cos(ly), s = Math.sin(ly), q = who ? QUILTS[(who.length * 7 + who.charCodeAt(0)) % QUILTS.length] : QUILTS[(lx * 13 + lz * 7 & 7 + 8) % 8];
+        if (!g) { const sd = Math.abs(lx + c * 0.95) + Math.abs(lz - s * 0.95) < Math.abs(lx - c * 0.95) + Math.abs(lz + s * 0.95) ? 1 : -1, [x, z] = o.w(lx, lz), [sx, sz] = o.w(lx + sd * c * 0.95 + s * 0.3, lz - sd * s * 0.95 + c * 0.3); o.beds.push({ who, bed: [x, z, yw(ly)], side: [sx, sz], quilt: q }); for (const k of [-0.5, 0.5]) K.solid(lx + s * k, lz + c * k, 0.5); return; }   // she gets up on the side toward the room
+        const b = K.sub(lx, lz, ly); tbox(1.0, 0.3, 1.95, 0, 0.27, 0, M.timber, b); tbox(0.94, 0.14, 1.88, 0, 0.48, 0, toon(0xfff4e6), b);
+        tbox(0.97, 0.1, 1.2, 0, 0.56, 0.32, toon(q), b); tbox(0.66, 0.15, 0.34, 0, 0.6, -0.68, toon(0xffffff), b); tbox(1.04, 0.74, 0.12, 0, 0.5, -0.99, M.timber, b); tbox(1.04, 0.44, 0.1, 0, 0.36, 0.98, M.timber, b);
+      },
+      table(lx, lz, ly, kind, r = 0.62) { K.solid(lx, lz, r); if (g) decoTable(g, lx, 0, lz, ly, kind); },
+      stool(lx, lz) { if (g) cyl(0.2, 0.2, 0.45, lx, 0.22, lz, M.plank, g, 10); },
+      seat(id, lx, lz, ly, back = 1) { if (g) return; const [x, z] = o.w(lx, lz), Y = yw(ly), sx = x - back * Math.sin(Y) * 0.62, sz = z - back * Math.cos(Y) * 0.62; VSEATS[id] = { x, z, y: o.y + 0.46, yaw: Y, fx: sx, fz: sz }; o.seats.push(id); },   // back: she gets up behind the stool, the table is in front
+      work(lx, lz, ly) { if (!g) { const [x, z] = o.w(lx, lz); o.work = { x, z, yaw: yw(ly) }; } },
+      lamp(lx, lz) { K.solid(lx, lz, 0.22); if (!g) return; const s = K.sub(lx, lz); buildMesh('candle', s); },
+      rug(lx, lz, rx, rz, c1, c2) { if (g) rugMesh(g, lx, 0, lz, rx, rz, c1, c2); },
+      shelf(lx, lz, ly, len = 1.4, n = 4) { if (!g) return; const s = K.sub(lx, lz, ly, 1.45); tbox(len, 0.07, 0.3, 0, 0, 0, M.timber, s); for (let k = 0; k < n; k++) jar(s, -len / 2 + 0.2 + k * (len - 0.4) / Math.max(1, n - 1), 0.04, 0, [0x9a5ad8, 0xe85a6a, 0x7ac46a, 0xffb347, 0x5fb3e8][k % 5]); },
+      books(lx, lz, ly) { K.solid(lx, lz, 0.55); if (!g) return; const s = K.sub(lx, lz, ly); tbox(1.6, 1.9, 0.08, 0, 0.95, -0.18, M.timber, s); for (const e of [-1, 1]) tbox(0.06, 1.9, 0.4, e * 0.78, 0.95, 0, M.timber, s);
+        for (let r = 0; r < 3; r++) { tbox(1.56, 0.05, 0.38, 0, 0.12 + r * 0.6, 0, M.timber, s); for (let k = 0; k < 6; k++) tbox(0.16, 0.38 - (k % 3) * 0.04, 0.26, -0.6 + k * 0.24, 0.34 + r * 0.6 - (k % 3) * 0.02, 0.02, toon([0xc0503a, 0x3a6ac0, 0x6aa84a, 0xe8c56a][(k + r) % 4]), s); } },
+      hearth(lx, lz, ly) { K.solid(lx, lz, 0.75); o.hearth = true; if (!g) return; const s = K.sub(lx, lz, ly); buildMesh('hearth', s); if (s.userData.flame) s.userData.flame.visible = true; },
+      counter(lx, lz, ly, len) { for (let u = -len / 2 + 0.4; u <= len / 2 - 0.3; u += 0.7) K.solid(lx + Math.cos(ly) * u, lz - Math.sin(ly) * u, 0.42); if (!g) return; const s = K.sub(lx, lz, ly); tbox(len, 0.95, 0.6, 0, 0.47, 0, M.plank, s); tbox(len + 0.1, 0.08, 0.72, 0, 0.99, 0, M.timber, s); },
+      barrel(lx, lz, sc = 0.8) { K.solid(lx, lz, 0.38 * sc + 0.05); if (g) decoBarrel(g, lx, 0, lz, sc); },
+      crate(lx, lz, sc = 0.8, r = 0) { K.solid(lx, lz, 0.42 * sc + 0.05); if (g) decoCrate(g, lx, 0, lz, sc, r); },
+      deco(fn, lx, lz, ly, r) { if (r) K.solid(lx, lz, r); if (!g) return; const s = K.sub(lx, lz, ly); fn(s); const Ls = []; s.traverse((q) => { if (q.isLight) Ls.push(q); }); for (const q of Ls) q.parent.remove(q); },   // no lights: a new light recompiles every shader
+      banner(lx, lz, ly, c) { if (!g) return; const s = K.sub(lx, lz, ly, 1.0); const b = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.6), toon(c, { side: THREE.DoubleSide })); b.position.y = 0.8; s.add(b); tbox(0.9, 0.06, 0.06, 0, 1.62, 0.02, M.timber, s); const t = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), toon(0xffe08a)); t.position.set(0, 0.95, 0.01); s.add(t); },
+      glow(lx, y, lz, sc = 0.9) { if (g) halo(g, lx, y, lz, sc); },
+    };
+    return K;
+  }
+  // what each craft keeps in its workshop, and where its master stands to work
+  function workset(K, what, lx, lz, ly) {   // the set faces +z of (lx, lz) turned by ly; the worker stands in front of it
+    const c = Math.cos(ly), s = Math.sin(ly), at = (u, v) => [lx + c * u + s * v, lz - s * u + c * v], fwd = (v) => at(0, v);
+    const w = (v = 1.0, u = 0) => { const [x, z] = at(u, v); K.work(x, z, ly + Math.PI); };
+    if (/smelt|weapons|metal|smith/.test(what)) { K.deco((q) => decoForge(q, 0, 0, 0, 0), ...at(-0.9, -0.2), ly, 0.85); K.deco((q) => decoAnvil(q, 0, 0, 0, 0), ...at(0.9, 0.5), ly, 0.45); K.barrel(...at(1.9, -0.3), 0.7); w(1.5, 0.9); return; }
+    if (/weave|cloth|spin|sew|nets/.test(what)) { K.deco((q) => decoLoom(q), ...at(0, 0), ly, 0.85); K.deco((q) => decoDressForm(q, 0, 0, 0, pick([0xffa6c8, 0x8fd0f0, 0xf2b33a], K.o.seed)), ...at(1.6, 0.2), ly, 0.35); w(1.5); return; }
+    if (/bows|leather|wood|plank|boat|stone|hunt|herd/.test(what)) { K.deco((q) => decoBench(q), ...at(0, 0), ly, 0.8); if (/wood|plank|boat/.test(what)) K.deco((q) => decoSawhorse(q, 0, 0, 0, 0), ...at(1.9, 0.6), ly + 1.2, 0.7); else K.crate(...at(1.6, 0), 0.7); w(1.2); return; }
+    if (/fish|harbour|salt/.test(what)) { K.barrel(...at(-0.8, 0), 0.8); K.barrel(...at(0.1, -0.2), 0.75); K.crate(...at(1.0, 0), 0.75, 0.3); K.table(...fwd(1.1), ly, null, 0.55); w(2.1); return; }
+    if (/desk|scribe|bank|keeper|elder|command|trade|quarter|portal|guard/.test(what)) { K.table(...at(0, 0), ly, null, 0.5); K.deco((q) => { tbox(0.42, 0.02, 0.3, -0.3, 0.91, 0.05, toon(0xfff8ec), q); tbox(0.3, 0.02, 0.4, 0.25, 0.92, -0.05, toon(0xf4ead6), q); jar(q, 0.5, 0.9, 0.1, 0x3a4a8a); }, ...at(0, 0), ly); K.stool(...at(0, -0.85)); const [x, z] = at(0, -0.95); K.work(x, z, ly); return; }   // behind the desk, facing whoever comes in
+    // the cooks, bakers, potion-makers, healers, potters, chandlers, spice-sellers, bee-keepers: a big pot and a table of jars
+    K.deco((q) => { cyl(0.42, 0.34, 0.55, 0, 0.28, 0, M.iron, q, 12); cyl(0.36, 0.36, 0.04, 0, 0.56, 0, toon(/potions|heal/.test(what) ? 0x7ae0a0 : 0xd8a050), q, 12); }, ...at(-0.9, 0), ly, 0.45);
+    K.table(...at(0.7, 0), ly, null, 0.6); K.deco((q) => { for (let k = 0; k < 4; k++) jar(q, -0.5 + k * 0.33, 0.9, (k % 2) * 0.12, [0x9a5ad8, 0xe85a6a, 0x7ac46a, 0xffb347][k]); }, ...at(0.7, 0), ly); w(1.0, 0.2);
+  }
+  const SCHOOLCOL = { air: 0x9fe0ff, lightning: 0xfff07a, ice: 0xbfe8ff, fire: 0xff8a4a, light: 0xfff2b0, water: 0x5fb8f0, heal: 0x8af0a8, earth: 0xc8a060, summon: 0xd8a0ff, tame: 0xa8e080, space: 0xb8a8ff, time: 0xffe0a0, shadow: 0x8a7ab0 };
+  function furnish(o, g) {
+    if (o.open) return;   // the sun temple: no room inside, all of it built with the house
+    if (o.tent) return tentKit(o, g);
+    if (o.tree) return treeKit(o, g);
+    const K = kit(o, g), iw = K.iw, id = K.id, f = o.furn, who = o.who, R2 = Math.PI / 2, rc = (x) => clamp(x, -iw + 0.5, iw - 0.5);
+    const bedBack = (w = who, side = -1) => K.cot(side * (iw - 0.58), -id + 1.02, 0, w);
+    const lampFront = (s = 1) => K.lamp(s * (iw - 0.3), id - 0.35);
+    if (f === 'barracks') {   // bunks along both long walls, a table in the middle, the weapons by the door
+      const n = Math.max(2, Math.floor((o.W - 1.2) / 1.35)); o.bunks = [];
+      for (let k = 0; k < n; k++) { const lx = -iw + 0.7 + k * (2 * iw - 1.4) / Math.max(1, n - 1); K.cot(lx, -id + 1.02, 0, null); if ((k === 0 || k === n - 1) && n > 3) K.cot(lx, id - 1.1, Math.PI, null); }
+      K.table(0, 0.1, 0, null); K.stool(-0.9, 0.1); K.stool(0.9, 0.1); rack(K, iw - 0.3, 0.2, -R2); lampFront(-1); K.rug(0, 0.1, 1.6, 0.9, 0x8a6a4a, 0xc8a070); return;
+    }
+    if (f === 'inn') {   // the hearth and the pot at the back, the counter, tables with stools: the town eats here
+      K.hearth(0, -id + 0.42, 0); K.deco((q) => cyl(0.32, 0.26, 0.4, 0, 1.18, 0, M.iron, q, 12), 0, -id + 0.42, 0);
+      K.counter(iw - 0.45, 0.2, R2, Math.min(3.2, o.D - 2.4)); K.barrel(iw - 0.45, -id + 0.5, 0.8); K.barrel(iw - 1.3, -id + 0.45, 0.75); K.work(iw - 1.25, 0.2, -R2);
+      K.shelf(iw - 0.12, 0.2, -R2, 2.0, 6);
+      const tabs = [[-iw + 2.1, -id + 3.0], [-iw + 2.1, id - 1.6], [0.6, -0.15], [2.0, id - 1.6]].filter(([x, z]) => x + 1.2 < iw - 1.4 && Math.abs(z) < id - 0.9).slice(0, o.W > 11 ? 4 : 3);
+      tabs.forEach(([tx, tz], ti) => { K.table(tx, tz, 0, null, 0.62); for (const [sx, sz, sy] of [[-0.95, 0, R2], [0.95, 0, -R2]]) { K.stool(tx + sx, tz + sz); K.seat('z:inn' + ti + (sx < 0 ? 'a' : 'b'), tx + sx, tz + sz, sy); }
+        K.deco((q) => { for (const [bx, c] of [[-0.35, 0xf4efe0], [0.3, 0xe8c56a]]) cyl(0.13, 0.09, 0.1, bx, 0.95, 0, toon(c), q, 10); }, tx, tz, 0); });
+      K.cot(-iw + 0.58, -id + 1.02, 0, who); K.lamp(-iw + 0.3, id - 0.3); K.glow(0, 2.2, 0, 1.4); K.rug(0, 0, Math.min(2.4, iw), 1.2, 0xc65a60, 0xffd2a6); return;
+    }
+    if (f === 'temple') {   // the sacred forge on its dais, pillars, braziers, red banners, the keeper's bed in a corner
+      K.deco((q) => { cyl(1.6, 1.8, 0.4, 0, 0.2, 0, STONE, q, 10); cyl(0.85, 0.6, 0.7, 0, 0.75, 0, M.iron, q, 10); const c = cyl(0.7, 0.7, 0.06, 0, 1.12, 0, FIREB, q, 12); }, 0, -0.6, 0, 1.6);
+      K.deco((q) => decoAnvil(q, 0, 0, 0, 0), 2.2, -0.6, 0.6, 0.45);
+      for (const a of [-1, 1]) for (const b of [-0.45, 0.45]) K.deco((q) => cyl(0.32, 0.36, o.Hw, 0, o.Hw / 2, 0, STONE, q, 10), a * iw * 0.55, b * id * 1.2, 0, 0.42);
+      for (const a of [-1, 1]) K.banner(a * (iw - 0.06), -0.6, a * -R2, 0xc0302a);
+      K.banner(0, -id + 0.06, 0, 0xe0482a); K.cot(iw - 0.58, -id + 1.02, 0, who); K.work(0, 1.65, Math.PI); K.glow(0, 1.6, -0.6, 3.2); return;
+    }
+    if (f === 'teacher') {   // a lectern, two benches for the pupils, glowing runes of the school on the walls, books
+      K.deco((q) => { tbox(0.6, 1.05, 0.45, 0, 0.52, 0, M.plank, q); const t = tbox(0.7, 0.06, 0.55, 0, 1.12, 0.05, M.timber, q); t.rotation.x = 0.35; tbox(0.42, 0.03, 0.3, 0, 1.17, 0.05, toon(0xfff4e0), q).rotation.x = 0.35; }, 0, -id + 0.7, 0, 0.45);
+      K.work(0, -id + 1.65, 0);
+      for (const r of [0.3, 1.5]) K.deco((q) => { for (const e of [-0.75, 0.75]) tbox(0.16, 0.45, 0.4, e, 0.22, 0, M.timber, q); tbox(1.9, 0.08, 0.42, 0, 0.47, 0, M.plank, q); }, 0, -id + 1.9 + r, 0, 0);
+      const col = SCHOOLCOL[(ZN.schools || [])[0]] || 0xffe08a;
+      for (const a of [-1, 1]) for (const z of [-0.8, 0.8]) K.deco((q) => { const d = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), new THREE.MeshBasicMaterial({ color: col })); d.position.set(0, 1.7, 0.02); q.add(d); const r = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.04, 5, 20), M.timber); r.position.set(0, 1.7, 0.03); q.add(r); }, a * (iw + 0.02), z, a * -R2);
+      K.books(-iw + 0.28, 0.6, R2); K.cot(iw - 0.58, -id + 1.02, 0, who); K.glow(0, 2.0, 0, 1.3); K.rug(0, -id + 2.4, 1.4, 1.0, 0x5a7ad8, 0xffe9a6); lampFront(-1); return;
+    }
+    if (f === 'elder' || f === 'hall' || f === 'command') {   // a desk to receive her, books, a big rug, banners; the master's bed at the back
+      K.rug(0, 0, Math.min(2.2, iw - 0.6), Math.min(1.5, id - 0.8), f === 'command' ? 0x8a3a2a : 0x8a5ac8, 0xffe9a6);
+      workset(K, 'desk', 0, -id + 1.5, 0); K.books(-iw + 0.28, -0.2, R2); if (o.W > 9) K.books(iw - 0.28, -0.2, -R2);
+      K.banner(-1.4, -id + 0.06, 0, o.acc); K.banner(1.4, -id + 0.06, 0, o.acc);
+      if (f === 'hall') K.deco((q) => { cyl(0.32, 0.4, 1.0, 0, 0.5, 0, STONE, q, 8); const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: 0xffe08a })); c.position.y = 1.35; q.add(c); halo(q, 0, 1.35, 0, 1.3); }, iw - 1.0, id - 1.4, 0, 0.45);   // the seal
+      if (f === 'command') { K.table(iw - 1.3, id - 1.6, 0, null); K.deco((q) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), toon(0xe8d8a8)); m.rotation.x = -Math.PI / 2; m.position.y = 0.91; q.add(m); }, iw - 1.3, id - 1.6, 0); rack(K, -iw + 0.3, id - 1.6, R2); }
+      bedBack(who, iw > 3.6 ? 1 : -1); if (iw <= 3.6) K.solid(-iw + 0.58, -id + 1.02, 0.01); lampFront(-1); return;
+    }
+    if (f === 'bank') {
+      K.counter(0, 0.3, 0, Math.min(3.0, o.W - 2.4)); K.work(0, -0.55, 0);
+      K.deco((q) => { for (const [x, z] of [[-0.4, 0.1], [-0.15, -0.05]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), toon(0xc9a24a)); m.scale.y = 1.2; m.position.set(x, 1.15, z); q.add(m); } for (let k = 0; k < 4; k++) cyl(0.07, 0.07, 0.025, 0.4, 1.04 + k * 0.026, 0, toon(0xffd24a), q, 10); }, 0, 0.3, 0);
+      K.deco((q) => { tbox(1.0, 0.7, 0.6, 0, 0.35, 0, M.plank, q); tbox(1.04, 0.12, 0.64, 0, 0.76, 0, M.timber, q); for (const s of [-0.35, 0, 0.35]) tbox(0.06, 0.76, 0.63, s, 0.38, 0, M.iron, q); }, iw - 0.8, -id + 0.45, 0, 0.6);
+      K.shelf(0, -id + 0.12, 0, 1.6, 5); bedBack(who, -1); K.rug(0, id - 1.4, 1.0, 0.6, 0xd8b04a, 0xfff1a6); lampFront(1); return;
+    }
+    if (f === 'shop' || f === 'store') {   // goods: a counter, shelves, crates, sacks
+      if (f === 'shop') { K.counter(0, -0.2, 0, Math.min(2.8, o.W - 2.4)); K.work(0, -1.05, 0); K.deco((q) => { for (let k = 0; k < 5; k++) { const it = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), toon([0xff8a3c, 0xe94b4b, 0x9fd55a, 0xffe07a, 0x9a5ad8][k])); it.position.set(-0.8 + k * 0.4, 1.12, 0); q.add(it); } }, 0, -0.2, 0); }
+      else { K.table(0, -0.3, 0, null); K.work(0, -1.3, 0); }
+      K.shelf(-0.8, -id + 0.12, 0, 1.4, 4); K.shelf(0.9, -id + 0.12, 0, 1.2, 3);
+      K.crate(iw - 0.5, id - 1.5, 0.75, 0.3); K.crate(iw - 0.5, id - 2.4, 0.7, 0.1); K.barrel(-iw + 0.5, id - 1.5, 0.75);
+      K.deco((q) => { for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), toon(0xd8c08a)); m.scale.set(1, 1.2, 0.85); m.position.set(k * 0.45, 0.3, (k % 2) * 0.2); q.add(m); } }, -iw + 0.5, 0.3, 0, 0.5);
+      bedBack(who, 1); lampFront(-1); return;
+    }
+    if (f === 'craft') {   // the craft's tools by the light, the bed at the back
+      workset(K, o.craft || o.job || 'wood', -iw * 0.35, -0.2, 0); K.shelf(iw - 0.12, 0, -R2, 1.4, 4); K.crate(iw - 0.5, id - 1.2, 0.7, 0.2);
+      bedBack(who, 1); K.rug(iw * 0.4, id - 1.4, 0.8, 0.55, 0x8a5a3a, 0xc9874a); lampFront(-1); return;
+    }
+    if (f === 'portal') {   // the star-counter: a spyglass on legs, a chart of the sky, a globe
+      K.deco((q) => { for (let k = 0; k < 3; k++) { const l = tbox(0.05, 1.3, 0.05, Math.cos(k * 2.1) * 0.25, 0.62, Math.sin(k * 2.1) * 0.25, M.timber, q); l.rotation.set(Math.sin(k * 2.1) * 0.2, 0, -Math.cos(k * 2.1) * 0.2); } const t = cyl(0.08, 0.12, 1.1, 0, 1.4, 0.1, toon(0xc9a24a), q, 10); t.rotation.x = -0.9; }, 0.8, -id + 1.2, 0, 0.4);
+      K.deco((q) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1), new THREE.MeshBasicMaterial({ color: 0x1e2850 })); m.position.y = 1.6; q.add(m); for (let k = 0; k < 14; k++) { const s = new THREE.Mesh(new THREE.CircleGeometry(0.025 + (k % 3) * 0.012, 5), new THREE.MeshBasicMaterial({ color: 0xfff2b0 })); s.position.set(-0.8 + ((k * 37) % 16) / 10, 1.15 + ((k * 23) % 9) / 10, 0.01); q.add(s); } }, -0.6, -id + 0.04, 0);
+      K.table(-iw + 0.9, 0.4, R2, null); K.deco((q) => { const s = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), toon(0x5a8ad8)); s.position.y = 1.15; q.add(s); }, -iw + 0.9, 0.4, 0); K.work(0.8, -id + 2.0, Math.PI);
+      bedBack(who, 1); if (iw > 3.2) K.solid(0, 0, 0.01); lampFront(-1); return;
+    }
+    if (f === 'guard') { rack(K, -iw + 0.3, -0.2, R2); K.deco((q) => decoDressForm(q, 0, 0, 0, 0x8a8a96), -iw + 0.6, id - 1.2, 0, 0.35); K.table(0.3, 0.2, 0, null); K.stool(0.3, -0.6); bedBack(who, 1); lampFront(1); return; }
+    if (f === 'wind' || f === 'light') {   // the keeper's room at the foot of the tower: a bed, a table, rope and oil, a ladder up
+      K.deco((q) => { for (const s of [-0.25, 0.25]) tbox(0.07, 3.0, 0.07, s, 1.5, 0, M.timber, q); for (let k = 0; k < 9; k++) tbox(0.5, 0.05, 0.05, 0, 0.3 + k * 0.32, 0, M.timber, q); }, iw - 0.4, -id + 0.4, 0, 0.3);
+      K.table(-0.2, 0.2, 0, null); K.stool(-0.2, -0.6); K.barrel(iw - 0.5, id - 1.3, 0.75); K.deco((q) => { for (let k = 0; k < 3; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.28 - k * 0.04, 0.05, 5, 14), M.rope); r.rotation.x = Math.PI / 2; r.position.y = 0.05 + k * 0.08; q.add(r); } }, -iw + 0.5, id - 1.0, 0, 0.35);
+      K.cot(-iw + 0.58, -id + 1.02, 0, who); K.work(-0.2, 1.2, Math.PI); lampFront(1); return;
+    }
+    if (f === 'camp') { K.cot(-iw + 0.58, -id + 1.02, 0, who); K.table(iw - 0.8, 0, R2, null); K.barrel(iw - 0.5, -id + 0.5, 0.7); K.work(iw - 1.8, 0, R2); K.glow(0, 2.0, 0, 1.0); lampFront(-1); return; }
+    // a home (and the homes of townsfolk with a trade of their own: the trade's corner by the window)
+    K.cot(-iw + 0.58, -id + 1.02, 0, who); K.rug(0.2, -0.2, Math.min(1.3, iw - 0.8), Math.min(0.9, id - 0.8), pick([0xc65a60, 0x5a8ad8, 0x6aa84a, 0xd8a040], o.seed), 0xffd2a6);
+    if (iw > 2.2) K.deco((q) => buildMesh('dresser', q), iw - 0.7, -id + 0.32, 0, 0.5);
+    if (o.job || o.big) workset(K, o.job || 'herbs', iw - 1.25, id - 2.0, Math.PI / 2 * 0 - 0); else { K.table(iw - 1.0, 0.4, R2, null); K.stool(iw - 1.0, -0.5); K.stool(iw - 1.0, 1.3); }
+    if (!S.flat && iw > 2.2) K.hearth(-iw + 0.42, id - 1.7, R2); else K.deco((q) => { for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.16, 12), toon(pick(S.acc, k + o.seed))); c.position.set(k * 0.6, 0.08, 0); q.add(c); } }, -iw + 0.5, id - 1.9, R2);   // cushions on the floor where there is no hearth
+    K.shelf(0.4, -id + 0.12, 0, 1.3, 4); lampFront(1);
+  }
+  function rack(K, lx, lz, ly) { K.deco((q) => { tbox(0.1, 1.1, 1.1, 0, 0.75, 0, M.timber, q); for (const k of [-0.35, 0, 0.35]) { tbox(0.06, 0.85, 0.07, 0.1, 0.72, k, M.iron, q); tbox(0.08, 0.06, 0.22, 0.1, 0.32, k, M.timber, q); } }, lx, lz, ly, 0.4); }
+  function treeKit(o, g) {   // the little house round the trunk: the bed along one wall, a table in a corner, shelves; the trunk in the middle
+    const K = kit(o, g), iw = K.iw, id = K.id;
+    K.cot(-iw + 0.58, -id + 1.05, 0, o.who); K.table(iw - 0.75, id - 1.25, Math.PI / 2, null, 0.5); K.stool(iw - 0.8, id - 2.0); K.shelf(0, -id + 0.12, 0, 1.6, 5); K.shelf(iw - 0.12, -0.8, -Math.PI / 2, 1.2, 3);
+    K.lamp(-iw + 0.3, id - 0.3); K.work(iw - 1.3, id - 1.1, Math.PI / 2); K.deco((q) => { for (let k = 0; k < 6; k++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 5), k % 2 ? LEAF : LEAF2); l.position.set(Math.cos(k) * 1.15, 2.4 + (k % 3) * 0.12, Math.sin(k) * 1.15); q.add(l); } }, 0, 0, 0);   // ivy on the trunk
+  }
+  function tentKit(o, g) { const K = kit(o, g); K.iw = o.W / 2 - 0.4; K.id = o.D / 2 - 0.3; K.cot(-0.45, -o.D / 2 + 1.1, 0, o.who); K.crate(o.W / 2 - 0.75, -o.D / 2 + 0.6, 0.6, 0.3); K.work(0.6, o.D / 2 + 0.9, 0); }
+  // ---- the tall ones: the lighthouse, the wind tower, the red tower; the fire temple ----
+  function lighthouse(o, g, rg) {   // the tower stands on the keeper's room (in the town's mesh: it never lifts away), the lamp turns at night
+    const y = o.Hw, h = 15, wm = toon(0xf6f4ee), red = toon(0xc8402e);
+    cyl(2.5, 3.0, h, 0, y + h / 2, 0, wm, g, 16); for (const k of [0.25, 0.6]) cyl(2.5 + (1 - k) * 0.5 + 0.03, 2.5 + (1 - k) * 0.5 + 0.06, 1.6, 0, y + h * k, 0, red, g, 16);
+    tbox(o.W + 0.3, 0.3, o.D + 0.3, 0, y + 0.15, 0, STONE, rg);   // the keeper's room has a stone ceiling
+    cyl(3.0, 3.0, 0.3, 0, y + h + 0.15, 0, M.iron, g, 16); for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283; tbox(0.06, 0.9, 0.06, Math.cos(a) * 2.9, y + h + 0.75, Math.sin(a) * 2.9, M.iron, g); }
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.0, 12), new THREE.MeshBasicMaterial({ color: 0xfff0b0 })); lamp.position.set(0, y + h + 1.3, 0); g.add(lamp);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1.6, 12), red); cap.position.set(0, y + h + 3.1, 0); cap.castShadow = true; g.add(cap);
+    const lg = grp(g, 0, y + h + 1.3, 0); lg.userData.keep = true; halo(lg, 0, 0, 0, 6);
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(2.2, 26, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    beam.rotation.z = Math.PI / 2; beam.position.x = 13; lg.add(beam); anims.push({ k: 'beam', g: lg, m: beam });
+  }
+  function towerTop(o, rg) {
+    const y = o.Hw, W = o.W, D = o.D;
+    if (o.furn === 'wind') {   // Ветровата кула: a slate spire, a wind wheel that turns, chimes and banners
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(W * 0.78, 5.5, 4), mt('slateW', S.roof[0])); sp.rotation.y = Math.PI / 4; sp.position.y = y + 2.75; sp.castShadow = true; rg.add(sp);
+      tbox(W + 0.4, 0.3, D + 0.4, 0, y + 0.1, 0, TRIM, rg);
+      const wh = grp(rg, 0, y - 2.2, D / 2 + 0.5); wh.userData.keep = true; cyl(0.25, 0.25, 0.5, 0, 0, 0, M.iron, wh, 10).rotation.x = Math.PI / 2;
+      for (let k = 0; k < 6; k++) { const b = grp(wh, 0, 0, 0.1); b.rotation.z = k / 6 * 6.283; tbox(0.12, 3.4, 0.06, 0, 1.8, 0, TRIM, b); tbox(0.7, 2.6, 0.04, 0.4, 2.0, 0.02, toon(k % 2 ? 0xffffff : 0x7ec8f0, { side: THREE.DoubleSide }), b); }
+      anims.push({ k: 'wheel', g: wh });
+      for (const s of [-1, 1]) { const bn = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 3.2), toon(0x7ec8f0, { side: THREE.DoubleSide })); bn.position.set(s * (W / 2 + 0.05), y - 3.5, 0); bn.rotation.y = Math.PI / 2; rg.add(bn); }
+      return;
+    }
+    for (let x = -W / 2 + 0.3; x <= W / 2 - 0.2; x += 0.9) for (const s of [-1, 1]) { tbox(0.5, 0.7, 0.5, x, y + 0.35, s * (D / 2 - 0.25), o.wm, rg); tbox(0.5, 0.7, 0.5, s * (W / 2 - 0.25), y + 0.35, x * D / W, o.wm, rg); }   // battlements
+    tbox(W, 0.3, D, 0, y - 0.15, 0, o.wm, rg); cyl(0.06, 0.06, 4, 0, y + 2, 0, M.iron, rg, 5);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), toon(0xc8302a, { side: THREE.DoubleSide })); fl.position.set(0.82, y + 3.4, 0); rg.add(fl);
+    for (const s of [-1, 1]) { const bn = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 4.0), toon(0xc8302a, { side: THREE.DoubleSide })); bn.position.set(s * 1.4, y - 3, D / 2 + 0.05); rg.add(bn); }
+  }
+  function temple(o, g, rg) {   // Храмът на огъня: thick walls, a flat roof with a dome, a porch of pillars, braziers that burn day and night
+    const W = o.W, D = o.D, y = o.Hw;
+    tbox(W + 0.4, 0.45, D + 0.4, 0, y + 0.22, 0, o.wm, rg);
+    for (const s of [-1, 1]) { tbox(W + 0.4, 0.7, 0.3, 0, y + 0.8, s * (D / 2 + 0.05), o.wm, rg); tbox(0.3, 0.7, D, s * (W / 2 + 0.05), y + 0.8, 0, o.wm, rg); }
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.6, 18, 10, 0, 6.283, 0, Math.PI / 2), toon(0xe8a040)); dome.position.y = y + 0.45; dome.castShadow = true; rg.add(dome);
+    cyl(0.12, 0.2, 1.4, 0, y + 4.6, 0, toon(0xffd24a), rg, 8);
+    for (const s of [-1, -0.33, 0.33, 1]) { cyl(0.32, 0.36, y + 0.2, s * (W / 2 - 1.2), (y + 0.2) / 2, D / 2 + 1.9, STONE, g, 10); const [x, z] = o.w(s * (W / 2 - 1.2), D / 2 + 1.9); addNode({ type: 'deco', x, z, y: o.y, r: 0.42, solid: true }); }
+    tbox(W - 1.2, 0.5, 2.6, 0, y + 0.25, D / 2 + 1.5, o.wm, g); tbox(W - 0.8, 0.2, 2.9, 0, y + 0.6, D / 2 + 1.5, toon(pick(S.acc, 0)), g);
+    for (const s of [-1, 1]) brazier(g, s * (DW / 2 + 1.0), D / 2 + 0.9, 1.1);
+  }
+  function brazier(g, lx, lz, sc = 1) {   // a bowl of fire on three legs (the flames dance on their own, not merged)
+    const b = grp(g, lx, 0, lz); b.scale.setScalar(sc);
+    for (let k = 0; k < 3; k++) { const l = tbox(0.06, 0.9, 0.06, Math.cos(k * 2.1) * 0.22, 0.45, Math.sin(k * 2.1) * 0.22, M.iron, b); l.rotation.set(Math.sin(k * 2.1) * 0.25, 0, -Math.cos(k * 2.1) * 0.25); }
+    cyl(0.42, 0.2, 0.28, 0, 0.95, 0, M.iron, b, 10); cyl(0.36, 0.36, 0.04, 0, 1.08, 0, FIREB, b, 10);
+    const fl = grp(b, 0, 1.1, 0); fl.userData.keep = true;
+    for (let k = 0; k < 3; k++) mesh(new THREE.ConeGeometry(0.26 - k * 0.06, 0.7 - k * 0.14, 6), FLAMEM[k], fl, (k - 1) * 0.08, 0.3 - k * 0.04, 0).castShadow = false;
+    halo(fl, 0, 0.35, 0, 1.6); anims.push({ k: 'flame', g: fl, t: lx * 3.1 + lz });
+    return b;
+  }
+  // ---- Облаковград's terraces: stone blocks between the streets, a parapet, stairs down to the square ----
+  function terraces() {
+    for (const t of X.terraces || []) {
+      const o = frame({ x: t.x, z: t.z, yaw: t.yaw }); let y0 = 1e9, y1 = -1e9;
+      for (let a = -1; a <= 1.01; a += 0.25) for (let b = -1; b <= 1.01; b += 0.25) { const [x, z] = o.w(a * t.W / 2, b * t.D / 2), h = terrainH(x, z); y0 = Math.min(y0, h); y1 = Math.max(y1, h); }
+      const top = y1 + t.h, T1 = { o, W: t.W, D: t.D, top, h: t.h }; TERR.push(T1); DECKS.push(() => deck(o, 0, 0, t.W - 0.1, t.D - 0.1, top));
+      const g = grp(chunk(t.x, t.z), t.x, 0, t.z, t.yaw), sm = mt('brick', LAND === 'vetria' ? 0xc8ccd6 : 0xd0c4b0);
+      tbox(t.W, top - y0 + 0.6, t.D, 0, (top + y0 - 0.6) / 2, 0, sm, g); tbox(t.W - 0.1, 0.08, t.D - 0.1, 0, top + 0.02, 0, mt('brick', 0xeae6de), g);
+      const gap = 3.4, hw = t.W / 2, hd = t.D / 2;
+      for (const [ax, az, bx, bz, front] of [[-hw, hd, hw, hd, 1], [-hw, -hd, hw, -hd, 0], [hw, -hd, hw, hd, 0], [-hw, -hd, -hw, hd, 0]]) {
+        const parts = front ? [[ax, -gap / 2], [gap / 2, bx]] : [[0, 1]];
+        if (front) for (const [p, q] of parts) { tbox(q - p, 0.9, 0.3, (p + q) / 2, top + 0.45, az - 0.15, sm, g); wallBox(o, p, az - 0.15, q, az - 0.15, top - 0.1, top + 0.95, 0.3); }
+        else { const len = Math.hypot(bx - ax, bz - az), cx = (ax + bx) / 2, cz = (az + bz) / 2, along = Math.abs(bx - ax) > 0.1; tbox(along ? len : 0.3, 0.9, along ? 0.3 : len, cx - (along ? 0 : Math.sign(cx) * 0.15), top + 0.45, cz - (along ? Math.sign(cz) * 0.15 : 0), sm, g);
+          wallBox(o, ax - (along ? 0 : Math.sign(ax) * 0.15), az - (along ? Math.sign(az) * 0.15 : 0), bx - (along ? 0 : Math.sign(bx) * 0.15), bz - (along ? Math.sign(bz) * 0.15 : 0), top - 0.1, top + 0.95, 0.3); }
+        wallBox(o, ax, az, bx, bz, y0 - 0.6, top, 0.45);   // the retaining wall: she cannot walk into the block
+      }
+      for (const s of [-1, 1]) { flowerBox(g, s * (hw - 1.6), top + 0.95, hd - 0.15, 1.6); const lp = grp(g, s * (gap / 2 + 0.6), top, hd - 0.7); buildMesh('lamp', lp); halo(g, s * (gap / 2 + 0.6) + 0.52, top + 1.78, hd - 0.7, 1.0); }
+      clearO(o, t.W, t.D, 1);
+    }
+    for (const s of X.stairs || []) {   // from the terrace's front edge down to the street
+      const o = frame({ x: s.x, z: s.z, yaw: s.yaw }), t = TERR.find((q) => Math.abs(q.o.yaw - s.yaw) < 1e-3 && Math.hypot(q.o.x - s.x, q.o.z - s.z) < q.D / 2 + s.L), top = t ? t.top : s.h1, [ex, ez] = o.w(0, s.L / 2), gy = terrainH(ex, ez), drop = top - gy;
+      const g = grp(chunk(s.x, s.z), s.x, 0, s.z, s.yaw), sm = mt('brick', LAND === 'vetria' ? 0xc8ccd6 : 0xd0c4b0), n = Math.max(3, Math.ceil(drop / 0.2));
+      for (let k = 0; k < n; k++) { const zt = -s.L / 2 + (k + 0.5) * s.L / n, ht = top - drop * (k + 0.5) / n; tbox(s.w, ht - gy + 0.4, s.L / n + 0.02, 0, (ht + gy - 0.4) / 2, zt, sm, g);
+        for (const e of [-1, 1]) { tbox(0.3, ht - gy + 1.3, s.L / n + 0.02, e * (s.w / 2 + 0.15), (ht + gy + 0.5) / 2, zt, sm, g); wallBox(o, e * (s.w / 2 + 0.15), zt - s.L / n / 2, e * (s.w / 2 + 0.15), zt + s.L / n / 2, gy - 0.3, ht + 0.9, 0.3); } }
+      STAIRS.push(() => deck(o, 0, 0, s.w, s.L, top, gy));
+      clearO(o, s.w + 1, s.L, 0.5);
+    }
+  }
+  // ---- Корен: the old trees, a house round each trunk, the deck, the stair up, rope bridges ----
+  function trees() {
+    (X.trees || []).forEach((t, ti) => {
+      const o = frame({ x: t.x, z: t.z, yaw: t.stair.yaw }), y = t.y0 + t.h, hs = t.deck / 2, g = grp(chunk(t.x, t.z), t.x, 0, t.z, t.stair.yaw);
+      cyl(t.r * 0.95, t.r * 1.35, t.h + 0.6, 0, t.y0 + t.h / 2 - 0.2, 0, BARK, g, 12); cyl(t.r * 0.55, t.r * 0.8, 11, 0, y + 5.4, 0, BARK, g, 10);   // thick below the deck, slimmer through the little house and up into the crown
+      for (let k = 0; k < 5; k++) { const a = k * 1.26 + 0.3, r = tbox(0.6, 0.5, 2.6, Math.cos(a) * (t.r + 0.8), t.y0 + 0.1, Math.sin(a) * (t.r + 0.8), BARK, g); r.rotation.y = -a + Math.PI / 2; r.rotation.x = 0.25; }   // roots
+      for (let k = 0; k < 7; k++) { const a = k * 0.9, rr = k ? 4.2 + (k % 3) : 0, m = new THREE.Mesh(new THREE.SphereGeometry(k ? 3.6 + (k % 2) : 5, 9, 7), k % 2 ? LEAF : LEAF2); m.scale.y = 0.62; m.position.set(Math.cos(a) * rr, y + 8.2 + (k % 3) * 0.9 + (k ? 0 : 1.8), Math.sin(a) * rr); m.castShadow = true; g.add(m); }
+      tbox(t.deck, 0.24, t.deck, 0, y - 0.12, 0, mt('plank', 0xc09a70), g);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(0.16, 0.2, t.h, a * (hs - 0.3), t.y0 + t.h / 2 - 0.2, b * (hs - 0.3), BARK, g, 7);
+      const gaps = [[0, 1, 0]];   // where the railing opens: the stair (front side) and each rope bridge: [side, along]
+      for (const [a, b] of X.ropes || []) { const q = a === ti ? X.trees[b] : b === ti ? X.trees[a] : null; if (!q) continue; const [lx, lz] = o.lo(q.x, q.z), sc = hs / Math.max(Math.abs(lx), Math.abs(lz));
+        gaps.push(Math.abs(lz) >= Math.abs(lx) ? [lx * sc, lz > 0 ? 1 : 2, 0] : [lz * sc, lx > 0 ? 3 : 4, 0]); }
+      for (const [side, ax, az, bx, bz] of [[1, -hs, hs, hs, hs], [2, -hs, -hs, hs, -hs], [3, hs, -hs, hs, hs], [4, -hs, -hs, -hs, hs]]) {   // the railing round the deck
+        const along = side < 3, cuts = gaps.filter((q) => q[1] === side).map((q) => q[0]).sort((p, q) => p - q), segs = []; let u0 = -hs;
+        for (const c of cuts) { segs.push([u0, c - 1.0]); u0 = c + 1.0; } segs.push([u0, hs]);
+        for (const [p, q] of segs) { if (q - p < 0.3) continue; const A = along ? [p, az] : [ax, p], Bq = along ? [q, bz] : [bx, q], len = q - p, cx = (A[0] + Bq[0]) / 2, cz = (A[1] + Bq[1]) / 2, rot = along ? 0 : Math.PI / 2;
+          const r = tbox(len, 0.1, 0.1, cx, y + 0.95, cz, TRIM, g); r.rotation.y = rot; const r2 = tbox(len, 0.08, 0.08, cx, y + 0.5, cz, TRIM, g); r2.rotation.y = rot;
+          for (let u = 0; u <= 1.001; u += 1 / Math.max(1, Math.round(len / 1.2))) tbox(0.1, 1.0, 0.1, A[0] + (Bq[0] - A[0]) * u, y + 0.5, A[1] + (Bq[1] - A[1]) * u, TRIM, g);
+          wallBox(o, A[0], A[1], Bq[0], Bq[1], y - 0.1, y + 1.0, 0.16); }
+      }
+      RUINS.boxes.push(B3(t.x - t.r * 1.2, t.y0 - 0.5, t.z - t.r * 1.2, t.x + t.r * 1.2, y - 0.3, t.z + t.r * 1.2), B3(t.x - t.r * 0.62, y - 0.3, t.z - t.r * 0.62, t.x + t.r * 0.62, y + 12, t.z + t.r * 0.62));   // the trunk: thick below, slim through the little house
+      DECKS.push(() => deck(o, 0, 0, t.deck, t.deck, y));
+      const L = t.stair.L + (hs < 5.2 ? 5.2 - hs : 0), so = frame({ x: t.x + Math.sin(t.stair.yaw) * (hs + L / 2), z: t.z + Math.cos(t.stair.yaw) * (hs + L / 2), yaw: t.stair.yaw }), [ex, ez] = so.w(0, L / 2), gy = terrainH(ex, ez), drop = y - gy, n = Math.ceil(drop / 0.2);
+      const sg = grp(chunk(so.x, so.z), so.x, 0, so.z, so.yaw);
+      for (let k = 0; k < n; k++) { const zt = -L / 2 + (k + 0.5) * L / n, ht = y - drop * (k + 0.5) / n; tbox(t.stair.w, 0.08, L / n + 0.04, 0, ht - 0.04, zt, mt('plank', 0xc09a70), sg); }
+      for (const e of [-1, 1]) { const sl = Math.hypot(L, drop), st = tbox(0.14, 0.3, sl, e * (t.stair.w / 2 + 0.05), (y + gy) / 2 - 0.15, 0, TRIM, sg); st.rotation.x = Math.atan2(drop, L); const rl = tbox(0.08, 0.08, sl, e * (t.stair.w / 2 + 0.05), (y + gy) / 2 + 0.85, 0, TRIM, sg); rl.rotation.x = st.rotation.x;
+        for (let u = 0.1; u < 1; u += 0.2) { const zz = -L / 2 + u * L, hh = y - drop * u; cyl(0.08, 0.08, hh - gy + 0.9, e * (t.stair.w / 2 + 0.05), (hh + gy + 0.9) / 2 - 0.4, zz, BARK, sg, 6); }
+        for (let k = 0; k < 6; k++) { const z0 = -L / 2 + k * L / 6, z1 = z0 + L / 6, hh = y - drop * (k + 1) / 6; wallBox(so, e * (t.stair.w / 2 + 0.1), z0, e * (t.stair.w / 2 + 0.1), z1, gy - 0.3, hh + drop / 6 + 1.0, 0.2); } }
+      STAIRS.push(() => deck(so, 0, 0, t.stair.w, L, y, gy));
+      clearO(o, t.deck, t.deck, 1.5); clearO(so, t.stair.w + 1, L, 0.5);
+    });
+    for (const [a, b] of X.ropes || []) {   // a plank bridge on ropes from deck to deck
+      const A = X.trees[a], Bt = X.trees[b], ya = A.y0 + A.h, yb = Bt.y0 + Bt.h, dx = Bt.x - A.x, dz = Bt.z - A.z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d, L = d - 8.4;
+      if (L < 2) continue;
+      const o = frame({ x: (A.x + Bt.x) / 2, z: (A.z + Bt.z) / 2, yaw: Math.atan2(ux, uz) }), g = grp(chunk(o.x, o.z), o.x, 0, o.z, o.yaw), n = Math.ceil(L / 0.34), yAt = (u) => ya + (yb - ya) * (u + 0.5) - Math.sin((u + 0.5) * Math.PI) * 0.18;
+      for (let k = 0; k <= n; k++) { const u = k / n - 0.5; tbox(1.3, 0.06, 0.24, 0, yAt(u), u * L, mt('plank', 0xb08a64), g); }
+      for (const e of [-1, 1]) for (let k = 0; k < n; k += 3) { const u0 = k / n - 0.5, u1 = Math.min(0.5, (k + 3) / n - 0.5), r = cyl(0.025, 0.025, (u1 - u0) * L + 0.02, e * 0.72, (yAt(u0) + yAt(u1)) / 2 + 0.95, (u0 + u1) / 2 * L, M.rope, g, 4); r.rotation.x = Math.PI / 2 - Math.atan2(yAt(u1) - yAt(u0), (u1 - u0) * L); }
+      wallBox(o, -0.78, -L / 2, -0.78, L / 2, Math.min(ya, yb) - 0.2, Math.max(ya, yb) + 1.0, 0.12); wallBox(o, 0.78, -L / 2, 0.78, L / 2, Math.min(ya, yb) - 0.2, Math.max(ya, yb) + 1.0, 0.12);
+      const [cx, cz] = [o.x, o.z]; DECKS.push(() => { BRIDGES.push({ x: cx, z: cz, d: { x: ux, z: uz }, L: d - 4.2 * 2 + 1.0, w: 1.3, y: (a2) => ya + (yb - ya) * clamp((a2 + (d - 7.4) / 2) / (d - 7.4), 0, 1), zb: 1 }); });
+    }
+  }
+  // ---- the town wall: a ring of stone, sun-dried brick or sharpened logs, towers along it, two towers and a gate arch where a street goes through ----
+  function walls() {
+    const Wl = X.walls; if (!Wl) return;
+    const kind = Wl.kind, R = Wl.r, pal = kind === 'palisade', Hh = pal ? 3.6 : kind === 'adobe' ? 4.0 : 4.6, th = pal ? 0.55 : 1.2;
+    const wm = pal ? BARK : kind === 'adobe' ? mt('plaster', 0xe8b884) : kind === 'red' ? mt('brick', 0xb8584a) : mt('brick', LAND === 'morenia' ? 0xeceae4 : 0xb8bcc8), cap = pal ? toon(0x8a6448) : wm;
+    const isGate = (a) => Wl.gates.some((g) => Math.abs(angDiff(a, g)) < 6.4 / R), n = Math.ceil(6.2832 * R / 2.4);
+    for (let k = 0; k < n; k++) {
+      const a0 = k / n * 6.2832, a1 = (k + 1) / n * 6.2832, am = (a0 + a1) / 2, x0 = C.x + Math.cos(a0) * R, z0 = C.z + Math.sin(a0) * R, x1 = C.x + Math.cos(a1) * R, z1 = C.z + Math.sin(a1) * R, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+      if (isGate(am) || roadD(xm, zm) < 1.2 || terrainH(xm, zm) < WATER + 0.3) continue;   // a street, a path or water goes through: the wall opens
+      const len = Math.hypot(x1 - x0, z1 - z0) + 0.06, y = Math.min(terrainH(x0, z0), terrainH(x1, z1), terrainH(xm, zm)), yaw = -am - Math.PI / 2, o = frame({ x: xm, z: zm, yaw }), g = grp(chunk(xm, zm), xm, y, zm, yaw);
+      if (pal) { for (let q = 0; q < 6; q++) { const lx = -len / 2 + (q + 0.5) * len / 6, h = Hh + ((k * 7 + q * 3) % 4) * 0.12; cyl(0.2, 0.22, h + 0.8, lx, (h - 0.8) / 2, 0, wm, g, 6); const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.5, 6), cap); c.position.set(lx, h + 0.25, 0); g.add(c); }
+        tbox(len, 0.18, 0.2, 0, 1.0, 0.25, TRIM, g); tbox(len, 0.18, 0.2, 0, Hh - 0.7, 0.25, TRIM, g); }
+      else { tbox(len, Hh + 1.2, th, 0, (Hh - 1.2) / 2, 0, wm, g, 0.6); tbox(len, 0.25, th + 0.3, 0, Hh, 0, cap, g); if (k % 2) tbox(len * 0.55, 0.7, 0.4, 0, Hh + 0.45, -th / 2 - 0.1 + 0.2, cap, g); else tbox(len * 0.55, 0.7, 0.4, 0, Hh + 0.45, -th / 2 + 0.1, cap, g); }   // merlons on the outer edge
+      wallBox(o, -len / 2, 0, len / 2, 0, y - 0.6, y + Hh + 0.6, th, 1.25);
+      clearR.push([Math.min(x0, x1) - 1.5, Math.min(z0, z1) - 1.5, Math.max(x0, x1) + 1.5, Math.max(z0, z1) + 1.5]);
+    }
+    for (const a of Wl.towers) {
+      const x = C.x + Math.cos(a) * R, z = C.z + Math.sin(a) * R; if (terrainH(x, z) < WATER + 0.3) continue;
+      const y = terrainH(x, z) - 0.3, g = grp(chunk(x, z), x, y, z, -a - Math.PI / 2), gate = Wl.gates.some((q) => Math.abs(angDiff(a, q)) < 7 / R);
+      if (pal) {   // a wooden watchtower on four legs
+        for (const p of [-1, 1]) for (const q of [-1, 1]) cyl(0.17, 0.2, 6.2, p * 1.3, 3.1, q * 1.3, BARK, g, 6);
+        tbox(3.4, 0.2, 3.4, 0, 4.6, 0, mt('plank', 0xb08a64), g); for (const s of [-1, 1]) { tbox(3.4, 0.9, 0.1, 0, 5.1, s * 1.65, mt('plank', 0xb08a64), g); tbox(0.1, 0.9, 3.4, s * 1.65, 5.1, 0, mt('plank', 0xb08a64), g); }
+        const rf = new THREE.Mesh(new THREE.ConeGeometry(2.7, 1.6, 4), mt('slateW', pick(S.roof, k2(a)))); rf.rotation.y = Math.PI / 4; rf.position.y = 7.0; rf.castShadow = true; g.add(rf);
+        RUINS.boxes.push(B3(x - 1.6, y, z - 1.6, x + 1.6, y + 3.0, z + 1.6));
+      } else {
+        const ht = Hh + (gate ? 3.6 : 2.6), w = kind === 'adobe' ? 3.4 : 3.8;
+        if (kind === 'adobe') { cyl(w / 2, w / 2 + 0.25, ht + 0.3, 0, ht / 2, 0, wm, g, 10); cyl(w / 2 + 0.25, w / 2 + 0.25, 0.4, 0, ht + 0.2, 0, cap, g, 10); for (let q = 0; q < 8; q++) { const b = q / 8 * 6.283; tbox(0.45, 0.6, 0.45, Math.cos(b) * (w / 2 + 0.05), ht + 0.65, Math.sin(b) * (w / 2 + 0.05), cap, g); } }
+        else { tbox(w, ht + 0.3, w, 0, ht / 2, 0, wm, g, 0.6); tbox(w + 0.4, 0.35, w + 0.4, 0, ht, 0, cap, g); for (const s of [-1, 1]) for (const q of [-1, 0, 1]) { tbox(0.6, 0.65, 0.5, q * 1.3, ht + 0.5, s * (w / 2 + 0.05), cap, g); tbox(0.5, 0.65, 0.6, s * (w / 2 + 0.05), ht + 0.5, q * 1.3, cap, g); } }
+        if (LAND === 'vetria' || gate) { const bn = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.8), toon(pick(S.acc, k2(a)), { side: THREE.DoubleSide })); bn.position.set(0, ht - 2.0, -w / 2 - 0.06); g.add(bn); }
+        RUINS.boxes.push(B3(x - w / 2 - 0.1, y, z - w / 2 - 0.1, x + w / 2 + 0.1, y + ht + 1, z + w / 2 + 0.1));
+      }
+      clearR.push([x - 3, z - 3, x + 3, z + 3]);
+    }
+    if (!pal) for (const a of Wl.gates) {   // the arch between the two gate towers, a banner of the land in the middle, the gate leaves standing open
+      const x = C.x + Math.cos(a) * R, z = C.z + Math.sin(a) * R, y = terrainH(x, z), g = grp(chunk(x, z), x, y, z, -a - Math.PI / 2), span = 12.2;
+      tbox(span, 1.2, th, 0, Hh + 0.9, 0, wm, g, 0.6); tbox(span + 0.3, 0.25, th + 0.3, 0, Hh + 1.55, 0, cap, g);
+      const bn = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), toon(pick(S.acc, 1), { side: THREE.DoubleSide })); bn.position.set(0, Hh - 0.6, -th / 2 - 0.05); g.add(bn);
+      const em = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), toon(0xffe08a, { side: THREE.DoubleSide })); em.position.set(0, Hh - 0.4, -th / 2 - 0.07); g.add(em);
+      for (const s of [-1, 1]) { const d = tbox(2.4, Hh - 0.4, 0.2, s * 4.3, (Hh - 0.4) / 2, -th / 2 - 1.1, mt('plank', 0x7a5a3e), g); d.rotation.y = s * 1.25; }
+    }
+  }
+  const k2 = (a) => Math.round(a * 100);
+  // ---- Скалоград's cliff: the rock face in an arc behind the town, the houses cut into it ----
+  function cliff() {
+    const Cf = X.cliff; if (!Cf) return;
+    const cl = H.filter((o) => o.on === 'cliff'), step = 2.0 / Cf.r, top0 = C.y !== undefined ? C.y : terrainH(C.x, C.z);
+    for (let a = Cf.a0 - 0.06, k = 0; a <= Cf.a1 + 0.06; a += step, k++) {
+      for (const [r0, dr] of [[Cf.r, 4.5], [Cf.r + 4.5, 5], [Cf.r + 9.5, 6]]) {
+        const rm = r0 + dr / 2, x = C.x + Math.cos(a) * rm, z = C.z + Math.sin(a) * rm, gy = Math.min(terrainH(x, z), top0) - 1, top = top0 + Cf.h - (r0 > Cf.r ? 0 : 1.5) + ((k * 7 + r0) % 5) * 0.5;
+        const yaw = -a - Math.PI / 2, o = frame({ x, z, yaw });
+        let cut = null; for (const h of cl) { const [lx, lz] = h.lo(x, z); if (Math.abs(lx) < h.W / 2 + 1.3 && Math.abs(lz) < h.D / 2 + dr / 2 + 0.2) cut = h; }
+        const y0 = cut ? cut.y + cut.Hw + 0.5 : gy, g = grp(chunk(x, z), x, 0, z, yaw), m = (k + r0) % 3 ? ROCK : ROCK2;
+        if (top - y0 > 0.3) { const b = tbox(2.25, top - y0, dr + 0.1, 0, (top + y0) / 2, 0, m, g, 0.4); b.rotation.z = ((k * 13) % 7 - 3) * 0.01; }
+        if (!cut) wallBox(o, -1.1, 0, 1.1, 0, gy, top, dr, 1.2);
+        if (r0 === Cf.r && k % 3 === 0 && !cut) { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + (k % 2) * 0.4, 0), m); s.position.set(0.3, top0 + 0.3, -dr / 2 - 0.6); s.scale.y = 0.7; s.castShadow = true; g.add(s); }   // fallen stones at the foot
+        if (r0 === Cf.r + 9.5 && k % 4 === 1) { const t = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.2, 7), LEAF); t.position.set(0, top + 1.5, 0); t.castShadow = true; g.add(t); }   // a pine up on the top
+      }
+    }
+    clearR.push([C.x + Cf.r * Math.min(Math.cos(Cf.a0), Math.cos(Cf.a1)) - 22, C.z + Cf.r * Math.min(Math.sin(Cf.a0), Math.sin(Cf.a1)) - 22, C.x + Cf.r * Math.max(Math.cos(Cf.a0), Math.cos(Cf.a1)) + 22, C.z + Cf.r * Math.max(Math.sin(Cf.a0), Math.sin(Cf.a1)) + 22]);
+  }
+  // ---- the harbour: a stone quay, a pier on posts with the stilt houses along it, boats, nets drying, benches for the noon meal ----
+  const HB = { seats: [], spots: [] };
+  function hbPrep() {   // the quay's height and frame first: the stilt houses stand at the pier's height
+    const h = X.harbour; if (!h) return;
+    HB.qy = Math.max(terrainH(h.qx, h.qz), WATER + 1.0); HB.py = HB.qy; HB.L = h.sea - h.land + 6; HB.pl = 26;
+    HB.yaw = Math.atan2(h.ux, h.uz); HB.o = frame({ x: h.qx + h.ux * (HB.L / 2 - 3), z: h.qz + h.uz * (HB.L / 2 - 3), yaw: HB.yaw });
+  }
+  function harbour() {
+    const h = X.harbour; if (!h || !HB.o) return;
+    const o = HB.o, yaw = HB.yaw, qy = HB.qy, L = HB.L, pl = HB.pl, py = HB.py, g = grp(chunk(o.x, o.z), o.x, 0, o.z, yaw), stone = mt('brick', LAND === 'morenia' ? 0xe6e2d8 : 0xc8c0b0), wood = mt('plank', 0xa88460);
+    tbox(20, qy + 3, L, 0, (qy - 3) / 2, 0, stone, g, 0.6); tbox(20.4, 0.25, L + 0.4, 0, qy, 0, stone, g);
+    for (const s of [-1, 1]) for (let q = -L / 2 + 2; q < L / 2; q += 4) cyl(0.25, 0.3, 0.7, s * 9.6, qy + 0.35, q, M.iron, g, 8);   // bollards
+    DECKS.push(() => deck(o, 0, 0, 20, L, qy));
+    for (const s of [-1, 1]) wallBox(o, s * 10, -L / 2 + 3, s * 10, L / 2, qy - 4, qy + 0.5, 0.3);
+    // the pier out over the water; the rails open where a stilt house has its door
+    const doors = H.filter((q) => q.on === 'stilt').map((q) => { const [lx, lz] = o.lo(q.dp[0], q.dp[1]); return [Math.sign(lx), lz - L / 2]; });
+    const p = grp(g, 0, 0, L / 2 + pl / 2);
+    for (let q = 0; q < pl / 0.5; q++) tbox(2.8, 0.12, 0.46, 0, py - 0.06, -pl / 2 + 0.25 + q * 0.5, wood, p);
+    for (let q = -pl / 2 + 1; q <= pl / 2; q += 3) for (const s of [-1, 1]) cyl(0.14, 0.16, py + 3, s * 1.3, py - (py + 3) / 2, q, BARK, p, 6);
+    for (const s of [-1, 1]) for (let q = 0; q < pl; q += 1) { if (doors.some(([ds, dz]) => ds === s && Math.abs(dz - (q + 0.5)) < 1.3)) continue;
+      tbox(0.1, 0.1, 1.02, s * 1.35, py + 0.85, -pl / 2 + q + 0.5, TRIM, p); if (q % 2 === 0) tbox(0.1, 0.85, 0.1, s * 1.35, py + 0.42, -pl / 2 + q + 0.5, TRIM, p);
+      wallBox(o, s * 1.45, L / 2 + q, s * 1.45, L / 2 + q + 1, py - 0.5, py + 0.9, 0.16); }
+    lantern(p, 1.3, py + 1.4, pl / 2 - 0.2, 0.9); halo(p, 1.3, py + 1.4, pl / 2 - 0.2, 1.4); cyl(0.06, 0.06, 1.0, 1.3, py + 0.9, pl / 2 - 0.2, M.iron, p, 5);
+    DECKS.push(() => deck(o, 0, L / 2 + pl / 2, 2.8, pl, py));
+    HB.pier = o.w(0, L / 2 + pl - 1.2); HB.pierYaw = yaw;
+    for (const [s, q] of [[1, 20.5], [-1, 22.5], [1, 25.5], [-1, 17]]) {   // boats tied beyond the stilt houses
+      const b = grp(p, s * 3.1, WATER + 0.12, -pl / 2 + q, s * 0.08);
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.6, 4.2, 10, 1, false, 0, Math.PI), mt('plank', pick([0xc85a3a, 0x3a70b8, 0xe0b040, 0xf4f4f4], q | 0))); hull.rotation.x = Math.PI / 2; hull.rotation.z = Math.PI; hull.scale.set(1, 1, 0.55); hull.castShadow = true; b.add(hull);
+      tbox(1.3, 0.08, 3.8, 0, 0.02, 0, wood, b); tbox(1.2, 0.1, 0.3, 0, 0.1, 0.6, wood, b);
+      if (q > 20) { cyl(0.06, 0.07, 3.6, 0, 1.8, -0.3, TRIM, b, 6); const sl = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.2), toon(0xf4ecd8, { side: THREE.DoubleSide })); sl.position.set(0, 2.1, -0.3); sl.rotation.y = Math.PI / 2; b.add(sl); }
+      b.userData.keep = true; anims.push({ k: 'bob', g: b, t: q });
+    }
+    // nets on frames, crates and barrels, benches for the meal, lamps
+    for (const s of [-1, 1]) { const [nx0, nz0] = o.w(s * 6.5, -L / 2 + 5); if (H.some((h) => Math.hypot((h.foot || h.dp)[0] - nx0, (h.foot || h.dp)[1] - nz0) < 3.2)) continue;   // never in front of a house's steps
+      const ng = grp(g, s * 6.5, qy, -L / 2 + 5, 0); for (const e of [-1.4, 1.4]) tbox(0.12, 2.0, 0.12, e, 1.0, 0, TRIM, ng); tbox(3.0, 0.1, 0.1, 0, 1.95, 0, TRIM, ng);
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6, 8, 5), new THREE.MeshToonMaterial({ color: 0x5a7a6a, wireframe: true, gradientMap: grad })); net.position.set(0, 1.1, 0); ng.add(net);
+      const [nx, nz] = o.w(s * 6.5, -L / 2 + 5); addNode({ type: 'deco', x: nx, z: nz, y: qy, r: 0.9, solid: true }); }
+    decoBarrel(g, -8, qy, L / 2 - 2.5, 0.8); decoBarrel(g, -7.2, qy, L / 2 - 1.8, 0.75); decoCrate(g, 7.8, qy, L / 2 - 2.4, 0.8, 0.3); decoCrate(g, 7.0, qy, L / 2 - 1.6, 0.7, 1.0);
+    for (const [x, z, r] of [[-8, L / 2 - 2.5, 0.42], [-7.2, L / 2 - 1.8, 0.38], [7.8, L / 2 - 2.4, 0.45], [7.0, L / 2 - 1.6, 0.4]]) { const [wx, wz] = o.w(x, z); addNode({ type: 'deco', x: wx, z: wz, y: qy, r, solid: true }); }
+    for (const bx of [-3.2, 3.2]) { const bz = Math.min(L / 2 - 3.5, -L / 2 + 8), b = grp(g, bx, qy, bz, 0); buildMesh('bench', b); addNode({ type: 'deco', ...((w) => ({ x: w[0], z: w[1] }))(o.w(bx, bz - 0.1)), y: qy, r: 0.35, solid: true });
+      for (const sx of [-0.45, 0.45]) { const [wx, wz] = o.w(bx + sx, bz), Y = yaw, id = 'z:hb' + HB.seats.length; VSEATS[id] = { x: wx, z: wz, y: qy + 0.57, yaw: Y, fx: wx + Math.sin(Y) * 0.8, fz: wz + Math.cos(Y) * 0.8 }; HB.seats.push(id); } }
+    for (const s of [-1, 1]) { const lp = grp(g, s * 9.2, qy, -L / 2 + 3.2); buildMesh('lamp', lp); halo(g, s * 9.2 + 0.52, qy + 1.78, -L / 2 + 3.2, 1.1); }
+    for (let q = 0; q < 4; q++) HB.spots.push(o.w((q % 2 ? 1 : -1) * (2.5 + q), L / 2 - 1.5));
+    clearO(o, 20, L, 2); clearO(frame({ x: o.w(0, L / 2 + pl / 2)[0], z: o.w(0, L / 2 + pl / 2)[1], yaw }), 3, pl, 1);
+    // a flagstone path from the edge of the town down to the quay
+    const ex = C.x + h.ux * ZN.townR * 0.7, ez = C.z + h.uz * ZN.townR * 0.7, len = Math.hypot(h.qx - ex, h.qz - ez) + 3;
+    if (len > 8) { const n = Math.ceil(len / 1.2), PAVE = mt('brick', 0xe0d6c4, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), mx = (ex + h.qx) / 2 - h.ux * 1.5, mz = (ez + h.qz) / 2 - h.uz * 1.5;
+      const geo = new THREE.PlaneGeometry(2.4, len, 2, n).rotateX(-Math.PI / 2), pa = geo.attributes.position, uv = geo.attributes.uv;
+      for (let q = 0; q < pa.count; q++) { const lx = pa.getX(q), lz = pa.getZ(q), x = mx + lx * Math.cos(yaw) + lz * Math.sin(yaw), z = mz - lx * Math.sin(yaw) + lz * Math.cos(yaw); pa.setXYZ(q, x, Math.max(terrainH(x, z), WATER) + 0.06, z); uv.setXY(q, uv.getX(q) * 2, uv.getY(q) * len / 2); }
+      geo.computeVertexNormals(); const m = new THREE.Mesh(geo, PAVE); m.receiveShadow = true; m.name = 'zb_path'; scene.add(m); }
+    ZL.nob = ZL.nob || []; ZL.nob.push([o.w(0, L / 2)[0], o.w(0, L / 2)[1], Math.max(30, L / 2 + pl + 12)]);   // nothing of hers is built on the quay
+  }
+  // ---- the square: the fire or the land's own centrepiece, benches round it, market stalls, lamps; where people sit, sell and talk ----
+  const PL = { seats: [], spots: [], talk: [] }, STALLS = [];   // STALLS: where the market stalls stand, for the services' market posts
+  function plaza() {
+    const pr = C.r, Y = (x, z) => terrainH(x, z), g = grp(chunk(C.x, C.z)), F = L.props.find((p) => p.type === 'fire');
+    const at = (a, r) => [C.x + Math.cos(a) * r, C.z + Math.sin(a) * r], road = (a, r) => { const [x, z] = at(a, r); return roadD(x, z) < 1.4; };
+    const used = [], freeA = (r, n, off = 0, sp = 0.32) => { const out = []; for (let k = 0; k < 90 && out.length < n; k++) { const a = off + k * 6.2832 / 90 * 7 % 6.2832;   // walk round in big strides, keep off the streets and what stands already
+      if ([-sp, 0, sp].some((q) => road(a + q, r) || road(a + q, pr + 1)) || used.some((u) => Math.abs(angDiff(a, u[0])) * Math.min(r, u[1]) < 2.6 && Math.abs(r - u[1]) < 2.5)) continue; out.push(a); used.push([a, r]); } return out; };
+    const bench = (x, z, yaw, log) => {   // a bench (or a log by a campfire) facing yaw: two seats
+      const b = grp(g, x, Y(x, z), z, yaw);
+      if (log) { const l = cyl(0.27, 0.3, 1.9, 0, 0.27, 0, BARK, b, 8); l.rotation.z = Math.PI / 2; } else buildMesh('bench', b);
+      addNode({ type: 'deco', x: x - Math.sin(yaw) * 0.1, z: z - Math.cos(yaw) * 0.1, y: Y(x, z), r: 0.35, solid: true });
+      for (const s of [-0.45, 0.45]) { const sx = x + Math.cos(yaw) * s, sz = z - Math.sin(yaw) * s, id = 'z:pl' + PL.seats.length; VSEATS[id] = { x: sx, z: sz, y: Y(x, z) + (log ? 0.52 : 0.57), yaw, fx: sx + Math.sin(yaw) * 0.8, fz: sz + Math.cos(yaw) * 0.8 }; PL.seats.push(id); }
+    };
+    const fx = F ? F.i * CELL : C.x, fz = F ? F.j * CELL : C.z;
+    if (F) {   // the campfire: logs to sit on all round it, a few stones
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4, x = fx + Math.cos(a) * 2.8, z = fz + Math.sin(a) * 2.8; bench(x, z, Math.atan2(fx - x, fz - z), true); }
+      used.push([0, 0]);
+    } else centrepiece(g, C.x, Y(C.x, C.z), C.z);
+    if (!F || KIND === 'capital' || KIND === 'town') {   // benches round the square, facing its middle
+      const rb = clamp(pr * 0.58, 4.2, 7.5), n = KIND === 'capital' ? 8 : KIND === 'town' ? 6 : F ? 0 : 4;
+      for (const a of freeA(rb, n, 0.4)) { const [x, z] = at(a, rb); bench(x, z, Math.atan2(C.x - x, C.z - z), false); }
+    }
+    if (X.bazaar) {   // Пламенград's bazaar: a ring of bright stalls, the sellers behind them
+      for (const a of freeA(X.bazaar.r, X.bazaar.n, 0.2, 0.22)) { const [x, z] = at(a, X.bazaar.r); stall(g, x, Y(x, z), z, Math.atan2(C.x - x, C.z - z), used.length); }
+    } else if (KIND === 'capital' || KIND === 'town') {
+      for (const a of freeA(pr - 2.6, KIND === 'capital' ? 4 : 2, 1.1, 0.25)) { const [x, z] = at(a, pr - 2.6); stall(g, x, Y(x, z), z, Math.atan2(C.x - x, C.z - z), used.length); }
+    }
+    for (const a of freeA(pr - 0.7, KIND === 'wild' ? 2 : KIND === 'capital' ? 8 : 5, 0.75, 0.2)) {   // lamps at the edge of the square
+      const [x, z] = at(a, pr - 0.7), yaw = Math.atan2(C.x - x, C.z - z) - Math.PI / 2, lp = grp(g, x, Y(x, z), z, yaw); buildMesh('lamp', lp);
+      halo(g, x + Math.cos(yaw) * 0.52, Y(x, z) + 1.78, z - Math.sin(yaw) * 0.52, 1.1); addNode({ type: 'deco', x, z, y: Y(x, z), r: 0.3, solid: true });
+    }
+    for (const a of freeA(Math.max(3.6, pr * 0.72), 6, 2.0, 0.15)) { const [x, z] = at(a, Math.max(3.6, pr * 0.72)); PL.talk.push({ x, z, a }); }   // where two friends stand in the evening
+    for (const a of freeA(pr - 1.6, 6, 0.3, 0.15)) { const [x, z] = at(a, pr - 1.6); PL.spots.push({ x, z, yaw: Math.atan2(C.x - x, C.z - z) }); }
+  }
+  function centrepiece(g0, x, y, z) {   // the middle of the square, each land its own
+    const g = grp(g0, x, y, z);
+    if (LAND === 'vetria') {   // a stone pillar with a wind wheel and chimes
+      cyl(1.5, 1.7, 0.5, 0, 0.25, 0, STONE, g, 12); cyl(0.45, 0.55, 4.6, 0, 2.6, 0, STONE, g, 10); cyl(0.7, 0.6, 0.3, 0, 4.9, 0, TRIM, g, 10);
+      const wh = grp(g, 0, 5.4, 0.55); wh.userData.keep = true; for (let k = 0; k < 6; k++) { const b = grp(wh); b.rotation.z = k / 6 * 6.283; tbox(0.06, 1.1, 0.04, 0, 0.55, 0, TRIM, b); tbox(0.35, 0.8, 0.03, 0.18, 0.6, 0.02, toon(k % 2 ? 0xffffff : 0x7ec8f0, { side: THREE.DoubleSide }), b); }
+      anims.push({ k: 'wheel', g: wh }); for (let k = 0; k < 5; k++) cyl(0.03, 0.03, 0.4 + k * 0.08, Math.cos(k * 1.26) * 0.55, 4.55 - k * 0.04, Math.sin(k * 1.26) * 0.55, toon(0xdbe6f2), g, 5);
+      addNode({ type: 'deco', x, z, y, r: 1.6, solid: true }); return;
+    }
+    if (LAND === 'zharania') {   // a stepped dais with a great fire bowl that burns day and night
+      cyl(2.4, 2.6, 0.35, 0, 0.17, 0, STONE, g, 12); cyl(1.7, 1.9, 0.35, 0, 0.52, 0, STONE, g, 12); brazier(grp(g, 0, 0.7, 0), 0, 0, 1.8);
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; const p = cyl(0.12, 0.12, 0.5, Math.cos(a) * 2.2, 0.55, Math.sin(a) * 2.2, toon(pick(S.acc, k)), g, 8); }
+      addNode({ type: 'deco', x, z, y, r: 2.4, solid: true }); return;
+    }
+    // Морения (and a square of any other land): a fountain, a fish spouting into the basin
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, 0.7, 20, 1, true), mt('brick', 0xeceae4, { side: THREE.DoubleSide })); ring.position.y = 0.35; ring.castShadow = true; g.add(ring);
+    tbox(0.1, 0.1, 0.1, 0, -5, 0, STONE, g); cyl(2.55, 2.55, 0.12, 0, 0.72, 0, STONE, g, 20);
+    const wat = new THREE.Mesh(new THREE.CircleGeometry(2.35, 20), toon(0x4aa8d8)); wat.rotation.x = -Math.PI / 2; wat.position.y = 0.55; g.add(wat);
+    cyl(0.35, 0.45, 1.6, 0, 1.0, 0, STONE, g, 10); cyl(1.0, 0.5, 0.3, 0, 1.85, 0, STONE, g, 12);
+    const fish = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), toon(0x5aa0d8)); fish.scale.set(0.6, 1.4, 0.6); fish.position.y = 2.4; fish.rotation.z = 0.3; g.add(fish);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.35, 6), toon(0x5aa0d8)); tail.position.set(-0.18, 2.95, 0); tail.rotation.z = 2.6; g.add(tail);
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 1.3, 6), new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.6, depthWrite: false })); jet.position.set(0.35, 2.2, 0); jet.rotation.z = -0.9; g.add(jet);
+    addNode({ type: 'deco', x, z, y, r: 2.5, solid: true });
+  }
+  function stall(g0, x, y, z, yaw, k) {   // a market stall: posts, a counter, a cloth roof in the land's colours, goods; the seller stands behind it
+    const g = grp(g0, x, y, z, yaw), cl = toon(pick(S.acc, k), { side: THREE.DoubleSide });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) tbox(0.12, 2.3 + (b < 0 ? 0.3 : 0), 0.12, a * 1.0, 1.15 + (b < 0 ? 0.15 : 0), b * 0.65, TRIM, g);
+    tbox(2.1, 0.9, 0.7, 0, 0.45, 0.2, mt('plank', 0xc8a070), g); tbox(2.2, 0.08, 0.8, 0, 0.92, 0.2, TRIM, g);
+    const rf = tbox(2.5, 0.05, 1.8, 0, 2.5, 0, cl, g, 0.5); rf.rotation.x = 0.22; for (let q = 0; q < 5; q++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 3), cl); f.position.set(-1.0 + q * 0.5, 2.22, 0.95); f.rotation.x = Math.PI; g.add(f); }
+    const goods = [[0xff8a3c, 0xe94b4b, 0x9fd55a], [0xffe07a, 0xd8a050, 0xc07a3a], [0x9a5ad8, 0x5aa0d8, 0xe85a8a]][k % 3];
+    for (let q = 0; q < 6; q++) { const it = new THREE.Mesh(q % 2 ? new THREE.SphereGeometry(0.12, 8, 6) : new THREE.CylinderGeometry(0.1, 0.12, 0.22, 8), toon(goods[q % 3])); it.position.set(-0.75 + q * 0.3, 1.06, 0.2 + (q % 2) * 0.15); g.add(it); }
+    decoCrate(g, 1.45, 0, -0.5, 0.55, 0.4); STALLS.push([x, z]);
+    const [sx, sz] = [x - Math.sin(yaw) * 0.6, z - Math.cos(yaw) * 0.6]; addNode({ type: 'deco', x: x + Math.sin(yaw) * 0.25, z: z + Math.cos(yaw) * 0.25, y, r: 0.85, solid: true });
+    PL.spots.unshift({ x: x - Math.sin(yaw) * 1.15, z: z - Math.cos(yaw) * 1.15, yaw, stall: true });
+  }
+  function camp() {   // the wild lands' camps: what the people there live with
+    const c = X.camp; if (!c || KIND !== 'wild') return;
+    const F = L.props.find((p) => p.type === 'fire'), fx = F ? F.i * CELL : C.x, fz = F ? F.j * CELL : C.z;
+    let a = 0.6; for (let k = 0; k < 24; k++) { const x = fx + Math.cos(a) * 5.5, z = fz + Math.sin(a) * 5.5; if (roadD(x, z) > 1.5 && !H.some((o) => Math.hypot(o.x - x, o.z - z) < o.R + 2.5)) break; a += 0.27; }
+    const x = fx + Math.cos(a) * 5.5, z = fz + Math.sin(a) * 5.5, y = terrainH(x, z), g = grp(chunk(x, z), x, y, z, -a);
+    if (c === 'snow') {   // a sled, snow banks, skis in a rack
+      for (const s of [-0.4, 0.4]) { const r = tbox(0.08, 0.08, 2.2, s, 0.1, 0, M.iron, g); } tbox(1.0, 0.08, 1.6, 0, 0.35, 0.1, mt('plank', 0xb08a64), g); for (const s of [-0.4, 0.4]) tbox(0.08, 0.3, 0.08, s, 0.2, 0.6, TRIM, g);
+      for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.9 + k * 0.3, 9, 6), toon(0xf4f8ff)); m.scale.y = 0.4; m.position.set(-1.8 + k * 1.2, 0, -1.6); g.add(m); }
+      tbox(1.6, 0.1, 0.1, 2.0, 1.2, 0, TRIM, g); for (let k = 0; k < 4; k++) { const s = tbox(0.1, 1.9, 0.04, 1.4 + k * 0.4, 0.95, 0.05, toon(k % 2 ? 0xc8402e : 0x3a70b8), g); s.rotation.z = 0.05; }
+    } else if (c === 'well') { decoWell(g, 0, 0, 0); }
+    else if (c === 'shore') {   // a boat turned over on the sand, nets on a frame
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.6, 4.2, 10, 1, false, 0, Math.PI), mt('plank', 0x3a70b8)); hull.rotation.x = Math.PI / 2; hull.scale.set(1, 1, 0.55); hull.position.y = 0.05; hull.castShadow = true; g.add(hull);
+      for (const e of [-1.3, 1.3]) tbox(0.12, 1.9, 0.12, e, 0.95, 2.4, TRIM, g); tbox(2.8, 0.1, 0.1, 0, 1.85, 2.4, TRIM, g);
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5, 8, 5), new THREE.MeshToonMaterial({ color: 0x5a7a6a, wireframe: true, gradientMap: grad })); net.position.set(0, 1.05, 2.4); g.add(net);
+    } else {   // the forest: a woodpile, a chopping block with the axe in it
+      for (let k = 0; k < 9; k++) { const l = cyl(0.16, 0.16, 1.4, 0, 0.17 + Math.floor(k / 4) * 0.3, -0.7 + (k % 4) * 0.34 + (Math.floor(k / 4) % 2) * 0.17, BARK, g, 7); l.rotation.z = Math.PI / 2; }
+      cyl(0.36, 0.4, 0.55, 1.6, 0.27, 0.8, BARK, g, 9); const ax = tbox(0.06, 0.7, 0.06, 1.6, 0.85, 0.8, TRIM, g); ax.rotation.z = 0.5; tbox(0.24, 0.16, 0.05, 1.42, 0.62, 0.8, M.iron, g);
+    }
+    addNode({ type: 'deco', x, z, y, r: 1.3, solid: true }); clearR.push([x - 3, z - 3, x + 3, z + 3]);
+  }
+  // ---- the people: a bed, a seat for the meals, a place to work, a friend to talk to in the evening; their day is the valley's LIFE ----
+  const SLEEPY = 'Ммм… утре, мила. Сега е време за сън.';
+  const ANIM = (w) => /smelt|weapons|metal|smith/.test(w) ? ['Melee_Hook', 0.75] : /weave|cloth|spin|sew|nets|tailor/.test(w) ? ['Farm_Harvest', 0.6] : /wood|plank|boat|bows|leather/.test(w) ? ['TreeChopping_Loop', 0.8] : /stone/.test(w) ? ['Melee_Hook', 0.6]
+    : /cook|bake|potion|herb|heal|pottery|candle|spice|bee|salt|inn|food/.test(w) ? ['Interact', 0.8] : /guard|soldier|gate/.test(w) ? ['Idle_FoldArms_Loop', 1] : ['Idle_Loop', 0.7];
+  const DESK = /elder|keeper|bank|trade|quarter|teacher|chief|portal|scout/;
+  const room = { room: null };
+  function free(x, z) { return !ruinBoxes(x, z, 0.4).some((b) => b.max.y > terrainH(x, z) + 0.4) && !near(x, z, 0.6, (n) => n.solid).length; }
+  function gateSpots() {
+    const out = [], R = X.walls ? X.walls.r - 3.4 : ZN.townR * 0.7, angs = X.walls ? X.walls.gates : L.gates.map((gt) => Math.atan2(gt.at[1] - C.z, gt.at[0] - C.x));
+    for (const a0 of angs) { let best = a0, bd = 99; for (let q = -0.35; q <= 0.35; q += 0.01) { const d = roadD(C.x + Math.cos(a0 + q) * R, C.z + Math.sin(a0 + q) * R); if (d < bd) { bd = d; best = a0 + q; } }
+      const ca = Math.cos(best), sa = Math.sin(best);
+      for (const s of [-1, 1]) for (const off of [4.2, 5.4, 3.4, 6.6]) { const x = C.x + ca * R - sa * s * off, z = C.z + sa * R + ca * s * off; if (free(x, z)) { out.push({ x, z, yaw: Math.atan2(ca, sa) }); break; } } }
+    return out.length ? out : PL.spots;
+  }
+  function meadowSpot() {
+    let best = null;
+    for (let a = 0; a < 6.283; a += 0.13) { const r = X.walls ? X.walls.r - 9 : ZN.townR * 0.86, x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      if (terrainH(x, z) < WATER + 0.5 || roadD(x, z) < 3 || !free(x, z)) continue;
+      let m = 1e9; for (const o of H) m = Math.min(m, Math.hypot(o.x - x, o.z - z) - o.R); if (!best || m > best.m) best = { x, z, yaw: Math.atan2(Math.cos(a), Math.sin(a)), m }; }
+    return best || PL.spots[0];
+  }
+  function people(V) {
+    if (!V.length) return;
+    const by = new Map(H.map((o) => [o.id, o])), inn = H.find((o) => o.role === 'inn' && o.seats.length), T = L.talk || {};
+    const seats = { inn: inn ? inn.seats.slice() : [], plaza: PL.seats.slice(), harbour: HB.seats.slice() }, take = (w) => (seats[w] && seats[w].length ? seats[w].shift() : null);
+    const bunks = H.filter((o) => o.role === 'barracks').flatMap((o) => o.beds.filter((b) => !b.who));
+    const gates = gateSpots(), mead = meadowSpot(), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    let gi = 0, pi = 0;
+    const stay = new Set(V.filter((v) => by.get(v.n.home)?.stay).map((v) => v.n.id)), pairs = (L.pairs || []).filter(([a, b]) => !stay.has(a) && !stay.has(b)), mate = {};
+    pairs.forEach(([a, b], i) => { const s = PL.talk[i % Math.max(1, PL.talk.length)]; if (!s) return; const ta = s.a + Math.PI / 2, tx = Math.cos(ta) * 0.6, tz = Math.sin(ta) * 0.6;
+      mate[a] = { m: b, lead: true, x: s.x - tx, z: s.z - tz }; mate[b] = { m: a, x: s.x + tx, z: s.z + tz }; });
+    for (const v of V) {
+      const n = v.n, k = 'z:' + n.id, home = by.get(n.home), own = H.find((o) => o.who === n.id) || home;
+      v.k = k; v.cur = 'Idle_Loop'; v.lines = n.lines && n.lines.length ? n.lines : [n.say]; v.li = 0; v.meal = T.meal; v.fire = T.fire;
+      for (const q of near(v.x, v.z, 0.5, (q) => q.type === 'deco' && q.solid && q.x === v.x && q.z === v.z)) { q.solid = false; q.removed = true; unindex(q); }   // the spawn's still circle: a walker would push against her own
+      // her bed (a bunk in the barracks for a soldier)
+      let bed = home ? (home.role === 'barracks' ? bunks.shift() : home.beds.find((b) => b.who === n.id) || home.beds.find((b) => !b.used)) : null;
+      if (!bed && inn) bed = inn.beds.find((b) => !b.used);
+      if (bed) bed.used = true;
+      const door = own ? { x: own.dp[0] + Math.sin(own.yaw) * 0.9, z: own.dp[1] + Math.cos(own.yaw) * 0.9, yaw: own.yaw } : PL.spots[pi++ % PL.spots.length];
+      VHOME[k] = bed ? { bed: bed.bed, side: bed.side, quilt: bed.quilt, top: 0.58 } : { bed: [door.x, door.z, door.yaw], side: [door.x, door.z], quilt: 0xa8452e, top: 0.05 };
+      // where she works
+      const wl = by.get(n.work); let W;
+      if (stay.has(n.id) && own?.work) W = own.work;
+      else if (n.work === 'gate') W = gates[gi++ % gates.length];
+      else if (n.work === 'meadow') W = mead;
+      else if (n.work === 'pier' && HB.pier) W = { x: HB.pier[0], z: HB.pier[1], yaw: HB.pierYaw };
+      else if (wl && wl.work) W = wl.work;
+      else if (wl) W = { x: wl.dp[0] + Math.sin(wl.yaw) * 0.9, z: wl.dp[1] + Math.cos(wl.yaw) * 0.9, yaw: wl.yaw };
+      else W = PL.spots[pi++ % PL.spots.length] || door;
+      v.sh = { at: [W.x, W.z], who: n.name }; v.wy = W.yaw ?? 0;
+      const what = (wl && (wl.craft || wl.job)) || n.job || n.role; v.anim = n.work === 'gate' ? ['Idle_FoldArms_Loop', 1] : n.work === 'meadow' || n.work === 'pier' ? ['Idle_Loop', 0.7] : ANIM(what);
+      v.alt = DESK.test(n.role) && v.anim[0] === 'Idle_Loop';
+      if (/smelt|weapons|metal|smith/.test(what) && wl && wl.work) v.spark = [W.x + Math.sin(W.yaw) * 0.9, W.z + Math.cos(W.yaw) * 0.9];
+      // the meal: a stool at the inn, a bench on the square or on the quay; the innkeeper keeps serving
+      const sid = stay.has(n.id) || n.role === 'inn' ? null : take(n.eat) || take(n.eat === 'harbour' ? 'harbour' : 'plaza') || (n.eat === 'harbour' ? null : take('inn'));
+      if (sid) LIFE.SEAT[k] = sid; else delete LIFE.SEAT[k];
+      // the evening: with a friend on the square, or by her own door
+      const mt2 = mate[n.id];
+      if (mt2) { LIFE.TALK[k] = [mt2.x, mt2.z]; LIFE.PAIR[k] = 'z:' + mt2.m; v.lead = !!mt2.lead; if (mt2.lead && T.chat) LIFE.CHAT[k + '|z:' + mt2.m] = T.chat; v.tf = Math.atan2(C.x - mt2.x, C.z - mt2.z); }
+      else { const s = stay.has(n.id) ? W : door; LIFE.TALK[k] = [s.x, s.z]; delete LIFE.PAIR[k]; v.lead = false; v.tf = s.yaw ?? 0; }
+      if (v.lead && !T.chat) v.lead = false;
+      // the far ones set off earlier: the walk to the meal is part of the day
+      const meal = sid ? { x: VSEATS[sid].fx, z: VSEATS[sid].fz } : W;
+      v.hOff = clamp((n.hOff || 0) * 0.5 + dist(W, meal) / 1.5 / 20 * 0.9, -0.5, 1.6);
+      v.A = { o: v, who: k, nm: n.name, get x() { return v.x; }, get z() { return v.z; },
+        move(x, z) { v.x = x; v.z = z; v.g.position.set(x, groundAt(x, z, v.g.position.y + 0.6), z); },
+        face(a, dt, kk = 6) { v.yaw += angDiff(a, v.yaw) * Math.min(1, kk * dt); v.g.rotation.y = v.yaw; },
+        play(name, ts = 1) { if (v.cur !== name && v.acts[name]) { const A = v.acts[name], B = v.acts[v.cur]; A.reset().play(); if (B) A.crossFadeFrom(B, 0.25, false); v.cur = name; } if (v.acts[name]) v.acts[name].timeScale = ts; },
+        say(t) { say(t, n.name, v.pos); } };
+      const g0 = LIFE.goalOf(k, (LIFE.hour() + v.hOff + 24) % 24), s0 = spotFor(v, g0); v.A.move(s0.x, s0.z); v.g.position.y = groundAt(s0.x, s0.z, 99 + 0 * v.g.position.y);
+      if (home && Math.hypot(s0.x - home.x, s0.z - home.z) < home.R) v.g.position.y = groundAt(s0.x, s0.z, home.y + 0.3); else v.g.position.y = groundAt(s0.x, s0.z, terrainH(s0.x, s0.z) + 0.3);
+      v.yaw = v.wy; v.g.rotation.y = v.yaw; v.pos.set(v.x, v.g.position.y + 1.7, v.z);
+    }
+  }
+  function spotFor(v, g) {   // the same places LIFE walks them to
+    const k = v.k;
+    if (g === 'bed') { const s = VHOME[k].side; return { x: s[0], z: s[1] }; }
+    if ((g === 'lunch' || g === 'fire') && VSEATS[LIFE.SEAT[k]]) { const s = VSEATS[LIFE.SEAT[k]]; return { x: s.fx, z: s.fz }; }
+    if (g === 'talk') return { x: LIFE.TALK[k][0], z: LIFE.TALK[k][1] };
+    return { x: v.sh.at[0], z: v.sh.at[1] };
+  }
+  const FAR = TOUCH ? 56 : 70, SEG = new V3();
+  function live(v, dt, d) {   // true: this zone person was looked after (ZT.update skips its own standing still)
+    if (!v.k || !v.A) return false;
+    const g = v.g, n = v.n;
+    if (v.talkT > 0) v.tk = true; else if (v.tk) { v.tk = false; v.li = (v.li + 1) % v.lines.length; }   // the next time she comes, another line
+    n.say = v.mode === 'bed' && !/elder|teacher/.test(n.role) ? SLEEPY : v.lines[v.li];
+    if (d > FAR) {   // far off: no animation, no path; they are simply where their day puts them
+      g.visible = false; v.sign.visible = false; if (v.bub) v.bub.visible = false;
+      const goal = LIFE.goalOf(v.k, (LIFE.hour() + v.hOff + 24) % 24);
+      if (goal !== v.goal) { if (v.mode) LIFE.rise(v); v.goal = goal; const s = spotFor(v, goal); v.x = s.x; v.z = s.z; g.position.set(s.x, groundAt(s.x, s.z, 99), s.z); v.nav = null; v.prog = null; v.atTalk = false; }
+      v.pos.set(v.x, g.position.y + 1.7, v.z); return true;
+    }
+    g.visible = true;
+    v.mixer.update(dt);
+    if (!LIFE.step(v, dt, d)) work(v, dt, d);
+    if (CAM.mode !== 'first') {   // step out of the shot, as the valley's villagers do (the lens of the last frame)
+      const a = camera.position; SEG.set(v.x, g.position.y + 1, v.z); const abx = P.pos.x - a.x, aby = P.pos.y + 1.3 - a.y, abz = P.pos.z - a.z, L2 = abx * abx + aby * aby + abz * abz;
+      const t = L2 ? clamp(((SEG.x - a.x) * abx + (SEG.y - a.y) * aby + (SEG.z - a.z) * abz) / L2, 0, 1) : 0, dd = Math.hypot(a.x + abx * t - SEG.x, a.y + aby * t - SEG.y, a.z + abz * t - SEG.z);
+      if ((t < 0.85 && dd < 1.35) || SEG.distanceTo(a) < 1.8) g.visible = false;
+    }
+    if ((v.hT = (v.hT || 0) - dt) <= 0) { v.hT = 0.4 + Math.random() * 0.2; v.hin = houseAt(v.x, v.z, g.position.y); }   // which house's walls are round her
+    if (g.visible && v.hin !== room.in && d > (v.hin ? 7 : room.in ? 12 : 1e9)) g.visible = false;   // walls between: someone in a house she is not in, or out in the town while she is indoors
+    if (!v.inks) { v.inks = []; g.traverse((q) => { if (q.userData.ink) v.inks.push(q.userData.ink); }); }
+    const ink = g.visible && d < (TOUCH ? 13 : 20); for (const q of v.inks) q.visible = ink;   // the ink line only near: far off it is a pixel, and costs a whole body
+    if (g.userData.ink) g.userData.ink.visible = g.visible;
+    v.sign.position.set(v.x, g.position.y + (v.mode === 'sit' ? 2.0 : 2.45), v.z); v.sign.visible = !v.mode && d > 3.4 && d < 18;
+    v.pos.set(v.x, g.position.y + 1.7, v.z);
+    return true;
+  }
+  function work(v, dt, d) {   // at her place: the work of her trade; she turns to the girl when the girl comes close
+    const A = v.A, close = d < 3.2;
+    A.face(close ? Math.atan2(P.pos.x - v.x, P.pos.z - v.z) : v.wy, dt, 4);
+    let [nm, ts] = close ? ['Idle_FoldArms_Loop', 1] : v.goal === 'lunch' ? ['Consume', 0.6] : v.anim;
+    if (!close && v.alt) { v.altT = (v.altT || 0) - dt; if (v.altT <= 0) { v.altT = 5 + Math.random() * 6; v.altI = !v.altI; } if (v.altI) nm = 'Interact'; }
+    A.play(nm, ts);
+    if (v.spark && !close && nm === v.anim[0] && d < 18 && Math.random() < dt * 1.3) burst(new V3(v.spark[0], v.g.position.y + 0.95, v.spark[1]), [0xffc04a, 0xff7a2a, 0xffffff], 5, { up: 2.2, life: 0.45, add: true, size: 0.35 });
+  }
+  // ---- every frame: which room she is in, the rooms near her furnished, the doors, the roofs that would hide her, what moves ----
+  let DOORS = null, tk = 0; const DM = new THREE.Matrix4(), DQ = new THREE.Quaternion(), DE = new THREE.Euler(), DS = new V3(1, 1, 1), DP = new V3();
+  function setDoor(o) { const [x, z] = o.w(o.door.lx, o.door.lz); DE.set(0, o.yaw + o.door.a, 0); DQ.setFromEuler(DE); DP.set(x, o.y + 0.03, z); DM.compose(DP, DQ, DS); DOORS.setMatrixAt(o.di, DM); }
+  function doors() {
+    const list = H.filter((o) => o.door); if (!list.length) return;
+    const geo = new THREE.BoxGeometry(DW - 0.08, DH - 0.06, 0.09).translate((DW - 0.08) / 2, (DH - 0.06) / 2, 0);
+    DOORS = new THREE.InstancedMesh(geo, clouds(tm(TX.plank, 0xffffff)), list.length); DOORS.castShadow = true; DOORS.receiveShadow = true; DOORS.frustumCulled = false; DOORS.name = 'zb_doors';
+    const c = new THREE.Color(); list.forEach((o, i) => { o.di = i; setDoor(o); DOORS.setColorAt(i, c.setHex(LAND === 'vetria' ? pick([0x6a4a3a, 0x5a6c8a], o.seed) : LAND === 'gorania' ? pick([0x8a5a36, 0x7a4e2e], o.seed) : pick(S.acc, o.seed))); });
+    scene.add(DOORS);
+  }
+  function furnishNow(o) { const g = grp(scene, o.x, o.y, o.z, o.yaw); g.name = 'zb_room'; furnish(o, g); bakeGroup(g); o.in = g; }
+  function unfurnish(o) { scene.remove(o.in); o.in.traverse((q) => { if (q.isMesh) q.geometry.dispose(); }); o.in = null; }
+  function roofHides(o, a, hx, hy, hz) {   // does the line from the lens to her head pass through this house's roof (or its upper storeys)?
+    const [ax, az] = o.lo(a.x, a.z), [bx, bz] = o.lo(hx, hz), ay = a.y - o.y, by = hy - o.y, m = 0.9;
+    let t0 = 0, t1 = 1;
+    for (const [p, q, lo, hi] of [[ax, bx, -o.W / 2 - m, o.W / 2 + m], [ay, by, (o.h1 || H1) - 0.3, o.Hw + 7], [az, bz, -o.D / 2 - m, o.D / 2 + m]]) {
+      const d = q - p; if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return false; continue; }
+      let u = (lo - p) / d, w = (hi - p) / d; if (u > w) [u, w] = [w, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) return false;
+    }
+    return true;
+  }
+  function houseAt(x, z, y) { for (const o of H) { if (!o.room || o.tent || o.open || Math.abs(x - o.x) > o.R || Math.abs(z - o.z) > o.R) continue; const [lx, lz] = o.lo(x, z); if (Math.abs(lx) < o.W / 2 && Math.abs(lz) < o.D / 2 && y > o.y - 0.7 && y < o.y + 2.6) return o; } return null; }
+  function tick(dt) {
+    const px = P.pos.x, pz = P.pos.z, py = P.pos.y; let inside = null;
+    for (const o of H) { if (!o.room || o.tent || Math.abs(px - o.x) > o.R + 1 || Math.abs(pz - o.z) > o.R + 1) continue; const [lx, lz] = o.lo(px, pz); if (Math.abs(lx) < o.W / 2 - 0.1 && Math.abs(lz) < o.D / 2 - 0.1 && py > o.y - 0.7 && py < o.y + 2.6) inside = o; }
+    room.room = inside ? inside.room : null; room.in = inside;
+    if ((tk -= dt) <= 0) {   // the rooms: furnished when she comes near, given back when she is far
+      tk = 0.25; let best = null, bd = 1e9;
+      for (const o of H) { const dd = Math.hypot(px - o.x, pz - o.z) - o.R; if (o.in && dd > 26) { unfurnish(o); continue; } if (!o.in && !o.open && dd < 15 && dd < bd) { bd = dd; best = o; } }
+      if (best) furnishNow(best);
+    }
+    if (DOORS) { let dirty = false;   // a door swings in for her, and for whoever comes home
+      for (const o of H) { if (o.di === undefined) continue; const dp = o.dp; let open = Math.abs(px - dp[0]) < 2.8 && Math.abs(pz - dp[1]) < 2.8 && Math.hypot(px - dp[0], pz - dp[1]) < 2.8;
+        if (!open) for (const v of ZT.V) if (v.g.visible !== false && Math.abs(v.x - dp[0]) < 1.7 && Math.abs(v.z - dp[1]) < 1.7) { open = true; break; }
+        const a = o.door.a + ((open ? 1.55 : 0) - o.door.a) * Math.min(1, 5 * dt); if (Math.abs(a - o.door.a) > 1e-3) { o.door.a = a; setDoor(o); dirty = true; } }
+      if (dirty) DOORS.instanceMatrix.needsUpdate = true; }
+    const cam = camera.position, hy = py + 1.3;
+    for (const o of H) { if (!o.rg) continue;   // a roof between the lens and her lifts away (a little hysteresis, so it does not flicker)
+      const hide = o !== inside && CAM.mode !== 'first' && Math.abs(o.x - px) < o.R + 16 && Math.abs(o.z - pz) < o.R + 16 && roofHides(o, cam, px, hy, pz);
+      o.cut = hide ? 0.3 : Math.max(0, o.cut - dt); const vis = o.cut <= 0; if (o.rg.visible !== vis) o.rg.visible = vis; }
+    for (const a of anims) {
+      if (a.k === 'wheel') a.g.rotation.z += dt * 0.9;
+      else if (a.k === 'vane') a.g.rotation.y = Math.sin(clock * 0.21 + a.g.id) * 0.9;
+      else if (a.k === 'beam') { a.g.rotation.y += dt * 0.8; a.m.visible = W.night > 0.2; }
+      else if (a.k === 'flame') { const s = 0.85 + 0.15 * Math.sin(clock * 9 + a.t) * Math.sin(clock * 5.3 + a.t * 2); a.g.scale.set(1, s, 1); }
+      else if (a.k === 'bob') { a.g.position.y = WATER + 0.12 + Math.sin(clock * 1.1 + a.t) * 0.06; a.g.rotation.z = Math.sin(clock * 0.9 + a.t) * 0.035; }
+    }
+  }
+  // ---- building it all, in the order the floors must be known (a house's own floor before the terrace or deck it stands on) ----
+  function build(_, BOARDS0) {
+    hbPrep(); for (const t of X.trees || []) t.y0 = terrainH(t.x, t.z) - 0.1;
+    terraces();
+    for (const l of L.lots) { const o = place(l); if (o) H.push(o); }
+    trees(); walls(); cliff(); harbour(); plaza(); camp();
+    for (const f of DECKS) f(); for (const f of STAIRS) f();
+    for (const o of H) furnish(o, null);   // the first pass: what they bump into, the beds, the seats, where each works
+    for (const g of CH.values()) bakeGroup(g);
+    for (const o of H) if (o.rg) bakeGroup(o.rg);
+    doors();
+    TOWN.clear(clearR);
+    BOARDS0.push(...BOARDS);
+    ZL.nob = ZL.nob || []; for (const o of H) if (Math.hypot(o.x - C.x, o.z - C.z) + o.R > ZN.townR * 0.8) ZL.nob.push([o.x, o.z, o.R + 3]);   // houses past the old circle: still no building there
+  }
+  Object.defineProperty(SITE, 'room', { get() { return this._r || room.room; }, set(v) { this._r = v; }, configurable: true });   // indoors in a zone house: the camera's short arm and ceiling, the room's warm light
+  function after() {   // after the v25 build has laid L.props out: the market stalls as v25 stall props, so the services (SV) put their market posts on them
+    for (const [x, z] of STALLS) L.props.push({ type: 'stall', i: x / CELL, j: z / CELL, r: 0, for: 'market', zb: true });
+    // the masters' workshops (the v25 yard stations, now inside): where the forge, the anvil, the loom, the bench, the saw, the pot stand in the room, so the services' workshops are there
+    const STN = { weave: ['loom'], cloth: ['loom'], bows: ['wb'], leather: ['wb'], smelt: ['furnace', 'anvil'], weapons: ['anvil', 'furnace'], metal: ['furnace', 'anvil'], cook: ['pot'], potions: ['pot'], wood: ['saw'], plank: ['saw', 'wb'] };
+    for (const o of H) { const n = o.who && L.npcs.find((q) => q.id === o.who); if (!n || !/^(craft|craft2|guild)$/.test(n.role) || !/^(craft|inn)$/.test(o.furn) || o.tree || o.tent) continue;
+      const iw = o.W / 2 - (o.tW || T) - 0.08, id = o.D / 2 - (o.tW || T) - 0.08, bx = -iw * 0.35, bz = -0.2;   // as furnish() lays the craft's set out (workset at bx, bz) and the inn's pot on the hearth
+      const at = o.furn === 'inn' ? { pot: [0, -id + 0.42] } : { furnace: [bx - 0.9, bz - 0.2], anvil: [bx + 0.9, bz + 0.5], loom: [bx, bz], wb: [bx, bz], saw: [bx + 1.9, bz + 0.6], pot: [bx - 0.9, bz] };
+      for (const t of STN[o.craft] || []) { const q = at[t]; if (!q) continue; const [x, z] = o.w(q[0], q[1]); L.props.push({ type: t, i: x / CELL, j: z / CELL, r: 0, for: n.id, zb: true }); } }
+  }
+  return { build, after, people, live, tick, H, get room() { return room.room; }, get inside() { return room.in; }, on: true, PL, HB, L };
+})();
+// ---------------- v26: the old ruins, the portals, the star paths and the city of the gods ----------------
+// Every land's named ruin is built here from parts (walls, columns, stairs, an inner chamber), each kind to its own plan, with a trial for its tier, a chest and a stone tablet
+// that tells one piece of the story; a capital's ruin keeps one of the four seals. The portals Т4 · Т6 · Т8 open and close by the game clock and lead to a star path:
+// floating islands, bridges of light, rests, shrines, rare ore, chests for one, a few or many. The valley's sealed gate opens with the four seals onto the city above the clouds.
+// The state rides in the save as ADV.S.gods. Hooks: godsPadH (the ground), GODS.build, spawn, consider, update, and wrappers round renderQuest, renderBook and applyLook.
+function godsPadH(H) {   // a zone's ground made level where its ruin and its portal stand; a ruin in the water gets an islet and a sandbar toward its road
+  if (!ZL || ZN.sky) return H;
+  const P = [], R = ZL.ruin, Q = ZL.portal;
+  if (R) P.push({ x: R.at[0], z: R.at[1], r: 16, R: 30, y: Math.max(H(R.at[0], R.at[1]), 1.4) });
+  if (Q) P.push({ x: Q.at[0], z: Q.at[1], r: 6.5, R: 13, y: Math.max(H(Q.at[0], Q.at[1]), 1.3) });
+  let C = null;
+  if (R && H(R.at[0], R.at[1]) < 1.2) {
+    const [x, z] = R.at, dx0 = (R.door ? R.door[0] : x) - x, dz0 = (R.door ? R.door[1] : z + 1) - z, L = Math.hypot(dx0, dz0) || 1, dx = dx0 / L, dz = dz0 / L;
+    let t = 16; while (t < 240 && H(x + dx * t, z + dz * t) < 1.6) t += 2;
+    C = [[x, z], [x + dx * (t + 6), z + dz * (t + 6)]];
+  }
+  if (!P.length) return H;
+  return (x, z) => {
+    let h = H(x, z);
+    if (C) { const d = polyD(x, z, C); if (d < 7) h = Math.max(h, lerp(1.1, h, sstep(2.4, 7, d))); }
+    for (const p of P) { const dx = x - p.x, dz = z - p.z; if (dx > p.R || dx < -p.R || dz > p.R || dz < -p.R) continue; const d = Math.hypot(dx, dz); if (d < p.R) h = lerp(p.y, h, sstep(p.r, p.R, d)); }
+    return h;
+  };
+}
+const GODS = (() => {
+  const gr = (k) => hash2(k * 1.713 + 3.1, k * 0.377 - 1.9);   // fixed numbers for the builders: the world's own rnd() stays untouched
+  const GS = () => {   // the story's state in the save; old saves get it the first time it is asked for
+    const A = ADV.S; if (!A.gods || typeof A.gods !== 'object') A.gods = {};
+    const S = A.gods; S.st = S.st | 0; for (const k of ['seals', 'lore', 'ruins', 'city']) if (!S[k] || typeof S[k] !== 'object') S[k] = {}; if (!Array.isArray(S.log)) S.log = [];
+    return S;
+  };
+  const SEALS = ['vetria', 'zharania', 'morenia', 'gorania'];
+  const SEAL = { vetria: { n: 'Печатът на вятъра', c: 0xbfe4ff, cap: 'Облаковград', at: 'Небесната кула' }, zharania: { n: 'Печатът на огъня', c: 0xff9a5a, cap: 'Пламенград', at: 'Пепелния свод' },
+    morenia: { n: 'Печатът на водата', c: 0x6fd8e8, cap: 'Морград', at: 'Подводния свод' }, gorania: { n: 'Печатът на земята', c: 0x9fe07a, cap: 'Скалоград', at: 'Каменния колос' } };
+  const sealsN = () => { try { const S = GS(); return SEALS.filter((k) => S.seals[k]).length; } catch (e) { return 0; } };
+  const TINT = { valley: 0xf4ead6, vetria: 0xe9eef8, zharania: 0xe6b496, morenia: 0xd2e6e2, gorania: 0xc9d2ae, sky: 0xfbf6ff };
+  const CHESTC = { green: 0x5fd07a, blue: 0x5f9cf0, gold: 0xf2c24a }, CHESTN = { green: ['Зеленият сандък', 'за сама'], blue: ['Синият сандък', 'за малка група'], gold: ['Златният сандък', 'за голяма група'] };
+  const TIERC = { 4: 0x7ff0c8, 6: 0x8fb8ff, 8: 0xffd36a };
+  const GATE_AT = WZ.ZONES.valley.portal.at;   // the valley's sealed gate, by the Wind Ruins
+  const LORE = {
+    valley: { t: 'Руините на вятъра', x: 'Тук е било подножието на стълбата към небето. Хората носели нагоре мед и песни, а боговете им връщали руни.' },
+    vetrilo: { t: 'Свирещата арка', x: 'Арката свири, когато вятърът мине през нея. Така боговете викали децата на вечеря – със звук, който всяко дете чува като своето име.' },
+    perushina: { t: 'Гнездото на бурята', x: 'Тук се е излюпила първата мълния. Небесните я пуснали на свобода, защото нищо, което расте, не бива да стои затворено.' },
+    oblakovgrad: { t: 'Небесната кула', x: 'Кулата била фар за Града. Когато Градът угаснал, пазачите свалили светлината му тук и я заключили в печат: „Ще я върнем, когато някой дойде да я поиска.“' },
+    orlovo: { t: 'Падналата звезда', x: 'Звездата не паднала. Хвърлили я – последното писмо от Града до земята. В него пишело само: „Спим. Не ни търсете още.“' },
+    zharava: { t: 'Огнената пещ', x: 'В тази пещ изковали четирите печата. Ковачът плачел, докато удрял: един ключ на четири парчета значи четири раздели.' },
+    iskrovets: { t: 'Слънчевият трон', x: 'Тронът е празен, защото никой бог не е сядал на него. Бил е за гостите отдолу – боговете обичали да слушат хората.' },
+    plamengrad: { t: 'Пепелният свод', x: 'Сянката е сънят на света. Когато боговете заспали, сънищата им закапали надолу и се залутали по земята. Сенките, които срещаш, търсят пътя към дома.' },
+    chervena: { t: 'Сърцето на вулкана', x: 'Огънят тук помни Града. Всяка нощ свети малко по-ярко – брои дните, докато някой се върне.' },
+    rositsa: { t: 'Потъналият храм', x: 'Водата пази каквото потъне. Храмът още чака своите поклонници – и камъкът му още е топъл.' },
+    biserno: { t: 'Раковата пещера', x: 'Допри ухо до раковината и ще чуеш Града: камбани, смях, стъпки по мостове. Раковините помнят звуци, които светът е забравил.' },
+    morgrad: { t: 'Подводният свод', x: 'Времето в Града тече иначе. Боговете го приспали, за да не остареят без хората. Там един ден е колкото сто години тук – или колкото една въздишка.' },
+    fara: { t: 'Корабът-призрак', x: 'Корабът плавал по облаците. Когато вратите се затворили, не успял да се прибере и потънал в морето, без да се намокри.' },
+    kamenitsa: { t: 'Старият кладенец', x: 'Хвърли камъче и слушай. Кладенецът няма дъно – стига чак до небето от другата страна.' },
+    mahovo: { t: 'Корените', x: 'Корените растат надолу, защото дървото помни, че е паднало отгоре. Всичко тук е поникнало от семена от градините на Града.' },
+    skalograd: { t: 'Каменният колос', x: 'Колосът е последният пазач. Преди да заспи, казал: „Вратата ще се отвори за онзи, който идва отвъд съня. Само той може да носи и четирите печата.“' },
+    koren: { t: 'Древното дърво', x: 'Дървото е по-старо от пътищата. Под кората му е издълбано име, което не е от този свят. Буквите приличат на твоите.' },
+  };
+  const DREAM = ['Тази нощ сънуваш град над облаците.', 'Бели мостове, кули като свещи, градини, които светят отвътре. Познаваш улиците му, без никога да си била там.', 'Някой те вика по име – тихо, сякаш не иска да събуди останалите.', 'Когато отваряш очи, в шепата ти има звезден прах. А вятърът откъм Руините на вятъра мирише на дъжд.'];
+  const VISION = ['Камъкът на портата е топъл, сякаш някой току-що го е докоснал от другата страна.', 'За миг виждаш: мостове от светлина, три храма и огледало, което помни.', 'И глас, който не ти е чужд: „Върни се у дома, когато си готова.“', 'После – пак само вятър и стари камъни. Но до портата вече стои някой.'];
+  const ELICA_L = ['О, значи и теб те е повикал. Не се плаши – Градът не вика всекиго.', 'Това е Градът на боговете. Те не са си отишли, мила. Затворили са вратата отвътре и са дали ключа на хората.', 'Ключът е разчупен на четири печата. Облаковград го пази в Небесната кула, Пламенград – под Пепелния свод, Морград – в Подводния свод, а Скалоград – в Каменния колос.', 'Събери ги и портата ще те познае. А по пътя чети плочите в руините. Камъните помнят повече от хората.'];
+  const OPEN = ['Слагаш четирите печата в портата: вятър, огън, вода, земя.', 'Камъкът въздъхва. Светлината тръгва по арката като вода по корени.', 'Портата се отваря. Отвъд нея няма руини – има небе.'];
+  const MIRROR = ['Огледалото не показва теб. Показва стая: лампа на бюро, дъжд по прозореца, телефон, който свети в тъмното.', 'Познаваш я. Това е стаята, в която заспа – преди да се събудиш в долината.', 'Глас, топъл като ръка на рамото: „Ти не си се изгубила. Ти беше повикана.“', '„Градът спеше, докато някой от другата страна на съня не дойде да го събуди. Благодаря ти.“', 'Глава първа: Градът отвъд облаците – край. Боговете още спят. А вратата към твоя свят вече не е съвсем затворена…'];
+  const LOGT = { dream: 'Сънува град над облаците. Познаваше улиците му, без никога да си била там.', vision: 'Портата в Руините на вятъра те позна. За миг видя мостовете от светлина.', elica: 'Странницата Елица разказа за четирите печата: Облаковград, Пламенград, Морград и Скалоград пазят по един.',
+    open: 'Четирите печата легнаха в портата и тя се отвори към небето.', city: 'Стъпи в Града на боговете. Тих, светъл и топъл – сякаш те е чакал.', mirror: 'Огледалото ти показа стаята, в която заспа. „Ти не си се изгубила. Ти беше повикана.“' };
+  const TEACH = { space: 'Затвори очи и си представи мястото, където искаш да бъдеш. После просто направи крачката.', time: 'Времето не се лови, мила. То се моли. Помоли го за един миг – и то ще ти го даде.', shadow: 'Когато сянката те погледне, не бягай. Приспи я. Тя просто иска да си почине.' };
+  const SAGE = { zvezdana: 'space', veko: 'time', mara: 'shadow' };
+  const glowM = (c, i = 0.85) => new THREE.MeshToonMaterial({ color: c, emissive: c, emissiveIntensity: i, gradientMap: grad });
+  const addM = (c, o = 0.8, map = null) => new THREE.MeshBasicMaterial({ color: c, map, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const glowSpr = (c, s, o = 0.6) => { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); p.scale.setScalar(s); return p; };
+  const STONE = tm(TX.brick, TINT[ZN.land] || TINT.valley), DARK = tm(TX.brick, 0x8f86a6), MARBLE = tm(TX.brick, 0xfffaff), MOSS = toon(0x86c75e), WOOD = toon(0x9a6a3e), DWOOD = toon(0x6a4a34), GOLD = toon(0xf2c66a), BARK = toon(0x7a5a3c), LEAF = toon(0x72b46a);
+  const SAIL = new THREE.MeshToonMaterial({ color: 0xe8e0d0, gradientMap: grad, side: THREE.DoubleSide }), VEIL = new THREE.MeshBasicMaterial({ color: 0x7a5ad8, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+  // ---- words on a board: a sprite with its own canvas, redrawn only when the words change ----
+  function board(w, h, sx, sy) { const t = canvasTex(w, h, () => {}), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(sx, sy, 1); s.userData.txt = ''; return s; }
+  function write(s, a, b, col = '#fff') {
+    const k = a + '|' + b + col; if (s.userData.txt === k) return; s.userData.txt = k;
+    const t = s.material.map, c = t.image, x = c.getContext('2d'), W = c.width, H = c.height;
+    x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(24,18,48,.74)'; x.beginPath(); if (x.roundRect) x.roundRect(4, 4, W - 8, H - 8, 22); else x.rect(4, 4, W - 8, H - 8); x.fill(); x.strokeStyle = col; x.lineWidth = 3; x.stroke();
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = col; x.font = `bold ${b ? H * 0.34 : H * 0.5}px sans-serif`; x.fillText(a, W / 2, b ? H * 0.36 : H / 2, W - 24);
+    if (b) { x.fillStyle = '#fff'; x.font = `${H * 0.25}px sans-serif`; x.fillText(b, W / 2, H * 0.72, W - 24); }
+    t.needsUpdate = true;
+  }
+  // ---- the overlay that tells a dream, a vision or a tablet, a line at a time ----
+  let VIS = null;
+  function vision(title, lines, done) {
+    const el = $('vision'); if (!el) { done?.(); return; }
+    keys.clear(); VIS = { lines: lines.slice(), done, t0: 0 }; $('visiont').textContent = title; el.classList.add('on'); document.body.classList.add('vis'); nextLine();
+  }
+  function nextLine() {
+    if (!VIS) return;
+    if (!VIS.lines.length) { $('vision').classList.remove('on'); document.body.classList.remove('vis'); const d = VIS.done; VIS = null; d?.(); return; }
+    const p = $('visionp'); p.textContent = VIS.lines.shift(); p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); VIS.t0 = performance.now();
+    $('visionn').textContent = (TOUCH ? 'докосни' : 'щракни или натисни интервал') + (VIS.lines.length ? ', за да продължиш' : ', за да затвориш');
+  }
+  { const el = $('vision');
+    if (el) { let tt = 0; const go = (e) => { e.preventDefault(); e.stopPropagation(); if (VIS && performance.now() - VIS.t0 > 350) nextLine(); };
+      el.addEventListener('touchstart', (e) => { tt = performance.now(); go(e); }, { passive: false }); el.addEventListener('mousedown', (e) => { if (performance.now() - tt < 700) { e.preventDefault(); return; } go(e); }); }
+    addEventListener('keydown', (e) => { if (!VIS) return; e.stopPropagation(); e.preventDefault(); if (['Space', 'Enter', 'KeyE', 'KeyF', 'Escape'].includes(e.code) && performance.now() - VIS.t0 > 350) nextLine(); }, true);
+    addEventListener('keyup', (e) => { if (VIS) e.stopPropagation(); }, true); }
+
+  // ---------------- a ruin's frame and its parts ----------------
+  // (lx, lz) are metres in the ruin's own frame, +lz toward its door; the frame turns by whole quarter turns so every box stays square to the world and can be a wall
+  function frame(cx, cy, cz, k, g, mat) {
+    const F = [[0, 1], [1, 0], [0, -1], [-1, 0]][k & 3], Rx = F[1], Rz = -F[0];
+    const w = (lx, lz) => [cx + Rx * lx + F[0] * lz, cz + Rz * lx + F[1] * lz];
+    const K = { g, cx, cy, cz, yaw: Math.atan2(F[0], F[1]), w, mat };
+    K.box = (lx, lz, sx, sd, y0, y1, m = mat, col = true) => {
+      const [x, z] = w(lx, lz), [ax, az] = k & 1 ? [sd, sx] : [sx, sd], b0 = Math.abs(y0) <= 0.01 ? -0.8 : y0;   // a part that stands on the ground goes on into it
+      const o = tbox(ax, y1 - b0, az, x, cy + (y1 + b0) / 2, z, m, g, 0.55);
+      if (col) RUINS.boxes.push(new THREE.Box3(new V3(x - ax / 2, cy + b0, z - az / 2), new V3(x + ax / 2, cy + y1, z + az / 2)));
+      return o;
+    };
+    K.solid = (lx, lz, sx, sd, y0, y1) => { const [x, z] = w(lx, lz), [ax, az] = k & 1 ? [sd, sx] : [sx, sd], b = new THREE.Box3(new V3(x - ax / 2, cy + y0, z - az / 2), new V3(x + ax / 2, cy + y1, z + az / 2)); RUINS.boxes.push(b); return b; };
+    K.col = (lx, lz, r, h, y0 = 0, m = mat) => {
+      const [x, z] = w(lx, lz); cyl(r, r * 1.1, h, x, cy + y0 + h / 2, z, m, g, 10); tbox(r * 2.7, 0.32, r * 2.7, x, cy + y0 + 0.16, z, m, g);
+      if (h > 1.3) tbox(r * 2.6, 0.3, r * 2.6, x, cy + y0 + h + 0.1, z, m, g);
+      if (y0 < 0.7) addNode({ type: 'deco', x, z, y: cy, r: r + 0.12, solid: true });
+    };
+    K.wall = (lx0, lz0, lx1, lz1, h, t = 0.8, br = 0.35, m = mat) => {   // a straight wall, its top broken into blocks, moss on some
+      const L = Math.hypot(lx1 - lx0, lz1 - lz0), n = Math.max(1, Math.round(L / 1.7)), ax = Math.abs(lx1 - lx0) >= Math.abs(lz1 - lz0);
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n, s = gr(lx0 * 3.1 + lz0 * 7.3 + i * 1.9 + h), hh = Math.max(0.7, h * (1 - br * s * s * 1.6)), x = lerp(lx0, lx1, u), z = lerp(lz0, lz1, u);
+        K.box(x, z, ax ? L / n + 0.02 : t, ax ? t : L / n + 0.02, 0, hh, m);
+        if (s > 0.62) K.box(x, z, ax ? L / n * 0.8 : t + 0.08, ax ? t + 0.08 : L / n * 0.8, hh, hh + 0.09, MOSS, false);
+      }
+    };
+    K.stairs = (lx, lz, wd, n, rise, run, dir, m = mat) => { for (let i = 0; i < n; i++) { const o = (i + 0.5) * run, d = [[0, o], [o, 0], [0, -o], [-o, 0]][dir], al = dir % 2 === 0; K.box(lx + d[0], lz + d[1], al ? wd : run + 0.02, al ? run + 0.02 : wd, 0, (i + 1) * rise, m); } };
+    K.room = (lx, lz, wd, dp, h, door = 2, side = 0, roof = true, y0 = 0, m = mat) => {   // an inner chamber: four walls, a doorway in one side (0 +lz, 1 +lx, 2 -lz, 3 -lx), a roof slab
+      const x0 = lx - wd / 2, x1 = lx + wd / 2, z0 = lz - dp / 2, z1 = lz + dp / 2, t = 0.7;
+      [[x0, z1, x1, z1], [x1, z0, x1, z1], [x0, z0, x1, z0], [x0, z0, x0, z1]].forEach(([a, b, c, d], s) => {
+        const ax = s % 2 === 0, Ls = ax ? wd : dp, mx = (a + c) / 2, mz = (b + d) / 2;
+        if (s !== side) { K.box(mx, mz, ax ? Ls + t : t, ax ? t : Ls + t, y0, y0 + h, m); return; }
+        const sg = (Ls - door) / 2, off = door / 2 + sg / 2;
+        for (const q of [-1, 1]) K.box(ax ? mx + q * off : mx, ax ? mz : mz + q * off, ax ? sg + t / 2 : t, ax ? t : sg + t / 2, y0, y0 + h, m);
+        K.box(mx, mz, ax ? door + 0.1 : t, ax ? t : door + 0.1, y0 + h - 0.6, y0 + h, m);   // the lintel over the doorway
+      });
+      if (roof) K.box(lx, lz, wd + t + 0.5, dp + t + 0.5, y0 + h, y0 + h + 0.45, m);
+    };
+    K.arch = (lx, lz, span, h, t = 1, m = mat) => { const o = span / 2 + t / 2; K.box(lx - o, lz, t, t, 0, h, m); K.box(lx + o, lz, t, t, 0, h, m); K.box(lx, lz, span + t * 2 + 0.3, t + 0.1, h, h + t * 0.8, m); };
+    K.mesh = (o, lx, ly, lz, ry = 0) => { const [x, z] = w(lx, lz); o.position.set(x, cy + ly, z); o.rotation.y += K.yaw + ry; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } g.add(o); return o; };
+    K.node = (lx, lz, r) => { const [x, z] = w(lx, lz); addNode({ type: 'deco', x, z, y: cy, r, solid: true }); };
+    K.rock = (lx, lz, s, m = mat) => { const o = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), m); o.scale.set(1, 0.78, 1); o.rotation.set(gr(lx + lz) * 3, gr(lx - lz) * 3, 0); K.mesh(o, lx, s * 0.42, lz); K.node(lx, lz, s * 0.85); return o; };
+    K.crystal = (lx, ly, lz, s, c) => { const o = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0).scale(0.7, 1.7, 0.7), glowM(c, 0.7)); o.rotation.z = (gr(lx * 7 + lz) - 0.5) * 0.6; o.userData.keep = true; K.mesh(o, lx, ly + s * 1.2, lz); return o; };
+    K.tube = (pts, r, m = BARK) => { const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([a, b, c]) => new V3(a, b, c))), 20, r, 7), m); K.mesh(o, 0, 0, 0); return o; };
+    return K;
+  }
+  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // ---- every kind of ruin has its own plan; each returns where its chest, tablet, stones of the puzzle, guardian and seal are ----
+  const RB = {
+    arch(K) {   // Свирещата арка: a great arch over the way in, a broken court, a chamber at the back with a stair up onto its roof
+      K.arch(0, 9.5, 4.4, 6.8, 1.5);
+      K.wall(-11, -11, 11, -11, 3.2); K.wall(-11, -10.4, -11, 6, 2.6); K.wall(11, -10.4, 11, 6, 2.6); K.wall(-11, 6, -3.5, 6, 1.7); K.wall(3.5, 6, 11, 6, 1.7);
+      K.room(0, -6.5, 7.5, 6, 3.4, 2.2, 0); K.stairs(5.6, -1.2, 1.8, 8, 0.48, 0.95, 2);
+      for (const s of [-1, 1]) { K.col(s * 8.4, -1.5, 0.45, 3.6); K.col(s * 8.4, 2.8, 0.45, 2.1); }
+      return { chest: [0, -7.6, 0], tablet: [-3.8, 3.6], peds: [[-6.5, 3.5], [6.5, 3.8], [0, 1.4]] };
+    },
+    nest(K) {   // Гнездото на бурята: leaning slabs in a ring, a nest of three rings in the middle, the storm's egg on it, a shelter at the back
+      for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; if (Math.abs(wrapA(a - 1.571)) < 0.4) continue;
+        const lx = Math.cos(a) * 10, lz = Math.sin(a) * 10, h = 3.2 + gr(i) * 2.6, o = new THREE.Mesh(new THREE.BoxGeometry(2.2, h, 0.7), K.mat); o.rotation.order = 'YXZ'; o.rotation.x = -0.32; K.mesh(o, lx, h / 2 - 0.4, lz, Math.PI / 2 - a); K.node(lx, lz, 1.1); }
+      K.box(0, 0, 8, 8, 0, 0.45); K.box(0, -0.5, 6, 6, 0, 0.9); K.box(0, -1, 4.2, 4.2, 0, 1.35);
+      const egg = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), glowM(0xbfe4ff, 0.55)); egg.scale.set(1, 1.35, 1); egg.userData.keep = true; K.mesh(egg, 0, 2.5, -1); K.node(0, -1, 1);
+      K.room(0, -7, 5, 3.6, 3.1, 1.8, 0);
+      return { chest: [0, -7.2, 0], tablet: [3.2, 7.5], guard: [0, 4], glow: egg };
+    },
+    tower(K) {   // Небесната кула: a square tower with a broken crown and an old colonnade; a stair inside to the upper floor where the seal is kept
+      const s = 5;
+      K.wall(-s, -s, s, -s, 10.5, 1, 0.22); K.wall(-s, -s + 0.5, -s, s - 0.5, 9.5, 1, 0.3); K.wall(s, -s + 0.5, s, s - 0.5, 11, 1, 0.22);
+      K.wall(-s, s, -1.4, s, 9, 1, 0.3); K.wall(1.4, s, s, s, 8.5, 1, 0.3); K.box(0, s, 2.8, 1, 3.2, 4.4);
+      K.stairs(-3.6, 4, 1.8, 8, 0.4, 0.55, 2); K.box(0, -2.4, 9, 4.2, 2.8, 3.2);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.5; K.col(Math.cos(a) * 9.6, Math.sin(a) * 9.6, 0.5, 1.4 + gr(i + 40) * 3.2); }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.1, 8, 28), glowM(0xbfe4ff, 0.5)); ring.rotation.x = Math.PI / 2; ring.userData.keep = true; K.mesh(ring, 0, 9.8, 0);
+      return { chest: [2.6, 2.4, 0], tablet: [3.4, 7.6], peds: [[-7, 6.5], [7, 6.5], [-7.5, -7.5], [7.5, -7.5]], guard: [0, 8.5], seal: [1.6, -3.2, 3.2], cap: true, glow: ring };
+    },
+    crater(K) {   // Падналата звезда: a ring of thrown-up rocks round the star that fell, broken obelisks, a small shrine behind it
+      for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; if (Math.abs(wrapA(a - 1.571)) < 0.3) continue; K.rock(Math.cos(a) * (10 + gr(i) * 1.5), Math.sin(a) * (10 + gr(i) * 1.5), 1.1 + gr(i + 3) * 0.9); }
+      const star = new THREE.Mesh(new THREE.IcosahedronGeometry(2, 0), glowM(0xfff0c0, 0.7)); star.rotation.set(0.4, 0.3, 0.2); star.userData.keep = true; K.mesh(star, 0, 0.9, 1); K.node(0, 1, 2.1);
+      for (const s of [-1, 1]) { K.box(s * 5.5, 4, 1, 1, 0, 3 + s * 0.6); K.box(s * 5, -3, 1, 1, 0, 2.2); }
+      K.room(0, -7.6, 6, 4.4, 3.1, 1.8, 0);
+      return { chest: [0, -8.2, 0], tablet: [4, 6.5], guard: [0, 5.5], glow: star };
+    },
+    forge(K) {   // Огнената пещ: a forge hall with a wide door, a chimney, the old hearth still warm; a stair to the roof terrace
+      K.wall(-6, -5, 6, -5, 4.2, 1, 0.08); K.wall(-6, -4.5, -6, 4, 4, 1, 0.12); K.wall(6, -4.5, 6, 4, 4, 1, 0.12); K.wall(-6, 4, -2.2, 4, 4, 1, 0.08); K.wall(2.2, 4, 6, 4, 4, 1, 0.08); K.box(0, 4, 4.4, 1, 3.3, 4.2);
+      K.box(-4, -3.5, 2.4, 2.4, 0, 10); K.box(0, -2.6, 13, 5.8, 4, 4.5);
+      K.box(0.8, -3.6, 3.4, 1.6, 0, 1.1, DARK); const em = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 1.2), glowM(0xff7a2a, 1)); em.userData.keep = true; K.mesh(em, 0.8, 1.16, -3.6); K.box(3.4, -0.4, 1.3, 0.6, 0, 0.9, M.iron);
+      K.stairs(7.4, 5, 1.8, 9, 0.45, 0.85, 2);
+      return { chest: [-3.2, 1.2, 0], tablet: [-4.4, 6.6], guard: [0, 7.5], light: [0.8, 1.6, -3.6, 0xff8a3a] };
+    },
+    throne(K) {   // Слънчевият трон: three tiers to an empty throne under a sun disc, an avenue of columns, a chamber at the side
+      K.box(0, -3, 11, 9, 0, 0.45); K.box(0, -4, 8, 6.4, 0, 0.9); K.box(0, -5, 5, 4, 0, 1.35);
+      K.box(0, -5.7, 2.2, 1.4, 1.35, 2.0, GOLD); K.box(0, -6.5, 2.4, 0.4, 1.35, 4.4, GOLD); for (const s of [-1, 1]) K.box(s * 1.1, -5.7, 0.3, 1.4, 1.35, 2.6, GOLD);
+      const sun = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.18, 8, 36), glowM(0xffd36a, 0.6)); sun.userData.keep = true; K.mesh(sun, 0, 5.4, -6.9);
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) K.col(s * 4.2, 3 + i * 3.2, 0.42, i === 1 ? 1.6 : 3.8 - i * 0.4);
+      K.room(9.2, -4, 4.6, 5.4, 3.2, 1.8, 3);
+      return { chest: [9.4, -4, 0], tablet: [-6.2, 2.4], peds: [[-3.5, 11.5], [3.5, 11.5], [0, 12.6]], glow: sun };
+    },
+    vault(K, v) {   // Пепелният свод / Подводният свод: a long vaulted hall behind a portico, the altar of the seal at the back
+      const sea = v === 'sea', vm = tm(TX.brick, sea ? 0xd6ecee : 0xb8a6a8, { side: THREE.DoubleSide });
+      K.wall(-4.2, -8.5, 4.2, -8.5, 3.9, 0.9, 0); K.wall(-4.2, -8, -4.2, 8, 3.7, 0.9, 0.04); K.wall(4.2, -8, 4.2, 8, 3.7, 0.9, 0.04); K.wall(-4.2, 8.4, -1.4, 8.4, 3.7, 0.9, 0); K.wall(1.4, 8.4, 4.2, 8.4, 3.7, 0.9, 0); K.box(0, 8.4, 2.8, 0.9, 2.9, 3.9);
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 4.7, 17.6, 14, 1, true, -Math.PI / 2, Math.PI), vm); roof.rotation.x = -Math.PI / 2; roof.scale.set(1, 1, 0.55); K.mesh(roof, 0, 3.7, 0); K.solid(0, 0, 9.3, 17.6, 3.7, 6.3);
+      K.box(0, -6.8, 2.6, 1.5, 0, 1.1, sea ? toon(0x9fd8e0) : DARK);
+      for (const s of [-1, 1]) for (let i = 0; i < 2; i++) K.col(s * 2.8, 10.4 + i * 2.2, 0.42, 3.6);
+      K.box(0, 11.5, 8, 4.6, 0, 0.3);
+      if (!sea) for (let i = 0; i < 6; i++) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 2 + gr(i) * 2), glowM(0xff6a2a, 1)); e.userData.keep = true; K.mesh(e, -2.5 + i, 0.03, -2 + gr(i + 7) * 6, gr(i + 3) - 0.5); }
+      else for (let i = 0; i < 8; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.25 + gr(i) * 0.25, 0.9 + gr(i + 1), 5), toon(i % 2 ? 0xff9086 : 0xf6eef8)); K.mesh(c, (i % 2 ? -1 : 1) * 3.3, 0.4, -6 + i * 1.6); }
+      return { chest: [2.4, -6.4, 0], tablet: [-3.4, 12.8], peds: [[-2.6, 3], [2.6, 3], [-2.6, -2.5], [2.6, -2.5]], guard: [0, 1.5], seal: [0, -6.8, 1.1], cap: true, light: [0, 2.6, -5, sea ? 0x6fd8e8 : 0xff8a3a] };
+    },
+    cave(K, v) {   // Сърцето на вулкана / Раковата пещера: a mound of great rocks round a hollow with one way in, crystals inside
+      const lava = v === 'lava';
+      K.wall(-5, -6, 5, -6, 4.4, 1.6, 0.05); K.wall(-5, -5.4, -5, 5, 4.2, 1.6, 0.08); K.wall(5, -5.4, 5, 5, 4.2, 1.6, 0.08); K.wall(-5, 5, -1.5, 5, 4, 1.6, 0); K.wall(1.5, 5, 5, 5, 4, 1.6, 0); K.box(0, 5, 3, 1.6, 3, 4);
+      K.box(0, -0.5, 12, 13, 4, 4.9);
+      for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; if (Math.abs(wrapA(a - 1.571)) < 0.42) continue; K.rock(Math.cos(a) * 7.2, -0.5 + Math.sin(a) * 7.6, 2 + gr(i + 20) * 1.2); }
+      const c = lava ? 0xff8a3a : 0x9fe4ff; for (let i = 0; i < 7; i++) K.crystal(i % 2 ? 3.5 : -3.5, 0, -4.6 + i * 1.3, 0.35 + gr(i + 2) * 0.3, c);
+      return { chest: [0, -4.4, 0], tablet: [3.4, 8.2], guard: lava ? [0, 9] : null, peds: lava ? null : [[-2.4, 0.5], [2.4, 0.5], [0, 2.8]], light: [0, 2.5, -2, c] };
+    },
+    temple(K) {   // Потъналият храм: a temple on its platform, half its columns still standing, the cella with its door
+      K.box(0, 0, 14, 19, 0, 0.5);
+      for (const x of [-6, 6]) for (let i = 0; i < 5; i++) K.col(x, -8 + i * 4, 0.45, gr(i * 3 + x) < 0.3 ? 1.1 : 4.2, 0.5);
+      for (const x of [-2, 2]) for (const z of [-8, 8]) K.col(x, z, 0.45, z > 0 ? 4.2 : 2.2, 0.5);
+      K.room(0, -1.5, 7, 9, 3.8, 2.2, 0, true, 0.5);
+      return { chest: [0, -4.2, 0.5], tablet: [4.6, 11], peds: [[-4, 7], [4, 7], [0, 10.6]] };
+    },
+    wreck(K) {   // Корабът-призрак: a sky-ship's hull lying in the sand: ribs, a deck, a broken mast and sail; its cabin at the stern is the chamber
+      for (let i = 0; i < 9; i++) { const z = -2 + i * 1.5, w = 3.6 * Math.sin(Math.min(1, (12 - z) / 6) * 1.57) + 0.4, h = 2.6 - Math.max(0, z - 8) * 0.25; for (const s of [-1, 1]) if (!(s > 0 && i >= 2 && i <= 3)) K.box(s * w, z, 0.5, 1.55, 0, h, DWOOD); }
+      K.box(0, 4.5, 1, 14, 0, 0.5, DWOOD); K.box(0, 3, 5.4, 7, 2.1, 2.4, WOOD);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 9, 8), WOOD); mast.rotation.z = 1.15; K.mesh(mast, -5.5, 2.4, 6.5); K.node(-6.5, 6.5, 0.5);
+      const sail = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6, 4, 3), SAIL); sail.rotation.x = -0.5; K.mesh(sail, -7.5, 1.5, 8.6, 0.4);
+      K.room(0, -6.5, 6, 6, 3.2, 1.8, 1, true, 0, DWOOD);
+      return { chest: [-0.6, -7.2, 0], tablet: [6.2, -1.5], guard: [3.5, 6.5] };
+    },
+    well(K) {   // Старият кладенец: a walled court, the well under its little roof, a chapel at the back
+      K.wall(-10, -10, 10, -10, 2.4); K.wall(-10, -9.6, -10, 8, 2); K.wall(10, -9.6, 10, 8, 2.2); K.wall(-10, 8, -3, 8, 1.4); K.wall(3, 8, 10, 8, 1.4); K.arch(0, 8, 3.6, 3.6, 0.9);
+      for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; K.box(Math.cos(a) * 1.7, 1 + Math.sin(a) * 1.7, 0.7, 0.7, 0, 0.9); }
+      const wat = new THREE.Mesh(new THREE.CircleGeometry(1.45, 18), new THREE.MeshBasicMaterial({ color: 0x1a2a4a })); wat.rotation.x = -Math.PI / 2; K.mesh(wat, 0, 0.45, 1);
+      for (const s of [-1, 1]) K.box(s * 2.2, 1, 0.3, 0.3, 0, 3.3, WOOD); K.box(0, 1, 4.7, 0.3, 3.3, 3.6, WOOD, false);
+      const rf = new THREE.Mesh(new THREE.ConeGeometry(2.9, 1.3, 4), ROOFM[1]); rf.rotation.y = Math.PI / 4; K.mesh(rf, 0, 4.2, 1);
+      K.room(0, -6.6, 6, 4.4, 3.2, 1.8, 0);
+      return { chest: [0, -7.4, 0], tablet: [-4.2, 4.6], peds: [[-5, 1], [5, 1], [0, 4.6]] };
+    },
+    roots(K) {   // Корените: great roots arching out of the ground over old walls; a chamber under the biggest root
+      K.wall(-9, -9, 3, -9, 2.6); K.wall(-9, -8.6, -9, 4, 2.2); K.wall(9, -4, 9, 6, 1.6);
+      K.room(0, -4, 6.4, 5, 3.2, 2, 0);
+      const arc = (x0, z0, x1, z1, h, r) => { const p = []; for (let i = 0; i <= 10; i++) { const t = i / 10; p.push([lerp(x0, x1, t), Math.sin(t * Math.PI) * h - 0.5, lerp(z0, z1, t)]); } K.tube(p, r); K.node(x0, z0, r + 0.2); K.node(x1, z1, r + 0.2); };
+      arc(-2, -11.5, 3, 6.5, 8.5, 0.9); arc(-10, 7, 8, -9, 7, 0.7); arc(-7, -11, 10, 3, 5.5, 0.55); arc(6, 10, -11, -1, 6, 0.6);
+      for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.16 + gr(i) * 0.12, 8, 6), glowM(0x9ff0e0, 0.8)); m.scale.y = 0.6; m.userData.keep = true; K.mesh(m, (gr(i + 4) - 0.5) * 18, 0.1, (gr(i + 9) - 0.5) * 18); }
+      return { chest: [0, -5, 0], tablet: [5, 4.5], peds: [[-6, 2.5], [6, 2], [0, 6.5]] };
+    },
+    colossus(K) {   // Каменният колос: a giant kneeling on a hollow plinth; inside the plinth the chamber, on its open palm the seal
+      K.wall(-5.5, -4.5, 5.5, -4.5, 3.6, 1, 0); K.wall(-5.5, -4, -5.5, 4, 3.6, 1, 0); K.wall(5.5, -4, 5.5, 4, 3.6, 1, 0); K.wall(-5.5, 4.5, -1.4, 4.5, 3.6, 1, 0); K.wall(1.4, 4.5, 5.5, 4.5, 3.6, 1, 0); K.box(0, 4.5, 2.8, 1, 2.8, 3.6);
+      K.box(0, 0, 12, 10, 3.6, 4.1); K.stairs(-7, 5.2, 1.8, 10, 0.41, 0.95, 2);
+      for (const s of [-1, 1]) { K.box(s * 2, -2.6, 1.8, 3.2, 4.1, 5.6); K.box(s * 2, -3.6, 1.9, 1.8, 5.6, 8.2); }
+      K.box(0, -3.4, 5.2, 2.8, 8.2, 12.6); K.box(0, -3.2, 6.6, 3, 11.6, 13);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 2.2), K.mat); head.rotation.x = 0.35; K.mesh(head, 0, 14.1, -2.4);
+      for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.1), glowM(0x9fe07a, 1)); eye.userData.keep = true; eye.rotation.x = 0.35; K.mesh(eye, s * 0.5, 14.3, -1.2); }
+      K.box(-3.6, -3, 1.2, 1.4, 6.2, 12); K.box(3.4, -1, 1.2, 4, 8.4, 9.6); K.box(3.4, 1.4, 1.1, 1.1, 4.1, 8.6); K.box(3, 2.5, 2.6, 2.4, 4.1, 4.5);
+      return { chest: [2.8, -2, 0], tablet: [3.6, 7.2], peds: [[-3, 1.5], [3, 1.5], [-3, -2.2], [0, -0.6]], guard: [0, 8.5], seal: [3, 2.5, 4.5], cap: true };   // no stone in the doorway
+    },
+    tree(K) {   // Древното дърво: a hollow giant with a door in its trunk, a ring of standing stones round it
+      for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; if (Math.abs(wrapA(a - 1.571)) < 0.6) continue; const lx = Math.cos(a) * 2.9, lz = Math.sin(a) * 2.9; K.mesh(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 9.5, 7), BARK), lx, 4.5, lz); K.node(lx, lz, 0.85); }
+      K.mesh(new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 7, 12), BARK), 0, 12.5, 0);
+      for (let i = 0; i < 6; i++) K.mesh(new THREE.Mesh(new THREE.SphereGeometry(4.2 + gr(i) * 2, 10, 8), LEAF), Math.cos(i) * 5, 17 + gr(i + 1) * 3, Math.sin(i) * 5);
+      for (let i = 0; i < 5; i++) { const a = i * 1.26 + 2.2, p = []; for (let j = 0; j <= 6; j++) { const t = j / 6; p.push([Math.cos(a) * (2.6 + t * 4.5), 1.4 - t * 1.9 + Math.sin(t * 3) * 0.4, Math.sin(a) * (2.6 + t * 4.5)]); } K.tube(p, 0.5 - i * 0.04); }
+      for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + 0.2; if (Math.abs(wrapA(a - 1.571)) < 0.35) continue; K.box(Math.cos(a) * 10, Math.sin(a) * 10, 1.1, 0.8, 0, 2.6 + gr(i + 30) * 1.4); }
+      K.crystal(0.8, 0, -1.6, 0.3, 0xffc274);
+      return { chest: [-0.4, -0.9, 0], tablet: [4.6, 7], guard: [0, 7] };
+    },
+  };
+  // ---- small things shared by the ruins and the sky ----
+  function chestMesh(k) {   // a chest of the old ones: dark wood, bands and lid in the colour of its kind, a glowing lock
+    const g = new THREE.Group(), c = CHESTC[k], cm = toon(c), lid = new THREE.Group();
+    tbox(1.1, 0.62, 0.72, 0, 0.31, 0, DWOOD, g); tbox(1.16, 0.1, 0.78, 0, 0.2, 0, cm, g); tbox(1.16, 0.1, 0.78, 0, 0.5, 0, cm, g);
+    lid.position.set(0, 0.62, -0.36); g.add(lid); tbox(1.14, 0.3, 0.74, 0, 0.15, 0.37, cm, lid); tbox(1.18, 0.06, 0.2, 0, 0.3, 0.37, GOLD, lid);
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.08), glowM(c, 0.9)); lock.position.set(0, 0.5, 0.38); g.add(lock);
+    const gl = glowSpr(c, 2.2, 0.45); gl.position.y = 0.7; g.add(gl);
+    return { g, lid, lock, gl };
+  }
+  function pedMesh(n, x, y, z, g) {   // a stone of the puzzle: a short column, n dots on top that light up
+    cyl(0.36, 0.44, 1.05, x, y + 0.52, z, STONE, g, 8); tbox(0.95, 0.16, 0.95, x, y + 1.1, z, STONE, g);
+    const geos = []; for (let i = 0; i < n; i++) { const s = new THREE.SphereGeometry(0.09, 8, 6); s.translate((i - (n - 1) / 2) * 0.22, 0, 0); geos.push(s); }
+    const dots = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshToonMaterial({ color: 0x9a90b8, emissive: 0xffe9a0, emissiveIntensity: 0, gradientMap: grad }));
+    dots.position.set(x, y + 1.24, z); scene.add(dots); addNode({ type: 'deco', x, z, y, r: 0.5, solid: true });
+    return { x, y, z, n, dots, lit: false };
+  }
+  const setPed = (p, on) => { p.lit = on; p.dots.material.emissiveIntensity = on ? 1.1 : 0; p.dots.material.color.setHex(on ? 0xffe9a0 : 0x9a90b8); };
+  function tablet(x, y, z, yaw, g, col = 0xbfe4ff) {   // a stone tablet with a glowing rune: the story is cut into it
+    const t = new THREE.Group(); t.position.set(x, y, z); t.rotation.y = yaw; g.add(t);
+    tbox(1.5, 0.3, 0.7, 0, 0.15, 0, STONE, t); tbox(1.2, 2, 0.3, 0, 1.2, 0, STONE, t); tbox(1.36, 0.22, 0.4, 0, 2.25, 0, STONE, t);
+    const r = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), addM(col, 0.85, circleTex)); r.position.set(0, 1.3, 0.16); r.userData.keep = true; t.add(r);
+    addNode({ type: 'deco', x, z, y, r: 0.6, solid: true });
+    return { x, z, y, g: t, rune: r };
+  }
+  function sealMesh(land) { const g = new THREE.Group(), c = SEAL[land].c; const r = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 28), GOLD); const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glowM(c, 1)); const gl = glowSpr(c, 2.6, 0.7); g.add(r, core, gl); return g; }
+  function portalMesh(col, R = 1.9) {   // two standing stones and a lintel; between them a ring of light and a disc of stars
+    const g = new THREE.Group(), st = new THREE.Group(); g.add(st);
+    tbox(6.4, 0.35, 2.4, 0, 0.1, 0, STONE, st); tbox(0.9, 4.7, 0.9, -2.6, 2.35, 0, STONE, st); tbox(0.9, 4.7, 0.9, 2.6, 2.35, 0, STONE, st); tbox(6.4, 0.6, 1.1, 0, 4.95, 0, STONE, st);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.17, 10, 40), glowM(col, 0.9)); ring.position.y = 2.4; g.add(ring);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(R - 0.08, 36), new THREE.MeshBasicMaterial({ map: starsTex, color: col, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })); disc.position.y = 2.4; g.add(disc);
+    const sw = new THREE.Mesh(new THREE.CircleGeometry(R - 0.08, 36), addM(col, 0.75, circleTex)); sw.position.set(0, 2.4, 0.03); g.add(sw);
+    const gl = glowSpr(col, 7, 0.45); gl.position.y = 2.4; g.add(gl);
+    bakeGroup(st);
+    return { g, ring, disc, sw, gl };
+  }
+  function person(model, clips, look, x, z, yaw) {   // somebody of ours: the hero's body dressed by look (as ZT.spawn does), standing at (x, z)
+    const m = skClone(model);
+    m.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat(look[0], look[1], look[2], look[3]); } });
+    { const sk = []; m.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
+    const head = m.getObjectByName('Head'); if (head) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.122, 16, 10), toon(look[4])); h.position.set(0, 0.1, -0.012); h.scale.set(1, 0.86, 1.08); h.castShadow = true; head.add(h);
+      if (look[5]) { const hood = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 10, 0, 6.283, 0, 1.9), new THREE.MeshToonMaterial({ color: look[5], gradientMap: grad, side: THREE.DoubleSide })); hood.position.set(0, 0.09, -0.02); hood.rotation.x = -0.35; head.add(hood); } }
+    const g = new THREE.Group(); g.add(m); g.scale.setScalar(0.96); g.position.set(x, groundAt(x, z, 99), z); g.rotation.y = yaw; scene.add(g);
+    const mixer = new THREE.AnimationMixer(m), acts = {}; for (const c of clips) acts[c.name] = mixer.clipAction(c); (acts.Idle_Loop || Object.values(acts)[0])?.play();
+    const node = addNode({ type: 'deco', x, z, y: g.position.y, r: 0.4, solid: true });
+    const sign = board(256, 64, 1.7, 0.42); scene.add(sign);
+    return { g, m, mixer, x, z, yaw, home: yaw, node, pos: new V3(x, g.position.y + 1.7, z), sign, talkT: 0 };
+  }
+  function personTick(v, dt) {
+    const dx = P.pos.x - v.x, dz = P.pos.z - v.z, d = Math.hypot(dx, dz); v.talkT -= dt;
+    if (d > 60 || !v.g.visible) { v.sign.visible = false; return; }
+    v.mixer.update(dt); const want = d < 3.4 || v.talkT > 0 ? Math.atan2(dx, dz) : v.home; v.yaw += angDiff(want, v.yaw) * Math.min(1, 4 * dt); v.g.rotation.y = v.yaw;
+    v.sign.position.set(v.x, v.g.position.y + 2.45, v.z); v.sign.visible = d > 3.4 && d < 18;
+  }
+
+  // ---------------- what this load builds ----------------
+  let RU = null, GATE = null, ELICA = null, SKY = null;
+  const PORTALS = [], CHESTS = [], RESTS = [], SHRINES = [], ANIM = [];
+  function buildRuin() {   // the zone's named ruin, from the parts its kind asks for
+    const R = ZL.ruin, [x, z] = R.at, y = terrainH(x, z), k = ((Math.round(R.yaw / (Math.PI / 2)) % 4) + 4) % 4;
+    RUINS.c.set(x, y, z);   // her feet find the tops of its stones, the grass keeps out of its rooms
+    TOWN.clear([[x - 16, z - 16, x + 16, z + 16]]);
+    const g = new THREE.Group(); scene.add(g); const K = frame(x, y, z, k, g, STONE);
+    const v = ZID === 'plamengrad' ? 'ash' : ZID === 'morgrad' ? 'sea' : ZID === 'chervena' ? 'lava' : 'shell';
+    const sp = (RB[R.kind] || RB.arch)(K, v), W = (q) => K.w(q[0], q[1]);
+    const cap = !!sp.cap && ZN.kind === 'capital', tier = ZN.tier, kind = tier <= 3 ? 'green' : tier <= 5 ? 'blue' : 'gold';
+    RU = { x, y, z, k, K, name: R.name, cap, land: ZN.land, peds: [], guards: [], next: 1, needG: !!sp.guard, glow: sp.glow };
+    const [tx, tz] = W(sp.tablet); RU.tablet = tablet(tx, groundAt(tx, tz, y + 1), tz, K.yaw, g, cap ? SEAL[ZN.land].c : 0xbfe4ff);
+    if (sp.peds) { const L = cap ? sp.peds : sp.peds.slice(0, tier <= 2 ? 3 : sp.peds.length); L.forEach((q, i) => { const [px, pz] = W(q); RU.peds.push(pedMesh(i + 1, px, groundAt(px, pz, y + 1.2), pz, g)); }); }
+    // which stone is which is shuffled: the dots tell the order, not the place
+    if (RU.peds.length > 2) { const ns = RU.peds.map((p) => p.n); for (let i = ns.length - 1; i > 0; i--) { const j = Math.floor(gr(ZN.seed + i) * (i + 1)); [ns[i], ns[j]] = [ns[j], ns[i]]; } RU.peds.forEach((p, i) => { p.n = ns[i]; p.dots.geometry.dispose(); const geos = []; for (let d = 0; d < p.n; d++) { const s = new THREE.SphereGeometry(0.09, 8, 6); s.translate((d - (p.n - 1) / 2) * 0.22, 0, 0); geos.push(s); } p.dots.geometry = mergeGeometries(geos); p.dots.rotation.y = K.yaw; }); }
+    if (sp.guard) RU.guard = W(sp.guard);
+    { const [cx, cz] = W(sp.chest), c = chestMesh(kind); c.g.position.set(cx, groundAt(cx, cz, y + sp.chest[2] + 0.3), cz); c.g.rotation.y = K.yaw; scene.add(c.g); addNode({ type: 'deco', x: cx, z: cz, y, r: 0.5, solid: true }); RU.chest = { ...c, x: cx, z: cz, k: kind, ruin: true }; }
+    if (cap && sp.seal) { const [sx, sz] = W(sp.seal), s = sealMesh(ZN.land); RU.sealY = y + sp.seal[2] + 1.3; s.position.set(sx, RU.sealY, sz); scene.add(s); RU.seal = { g: s, x: sx, z: sz }; const ped = cyl(0.45, 0.55, 0.9, sx, y + sp.seal[2] + 0.45, sz, GOLD, g, 10); }
+    if (sp.light) { const [lx, lz] = W([sp.light[0], sp.light[2]]), h = glowSpr(sp.light[3], 5, 0.4); h.position.set(lx, y + sp.light[1], lz); scene.add(h); }
+    g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); bakeGroup(g);
+  }
+  function buildPortal() {   // the zone's portal Т4 · Т6 · Т8: open and closed by the game clock
+    const Q = ZL.portal, [x, z] = Q.at, y = terrainH(x, z), yaw = Math.atan2(ZL.plaza.x - x, ZL.plaza.z - z), c = TIERC[Q.tier] || 0xc9b8ff;
+    TOWN.clear([[x - 6, z - 6, x + 6, z + 6]]);
+    const p = portalMesh(c); p.g.position.set(x, y, z); p.g.rotation.y = yaw; scene.add(p.g);
+    for (const s of [-1, 1]) addNode({ type: 'deco', x: x + Math.cos(yaw) * 2.6 * s, z: z - Math.sin(yaw) * 2.6 * s, y, r: 0.65, solid: true });
+    const badge = board(128, 128, 1.3, 1.3); write(badge, `Т${Q.tier}`, '', '#' + c.toString(16).padStart(6, '0')); badge.position.set(x, y + 6.1, z); scene.add(badge);
+    const st = board(512, 120, 4.2, 1); st.position.set(x, y + 7.3, z); scene.add(st);
+    PORTALS.push({ ...p, x, z, y, yaw, tier: Q.tier, status: st, key: ZN.seed, kind: 'zone', label: `Порталът Т${Q.tier}` });
+  }
+  function buildGate() {   // the valley's sealed gate: two great pillars, an arch with four seal sockets, a veil of stars between them
+    const [x, z] = GATE_AT, y = terrainH(x, z), yaw = Math.atan2(RUINS.c.x - x, RUINS.c.z - z), k = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
+    TOWN.clear([[x - 9, z - 9, x + 9, z + 9]]);
+    const g = new THREE.Group(); scene.add(g); const K = frame(x, y, z, k, g, STONE);
+    K.box(0, 0, 10, 5.2, 0, 0.3, STONE, false); K.box(0, 3.1, 7, 1.2, 0, 0.15, STONE, false);
+    for (const s of [-1, 1]) { K.box(s * 3.5, 0, 1.6, 1.6, 0, 8.4); K.box(s * 3.5, 0, 2.1, 2.1, 0, 0.9); K.box(s * 3.5, 0, 2, 2, 8.4, 8.9); }
+    K.box(0, 0, 9.2, 1.9, 8.9, 10.1); K.box(0, 0, 4.4, 1.3, 10.1, 11);
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.3, 8, 24, Math.PI), STONE); K.mesh(arc, 0, 5.6, 0);
+    const sockets = SEALS.map((l, i) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.36, 20), glowM(SEAL[l].c, 0.05)); m.userData.keep = true; K.mesh(m, (i - 1.5) * 1.6, 9.5, 0.97); const r = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 6, 20), GOLD); K.mesh(r, (i - 1.5) * 1.6, 9.5, 0.97); return m; });
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 7.6), new THREE.MeshBasicMaterial({ map: starsTex, color: 0x8a70e0, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide })); veil.userData.keep = true; K.mesh(veil, 0, 4.1, 0);
+    const sw = new THREE.Mesh(new THREE.CircleGeometry(2.6, 36), addM(0xc9b8ff, 0.2, circleTex)); sw.userData.keep = true; K.mesh(sw, 0, 4.4, 0.05);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), addM(0xc9b8ff, 0.35, circleTex)); ground.rotation.x = -Math.PI / 2; ground.userData.keep = true; K.mesh(ground, 0, 0.34, 3.4);
+    const shut = K.solid(0, 0, 5.4, 0.5, 0, 7.4);
+    const [tx, tz] = K.w(4.6, 3.4); RU = null; GATE = { x, y, z, K, sockets, veil, sw, ground, shut, open: false, tablet: tablet(tx, groundAt(tx, tz, y + 1), tz, K.yaw, g, 0xc9b8ff), at: K.w(0, 3.2), elica: K.w(-4.8, 3.6) };
+    g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); bakeGroup(g);
+  }
+  function cloudSea() {   // the sea of clouds below the islands: two layers that follow the camera in whole tiles, so they never slide
+    seaM.visible = false; const sk = scene.getObjectByName('skirt'); if (sk) sk.visible = false;
+    const ct = canvasTex(256, 256, (x) => {
+      x.fillStyle = '#e6def6'; x.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 90; i++) { const px = gr(i) * 256, py = gr(i + 100) * 256, r = 12 + gr(i + 200) * 42, sh = i % 3 ? 'rgba(255,255,255,' : 'rgba(205,190,240,';
+        for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { const gg = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r); gg.addColorStop(0, sh + '.85)'); gg.addColorStop(1, sh + '0)'); x.fillStyle = gg; x.fillRect(px + ox - r, py + oy - r, r * 2, r * 2); } }
+    });
+    ct.wrapS = ct.wrapT = THREE.RepeatWrapping; ct.repeat.set(40, 40);
+    const m1 = new THREE.MeshBasicMaterial({ map: ct, color: 0xf2ecff }), c1 = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), m1); c1.rotation.x = -Math.PI / 2; c1.position.y = 3; scene.add(c1);
+    const t2 = ct.clone(); t2.needsUpdate = true; t2.repeat.set(23, 23);
+    const m2 = new THREE.MeshBasicMaterial({ map: t2, color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }), c2 = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), m2); c2.rotation.x = -Math.PI / 2; c2.position.y = 7; c2.renderOrder = 2; scene.add(c2);
+    return { c1, c2, m1, m2, t2 };
+  }
+  function lightBridges(list) {   // bridges of light: a glassy deck, bright edges, stars hovering at the rails; every bridge of the place in four draw calls
+    const deck = [], edge = [], posts = [];
+    for (const b of list) {
+      const yf = (a) => { const t = clamp(a / b.L + 0.5, 0, 1); return lerp(b.y0, b.y1, t) + 0.06 + 0.45 * Math.sin(Math.PI * t); };
+      BRIDGES.push({ x: b.x, z: b.z, d: b.d, L: b.L, w: b.w, y: yf, sky: true });
+      const n = Math.max(2, Math.ceil(b.L / 1.5)), px = b.d.z, pz = -b.d.x;
+      const strip = (arr, off, w, dy) => { for (let i = 0; i < n; i++) { const a0 = -b.L / 2 + i * b.L / n, a1 = a0 + b.L / n, Q = (a, s) => [b.x + b.d.x * a + px * (off + s * w / 2), yf(a) + dy, b.z + b.d.z * a + pz * (off + s * w / 2)];
+        const A = Q(a0, -1), B = Q(a0, 1), C = Q(a1, 1), D = Q(a1, -1); arr.push(...A, ...B, ...C, ...A, ...C, ...D); } };
+      strip(deck, 0, b.w, 0); strip(edge, b.w / 2 - 0.08, 0.16, 0.03); strip(edge, -b.w / 2 + 0.08, 0.16, 0.03);
+      for (let a = -b.L / 2 + 1.2; a < b.L / 2 - 0.8; a += 2.6) for (const s of [-1, 1]) posts.push(b.x + b.d.x * a + px * s * (b.w / 2 - 0.1), yf(a) + 0.95, b.z + b.d.z * a + pz * s * (b.w / 2 - 0.1));
+    }
+    const geo = (a) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.computeVertexNormals(); return g; };
+    const dm = new THREE.MeshToonMaterial({ color: 0xdff6ff, emissive: 0x7fd8ff, emissiveIntensity: 0.45, gradientMap: grad, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+    const d = new THREE.Mesh(geo(deck), dm); d.receiveShadow = true; scene.add(d);
+    const e = new THREE.Mesh(geo(edge), addM(0xbff4ff, 0.9)); scene.add(e);
+    const pm = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.13, 0), glowM(0xe8f8ff, 1), posts.length / 3), mx = new THREE.Matrix4();
+    for (let i = 0; i < posts.length / 3; i++) { mx.makeTranslation(posts[i * 3], posts[i * 3 + 1], posts[i * 3 + 2]); pm.setMatrixAt(i, mx); } scene.add(pm);
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(posts, 3));
+    const pts = new THREE.Points(pg, new THREE.PointsMaterial({ map: glowTex, color: 0x9fe8ff, size: 1.1, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(pts);
+    return { deck: d, edge: e, posts: pm, halo: pts };
+  }
+  function sparkles(I) {   // stars that hover between the islands: one draw call
+    const p = []; for (let i = 0; i < 320; i++) { const s = I[Math.floor(gr(i) * I.length)], a = gr(i + 1) * 6.283, r = s.r * (0.6 + gr(i + 2) * 1.8); p.push(s.x + Math.cos(a) * r, s.y + 2 + gr(i + 3) * 26, s.z + Math.sin(a) * r); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    const m = new THREE.PointsMaterial({ map: glowTex, color: 0xfff4d8, size: 0.7, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }); const o = new THREE.Points(g, m); scene.add(o); return m;
+  }
+  function farRocks() {   // floating rocks far out over the clouds: the sky goes on
+    const rk = [], gt = [];
+    for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + gr(i) * 0.3, d = 420 + gr(i + 1) * 260, r = 10 + gr(i + 2) * 26, y = 30 + gr(i + 3) * 110, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      const c = new THREE.ConeGeometry(r, r * (1.4 + gr(i + 4)), 7); c.rotateX(Math.PI); c.translate(x, y - r * 0.7, z); rk.push(c);
+      const t = new THREE.CylinderGeometry(r * 1.02, r, r * 0.3, 7); t.translate(x, y + r * 0.05, z); gt.push(t); }
+    const a = new THREE.Mesh(mergeGeometries(rk), toon(0x9288b4)), b = new THREE.Mesh(mergeGeometries(gt), toon(0x86c9a6)); scene.add(a, b);
+  }
+  function buildPath() {   // a star path: the islands are the ground; on them the portals home and out, rests, shrines, chests
+    const S = SKYZ, T = S.tier, c = TIERC[T] || 0xc9b8ff;
+    SKY.br = lightBridges(S.bridges); SKY.spark = sparkles(S.isl); farRocks();
+    const home = S.spots.home, ex = S.spots.exit;
+    for (const [s, kind] of [[home, 'home'], [ex, 'exit']]) { const p = portalMesh(c); p.g.position.set(s.x, s.y, s.z); p.g.rotation.y = s.yaw; scene.add(p.g); for (const q of [-1, 1]) addNode({ type: 'deco', x: s.x + Math.cos(s.yaw) * 2.6 * q, z: s.z - Math.sin(s.yaw) * 2.6 * q, y: s.y, r: 0.65, solid: true });
+      const st = board(512, 120, 4.2, 1); st.position.set(s.x, s.y + 6.6, s.z); scene.add(st); PORTALS.push({ ...p, x: s.x, z: s.z, y: s.y, yaw: s.yaw, tier: T, status: st, kind, label: kind === 'home' ? 'Порталът назад' : 'Изходният портал' }); }
+    const g = new THREE.Group(); scene.add(g);
+    for (const s of S.spots.rests) {   // a pavilion of star-cloth over the fire, the benches round it (the fire, the benches and the lamp come from the layout)
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { tbox(0.24, 3.8, 0.24, s.x + a * 3.7, s.y + 1.9, s.z + b * 3.7, WOOD, g); addNode({ type: 'deco', x: s.x + a * 3.7, z: s.z + b * 3.7, y: s.y, r: 0.25, solid: true }); }
+      const tent = new THREE.Mesh(new THREE.ConeGeometry(5.6, 1.7, 4, 1, true), new THREE.MeshToonMaterial({ color: 0xcfc0ff, gradientMap: grad, side: THREE.DoubleSide })); tent.rotation.y = Math.PI / 4; tent.position.set(s.x, s.y + 4.6, s.z); g.add(tent);
+      RESTS.push(s);
+    }
+    S.spots.shrines.forEach((s, i) => {   // a shrine: a round dais, a crystal that sings, stars going round it
+      cyl(3.2, 3.4, 0.4, s.x, s.y + 0.1, s.z, MARBLE, g, 24); cyl(2.2, 2.3, 0.35, s.x, s.y + 0.45, s.z, MARBLE, g, 24);
+      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.8, 0).scale(0.6, 2.2, 0.6), glowM(0xd8c0ff, 0.8)); cr.position.set(s.x, s.y + 2.6, s.z); scene.add(cr);
+      const orb = new THREE.Group(); orb.position.set(s.x, s.y + 2.4, s.z); for (let k = 0; k < 3; k++) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowM(0xfff0c0, 1)); st.position.set(Math.cos(k * 2.09) * 1.7, Math.sin(k * 1.3) * 0.5, Math.sin(k * 2.09) * 1.7); orb.add(st); } scene.add(orb);
+      const h = glowSpr(0xc8b0ff, 6, 0.45); h.position.set(s.x, s.y + 2.6, s.z); scene.add(h); addNode({ type: 'deco', x: s.x, z: s.z, y: s.y, r: 1.2, solid: true });
+      SHRINES.push({ ...s, i, cr, orb, h }); ANIM.push((t) => { orb.rotation.y = t * 0.8; cr.rotation.y = t * 0.4; });
+    });
+    for (const s of S.spots.chests) {
+      const c = chestMesh(s.k); c.g.position.set(s.x, s.y, s.z); c.g.rotation.y = Math.atan2(home.x - s.x, home.z - s.z); scene.add(c.g); addNode({ type: 'deco', x: s.x, z: s.z, y: s.y, r: 0.5, solid: true });
+      CHESTS.push({ ...c, x: s.x, z: s.z, y: s.y, k: s.k, ix: s.gx ?? s.x, iz: s.gz ?? s.z, ir: s.r || 8, guards: [] });
+    }
+    TOWN.clear([...S.spots.chests, ...S.spots.shrines, ...S.spots.rests, home, ex].map((s) => [s.x - 4, s.z - 4, s.x + 4, s.z + 4]));
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); bakeGroup(g);
+  }
+  function buildCity() {   // the city of the gods: a plaza with an orrery, three temples, the Mirror on its terrace, the landing with the portal home
+    const S = SKYZ, T = S.spots.temples, H = (x, z) => terrainH(x, z);
+    SKY.br = lightBridges(S.bridges); SKY.spark = sparkles(S.isl); farRocks();
+    const g = new THREE.Group(); scene.add(g);
+    {   // the plaza: a round basin, a pillar, a star going round on rings
+      const y = H(0, 15); cyl(3.6, 3.8, 0.7, 0, y + 0.2, 15, MARBLE, g, 28); const w = new THREE.Mesh(new THREE.CircleGeometry(3.2, 28), glowM(0x8fe0ff, 0.35)); w.rotation.x = -Math.PI / 2; w.position.set(0, y + 0.58, 15); scene.add(w);
+      cyl(0.5, 0.7, 3.4, 0, y + 1.7, 15, MARBLE, g, 12); const orr = new THREE.Group(); orr.position.set(0, y + 4.6, 15); scene.add(orr);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), glowM(0xfff0c0, 1)); orr.add(core, glowSpr(0xfff0c0, 5, 0.5));
+      for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1.2 + i * 0.55, 0.04, 6, 48), GOLD); r.rotation.set(1.2 + i * 0.5, i, 0); const p = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), glowM([0xbfe4ff, 0xff9a5a, 0x9fe07a][i], 1)); p.position.x = 1.2 + i * 0.55; r.add(p); orr.add(r); }
+      addNode({ type: 'deco', x: 0, z: 15, y, r: 3.8, solid: true }); ANIM.push((t) => { orr.children.forEach((r, i) => { if (i > 1) r.rotation.z = t * (0.4 + i * 0.15); }); });
+    }
+    {   // Храмът на Пространството: a round temple of twelve columns under a blue dome, an orrery inside
+      const t = T.space, K = frame(t.x, H(t.x, t.z), t.z, t.door, g, MARBLE);
+      K.mesh(new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.8, 0.5, 32), MARBLE), 0, -0.17, 0);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + 0.26; K.col(Math.cos(a) * 6.4, Math.sin(a) * 6.4, 0.42, 5.4); }
+      const ent = new THREE.Mesh(new THREE.TorusGeometry(6.4, 0.5, 6, 40), MARBLE); ent.rotation.x = Math.PI / 2; K.mesh(ent, 0, 5.9, 0);
+      K.mesh(new THREE.Mesh(new THREE.SphereGeometry(6.9, 28, 10, 0, 6.283, 0, Math.PI / 2), new THREE.MeshToonMaterial({ color: 0x5f70d8, gradientMap: grad, side: THREE.DoubleSide })), 0, 6.1, 0);
+      const fin = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0).scale(1, 1.8, 1), glowM(0xbfc8ff, 1)); fin.userData.keep = true; K.mesh(fin, 0, 13.6, 0);
+      const orr = new THREE.Group(); K.mesh(orr, 0, 2.6, 0.6); orr.add(new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), glowM(0x9fb0ff, 1)), glowSpr(0x9fb0ff, 3.4, 0.5));
+      for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.9 + i * 0.45, 0.035, 6, 40), GOLD); r.rotation.set(0.6 + i * 0.7, i * 1.3, 0); const p = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), glowM(0xffffff, 1)); p.position.x = 0.9 + i * 0.45; r.add(p); orr.add(r); }
+      K.node(0, 0.6, 0.6); ANIM.push((tt) => { orr.children.forEach((r, i) => { if (i > 1) r.rotation.z = tt * (0.5 + i * 0.2); }); });
+    }
+    {   // Храмът на Времето: a tall hall behind a porch, a gable roof; inside a great hourglass and a clock whose hands go round
+      const t = T.time, K = frame(t.x, H(t.x, t.z), t.z, t.door, g, MARBLE);
+      K.room(0, -1.5, 12, 14, 6.2, 3, 0, false);
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(7.85, 7.85, 15.2, 3), toon(0x4f6fd0)); roof.rotation.x = -Math.PI / 2; roof.scale.set(1, 1, 0.42); K.mesh(roof, 0, 6.2 + 3.3, -1.5); K.solid(0, -1.5, 12.7, 14.7, 6.2, 9.4);
+      for (const x of [-5.2, -2.2, 2.2, 5.2]) K.col(x, 7.4, 0.42, 6.2); K.box(0, 7.4, 13, 2.2, 6.2, 6.7);
+      const glass = new THREE.MeshToonMaterial({ color: 0xffe0f0, emissive: 0xff7fbf, emissiveIntensity: 0.35, gradientMap: grad, transparent: true, opacity: 0.75 });
+      for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(1, 1.6, 16), glass); c.rotation.x = s > 0 ? Math.PI : 0; c.userData.keep = true; K.mesh(c, 0, 1.4 + (s > 0 ? 1.7 : 0.3) + 0.2, -6); }
+      K.box(0, -6, 2.6, 2.6, 0, 0.3, GOLD); K.box(0, -6, 2.6, 2.6, 3.6, 3.9, GOLD, false); for (const s of [-1, 1]) K.box(s * 1.2, -6, 0.16, 0.16, 0.3, 3.6, GOLD, false);
+      const dial = new THREE.Group(); K.mesh(dial, 0, 4.4, -7.9); dial.add(new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.08, 6, 40), GOLD));
+      for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.05), GOLD); m.position.set(Math.sin(i / 12 * 6.283) * 1.55, Math.cos(i / 12 * 6.283) * 1.55, 0); m.rotation.z = -i / 12 * 6.283; dial.add(m); }
+      const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.04), glowM(0xff7fbf, 0.8)), h2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.8, 0.04), glowM(0xff7fbf, 0.8)); h1.geometry.translate(0, 0.55, 0.04); h2.geometry.translate(0, 0.36, 0.06); dial.add(h1, h2);
+      K.node(0, -6, 1.3); ANIM.push((tt) => { h1.rotation.z = -tt * 0.6; h2.rotation.z = -tt * 0.05; });
+    }
+    {   // Храмът на Сянката: a crescent of dark stone open toward the plaza, violet veils, a pool of night, lanterns that float
+      const t = T.shadow, K = frame(t.x, H(t.x, t.z), t.z, t.door, g, DARK);
+      for (let i = 0; i < 11; i++) { const a = 1.571 + 0.75 + i / 10 * (6.283 - 1.5); K.box(Math.cos(a) * 7.6, Math.sin(a) * 7.6, 1.7, 1.7, 0, 4.4 + gr(i + 60) * 1.8); }
+      for (let i = 0; i < 6; i++) { const a = 1.571 + 1.1 + i / 5 * (6.283 - 2.2), v = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4), VEIL); v.userData.keep = true; K.mesh(v, Math.cos(a) * 6.3, 2.6, Math.sin(a) * 6.3, -a + Math.PI / 2); }
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(3, 32), new THREE.MeshBasicMaterial({ map: starsTex, color: 0x6a4aff })); pool.rotation.x = -Math.PI / 2; pool.userData.keep = true; K.mesh(pool, 0, 0.08, 0.5);
+      const lan = new THREE.Group(); K.mesh(lan, 0, 0, 0.5); for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), glowM(0xb08cff, 1)); l.position.set(Math.cos(i) * 3.6, 2.4 + (i % 3) * 0.5, Math.sin(i) * 3.6); lan.add(l); }
+      ANIM.push((tt) => { lan.rotation.y = tt * 0.15; lan.children.forEach((l, i) => { l.position.y = 2.4 + (i % 3) * 0.5 + Math.sin(tt * 1.3 + i) * 0.25; }); });
+    }
+    {   // Огледалото: on the high terrace, four obelisks and the mirror that remembers
+      const t = T.mirror, K = frame(t.x, H(t.x, t.z), t.z, t.door, g, MARBLE);
+      K.box(0, 0, t.w, t.d, 0, 0.12, MARBLE, false); tbox(t.w, 2.4, t.d, t.x, K.cy - 1.2, t.z, MARBLE, g);
+      for (let i = 0; i < 5; i++) K.box(0, t.d / 2 + 0.4 + i * 0.8, 6, 0.8, -0.44 * (i + 1) - 0.35, -0.44 * i + 0.02, MARBLE, false);   // steps down the terrace's slope
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { K.box(a * 9, b * 6, 1.2, 1.2, 0, 6.5); const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0).scale(1, 1.6, 1), glowM(0xd8c8ff, 0.9)); tip.userData.keep = true; K.mesh(tip, a * 9, 7.3, b * 6); }
+      K.box(0, -4, 3.6, 1.3, 0, 0.6, GOLD); const fr = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.18, 10, 48), GOLD); K.mesh(fr, 0, 3.1, -4);
+      const mir = new THREE.Mesh(new THREE.CircleGeometry(2.3, 48), new THREE.MeshBasicMaterial({ map: starsTex, color: 0xd8c8ff, side: THREE.DoubleSide })); mir.userData.keep = true; K.mesh(mir, 0, 3.1, -4); K.solid(0, -4, 5.2, 0.6, 0, 5.6);
+      const [mx, mz] = K.w(0, -4); SKY.mirror = { x: mx, z: mz, y: K.cy, m: mir, front: K.w(0, -1.2) };
+    }
+    {   // the landing: the portal home to the valley
+      const s = S.spots.landing, p = portalMesh(0xc9b8ff); p.g.position.set(s.x, s.y, s.z); p.g.rotation.y = s.yaw; scene.add(p.g);
+      for (const q of [-1, 1]) addNode({ type: 'deco', x: s.x + Math.cos(s.yaw) * 2.6 * q, z: s.z - Math.sin(s.yaw) * 2.6 * q, y: s.y, r: 0.65, solid: true });
+      const st = board(512, 120, 4.2, 1); st.position.set(s.x, s.y + 6.6, s.z); scene.add(st); write(st, 'Към долината', 'Долината на светулките', '#d8c8ff');
+      PORTALS.push({ ...p, x: s.x, z: s.z, y: s.y, yaw: s.yaw, status: st, kind: 'city', label: 'Порталът към долината' });
+    }
+    TOWN.clear(Object.values(T).map((t) => [t.x - t.w / 2 - 3, t.z - t.d / 2 - 3, t.x + t.w / 2 + 3, t.z + t.d / 2 + 3]).concat([[-6, 5, 6, 26], [S.spots.landing.x - 7, S.spots.landing.z - 9, S.spots.landing.x + 7, S.spots.landing.z + 4]]));
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); bakeGroup(g);
+  }
+  function build() {   // after the ruins: the zone's own ruin and portal, the valley's gate, or a place above the clouds
+    try {
+      if (ZN.sky) { SKY = cloudSea(); if (SKYZ.kind === 'city') buildCity(); else buildPath(); }
+      else if (INVALLEY) buildGate();
+      else { if (ZL.ruin) buildRuin(); if (ZL.portal) buildPortal(); }
+    } catch (e) { console.warn('gods build', e); }
+    if (ZN.sky) { const el = $('load')?.querySelector('small'); if (el) el.textContent = SKYZ.kind === 'city' ? 'отвъд облаците · някога запечатан' : `отвъд облаците · звездна пътека · Т${ZN.tier}`; }
+  }
+  function spawn(model, clips) {   // after the people: the traveller by the valley's gate; in the city the three teachers go to their temples
+    if (INVALLEY && GATE) { const [x, z] = GATE.elica; ELICA = person(model, clips, ['0.62,0.56,0.78', '0.32,0.26,0.44', '0.96,0.8,0.68', '0.95,0.8,0.45', 0xf0ece4, 0x6a4f9a], x, z, Math.atan2(GATE.x - x, GATE.z - z)); write(ELICA.sign, 'Странницата Елица', '');
+      { const st = new THREE.Group();   // a traveller's staff with a star on top, held or leaning by her
+        cyl(0.035, 0.045, 1.9, 0, 0.95, 0, WOOD, st, 6); const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), glowM(0xd8c8ff, 1)); gem.position.y = 1.98; const gs = glowSpr(0xc9b8ff, 0.9, 0.6); gs.position.y = 1.98; st.add(gem, gs);
+        st.position.set(0.42, 0, 0.12); st.rotation.z = -0.08; ELICA.g.add(st); }
+      ELICA.g.visible = false; }
+    if (ZN.sky && SKYZ.kind === 'city') for (const v of ZT.V) {
+      const sp = SKYZ.spots.teachers[v.n.id]; if (!sp) continue;
+      for (const n of near(v.x, v.z, 0.6, (n) => n.type === 'deco' && n.solid)) n.solid = false;
+      const [x, z, yaw] = sp, y = groundAt(x, z, 99); v.x = x; v.z = z; v.yaw = v.home = yaw; v.g.position.set(x, y, z); v.g.rotation.y = yaw; v.pos.set(x, y + 1.7, z);
+      addNode({ type: 'deco', x, z, y, r: 0.4, solid: true });
+    }
+  }
+  // ---------------- the clock of the portals ----------------
+  const PER = 2.5, OPENF = 1.5;   // game days: a portal is open 1.5 days of every 2.5 (12 of every 20 minutes)
+  let forceOpen = false;
+  function portalState(p) {
+    if (p.kind !== 'zone') return { open: true, min: 0 };
+    const o = gr(p.key * 0.37 + p.tier), g = W.day + W.t, ph = (((g / PER + o) % 1) + 1) % 1, open = forceOpen || ph * PER < OPENF;
+    const left = forceOpen ? 99 : open ? OPENF - ph * PER : PER - ph * PER; return { open, min: Math.max(1, Math.ceil(left * DAY_LEN / 60)) };
+  }
+  // ---------------- travel: save, write where she goes, reload (as ZT.go does, but into the sky and back) ----------------
+  let busy = false;
+  function travel(to, setup, title, sub) {
+    if (busy || SAVE_OFF) return; busy = true; GS(); ADV.S.mountAt = null;
+    save(); let s = null; try { s = WZ.migrateSave(JSON.parse(localStorage.getItem(SAVE))); } catch (e) { s = null; }
+    if (!s) { busy = false; toast('Не стана', 'няма запис'); return; }
+    try { setup(s); s.zone = to; s.arrive = null; localStorage.setItem(SAVE, JSON.stringify(s)); } catch (e) { busy = false; toast('Не стана', 'няма място за запис'); return; }
+    SAVE_OFF = true; SFX.play('space');
+    const el = document.createElement('div'); el.id = 'load'; el.textContent = title; const sm = document.createElement('small'); sm.textContent = sub; el.appendChild(sm); document.body.appendChild(el);
+    setTimeout(() => leave(() => { if (ZQ) { const u = new URL(location.href); u.searchParams.delete('zone'); location.replace(u.href); } else location.reload(); }), 450);
+  }
+  const stand = (x, z, yaw, d) => { const sx = x + Math.sin(yaw) * d, sz = z + Math.cos(yaw) * d; return [+sx.toFixed(2), +(groundAt(sx, sz, 99) + 0.3).toFixed(2), +sz.toFixed(2)]; };
+  function enterPath(p) {   // through a zone's portal to a star path of its tier: a new layout for every day and portal
+    const id = 'star' + p.tier, seed = (Math.floor(W.day) * 977 + (p.key | 0) * 31 + p.tier * 7) % 1000003, at = stand(p.x, p.z, p.yaw, 4.2);
+    travel(id, (s) => {
+      s.adv = s.adv || {}; s.adv.gods = s.adv.gods || {}; s.adv.gods.trip = { tier: p.tier, seed, from: ZID, at, fresh: true, open: {}, won: {}, used: {} };
+      const S2 = WZ.skyZone(id, s), h = S2.spots.home; s.zones = s.zones || {}; s.zones[id] = { pos: [+(h.x + Math.sin(h.yaw) * 4).toFixed(2), +(h.y + 0.4).toFixed(2), +(h.z + Math.cos(h.yaw) * 4).toFixed(2)], pieces: [], chests: [], sites: [], nodes: [] };
+    }, 'Пристъпваш в портала…', `Звездна пътека Т${p.tier} · отвъд облаците`);
+  }
+  function gateStand() {   // before the valley's gate, seen from anywhere: the same quarter turn buildGate takes; a low y, the ground lifts her onto it
+    const [x, z] = GATE_AT, [rx, rz] = WZ.ZONES.valley.ruin.at, k = ((Math.round(Math.atan2(rx - x, rz - z) / (Math.PI / 2)) % 4) + 4) % 4, F = [[0, 1], [1, 0], [0, -1], [-1, 0]][k];
+    return [x + F[0] * 3.4, 30, z + F[1] * 3.4];
+  }
+  function goBack() {   // out of the sky: to the place and the portal she came through (the city: to the valley's gate)
+    const T = GS().trip || {}, city = SKYZ.kind === 'city', from = city ? 'valley' : WZ.ZONES[T.from] && !WZ.ZONES[T.from].sky ? T.from : 'valley', at = Array.isArray(T.at) ? T.at : city ? gateStand() : null;
+    travel(from, (s) => { if (at) { if (from === 'valley') s.pos = at; else WZ.zoneState(s, from).pos = at; } if (s.adv?.gods && !city) s.adv.gods.trip = null; },
+      `Връщаш се ${from === 'valley' ? 'в долината' : 'към ' + (WZ.ZONES[from].obl || WZ.ZONES[from].name)}…`, from === 'valley' ? 'Долината на светулките' : WZ.travelText(from).sub);
+  }
+  function enterCity() {
+    const S2 = WZ.skyZone('gods', null), a = S2.spots.arrive, at = GATE ? stand(GATE.at[0], GATE.at[1], GATE.K.yaw, 1.5) : null;
+    travel('gods', (s) => { s.adv = s.adv || {}; s.adv.gods = s.adv.gods || {}; s.adv.gods.trip = { tier: 0, from: 'valley', at, fresh: true }; s.zones = s.zones || {}; WZ.zoneState(s, 'gods').pos = [a.x, +(S2.H(a.x, a.z) + 0.4).toFixed(2), a.z]; },
+      'Пристъпваш през портата…', 'Градът на боговете · отвъд облаците');
+  }
+  // ---------------- the trials of a ruin ----------------
+  const rs = () => { const S = GS(); return (S.ruins[ZID] = S.ruins[ZID] || {}); };
+  const trialDone = () => { const st = rs(); return (!RU.peds.length || st.p) && (!RU.needG && !RU.cap || st.g); };
+  function guardian(x, z, lv, big, name, col, mul = 1) {   // a shadow that keeps a place: stronger than its land's own, awake by day too
+    const e = ADV.spawnFoe(x, z, big), k = 1 + (lv - 1) * 0.45; e.hp = e.max = Math.round(e.hp * k * mul); e.dmg = Math.min(3, Math.floor((lv - 1) / 6)); e.day = true; e.kindName = name; e.keeper = true;
+    if (col) { e.col = col; e.em = new THREE.Color(col).multiplyScalar(0.35).getHex(); e.body.material.color.setHex(col); e.body.material.emissive.setHex(e.em); e.aura.material.color.setHex(col); }
+    return e;
+  }
+  function watch(list, lastK) {   // how a fight with keepers ends: null while it goes on, true when all are beaten, false when they faded (she ran off or fainted)
+    if (!list.length) return null;
+    for (const e of list) if (e.gone && e.won === undefined) e.won = e.hp <= 0 && ADV.S.kills > lastK;
+    if (!list.every((e) => e.gone)) return null; return list.every((e) => e.won);
+  }
+  let lastKills = 0;
+  function ruinTick(dt) {
+    const R = RU, st = rs(), d = Math.hypot(P.pos.x - R.x, P.pos.z - R.z);
+    if (R.glow) R.glow.rotation.y += dt * 0.4;
+    if (R.seal && R.seal.g.visible) { R.seal.g.rotation.y += dt * 1.3; R.seal.g.position.y = R.sealY + Math.sin(clock * 2) * 0.12; }
+    if ((R.needG || R.cap) && (!R.peds.length || st.p) && !st.g && R.guard) {
+      if (!R.guards.length && d < 15 && P.state === 'play') {
+        const lv = Math.max(2, ZN.tier * 3 + (R.cap ? 2 : 0)), col = { vetria: 0xbfd8f0, zharania: 0xff8a3a, morenia: 0x6fc8d8, gorania: 0x8fbf6a }[ZN.land];
+        R.guards.push(guardian(R.guard[0], R.guard[1], lv, true, 'пазителят на руината', col, R.cap ? 1.7 : 1.3));
+        if (R.cap) for (const s of [-1, 1]) R.guards.push(guardian(R.guard[0] + s * 2.5, R.guard[1] + 1, lv - 2, false, 'страж на руината', col));
+        SFX.play('foeNotice'); toast('Пазителят на руината се събуди!', R.cap ? 'победи го – печатът е зад него' : 'победи го и сандъкът е твой', 1);
+      }
+      const w = watch(R.guards, lastKills);
+      if (w === true) { st.g = 1; R.guards = []; SFX.play('quest'); toast('Пазителят утихна', R.cap ? 'печатът те чака' : 'сандъкът вече не е запечатан', 1); refresh(); save(); }
+      else if (w === false) R.guards = [];
+    }
+  }
+  function touchPed(p) {
+    startAct('Chest_Open', 0.9, { at: 0.5, face: faceTo(p.x, p.z), hit: () => {
+      if (p.lit) return;
+      if (p.n === RU.next) {
+        setPed(p, true); RU.next++; SFX.play('light'); burst(new V3(p.x, p.y + 1.3, p.z), [0xffe9a0, 0xffffff], 10, { up: 1.5, speed: 2, life: 0.6, add: true });
+        if (RU.next > RU.peds.length) { rs().p = 1; SFX.play('quest'); toast('Камъните светнаха', RU.needG || RU.cap ? 'нещо се размърда в руината…' : 'печатът на сандъка падна', 1); refresh(); save(); }
+      } else { for (const q of RU.peds) setPed(q, false); RU.next = 1; SFX.play('no'); toast('Камъните угаснаха', `запали ги по ред: от една до ${RU.peds.length} точки`); }
+    } });
+  }
+  // ---------------- chests: what the old ones left ----------------
+  function loot(k) {
+    const O = (ZNAT?.ores || []).slice().sort((a, b) => a.from - b.from || b.w - a.w), lo = O[0]?.k || 'ore', hi = O.at(-1)?.k || 'ore', mid = O[Math.floor(O.length / 2)]?.k || lo;
+    const R = k === 'green' ? [[lo, 3], ['shard', 2], ['glass', 2]] : k === 'blue' ? [[lo, 4], [hi, 2], ['shard', 5], ['ingot', 2]] : [[lo, 5], [mid, 3], [hi, 4], ['shard', 10], ['ingot', 4]], sum = {};
+    for (const [i, n] of R) sum[i] = (sum[i] || 0) + n;
+    for (const [i, n] of Object.entries(sum)) give(i, n);
+    return Object.entries(sum).map(([i, n]) => `${ITEMS[i][0]}×${n}`).join('  ');
+  }
+  function openChest(c) {
+    startAct('Chest_Open', 1.4, { at: 0.6, face: faceTo(c.x, c.z), hit: () => {
+      c.open = true; c.lid.rotation.x = -1.25; c.lock.visible = false; c.gl.material.opacity = 0.2; const got = loot(c.k);
+      burst(new V3(c.x, c.g.position.y + 0.8, c.z), [CHESTC[c.k], 0xffffff], 26, { up: 3, speed: 3, life: 1, add: true }); SFX.play('quest');
+      toast(`${CHESTN[c.k][0]} е отворен!`, got, 1);
+      if (c.ruin) rs().c = 1; else { const T = GS().trip; if (T) { T.open = T.open || {}; T.open[c.k] = 1; } }
+      save();
+    } });
+  }
+  function chestTick(c) {   // the blue and the gold chests are kept: three keepers, or the star warden and two more
+    if (c.open || c.k === 'green') return;
+    const T = GS().trip || {}; if ((T.won || {})[c.k]) return;
+    const d = Math.hypot(P.pos.x - c.ix, P.pos.z - c.iz), lv = ({ 4: 13, 6: 19, 8: 25 }[ZN.tier] || 12) + (c.k === 'gold' ? 2 : 1);
+    if (!c.guards.length && d < c.ir - 1 && P.state === 'play') {
+      if (c.k === 'blue') for (let i = 0; i < 3; i++) c.guards.push(guardian(c.x + Math.cos(i * 2.1) * 3.5, c.z + Math.sin(i * 2.1) * 3.5, lv, false, 'звезден пазач', 0x8fb8ff, 1.4));
+      else { c.guards.push(guardian(c.x, c.z + 4, lv, true, 'Звездният пазач', 0xffd36a, 2.4)); for (const s of [-1, 1]) c.guards.push(guardian(c.x + s * 4, c.z, lv - 2, false, 'звезден страж', 0xffe9a0, 1.2)); }
+      SFX.play('foeNotice'); toast(c.k === 'gold' ? 'Звездният пазач се изправя!' : 'Трима пазачи бдят над сандъка', c.k === 'gold' ? 'златният сандък е за голяма група: внимавай' : 'синият сандък е за малка група', 1);
+    }
+    const w = watch(c.guards, lastKills);
+    if (w === true) { T.won = T.won || {}; T.won[c.k] = 1; c.guards = []; SFX.play('quest'); toast('Пазачите си отидоха', `${CHESTN[c.k][0]} е свободен`, 1); save(); }
+    else if (w === false) c.guards = [];
+  }
+  // ---------------- the story: the dream, the gate, the traveller, the seals, the city, the Mirror ----------------
+  const eligible = () => qi >= 2 || learned.size >= 2;   // after Баба Роза's first rune (or a world begun elsewhere with two runes)
+  function logStep(k) { const S = GS(); if (!S.log.includes(k)) S.log.push(k); }
+  function setSt(n) { const S = GS(); if (n > S.st) S.st = n; }
+  function dream() {
+    setSt(1); logStep('dream');
+    vision('Сън', DREAM, () => { if (INVALLEY) GUIDE.pin = { x: GATE_AT[0], z: GATE_AT[1], name: 'Портата в Руините на вятъра' }; toast('Нова история: Градът на боговете', 'книгата (📖) пази всичко, което откриеш', 1); refresh(); renderQuest(); renderBook(); save(); });
+  }
+  function touchGate() {
+    const S = GS(), n = sealsN();
+    if (S.st >= 5 || GATE.open) { enterCity(); return; }
+    if (n >= 4) { vision('Портата', OPEN, () => { setSt(5); logStep('open'); SFX.play('learn'); const p = new V3(GATE.x, GATE.y, GATE.z); magicCircle(p, 0xc9b8ff, 6, 2.4); pillar(p, 0xd8c8ff, 14, 1.4, 2); toast('Портата е отворена', 'влез, когато си готова', 1); refresh(); renderQuest(); renderBook(); save(); }); return; }
+    if (S.st < 2) { setSt(2); logStep('vision'); if (S.st < 1) logStep('dream'); vision('Портата', VISION, () => { SFX.play('discover'); toast('До портата стои някой', 'говори със Странницата Елица', 1); refresh(); renderQuest(); renderBook(); save(); }); return; }
+    if (TEST) { toast('Портата е запечатана', 'тест: надникваш отвъд без печати'); enterCity(); return; }
+    SFX.play('no'); toast('Портата е запечатана', `печати ${n} от 4 · всяка столица пази по един`);
+  }
+  function talkElica() {
+    const S = GS(), n = sealsN(); ELICA.talkT = 6; P.yaw = faceTo(ELICA.x, ELICA.z);
+    if (S.st < 2) { say('Докосни първо портата, мила. Тя те чака отдавна.', 'Странницата Елица', ELICA.pos); return; }
+    if (S.st < 3 || !S.log.includes('elica')) { vision('Странницата Елица', ELICA_L, () => { setSt(sealsN() >= 4 ? 4 : 3); logStep('elica'); toast('Четирите печата', 'Облаковград · Пламенград · Морград · Скалоград', 1); refresh(); renderQuest(); renderBook(); save(); }); return; }
+    say(S.st >= 5 ? 'Градът те чака. Аз ще остана тук – някой трябва да пази и тази страна.' : n >= 4 ? 'Чуваш ли? Портата вече тананика. Положи печатите.' : `Имаш ${n} от четирите печата. Плочите в руините ще ти разкажат останалото.`, 'Странницата Елица', ELICA.pos);
+  }
+  function readTablet(id, t) {
+    const S = GS(), L = LORE[id]; if (!L) return; const first = !S.lore[id];
+    startAct('Chest_Open', 0.8, { at: 0.4, face: faceTo(t.x, t.z), hit: () => {
+      S.lore[id] = 1; vision(L.t, [L.x], () => { if (first) { toast('Нова плоча в книгата', `${Object.keys(S.lore).filter((k) => LORE[k]).length} от ${Object.keys(LORE).length} плочи`); renderBook(); } });
+      if (first) { SFX.play('discover'); save(); }
+    } });
+  }
+  function takeSeal() {
+    const S = GS(), L = ZN.land; if (S.seals[L]) return;
+    startAct('Chest_Open', 1.4, { at: 0.5, face: faceTo(RU.seal.x, RU.seal.z), hit: () => {
+      S.seals[L] = 1; logStep('seal_' + L); if (S.st >= 3 && sealsN() >= 4) setSt(4); RU.seal.g.visible = false;   // a seal found before the story has begun waits for it
+      const p = new V3(RU.seal.x, RU.sealY - 1.3, RU.seal.z); magicCircle(p, SEAL[L].c, 3.5, 2.2); pillar(p, SEAL[L].c, 9, 0.9, 1.8); burst(p.clone().setY(p.y + 1.5), [SEAL[L].c, 0xffffff], 30, { up: 2, speed: 5, life: 1.2, g: 0, add: true }); SFX.play('learn');
+      SYS.msg(SEAL[L].n, `${sealsN()} от 4 печата · ${sealsN() >= 4 ? 'върни се при портата в Руините на вятъра' : 'другите столици пазят останалите'}`);
+      refresh(); renderQuest(); renderBook(); save();
+    } });
+  }
+  function teach(v) {
+    const sc = SAGE[v.n.id]; if (!sc) return; v.talkT = 6; P.yaw = faceTo(v.x, v.z); const S = GS();
+    let fresh = false; try { fresh = SK.learnArt(sc); } catch (e) { console.warn(e); }
+    if (!learned.has(sc)) { learned.add(sc); fresh = true; }
+    S.city[sc] = 1; logStep('city');
+    say(fresh ? `${v.n.say} ${TEACH[sc]}` : `${v.n.say} Ти вече носиш тази магия. Упражнявай се – и се връщай, когато искаш да поговорим.`, v.n.name, v.pos);
+    if (fresh) { SYS.msg(`Нова магия: ${RUNES[sc].icon} ${RUNES[sc].name}`, `${v.n.name}: „${TEACH[sc]}“ Магията е в слота със стихиите.`); magicCircle(P.pos.clone(), RUNES[sc].col, 3.2, 1.8); pillar(P.pos.clone(), RUNES[sc].col, 7, 0.8, 1.6); SFX.play('learn'); }
+    renderBook(); renderQuest(); save();
+  }
+  function mirror() {
+    const S = GS(), M = SKY.mirror;
+    startAct('Chest_Open', 1, { at: 0.4, face: faceTo(M.x, M.z), hit: () => vision('Огледалото', S.st >= 6 ? MIRROR.slice(2, 4) : MIRROR, () => {
+      if (S.st < 6) { setSt(6); logStep('mirror'); SFX.play('learn'); pillar(new V3(M.x, M.y, M.z), 0xd8c8ff, 16, 1.6, 2.2); SYS.msg('Глава първа е завършена', 'Градът отвъд облаците · книгата пази цялата история'); }
+      renderQuest(); renderBook(); save();
+    }) });
+  }
+  // ---------------- the state shown on the things: lit stones, open chests, seals in the gate, who stands where ----------------
+  function refresh() {
+    let S; try { S = GS(); } catch (e) { return; }
+    if (RU) { const st = rs(); RU.peds.forEach((p) => setPed(p, !!st.p)); if (st.p) RU.next = RU.peds.length + 1;
+      if (st.c && !RU.chest.open) { RU.chest.open = true; RU.chest.lid.rotation.x = -1.25; RU.chest.lock.visible = false; RU.chest.gl.material.opacity = 0.2; }
+      RU.chest.lock.material.emissiveIntensity = trialDone() ? 0.9 : 0.15; if (RU.seal) RU.seal.g.visible = trialDone() && !S.seals[RU.land]; }
+    if (GATE) { GATE.sockets.forEach((m, i) => { m.material.emissiveIntensity = S.seals[SEALS[i]] ? 1.1 : 0.05; }); GATE.open = S.st >= 5;
+      GATE.veil.material.opacity = GATE.open ? 0.9 : 0.32; GATE.sw.material.opacity = GATE.open ? 0.8 : 0.2; const b = GATE.shut; if (GATE.open && RUINS.boxes.includes(b)) RUINS.boxes.splice(RUINS.boxes.indexOf(b), 1); }
+    if (ELICA) ELICA.g.visible = S.st >= 1;
+    const T = S.trip || {}; for (const c of CHESTS) if ((T.open || {})[c.k] && !c.open) { c.open = true; c.lid.rotation.x = -1.25; c.lock.visible = false; c.gl.material.opacity = 0.2; }
+  }
+  // ---------------- every frame ----------------
+  let ready = false, lastOK = null, safeAt = null, tickT = 0, sleepSeen = false, dreamWait = false;
+  function update(dt) {
+    if (!ready) { if (P.state !== 'play') return; ready = true; refresh();   // after the save is in: the frames before it run on an empty state
+      lastKills = ADV.S.kills; if (ZN.sky) { const S0 = GS(); if (!S0.trip) S0.trip = { tier: SKYZ.kind === 'city' ? 0 : ZN.tier, from: 'valley', at: null, open: {}, won: {}, used: {} };   /* a test jump comes with no trip */ const T = S0.trip; if (T && T.fresh) { T.fresh = false; const yaw = SKYZ.kind === 'city' ? Math.PI : SKYZ.spots.home.yaw; P.yaw = yaw; camYaw = yaw + Math.PI; } if (SKYZ.kind === 'city') logStep('city'); } }
+    const t = clock;
+    for (const f of ANIM) f(t);
+    for (const p of PORTALS) {
+      const d = Math.hypot(P.pos.x - p.x, P.pos.z - p.z); if (d > 140) continue;
+      p.sw.rotation.z = t * 0.6; p.ring.material.emissiveIntensity = 0.7 + Math.sin(t * 2) * 0.2;
+      if ((t * 2 | 0) !== ((t - dt) * 2 | 0)) { const s = portalState(p); p.disc.visible = p.sw.visible = s.open; p.gl.material.opacity = s.open ? 0.45 : 0.12;
+        if (p.kind === 'zone') write(p.status, s.open ? `Отворен още ${s.min} мин` : `Затворен · отваря се след ${s.min} мин`, `Звездни пътеки · Т${p.tier}`, s.open ? '#bff4d8' : '#c9b8ff');
+        else if (p.kind !== 'city') write(p.status, p.kind === 'home' ? 'Назад' : 'Изход', `към ${placeName()}`, '#d8c8ff'); }
+    }
+    if (RU) ruinTick(dt);
+    for (const c of CHESTS) chestTick(c);
+    if (GATE) { GATE.sw.rotation.z = t * (GATE.open ? 0.8 : 0.15); }
+    if (ELICA) personTick(ELICA, dt);
+    if (ZN.sky) skyTick(dt);
+    tickT -= dt; if (tickT <= 0) { tickT = 1; storyTick(); }
+    lastKills = ADV.S.kills;
+  }
+  const placeName = () => { const T = GS().trip || {}, f = WZ.ZONES[T.from]; return !f || f.sky ? 'долината' : f.obl || f.name; };
+  function skyTick(dt) {
+    const S = SKY; if (!S) return;
+    S.c1.position.set(Math.round(camera.position.x / 65) * 65, 3, Math.round(camera.position.z / 65) * 65); const tw = 2600 / 23; S.c2.position.set(Math.round(camera.position.x / tw) * tw, 7, Math.round(camera.position.z / tw) * tw); S.t2.offset.x += dt * 0.003;
+    if (S.spark) S.spark.opacity = 0.6 + Math.sin(clock * 1.7) * 0.2;
+    if (P.state !== 'play') return;
+    // the edge: over the void she is put back where she last stood on an island or a bridge
+    const x = P.pos.x, z = P.pos.z, b = bridgeAt(x, z), h = Math.max(terrainH(x, z), b === null ? -99 : b);
+    if (h < 8 || lastOK && h < lastOK[3] - 1.2) { if (lastOK) { P.pos.x = lastOK[0]; P.pos.z = lastOK[1]; if (P.pos.y < lastOK[2] - 1.5) P.pos.y = lastOK[2]; P.vel.x = 0; P.vel.z = 0; } }   // the void, or the steep fall of an island's rim
+    else { lastOK = [x, z, groundAt(x, z, P.pos.y + 0.5), h]; if (!P.air && !P.swim) safeAt = [x, P.pos.y, z]; }
+    if (P.pos.y < 9 && safeAt) { P.pos.set(safeAt[0], safeAt[1] + 0.3, safeAt[2]); P.vel.set(0, 0, 0); toast('Звездите те хванаха', 'тук пада се само нагоре'); }
+  }
+  function storyTick() {
+    let S; try { S = GS(); } catch (e) { return; }
+    if (MG.skip?.sleep) sleepSeen = true; else if (sleepSeen) { sleepSeen = false; dreamWait = true; }
+    if (S.st === 0 && !ZN.sky && eligible() && !TEST && !VIS && P.state === 'play' && !DEMO.L && (dreamWait || W.night > 0.55 && clock > 180)
+      && !ADV.foes.some((e) => !e.gone && !e.dummy && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 16)) { dreamWait = false; dream(); }
+    if (ELICA && !ELICA.g.visible && S.st >= 1) refresh();
+  }
+  // ---------------- what she can do here: the big button ----------------
+  function consider(add) {
+    const px = P.pos.x, pz = P.pos.z, nearP = (x, z, r) => Math.abs(x - px) < r && Math.abs(z - pz) < r;
+    const lvl = (o) => Math.abs((o.y ?? o.g?.position.y ?? P.pos.y) - P.pos.y) < 2.6;   // on its own floor: not a stone under the roof she stands on
+    let S; try { S = GS(); } catch (e) { return; }
+    if (RU) {
+      const st = rs(), t = RU.tablet;
+      if (nearP(t.x, t.z, 4) && lvl(t)) add(t, t.x, t.z, 2.4, S.lore[ZID] ? `Плочата: ${RU.name}` : 'Прочети плочата', () => readTablet(ZID, t));
+      if (!st.p) for (const p of RU.peds) if (!p.lit && nearP(p.x, p.z, 3.5) && lvl(p)) add(p, p.x, p.z, 1.9, `Докосни камъка (${'•'.repeat(p.n)})`, () => touchPed(p));
+      const c = RU.chest; if (!c.open && nearP(c.x, c.z, 3.5) && lvl(c)) { const ok = trialDone(); add(c, c.x, c.z, 1.9, ok ? `Отвори ${CHESTN[c.k][0].toLowerCase()}` : `${CHESTN[c.k][0]} е запечатан`, ok ? () => openChest(c) : () => { SFX.play('no'); toast(`${CHESTN[c.k][0]} е запечатан`, RU.peds.length && !st.p ? `запали камъните по ред: от една до ${RU.peds.length} точки` : 'пазителят на руината още бди'); }, ok ? 0 : 1.2); }
+      if (RU.seal && RU.seal.g.visible && nearP(RU.seal.x, RU.seal.z, 3.5) && Math.abs(P.pos.y - RU.sealY + 1.3) < 2.2) add(RU.seal, RU.seal.x, RU.seal.z, 2.2, `Вземи ${SEAL[RU.land].n.toLowerCase()}`, takeSeal, -0.5);
+    }
+    for (const p of PORTALS) if (nearP(p.x, p.z, 6)) {
+      if (p.kind === 'zone') { const s = portalState(p); add(p, p.x, p.z, 4.4, s.open ? `Влез в портала Т${p.tier}` : `Порталът спи · още ${s.min} мин`, s.open ? () => enterPath(p) : () => { SFX.play('no'); toast(`Порталът Т${p.tier} е затворен`, `отваря се след ${s.min} мин`); }, s.open ? -1 : 1.2); }   // a portal is big: standing before it, it wins over a flower at her feet
+      else add(p, p.x, p.z, 4.4, p.kind === 'city' ? 'Слез в долината' : `Обратно към ${placeName()}`, goBack, -1);
+    }
+    if (GATE && nearP(GATE.x, GATE.z, 7)) { const n = sealsN(); add(GATE, GATE.x, GATE.z, 5.5, S.st >= 5 ? 'Влез в Града на боговете' : n >= 4 ? 'Положи четирите печата' : S.st < 2 ? 'Докосни портата' : TEST ? 'Надникни отвъд (тест)' : `Портата е запечатана · ${n}/4`, touchGate, S.st >= 2 && n < 4 && !TEST ? 1 : 0);
+      const t = GATE.tablet; if (nearP(t.x, t.z, 4)) add(t, t.x, t.z, 2.4, S.lore.valley ? 'Плочата: Руините на вятъра' : 'Прочети плочата', () => readTablet('valley', t)); }
+    if (ELICA && ELICA.g.visible && nearP(ELICA.x, ELICA.z, 4)) add(ELICA, ELICA.x, ELICA.z, 2.6, 'Говори със Странницата Елица', talkElica, -0.3);
+    if (ZN.sky) {
+      for (const s of RESTS) if (nearP(s.x, s.z, 5)) add(s, s.x, s.z, 4.2, 'Почини си край огъня', () => { ADV.S.hp = ADV.S.max; ADV.renderHearts(); SFX.play('ui'); burst(new V3(P.pos.x, P.pos.y + 1, P.pos.z), [0xffd27a, 0xffffff], 12, { up: 1.5, life: 0.8, add: true }); toast('Почина си край огъня', 'сърцата ти са пълни · пътеката те чака'); save(); }, 0.6);
+      for (const s of SHRINES) if (nearP(s.x, s.z, 4.5)) add(s, s.x, s.z, 3.6, 'Помоли се на светилището', () => pray(s));
+      for (const c of CHESTS) if (!c.open && nearP(c.x, c.z, 3.5)) { const T = S.trip || {}, ok = c.k === 'green' || (T.won || {})[c.k]; add(c, c.x, c.z, 1.9, ok ? `Отвори ${CHESTN[c.k][0].toLowerCase()} (${CHESTN[c.k][1]})` : `${CHESTN[c.k][0]} (${CHESTN[c.k][1]})`, ok ? () => openChest(c) : () => { SFX.play('no'); toast(`${CHESTN[c.k][0]} е пазен`, c.k === 'gold' ? 'Звездният пазач бди над него' : 'трима пазачи бдят над него'); }, ok ? 0 : 1.2); }
+      if (SKY?.mirror && nearP(SKY.mirror.front[0], SKY.mirror.front[1], 4.5)) add(SKY.mirror, SKY.mirror.front[0], SKY.mirror.front[1], 3.4, S.st >= 6 ? 'Огледалото (спомен)' : 'Погледни в Огледалото', mirror, -0.2);
+      if (SKYZ.kind === 'city') for (const v of ZT.V) if (SAGE[v.n.id] && nearP(v.x, v.z, 4)) add(v, v.x, v.z, 2.8, `Учи се при ${v.n.name} (${WZ.SCHOOLS[SAGE[v.n.id]]})`, () => teach(v), -0.4);
+    }
+  }
+  function pray(s) {
+    const T = GS().trip || {}; T.used = T.used || {};
+    if (T.used['s' + s.i]) { toast('Светилището мълчи', 'благословията му вече е с теб'); return; }
+    startAct('Chest_Open', 1.2, { at: 0.5, face: faceTo(s.x, s.z), hit: () => {
+      T.used['s' + s.i] = 1; ADV.S.hp = ADV.S.max; ADV.renderHearts(); P.invT = Math.max(P.invT || 0, clock + 12);
+      pillar(new V3(s.x, s.y, s.z), 0xd8c0ff, 10, 1, 1.6); magicCircle(new V3(P.pos.x, P.pos.y, P.pos.z), 0xd8c0ff, 3, 1.6); SFX.play('learn');
+      toast('Звездна благословия', 'сърцата ти са пълни и 12 секунди нищо не може да те нарани', 1); save();
+    } });
+  }
+  // ---------------- the book and the quest line ----------------
+  function goal() { const S = GS(), n = sealsN(); return [null, 'Сънят за града: намери портата в Руините на вятъра', 'Портата те позна: говори със Странницата Елица до нея', `Четирите печата: ${n} от 4 · всяка столица пази един в своята руина`, 'Четирите печата са у теб: върни се при портата в Руините на вятъра', 'Градът е буден: храмовете и Огледалото те чакат', null][S.st] || null; }
+  function questLine() {
+    const q = $('quest'); if (!q) return;
+    if (ZN.sky) { const pv = q.querySelector('.prog'); if (pv) pv.textContent = SKYZ.kind === 'city' ? 'Отвъд облаците · някога запечатан' : `Отвъд облаците · звездна пътека · Т${ZN.tier}`; }
+    const g = goal(); if (!g) return;
+    document.body.classList.remove('free'); q.insertAdjacentHTML('beforeend', `<div class="prog gq">✦ ${g}</div>`);
+  }
+  function journal() {
+    const el = $('godsbook'), hd = $('godsh'); if (!el) return; const S = GS();
+    const read = Object.keys(LORE).filter((k) => S.lore[k]), on = S.st > 0 || read.length > 0 || sealsN() > 0; el.style.display = hd.style.display = on ? '' : 'none'; if (!on) return;
+    const steps = S.log.map((k) => k.startsWith('seal_') ? `${SEAL[k.slice(5)].n} – от ${SEAL[k.slice(5)].at} в ${SEAL[k.slice(5)].cap}.` : LOGT[k]).filter(Boolean);
+    const g = goal();
+    el.innerHTML = `${g ? `<p class="gq">✦ ${g}</p>` : ''}<div class="seals">${SEALS.map((k) => `<span class="${S.seals[k] ? 'got' : ''}" style="--c:#${SEAL[k].c.toString(16)}">${S.seals[k] ? '✦' : '○'} ${SEAL[k].n.replace('Печатът ', '')}</span>`).join('')}</div>`
+      + `<ol class="steps">${steps.map((t) => `<li>${t}</li>`).join('')}</ol><h4>Плочите в руините · ${read.length} от ${Object.keys(LORE).length}</h4>`
+      + `<ul class="lore">${read.map((k) => `<li><b>${LORE[k].t}</b> <small>${k === 'valley' ? 'Долината' : WZ.ZONES[k].name}</small><br>${LORE[k].x}</li>`).join('') || '<li class="no">Още не си прочела нито една плоча.</li>'}</ul>`;
+  }
+  const _rq = renderQuest; renderQuest = function () { _rq(); try { questLine(); } catch (e) { /* ADV is not ready on the very first calls */ } };   // v26: the story's line under the task
+  const _rb = renderBook; renderBook = function () { _rb(); try { journal(); } catch (e) { } };   // v26: the story's page in the book
+  if (ZN.sky) { const cT = new THREE.Color(), _al = applyLook; applyLook = function () {   // v26: above the clouds the sky stays violet and starry, the air lavender
+    _al(); const n = W.night; skyU.top.value.lerp(cT.setHex(0x3b3a9a), 0.55); skyU.hor.value.lerp(cT.setHex(n > 0.5 ? 0x7a5ab0 : 0xf2c8ec), 0.5); scene.fog.color.lerp(cT.setHex(n > 0.5 ? 0x5a4a8a : 0xe2d0f4), 0.6);
+    skyU.night.value = Math.max(W.night, 0.5); scene.fog.far *= 1.3; BACK.look(); if (SKY) SKY.m1.color.copy(scene.fog.color).lerp(cT.setHex(0xffffff), 0.45 * (1 - n));
+  }; }
+  // ---------------- test hooks ----------------
+  const test = {
+    seals(n = 4) { const S = GS(); SEALS.slice(0, n).forEach((k) => { S.seals[k] = 1; logStep('seal_' + k); }); setSt(3); if (sealsN() >= 4) setSt(4); refresh(); renderQuest(); renderBook(); save(); return sealsN(); },
+    open(on = true) { forceOpen = on; return on; }, dream, st(n) { GS().st = n; refresh(); renderQuest(); renderBook(); return n; },
+    trial() { if (!RU) return null; const st = rs(); st.p = 1; st.g = 1; refresh(); save(); return st; },
+    get vis() { return VIS && { lines: VIS.lines.length, text: $('visionp').textContent }; }, next: nextLine,
+    gy: (x, z, y) => groundAt(x, z, y), get edge() { return { lastOK, safeAt, ready }; }, get Z() { return SKYZ; }, get RU() { return RU; }, get GATE() { return GATE; }, get ELICA() { return ELICA; }, get SKY() { return SKY; }, PORTALS, CHESTS, RESTS, SHRINES, LORE, portalState, enterPath, goBack, enterCity, journal,
+  };
+  return { build, spawn, update, consider, GS, refresh, test, get busy() { return busy; } };
 })();
 function buildVillage() {   // v24: the new plan: houses round the square, the garden by Роза's cottage, the fire by the inn
   TOWN.clear();
@@ -6557,6 +8990,7 @@ const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('as
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
 window.__czT.n0 = performance.now(); genNature(); window.__czT.n1 = performance.now();
+if (LAND) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
 await buildStep(0.45);
 const RS = !INVALLEY ? [] : [['water', -50, -215], ['growth', -300, 150], ['earth', 210, 95], ['fire', -200, -100], ['wind', 392, -168], ['lightning', 520, 40], ['light', -120, -170], ['space', 420, -420], ['ice', 60, -420], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 30, 520]];
 const RSN = RS.map(([r, x, z]) => makeRunestone(r, x, z));
@@ -6591,10 +9025,12 @@ const BEAM = !RSN.length ? { mesh: null, update() {} } : (() => {   // at night 
 if (INVALLEY) makeTreasures();
 await buildStep(0.65);
 if (INVALLEY) { buildVillage(); ZT.valleyArches(); } else ZT.build();   // v25: a zone builds its own settlement; every place gets its gate arches
+if (!INVALLEY) ZB.after();   // v26: the market stalls as stall props, for whoever reads L.props after the build
 if (!INVALLEY) { const h = document.querySelector('#title h1'); if (h) h.innerHTML = `<b>${ZN.name}</b>`; }   // v25: the corner says where she is, not the valley's name
 makeBridges();
 genGround();
 if (INVALLEY) buildRuins();
+GODS.build();   // v26: the zone's ruin and portal, the valley's sealed gate, or the islands above the clouds
 // placeProps();   // v17f: AI props off until the 4-view versions are ready (blurry, not enterable, rocks not minable)
 await buildStep(1);
 
@@ -6633,6 +9069,7 @@ assetsP.then(async ([hero, mine]) => {
   npc.yaw = npc.home; ng.rotation.y = npc.yaw;
   CRAFT.spawn(model, clips);
   } else { npc.pos.set(9e5, 0, 9e5); ZT.spawn(model, clips); }
+  GODS.spawn(model, clips);   // v26: Елица by the gate; the teachers of the city at their temples
   $('mute').textContent = SFX.muted ? '🔇' : '🔊';
   $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
   loadSave(); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);
@@ -6962,11 +9399,11 @@ const ADV = (() => {
     if (e.dummy === 'crystal') { e.body.rotation.y += dt * 1.2; e.body.position.y = 1.7 + Math.sin(e.t * 2) * 0.12; }
   }
   function kill(e, kind) {
-    e.gone = true; if (hitStop <= 0) hitstop(e.big ? 0.12 : 0.06); S.kills++; SYS.gain(e.big ? 30 : 6); if (e.big) S.big++; if (kind === 'fire') S.fireKills++;
+    e.gone = true; if (hitStop <= 0) hitstop(e.big ? 0.12 : 0.06); S.kills++; SYS.gain((e.big ? 30 : 6) * TIERS.foeXp(e)); if (e.big) S.big++; if (kind === 'fire') S.fireKills++;
     const p = new V3(e.x, e.y + 0.6 * e.sc, e.z);
     burst(p, 0x7a3cff, e.big ? 40 : 18, { up: 2, speed: 5, life: 0.9, add: true }); burst(p, 0xfff1a6, 6, { up: 2, speed: 3, life: 0.7, add: true });
     shockRing(new V3(e.x, e.y, e.z), 0xa77bff, e.big ? 5 : 2.4, 0.5); SFX.play('crumble', p); if (e.big) { shake(0.4); flash(p, 0xa77bff, 20); }
-    const n = e.big ? 4 : 1; give('shard', n); toast(`+${n} 🔮`, e.big ? 'Голямата сянка изчезна!' : kind === 'peace' ? 'сянката си тръгна с мир' : 'сенчест кристал'); checkMissions(); save();
+    const n = e.big ? 4 : 1; give('shard', n); toast(`+${n} 🔮${TIERS.loot(e)}`, e.big ? 'Голямата сянка изчезна!' : kind === 'peace' ? 'сянката си тръгна с мир' : 'сенчест кристал'); checkMissions(); save();
   }
   // v25: a zone's own wild things: the kind from its list, stronger and tinted by the land's tier
   const FOECOL = { gust: 0xbfd8f0, frostling: 0x8fd8f6, stormcrow: 0x3a3f5a, snowgiant: 0xdfeaf8, ember: 0xff8a3a, ashlizard: 0x6e5a50, magmaball: 0xff5a2a, ashshade: 0x4a3434, mist: 0x8fa4b8, rockcrab: 0x9a7466, jelly: 0x8fe4ff, drowned: 0x2a4a5a, thorn: 0x5a8a3a, mossling: 0x6aa05a, rootling: 0x8a6a3a, oakshade: 0x34442a };
@@ -8206,7 +10643,7 @@ const CRAFT = (() => {
   const SPECK = { smith: 'smith', carp: 'carp', tailor: 'tailor' };
   const REFINE = { smith: [['ingot', { ore: 2, wood: 2 }]], carp: [['plank', { wood: 3 }]], tailor: [['cloth', { fiber: 3 }], ['cloth', { fluff: 2 }]] };
   const gearOf = (k) => S.gear[k] || { t: 1, q: 0 };
-  const gearMul = (k) => { const g = gearOf(k); return TIER[g.t] * QM[g.q]; };
+  const gearMul = (k) => { const g = gearOf(k); return TIER[g.t] * QM[g.q] * TIERS.gmul(g); };   // v26: × the tier of what it was made of
   function upCost(k, t) {
     const m = t - 1, c = k === 'sword' || k === 'crystal' ? { ingot: 2 * m, plank: m } : k === 'bow' ? { plank: 2 * m, cloth: m } : { plank: m, cloth: m, glass: 1 };
     if (t >= 3) c.shard = t === 3 ? 1 : 3; return c;
@@ -8337,6 +10774,7 @@ const CRAFT = (() => {
     cloth: () => KNOWN.has('cloth') || KNOWN.has('cloth2') ? 'тъчеш го на стана от 3 влакна или 2 пуха' : 'научи при Деси шивачката как се тъче' });
   for (const k of Object.keys(DISHES)) SRC[k] = SRC[k] || 'готвиш на котлето при Баба Роза или у дома';
   Object.assign(USE, { ore: 'Топиш я в пещта на слитъци', fiber: 'Тъчеш плат от тях на стана', fluff: 'Тъчеш плат от него на стана; и за пухкав шал' });
+  Object.assign(USE, { coin: 'Плащаш с тях на търговците, на учителите и в хана' }); Object.assign(SRC, { coin: 'продаваш на търговците излишното; старейшините плащат за помощ' });   // v26
   function learnRecipe(id) {
     const r = RECIPES[id], pr = TEACH[id]; if (!r || KNOWN.has(id)) return;
     if (pr && !has(pr)) { SFX.play('no'); return; }
@@ -8382,7 +10820,7 @@ const CRAFT = (() => {
     const [t, k] = (BAG.sel || '').split(':'), A = ADV.S; let pic = '', nm = '', cnt = '', tx = '', btn = '';
     if (t === 'i' && ITEMS[k]) { const sn = SEEN.has(k) || inv[k] > 0; pic = ic(sn ? k : 'unknown', 40); nm = Cap(ITEMS[k][1]); cnt = sn ? `× ${inv[k]}` : 'още не си намирала'; tx = k.startsWith('f_') ? 'Мебел: сложи я от „Строй“ където искаш, в къщата или на двора. „Махни“ я връща тук. Прави се на тезгяха.' : `${USE[k]}. Откъде: ${src(k)}.`; }
     else if (t === 't' && tinfo(k)) { pic = ic(tkey(k), 40); nm = tinfo(k).name; tx = `${Cap(emoIc(tinfo(k).desc, 14))}. ${BASIC[k] ? 'Направи я сама от клонки и камъчета.' : `Направено при ${TEACHER[TOOLS[k].shop]}.`}${/axe|pick/.test(k) ? ' Не заема място в лентата: тя сама я вади, когато трябва.' : ''}`; }
-    else if (t === 'w' && ADV.WEAP[k]) { const g = gearOf(k), eq = A.eq === k; pic = ic('w_' + k, 40); nm = ADV.WEAP[k].name; cnt = `T${g.t} · ${QN[g.q]}`; tx = `${Cap(ADV.WEAP[k].desc)}, сила ×${gearMul(k).toFixed(2)}. Прави се и се подсилва при ${TEACHER[WSHOP[k]]}. Има свой слот в лентата.`; btn = `<button class="btn${eq ? ' alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи в ръка'}</button>`; }
+    else if (t === 'w' && ADV.WEAP[k]) { const g = gearOf(k), eq = A.eq === k; pic = ic('w_' + k, 40); nm = ADV.WEAP[k].name; cnt = `${TIERS.tag(TIERS.gq(g))}${g.t > 1 ? ' +' + (g.t - 1) : ''} · ${QN[g.q]}`; tx = `${Cap(ADV.WEAP[k].desc)}, сила ×${gearMul(k).toFixed(2)}. Прави се и се подсилва при ${TEACHER[WSHOP[k]]}. Има свой слот в лентата.`; btn = `<button class="btn${eq ? ' alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи в ръка'}</button>`; }
     if (t === 'i' && FOOD.edible(k) && inv[k] > 0) btn = `<button class="btn" data-eat="${k}">${FOOD.how(k)}</button>`;   // v23: food is eaten from the bag
     if (t === 'c' && CLOTHES[k]) { const on = S.wear === k; pic = ic('c_' + k, 40); nm = CLOTHES[k].name; tx = `${Cap(CLOTHES[k].desc)}. Ушито при Деси.`; btn = `<button class="btn${on ? ' alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>`; }
     $('bagdet').innerHTML = nm ? `${pic}<div><b>${nm}</b> ${cnt}<br>${tx}</div>${btn}` : `<div>Докосни нещо от раницата, за да видиш какво е, за какво служи и откъде идва.</div>`;
@@ -8455,7 +10893,7 @@ const CRAFT = (() => {
     put('wb', 'carp', 15.9, 21.3, -Math.PI / 2); put('loom', 'tailor', -15.8, 21.0, Math.PI / 2); put('pot', 'rosa', -15.2, -11.4, 0);
     put('mill', 'rosa', -17.2, -11.6, 0.5);   // v24: a quern beside Роза's pot, out in the open
   }
-  villageStations();
+  if (INVALLEY) villageStations();
   const stOf = (r) => !r ? null : r.kind === 'furn' || (r.kind === 'lesson' && r.teaches) ? 'wb' : r.kind === 'cloth' ? 'loom' : r.kind === 'food' ? 'pot' : r.kind === 'weapon' ? (WSHOP[r.key] === 'smith' ? 'anvil' : 'wb')
     : r.kind === 'tool' && !r.hand ? (TOOLS[r.key]?.shop === 'smith' ? 'anvil' : 'wb') : r.kind === 'item' ? ({ plank: 'saw', ingot: 'furnace', cloth: 'loom', flour: 'mill' })[r.key] : r.build || null;
   function settle(st, q = S.q[st.id]) {   // what the workshop finished while she was busy or away
@@ -8475,6 +10913,7 @@ const CRAFT = (() => {
   }
   function collect(st) {
     const q = S.q[st.id]; settle(st, q); if (!q || !q.done) return;
+    if (st.bonus) q.done += SV.bonus(st, RECIPES[q.id].key, q.done);   // v26: a capital's fifth more
     const r = RECIPES[q.id], n = q.done; give(r.key, n); SYS.mast(STK[st.kind].spec, 2 * n); SYS.gain(1); q.done = 0; if (!q.n) delete S.q[st.id];
     SFX.play('pick'); toast(`${ic(r.key, 26)} +${n} ${ITEMS[r.key][1]}`, `от ${STK[st.kind].name.toLowerCase()}`); burst(P.pos.clone().add(new V3(0, 1.3, 0)), 0xffd36a, 8, { up: 1.2, life: 0.6 });
     ADV.checkMissions(); save(); renderStation();
@@ -8490,8 +10929,9 @@ const CRAFT = (() => {
   function openStation(st) { STC = st; shopK = 'st'; $('shop').classList.add('on'); closeOthers('shop'); SFX.play('ui'); renderStation(); }
   function renderStation() {
     const st = STC; if (!st || shopK !== 'st') return; const K = STK[st.kind], lv = SYS.ml(K.spec);
-    $('shopt').textContent = st.hearth ? '🔥 Камина (твоя)' : `${K.icon} ${K.name}${st.own ? ` (${gw(st.kind, 'твой', 'твоя', 'твое')})` : ` на ${SHOPS[st.who]?.who || TEACHER[st.who]}`}`;
+    $('shopt').textContent = st.hearth ? '🔥 Камина (твоя)' : `${K.icon} ${K.name}${st.own ? ` (${gw(st.kind, 'твой', 'твоя', 'твое')})` : ` на ${SHOPS[st.who]?.who || TEACHER[st.who] || st.whoName}`}${st.bonus ? ` · ✨${st.bonus.tag}` : ''}`;
     let h = `<li class="hd">${({ carp: '🪚 Дърводелство', smith: '🔨 Ковачество', tailor: '🧵 Шивачество', cook: '🍲 Готварство' })[K.spec]} ур. ${lv} · ${K.spec === 'cook' && st.kind !== 'mill' ? 'докато ври, натискай ' + KB('F', '„Действие“') + ' когато точката е в златото: така става повече' : 'колкото повече работиш, толкова по-бързо и по-хубаво'}</li>`;
+    if (st.bonus) h += SV.bonusRow(st);   // v26: a capital's guild: every fifth piece is a gift
     if (st.hearth) h += `<li><span class="ic">${ic('b_hearth', 30)}</span><div><b>Камината гори</b><small>готвиш на нея; угаси я, когато не ти трябва</small></div><button class="btn alt" data-off="1">Угаси</button></li>`;   // v24: the action button cooks at a lit hearth, so putting it out lives here
     const qr = QREC[st.kind] || [];
     if (qr.length) {
@@ -8507,7 +10947,7 @@ const CRAFT = (() => {
     if (cr.length) h += `<li class="hd">${st.kind === 'pot' ? 'Сготви' : 'Изработи сама'}</li>` + cr.map(([id, r]) => {
       if (!KNOWN.has(id)) return `<li class="lock"><span class="ic">${ic('unknown', 30)}</span><div><b>${r.name}</b><small>научи при ${TEACHER[r.by]}</small></div></li>`;
       if (r.kind === 'weapon' && ADV.S.owned.includes(r.key)) { const gg = gearOf(r.key), nt = gg.t + 1, uc = nt <= 4 ? upCost(r.key, nt) : null, can = uc && lv >= SPEC[nt];
-        return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(r.key).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small>${uc ? reqBox(uc) : ''}</div>${uc ? `<button class="btn" data-up="${id}" ${can && has(uc) ? '' : 'disabled'}>T${nt} · ${workT(st.kind, r, true)} с</button>` : ''}</li>`; }
+        return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} ${TIERS.tag(TIERS.gq(gg))}${gg.t > 1 ? ' +' + (gg.t - 1) : ''} ${qTag(gg.q)}</b><small>сила ×${gearMul(r.key).toFixed(2)}${uc ? (can ? '' : ` · +${nt - 1} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small>${uc ? reqBox(uc) : ''}</div>${uc ? `<button class="btn" data-up="${id}" ${can && has(uc) ? '' : 'disabled'}>+${nt - 1} · ${workT(st.kind, r, true)} с</button>` : ''}</li>`; }
       if (owns(r)) return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>имаш ${itG(r.name)}</small></div></li>`;
       return `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${emoIc(r.desc, 14)}${r.kind === 'furn' ? ` · имаш ${inv['f_' + r.key]}` : r.kind === 'food' && inv[r.key] ? ` · имаш ${inv[r.key]}` : ''}</small>${reqBox(r.cost)}</div><button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>${r.kind === 'food' ? 'Сготви' : 'Изработи'} · ${workT(st.kind, r)} с</button></li>`;
     }).join('');
@@ -8532,12 +10972,13 @@ const CRAFT = (() => {
   function finishWork() {
     const w = WK.cur; if (!w) return; WK.cur = null; delete S.wk; $('workbar')?.classList.remove('on');
     const r = RECIPES[w.id], K = STK[w.st.kind], sk = K.spec, k = r.key; let name = r.name, sub = emoIc(r.desc, 18);
-    if (w.up) { const w0 = ADV.WEAP[k], nt = gearOf(k).t + 1, q = Math.max(rollQ(sk), gearOf(k).q || 0); S.gear[k] = { t: nt, q }; ADV.S.eq = k; name = `${w0.name} T${nt} · ${QN[q]}`; sub = `сила ×${gearMul(k).toFixed(2)}`; if (q >= 2) SYS.msg(`${w0.icon} ${QN[q]} изработка!`, `${w0.name} T${nt}`); }
+    if (w.up) { const w0 = ADV.WEAP[k], nt = gearOf(k).t + 1, q = Math.max(rollQ(sk), gearOf(k).q || 0); S.gear[k] = { ...gearOf(k), t: nt, q }; ADV.S.eq = k; name = `${w0.name} +${nt - 1} · ${QN[q]}`; sub = `сила ×${gearMul(k).toFixed(2)}`; if (q >= 2) SYS.msg(`${w0.icon} ${QN[q]} изработка!`, `${w0.name} +${nt - 1}`); }
     else if (r.kind === 'furn') { give('f_' + k, 1); sub = `в раницата е, слага се от „Строй“ (имаш ${inv['f_' + k]})`; }
     else if (r.kind === 'tool') S.tools.push(k);
     else if (r.kind === 'weapon') { ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; name = `${r.name} · ${QN[q]}`; hbTick(); }
     else if (r.kind === 'cloth') { S.clothes.push(k); S.wear = k; dress(); }
     else if (r.kind === 'food') { const c = w.cook || { hits: 0 }, n = (k === 'd_juice' || k === 'd_roast' ? 2 : 1) + (c.hits >= 3 ? 1 : 0); give(k, n); name = `${r.name} ×${n}`; sub = `${'⭐'.repeat(c.hits)}${c.hits ? ' ' : ''}${c.hits >= 3 ? 'съвършено! една порция отгоре · ' : ''}в раницата е: ${TOUCH ? 'отвори 🎒' : 'отвори раницата (E)'}, за да ${FOOD.how(k) === 'Изпий' ? 'пийнеш' : 'хапнеш'}`; }
+    if (w.st.bonus && r.kind === 'food') { const x = SV.bonus(w.st, k, 1); if (x) give(k, x); }   // v26: Морград's kitchen
     SYS.mast(sk, w.up ? 8 : 6); SYS.gain(3); SFX.play('learn'); magicCircle(P.pos, 0xffd36a, 2, 1.2);
     burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.2, w.st.z), [0xffd36a, 0xffffff], 14, { up: 2, life: 0.8 });
     toast(`${ic(r.icon, 26)} ${name}`, sub); ADV.checkMissions(); renderInv(); renderQuest(); if (BM.on) renderBuild(); save();
@@ -8548,6 +10989,70 @@ const CRAFT = (() => {
     g.querySelector('em').style.left = `${(c.z - 0.11) * 100}%`; g.querySelector('s').style.left = `${c.u * 100}%`;
     g.querySelector('small').textContent = `${'⭐'.repeat(c.hits)}${'☆'.repeat(3 - c.hits)} ${TOUCH ? 'натисни Действие в златото' : 'F в златото'}`;
   }
+  // ---- v26: tiers at the workshops. A row of chips picks the tier she works in: Т3 wood makes Т3 planks, Т3 planks and ingots a Т3 axe ----
+  const TQK = ['saw', 'furnace', 'loom', 'anvil', 'wb'];   // the pot and the quern cook and grind: no tiers there
+  const gk = (r) => !r ? null : r.kind === 'weapon' ? r.key : r.kind === 'tool' ? (/^(axe|pick)$/.test(r.key) ? r.key : null) : r.kind === 'cloth' ? 'c_' + r.key : null;   // whose tier lives in S.gear
+  const tqd = (r) => !!r && !!r.cost && Object.keys(r.cost).some((k) => TIERS.KEYS.has(k)) && !!(gk(r) || (r.kind === 'item' && TIERS.KEYS.has(r.key)));   // made of tiered things into a tiered thing
+  for (const r of Object.values(RECIPES)) if (r.cost && !tqd(r)) TIERS.PLAIN.add(r.cost);   // furniture, food, the stone tools: any tier pays, the lowest first
+  const chips = () => S.tqs || (S.tqs = {});
+  const chipOf = (st) => st && TQK.includes(st.kind) && !st.hearth ? chips()[st.kind] || '1.0' : null;
+  const gT = (r) => TIERS.gq(S.gear[gk(r)]);
+  const eff = (r, q) => r.kind === 'weapon' ? `сила ×${(TIER[gearOf(r.key).t] * QM[gearOf(r.key).q] * TIERS.gmulQ(q)).toFixed(2)}` : r.kind === 'cloth' ? (TIERS.armQ(q) ? `поема ${Math.round(TIERS.armQ(q) * 100)}% от удара` : 'не пази от удари') : `сече и копае ×${TIERS.gmulQ(q).toFixed(2)}`;
+  function chipRow(st, q) {   // the tiers she has of what this workshop uses, and the one she works in now
+    const ks = new Set(); for (const r of Object.values(RECIPES)) if ((stOf(r) === st.kind || (QREC[st.kind] || []).includes(r.key)) && r.cost && !TIERS.PLAIN.has(r.cost)) for (const k of Object.keys(r.cost)) if (TIERS.KEYS.has(k)) ks.add(k);
+    for (const id of QREC[st.kind] || []) for (const k of Object.keys(RECIPES[id].cost)) if (TIERS.KEYS.has(k)) ks.add(k);
+    const qs = new Set(['1.0', q]); for (const k of ks) for (const [t] of TIERS.list(k)) qs.add(t);
+    return `<li class="tqc"><span>Работиш с:</span>${[...qs].sort(TIERS.cmp).map((t) => `<button class="${t === q ? 'on' : ''}" data-tq="${t}">${TIERS.tag(t)}</button>`).join('')}<small>от ${TIERS.txt(q)} става ${TIERS.txt(q)}</small></li>`;
+  }
+  { const r0 = renderStation; renderStation = () => {   // the same window, in the chosen tier, with the chips on top and a row to reforge what she owns
+      const st = STC, q = st && shopK === 'st' ? chipOf(st) : null; if (!q) return r0();
+      TIERS.at(q, r0); const L = $('slist');
+      L.firstElementChild?.insertAdjacentHTML('afterend', chipRow(st, q));
+      for (const b of L.querySelectorAll('[data-mk],[data-q]')) { const r = RECIPES[b.dataset.mk || b.dataset.q], h = b.closest('li')?.querySelector('b'); if (tqd(r) && h && !h.querySelector('.tqt')) h.insertAdjacentHTML('beforeend', ' ' + TIERS.tag(q)); }
+      const qq = S.q[st.id], hb = qq?.tq && qq.tq !== '1.0' && ($('stq') || L.querySelector('[data-take]'))?.closest('li')?.querySelector('b'); if (hb) hb.insertAdjacentHTML('beforeend', ' ' + TIERS.tag(qq.tq));
+      const re = Object.entries(RECIPES).filter(([, r]) => stOf(r) === st.kind && gk(r) && owns(r) && TIERS.cmp(q, gT(r)) > 0);
+      if (re.length) TIERS.at(q, () => L.insertAdjacentHTML('beforeend', `<li class="hd">Прекови в ${TIERS.txt(q)}: по-силно, същото качество</li>` + re.map(([id, r]) => `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} ${TIERS.tag(gT(r))} → ${TIERS.tag(q)}</b><small>${eff(r, gT(r))} → ${eff(r, q)}</small>${reqBox(r.cost)}</div><button class="btn" data-re="${id}" ${has(r.cost) ? '' : 'disabled'}>Прекови · ${workT(st.kind, r, true)} с</button></li>`).join('')));
+      L.querySelectorAll('[data-tq]').forEach((b) => b.onclick = () => { chips()[st.kind] = b.dataset.tq; SFX.play('ui'); renderStation(); });
+      L.querySelectorAll('[data-re]').forEach((b) => b.onclick = () => reforge(st, b.dataset.re));
+    }; }
+  function reforge(st, id) {   // the same thing made again of higher-tier stuff: it keeps its quality and its +steps
+    const r = RECIPES[id], K = STK[st.kind], q = chipOf(st);
+    if (!r || !q || !gk(r) || !owns(r) || P.act || WK.cur || TIERS.cmp(q, gT(r)) <= 0 || !TIERS.at(q, () => has(r.cost))) { SFX.play('no'); return; }
+    TIERS.at(q, () => pay(r.cost)); S.wk = r.cost; S.wkt = q; openShop(null);
+    const T = workT(st.kind, r, true); P.yaw = faceTo(st.x, st.z);
+    startAct(K.anim, T, { loop: true, speed: K.speed, end: () => finishWork() }); P.act.work = true;
+    WK.cur = { st, id, up: false, re: true, cost: r.cost, T, t: 0, cook: null, tq: q };
+    const bar = $('workbar'); if (bar) { bar.classList.add('on'); bar.classList.remove('cook'); bar.querySelector('span').textContent = `${K.icon} ${r.name} → ${TIERS.txt(q)}…`; }
+  }
+  { const s0 = startWork; startWork = (st, id, up) => { const w0 = WK.cur, q = chipOf(st); TIERS.at(q, () => s0(st, id, up)); const w = WK.cur;
+      if (w && w !== w0) { w.tq = q && (up || !TIERS.PLAIN.has(RECIPES[id].cost)) ? q : null; if (w.tq) S.wkt = w.tq; } }; }
+  { const f0 = finishWork; finishWork = () => { const w = WK.cur; if (!w) return; delete S.wkt;
+      const r = RECIPES[w.id], K = STK[w.st.kind], g = gk(r);
+      if (w.re) {   // a reforge: the tier changes, nothing else
+        WK.cur = null; delete S.wk; $('workbar')?.classList.remove('on');
+        const q = TIERS.out(w.st, r, w.tq); S.gear[g] = { ...(S.gear[g] || { t: 1, q: 0 }), m: TIERS.tOf(q), e: TIERS.eOf(q) }; if (r.kind === 'weapon') { ADV.S.eq = r.key; hbTick(); }
+        const x = TIERS.xpOf(q); SYS.mast(K.spec, 8 * x); SYS.gain(3 * x); SFX.play('learn'); magicCircle(P.pos, 0xffd36a, 2, 1.2);
+        burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.2, w.st.z), [0xffd36a, 0xffffff], 14, { up: 2, life: 0.8 });
+        toast(`${ic(r.icon, 26)} ${r.name} ${TIERS.txt(q)}`, eff(r, q)); ADV.checkMissions(); renderInv(); if (BAG.on) BAG.dirty = true; save(); return;
+      }
+      const q = w.tq ? TIERS.out(w.st, r, w.tq) : null; f0();   // nothing tiered is given there (a mission's reward must stay Т1), the tier goes on the gear below
+      if (q && g && !w.up) { S.gear[g] = { ...(S.gear[g] || { t: 1, q: 0 }), m: TIERS.tOf(q), e: TIERS.eOf(q) }; if (q !== '1.0') { toast(`${ic(r.icon, 26)} ${r.name} ${TIERS.txt(q)}`, eff(r, q)); save(); } }   // a new thing of Т3 stuff is Т3
+      const x = q ? TIERS.xpOf(q) - 1 : 0; if (x > 0) { SYS.mast(K.spec, (w.up ? 8 : 6) * x); SYS.gain(3 * x); }   // higher tiers teach more
+    }; }
+  { const e0 = enqueue; enqueue = (st, id, n) => {   // what a workshop works on by itself keeps its tier until she takes it
+      const r = RECIPES[id], c = chipOf(st), q = c && r && !TIERS.PLAIN.has(r.cost) ? c : c ? '1.0' : null, qq = S.q[st.id]; settle(st, qq);
+      if (qq && qq.id === id && (qq.n || qq.done) && (qq.tq || '1.0') !== (q || '1.0')) { toast(`${STK[st.kind].name}: ${gw(st.kind, 'зает', 'заета', 'заето')}`, `работи в ${TIERS.txt(qq.tq || '1.0')}: първо да довърши и вземи готовото`); SFX.play('no'); return; }
+      TIERS.at(q, () => e0(st, id, n)); const q2 = S.q[st.id]; if (q2 && q2.id === id) q2.tq = q || '1.0';
+    }; }
+  { const c0 = collect; collect = (st) => { const qq = S.q[st.id]; settle(st, qq); const r = qq && RECIPES[qq.id], n = qq?.done || 0, q = n ? TIERS.out(st, r, qq.tq || null) : null;
+      c0(st); if (!n || !q || q === '1.0' || !TIERS.KEYS.has(r.key)) return;
+      TIERS.add(r.key, n, q);   // the n just given as Т1.0 become the workshop's tier (a mission's reward given meanwhile stays Т1)
+      toast(`${ic(r.key, 26)} +${n} ${ITEMS[r.key][1]} ${TIERS.txt(q)}`, `от ${STK[st.kind].name.toLowerCase()}`); const x = TIERS.xpOf(q) - 1; SYS.mast(STK[st.kind].spec, 2 * n * x); SYS.gain(x);
+    }; }
+  { const g0 = stationGone; stationGone = (p) => { const qq = S.q[`p:${p.type}:${p.x.toFixed(2)},${p.z.toFixed(2)}`]; TIERS.at(qq?.tq || null, () => g0(p)); }; }   // what was in it comes back in its tier
+  { const t0 = tickStations; tickStations = (dt) => { const w = WK.cur; if (w && (!P.act || !P.act.work)) { TIERS.at(w.tq || null, () => t0(dt)); delete S.wkt; return; } t0(dt); }; }   // stopped work gives back its tier
+  { const m0 = migrate; migrate = () => { const q = S.wkt; delete S.wkt; TIERS.at(S.wk && q ? q : null, m0); }; }   // the page closed mid-work: back in its tier
+  { const b0 = renderBag, d0 = renderDetail; renderBag = () => { b0(); if (BAG.on) TIERS.badges($('bag')); }; renderDetail = () => { d0(); TIERS.detail($('bagdet'), BAG.sel); }; }
   function tickStations(dt) {
     if (WK.cur) {
       const w = WK.cur;
@@ -8603,6 +11108,7 @@ const SYS = (() => {
   const MDESC = { spear: '+6% удар с копие', hammer: '+6% удар с чук', fire: '+6% огнени умения', water: '+6% водни умения', earth: '+6% земни умения', air: '+6% въздушни умения', cook: 'по-бързо готвене', fist: '+6% удар с ръце', sword: '+6% удар с меч', bow: '+6% стрели', staff: '+6% жезъл', magic: '+6% магии', chop: '+6% шанс за още дърва', mine: '+6% шанс за още камък и руда', tame: '+12% доверие', smith: 'по-високи нива и по-добро качество', carp: 'по-високи нива и по-добро качество', tailor: 'по-високи нива и по-добро качество' };
   Object.assign(MAST, { dagger: ['🔪', 'Кинжали'], life: ['🌿', 'Живот'], lightning: ['⚡', 'Мълния'], ice: ['❄️', 'Лед'], light: ['☀️', 'Светлина'], shadow: ['🌙', 'Сянка'], space: ['🌌', 'Космос'], time: ['⏳', 'Време'], summon: ['👻', 'Призоваване'], beast: ['🐾', 'Зверове'] });   // v24
   Object.assign(MDESC, { dagger: '+6% удар с кинжали', life: '+6% умения на живота', lightning: '+6% мълнии', ice: '+6% ледени умения', light: '+6% светли умения', shadow: '+6% сенчести умения', space: '+6% умения на космоса', time: '+6% умения на времето', summon: '+6% по-силни духове', beast: '+6% умения на зверовете' });
+  Object.assign(MAST, { gather: ['🧺', 'Бране'] }); MDESC.gather = 'береш по-силни искри: растения и неща от земята';   // v26: picking by hand has its mastery: it opens the sparks of plants and things on the ground
   const STATS = { str: ['💪', 'Сила', 'юмруци и меч'], agi: ['🏃', 'Ловкост', 'лък и бързина'], int: ['🔮', 'Интелект', 'магия и жезъл'], vit: ['❤️', 'Издръжливост', '+1 сърце на 2 точки'] };
   const TITLES = [[1, 'Новачка'], [3, 'Чирак'], [6, 'Пазителка'], [10, 'Ловец на сенки'], [15, 'Майсторка на руните'], [22, 'Светулкова кралица']];
   const need = (l) => 20 + l * 15, mneed = (l) => 8 + l * 6;
@@ -8755,6 +11261,7 @@ const SYS = (() => {
     $('stbody').innerHTML = `<div style="display:flex;gap:6px;margin:2px 0 8px"><button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
+      ${TIERS.statusHTML()}
       <h3>Показатели ${s.pts ? `<em>свободни точки: ${s.pts}</em>` : ''}</h3>
       <ul class="stl">${Object.entries(STATS).map(([k, [ic, nm, ds]]) => `<li><span>${ic} ${nm}</span><b>${s.st[k]}</b><small>${ds}</small>${s.pts ? `<button data-st="${k}">+</button>` : ''}</li>`).join('')}</ul>
       <h3>Ежедневно задание ${d.done ? '<em>изпълнено ✅</em>' : '<em>награда: +3 точки</em>'}</h3>
@@ -9741,8 +12248,9 @@ const SK = (() => {
 
   // ---- unlocking: the first choice of each slot opens with practice, the second later (mastery level) ----
   const NEED = { q: [1, 4], w: [2, 5], e: [3, 6] };
+  const TAUGHT = { q: [1, 3], w: [2, 4], e: [3, 5] };   // v26: the rungs of a teacher's ladder (A().lad) that open a skill before practice does
   const lvl = (k) => SYS.ml(k);
-  const open = (k, slot, i) => TEST || lvl(k) >= NEED[slot][i];
+  const open = (k, slot, i) => TEST || lvl(k) >= NEED[slot][i] || (A().lad?.[k] | 0) >= TAUGHT[slot][i];
   function choice(k, slot) { const c = sel()[k]?.[slot] | 0; return open(k, slot, c) ? c : 0; }
   function skillOf(k, slot) { const kit = KITS[k]; if (!kit) return null; const i = choice(k, slot); return open(k, slot, i) ? kit[slot][i] : null; }
   function use(slot) {
@@ -9874,6 +12382,488 @@ const SK = (() => {
 })();
 Object.defineProperties(SK, Object.getOwnPropertyDescriptors(SK_V24));   // v24
 
+// ---------------- v26: what the people of the lands do for her: merchants and market stalls, the bank, the zone workshops, the schools' teachers, the elders' first tasks, the inns ----------------
+// Every service hangs on an NPC's role (trade, bank, craft, guild, teacher, elder, quarter, inn), never on a place: whoever builds the houses can move the people.
+const SV = (() => {
+  const A = () => ADV.S;
+  const D = () => { const s = A(), o = s.sv = s.sv || {}; o.bank = o.bank || { coin: 0, it: {} }; o.bank.it = o.bank.it || {}; o.st = o.st || {}; o.q = o.q || {}; o.acc = o.acc || {}; o.dr = o.dr || {}; return o; };
+  const LAD = () => (A().lad = A().lad || {});   // the rungs she has of each school's ladder (SK reads it too: a taught skill is open before practice opens it)
+  const LAND = INVALLEY ? 'valley' : ZN.land, TIER = INVALLEY ? 0 : ZN.tier, TMAX = INVALLEY ? 3 : ZN.tierMax;
+  const obj = (nm) => nm.replace(/^(\S+?)(ът|ят)(?= )/, (m, a, b) => a + (b === 'ът' ? 'а' : 'я'));   // „при Самотника Кирил“, not „при Самотникът Кирил“
+  const sa = (nm) => (/^[сзСЗ]/.test(nm) ? 'със ' : 'с ') + obj(nm);   // „със Славка“, „с Бистра“
+  const ci = (n = 15) => ic('coin', n), cap = (k) => Cap(ITEMS[k][1]);
+  const posOf = (v) => v.pos || v.g?.position || v;
+  const ALIAS = { market: 'trade', merchant: 'trade', shop: 'trade', smith: 'craft', carpenter: 'craft', tailor: 'craft', cook: 'craft', banker: 'bank', innkeeper: 'inn', tavern: 'inn', host: 'inn' };   // in case the houses' builder names a role more plainly
+  const roleOf = (n) => ALIAS[n.role] || n.role;
+
+  // ---- what things are worth, in жълтици; what each land is known for ----
+  const VAL = { berries: 1, flowers: 1, twig: 1, pebble: 1, herb: 2, mushroom: 2, seeds: 2, wseed: 2, wheat: 2, fiber: 2, wood: 2, stone: 2, fluff: 3, clay: 3, coal: 3, salt: 4, ore: 4, pumpkin: 4, flour: 5, glass: 6, shard: 6, plank: 7, cloth: 8, ingot: 12,
+    copper: 9, silver: 10, seaglass: 10, amber: 10, crystal: 20, fireopal: 22, pearl: 22, jade: 22, frost: 36, obsidian: 38, coral: 38, heartwood: 38,
+    d_juice: 6, d_tea: 6, d_roast: 8, d_bread: 8, d_stonesoup: 9, d_soup: 10, d_pie: 14, d_stew: 14, d_tikvenik: 16 };
+  const TIER_OF = { silver: 3, copper: 3, seaglass: 3, amber: 3, crystal: 4, fireopal: 4, pearl: 4, jade: 4, frost: 6, obsidian: 6, coral: 6, heartwood: 6 };
+  const HOME = { vetria: ['fiber', 'fluff', 'cloth', 'silver', 'crystal', 'frost', 'd_tea'], zharania: ['coal', 'ore', 'ingot', 'glass', 'copper', 'fireopal', 'obsidian', 'd_roast', 'd_juice'],
+    morenia: ['salt', 'herb', 'seaglass', 'pearl', 'coral', 'd_soup', 'd_stonesoup'], gorania: ['wood', 'plank', 'stone', 'clay', 'mushroom', 'seeds', 'berries', 'amber', 'jade', 'heartwood', 'd_stew', 'd_pie'],
+    valley: ['berries', 'pumpkin', 'seeds', 'wheat', 'wseed', 'flour', 'flowers', 'd_bread', 'd_tikvenik', 'd_juice'] };
+  const WARES = {   // what the stalls of each land hold: food, materials, metal, the land's stones
+    vetria: { food: ['d_tea', 'd_bread', 'd_soup', 'berries'], mat: ['fiber', 'fluff', 'cloth', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'crystal', 'frost'] },
+    zharania: { food: ['d_roast', 'd_juice', 'd_bread', 'pumpkin'], mat: ['clay', 'glass', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['copper', 'fireopal', 'obsidian'] },
+    morenia: { food: ['d_soup', 'd_stonesoup', 'd_tea', 'herb'], mat: ['salt', 'glass', 'fiber', 'wood'], metal: ['ore', 'ingot'], gem: ['seaglass', 'pearl', 'coral'] },
+    gorania: { food: ['d_stew', 'd_pie', 'mushroom', 'berries', 'herb', 'seeds'], mat: ['wood', 'plank', 'stone', 'clay'], metal: ['ore', 'ingot'], gem: ['amber', 'jade', 'heartwood'] },
+    valley: { food: ['d_bread', 'd_juice', 'd_tikvenik', 'pumpkin', 'berries', 'flour'], mat: ['wood', 'plank', 'stone', 'cloth', 'glass', 'seeds', 'wseed'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'copper', 'seaglass', 'amber'] },
+  };
+  const CATN = { food: 'храна', mat: 'материали', metal: 'руда и метал', gem: 'скъпоценни камъни' };
+  const WR = WARES[LAND] || WARES.valley, local = (k) => (HOME[LAND] || []).includes(k), okTier = (k) => !TIER_OF[k] || TIER_OF[k] <= TMAX;
+  // a merchant sells her the land's own things cheaper and buys them for less; higher lands are dearer and pay better; buying is always dearer than selling
+  const buyP = (k) => Math.ceil(VAL[k] * (local(k) ? 0.85 : 1.2) * (1 + 0.03 * Math.max(0, TIER - 1)));
+  const sellP = (k) => !(VAL[k] >= 2) ? 0 : Math.max(1, Math.round(VAL[k] * Math.min(0.7, 0.45 + 0.05 * TIER) * (local(k) ? 0.85 : 1.1)));   // at most 77% of worth: never more than any land sells it for
+  const QTY = (k) => TIER_OF[k] >= 6 ? 2 : TIER_OF[k] >= 4 ? 3 : TIER_OF[k] ? 5 : k.startsWith('d_') ? 6 : 15;   // each stall's stock for the day
+  function left(id, k) { const s = D().st; if (!s[id] || s[id].day !== W.day) s[id] = { day: W.day, n: {} }; return s[id].n[k] ?? QTY(k); }
+  const wares = (cats) => [...new Set(cats.flatMap((c) => WR[c] || []))].filter((k) => ITEMS[k] && VAL[k] && okTier(k));
+
+  // ---- the window: the game's own shop panel, filled here ----
+  let CUR = null;
+  const mark = (k) => `<li data-svroot="${k}" style="display:none"></li>`;
+  function open(o) {
+    CRAFT.openShop(null);   // CRAFT lets go of the panel first, so its own live refresh never paints over this one
+    CUR = o; $('shop').classList.add('on'); closeOthers('shop'); SFX.play('ui'); render();
+    if (o.v) { o.v.talkT = 6; const p = posOf(o.v); P.yaw = faceTo(p.x, p.z); }
+    if (o.line && o.n) say(o.line, o.n.name, o.v ? posOf(o.v) : null);
+  }
+  function render() {
+    const o = CUR; if (!o) return;
+    $('shopt').textContent = o.title;
+    let h = mark('sv');
+    if (o.kind === 'shop') h += shopHTML(o);
+    else if (o.kind === 'bank') h += bankHTML();
+    else if (o.kind === 'master') h += masterHTML(o);
+    else if (o.kind === 'teacher') h += teacherHTML(o);
+    else if (o.kind === 'elder') h += elderHTML(o);
+    if (o.inn) h += innHTML(o);
+    $('slist').innerHTML = h;
+  }
+  function refresh() {
+    const m = $('slist').querySelector('[data-svroot]'); if (!m || !$('shop').classList.contains('on')) return;
+    if (m.dataset.svroot === 'cbank') $('slist').innerHTML = mark('cbank') + bankHTML(); else render();
+  }
+  const rowsBuy = (o, list) => list.map((k) => { const p = buyP(k), n = left(o.id, k);
+    return `<li class="${n > 0 ? '' : 'lock'}"><span class="ic">${ic(k, 30)}</span><div><b>${cap(k)}${local(k) || LAND === 'valley' && !TIER_OF[k] ? '' : ' <em class="new">внос</em>'}</b><small>${p} ${ci(13)} · имаш ${inv[k] || 0} · ${n > 0 ? `остават ${n}` : 'свърши за днес'}</small></div>`
+      + `<button class="btn" data-sv="buy" data-k="${k}" data-n="1" ${n > 0 && inv.coin >= p ? '' : 'disabled'}>Купи</button><button class="btn" data-sv="buy" data-k="${k}" data-n="5" ${n >= 5 && inv.coin >= p * 5 ? '' : 'disabled'}>×5</button></li>`; }).join('');
+  function shopHTML(o) {
+    let h = `<li class="hd">${ci(18)} ${inv.coin} жълтици${TIER ? ` · цените на ${INVALLEY ? 'Светулково' : ZN.name} (Т${TIER})` : ''}</li>`;
+    if (o.sells !== false) h += `<li class="svtabs"><button class="btn${o.tab === 'sell' ? ' alt' : ''}" data-sv="tab" data-t="buy">Купи</button><button class="btn${o.tab === 'sell' ? '' : ' alt'}" data-sv="tab" data-t="sell">Продай</button></li>`;
+    if (o.tab !== 'sell') return h + rowsBuy(o, o.wares);
+    const mine = Object.keys(ITEMS).filter((k) => inv[k] > 0 && sellP(k) > 0);
+    return h + (mine.length ? mine.map((k) => { const p = sellP(k);
+      return `<li><span class="ic">${ic(k, 30)}</span><div><b>${cap(k)}</b><small>${p} ${ci(13)} за едно · имаш ${inv[k]}</small></div><button class="btn" data-sv="sell" data-k="${k}" data-n="1">Продай</button><button class="btn alt" data-sv="sell" data-k="${k}" data-n="all">Всички · ${p * inv[k]}</button></li>`; }).join('')
+      : '<li class="hd">Нямаш нищо, което тук се купува. Клонки, камъчета и цветя никой не плаща.</li>');
+  }
+  function buy(o, k, n) {
+    const id = o.id, p = buyP(k) * n, l = left(id, k); if (!VAL[k] || l < n || inv.coin < p) { SFX.play('no'); return; }
+    give('coin', -p); give(k, n); D().st[id].n[k] = l - n; SFX.play('pick'); toast(`${ic(k, 26)} +${n} ${ITEMS[k][1]}`, `−${p} 🪙`); save();
+  }
+  function sell(k, n) {
+    const p = sellP(k); n = n === 'all' ? inv[k] : Math.min(+n || 0, inv[k]); if (!p || !(n > 0)) { SFX.play('no'); return; }
+    const tqMul = (q) => 1 + 0.5 * ((+String(q).split('.')[0] || 1) - 1) + 0.15 * (+String(q).split('.')[1] || 0); const gone = TIERS.take(k, n); const sum = gone.reduce((a, [q, d]) => a + Math.round(p * tqMul(q) * d), 0) || p * n; give('coin', sum); SFX.play('pick');   // v26 merge: the lowest tiers go first, and a higher tier sells for more toast(`+${sum} 🪙`, `продаде ${n} ${n === 1 && ONE[k] ? ONE[k] : ITEMS[k][1]}`); save();
+  }
+
+  // ---- the bank: one safe for Бончо in Светулково and the bank of every capital, kept at the top of the save ----
+  function bankHTML() {
+    const b = D().bank, kept = Object.keys(b.it).filter((k) => b.it[k] > 0 && ITEMS[k]), mine = Object.keys(ITEMS).filter((k) => k !== 'coin' && inv[k] > 0 && !k.startsWith('f_'));
+    let h = `<li class="hd">Един сейф за всички банки: каквото оставиш тук, го вземаш при Бончо в Светулково или в банката на всяка столица.</li>`;
+    h += `<li><span class="ic">${ci(30)}</span><div><b>В джоба: ${inv.coin} жълтици</b><small>остави ги на сигурно място</small></div><button class="btn" data-sv="dep" data-k="coin" data-n="10" ${inv.coin >= 10 ? '' : 'disabled'}>Остави 10</button><button class="btn" data-sv="dep" data-k="coin" data-n="all" ${inv.coin > 0 ? '' : 'disabled'}>Всички</button></li>`;
+    h += `<li class="eq"><span class="ic">🏦</span><div><b>В сейфа: ${b.coin} жълтици</b><small>вземаш ги, когато поискаш</small></div><button class="btn" data-sv="wd" data-k="coin" data-n="10" ${b.coin >= 10 ? '' : 'disabled'}>Вземи 10</button><button class="btn" data-sv="wd" data-k="coin" data-n="all" ${b.coin > 0 ? '' : 'disabled'}>Всички</button></li>`;
+    h += `<li class="hd">В сейфа${kept.length ? '' : ': още няма нищо'}</li>` + kept.map((k) => `<li class="eq"><span class="ic">${ic(k, 30)}</span><div><b>${cap(k)}</b><small>в сейфа ${b.it[k]} · носиш ${inv[k] || 0}</small></div><button class="btn" data-sv="wd" data-k="${k}" data-n="1">Вземи</button><button class="btn" data-sv="wd" data-k="${k}" data-n="all">Всички</button></li>`).join('');
+    h += `<li class="hd">Остави от раницата</li>` + (mine.length ? mine.map((k) => `<li><span class="ic">${ic(k, 30)}</span><div><b>${cap(k)}</b><small>носиш ${inv[k]}</small></div><button class="btn alt" data-sv="dep" data-k="${k}" data-n="1">Остави</button><button class="btn alt" data-sv="dep" data-k="${k}" data-n="all">Всички</button></li>`).join('') : '<li class="hd">Раницата е празна.</li>');
+    return h;
+  }
+  function bankMove(dir, k, n) {
+    const b = D().bank, have = dir === 'dep' ? inv[k] || 0 : k === 'coin' ? b.coin : b.it[k] || 0; n = n === 'all' ? have : Math.min(+n || 0, have);
+    if (!(n > 0) || !(k in inv)) { SFX.play('no'); return; }
+    const d = dir === 'dep' ? n : -n; b.tq = b.tq || {};   // v26 merge: the safe keeps each tier, so a Т3 log comes back a Т3 log
+    if (k === 'coin') { give(k, -d); b.coin += d; }
+    else if (d > 0) { for (const [q, c] of TIERS.take(k, d)) if (q !== '1.0') { const m = b.tq[k] = b.tq[k] || {}; m[q] = (m[q] || 0) + c; } b.it[k] = (b.it[k] || 0) + d; }
+    else { let left = n; const m = b.tq[k] || {}; for (const q of Object.keys(m).sort((x, y) => parseFloat(y) - parseFloat(x))) { if (left <= 0) break; const c = Math.min(m[q], left); give(k, c, q); m[q] -= c; if (!m[q]) delete m[q]; left -= c; } if (left > 0) give(k, left, '1.0'); if (!Object.keys(m).length) delete b.tq[k]; b.it[k] = (b.it[k] || 0) - n; if (!b.it[k]) delete b.it[k]; }
+    SFX.play(dir === 'dep' ? 'place' : 'pick'); toast(`${ic(k, 26)} ${dir === 'dep' ? 'В сейфа' : 'От сейфа'}: ${n} ${k === 'coin' ? 'жълтици' : ITEMS[k][1]}`, dir === 'dep' ? 'пази се във всички банки' : 'вече е в раницата'); save();
+  }
+  TOWN.bankRows = () => mark('cbank') + bankHTML();   // Бончо's „скоро“ becomes the real safe
+
+  // ---- the zone workshops: the stations in front of the masters' houses work like the valley's; a capital's guild gives a fifth more ----
+  const STK_OF = { loom: 'cloth', saw: 'plank', furnace: 'ingot' };   // what a workshop turns out by itself
+  const bonusOf = (n, kind) => { const c = (ZN.craft || []).find((q) => q.bonus); return c && roleOf(n) === 'guild' && STK_OF[kind] === c.item ? { item: c.item, mul: c.bonus, name: ZN.name, tag: `+${Math.round(c.bonus * 100)}% ${c.name}`, what: ITEMS[c.item][1] } : null; };
+  if (!INVALLEY) for (const p of ZL.props) {
+    if (!STATIONS_T.includes(p.type)) continue;
+    const n = ZL.npcs.find((q) => q.id === p.for); if (!n) continue;
+    CRAFT.STN.push({ kind: p.type, x: p.i * CELL, z: p.j * CELL, id: `z:${ZID}:${p.type}:${p.i},${p.j}`, who: n.id, whoName: obj(n.name), bonus: bonusOf(n, p.type) });   // whoName: „Стан на Ковача Желязко“
+  }
+  if (ZID === 'morgrad') {   // Морград's healing kitchen: Здравка keeps a pot by her door, and what is cooked in it comes out a fifth more
+    const n = ZL.npcs.find((q) => q.role === 'teacher'), l = n && ZL.lots.find((q) => q.who === n.id);
+    if (l) { const [di, dj, r] = l.door, ox = [0, 1, 0, -1][r], oz = [1, 0, -1, 0][r];
+      for (const sd of [2, -2]) { const i = di + ox * 2 - oz * sd, j = dj + oz * 2 + ox * sd, x = i * CELL, z = j * CELL;
+        if (near(x, z, 1.2, (q) => q.solid).length || boxesNear(x, z, 1.2).length) continue;
+        const t = new THREE.Group(); t.position.set(x, terrainH(x, z), z); t.rotation.y = objYaw((r + 2) % 4); buildMesh('pot', t); t.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(t);
+        addNode({ type: 'deco', x, z, y: t.position.y, r: 0.45, solid: true });
+        CRAFT.STN.push({ kind: 'pot', x, z, id: `z:morgrad:pot:${i},${j}`, who: n.id, whoName: obj(n.name), bonus: { item: 'food', mul: 0.2, name: 'Морград', tag: '+20% ястия', what: 'ястия' } }); break; }
+    }
+  }
+  function bonus(st, key, n) {   // the fifth more, counted honestly: every fifth piece is a gift
+    const b = st.bonus; if (!b || (b.item !== 'food' && b.item !== key)) return 0;
+    const a = D().acc; a[st.id] = (a[st.id] || 0) + n * b.mul; const x = Math.floor(a[st.id] + 1e-6); a[st.id] = Math.max(0, a[st.id] - x);
+    if (x) later(1.1, () => { toast(`✨ ${b.name}: +${x} ${ITEMS[key][1]} отгоре`, `${b.tag}: всяко пето е подарък`); burst(new V3(st.x, terrainH(st.x, st.z) + 1.3, st.z), [0xffe08a, 0xffffff], 14, { up: 2, life: 0.8, add: true }); });
+    return x;
+  }
+  const bonusRow = (st) => { const b = st.bonus, a = D().acc[st.id] || 0; return `<li class="les"><span class="ic">✨</span><div><b>${b.name}: ${b.tag}</b><small>всяко пето е подарък · до следващото: ${Math.max(1, Math.ceil((1 - a) / b.mul - 1e-6))}</small></div></li>`; };
+  const stRow = (q) => { const K = CRAFT.STK[q.kind], qq = A().q?.[q.id], w = qq && (qq.n || qq.done) ? ` · ${qq.done ? `готови: ${qq.done}` : `работи: ${qq.n}`}` : '';
+    return `<li><span class="ic">${ic('b_' + q.kind, 30)}</span><div><b>${K.name}${q.bonus ? ` · ✨${q.bonus.tag}` : ''}</b><small>${K.what}${w}</small></div><button class="btn" data-sv="go" data-id="${q.id}">📍 Покажи</button></li>`; };
+
+  // ---- the masters: their workshop, their lessons, a few of their wares ----
+  const CRAFTK = { weave: ['tailor', ['fiber', 'fluff', 'cloth'], '🧵'], cloth: ['tailor', ['fluff', 'cloth'], '🧵'], bows: ['carp', ['wood', 'plank'], '🏹'], smelt: ['smith', ['ore', 'coal', 'ingot'], '🔥'], metal: ['smith', ['ore', 'coal', 'ingot'], '🔥'],
+    weapons: ['smith', ['ingot', 'coal'], '⚔️'], fish: ['rosa', ['salt', 'd_soup'], '🎣'], cook: ['rosa', ['d_soup', 'd_stonesoup', 'd_tea', 'salt'], '🍲'], potions: ['rosa', ['herb', 'd_tea', 'seaglass'], '🌿'], harbour: [null, ['ingot', 'cloth', 'amber', 'copper', 'silver', 'glass'], '⚓'],
+    leather: ['carp', ['cloth', 'fiber'], '🧥'], wood: ['carp', ['wood', 'plank'], '🪓'], stone: [null, ['stone', 'clay'], '🪨'], herbs: ['rosa', ['herb', 'mushroom', 'seeds', 'berries'], '🌿'], plank: ['carp', ['wood', 'plank'], '🪚'] };
+  const craftOf = (n) => { const c = ZN.craft || [], r = roleOf(n); return r === 'craft2' ? c[1] || c[0] : c[0]; };
+  function masterHTML(o) {
+    const n = o.n, c = craftOf(n), K = c && CRAFTK[c.k], spec = K?.[0], st = CRAFT.STN.filter((q) => q.who === n.id);
+    let h = '';
+    if (st.length) h += `<li class="hd">Работилницата: работиш сама, ${obj(n.name)} показва</li>` + st.map(stRow).join('') + st.filter((q) => q.bonus).slice(0, 1).map(bonusRow).join('');
+    h += lessonsHTML(n, spec);
+    const w = (K?.[1] || []).filter((k) => ITEMS[k] && VAL[k] && okTier(k));
+    if (w.length) h += `<li class="hd">Продава · ${ci(15)} ${inv.coin}</li>` + rowsBuy(o, w);
+    return h;
+  }
+  function lessonsHTML(n, spec) {
+    if (!spec) return '';
+    const les = Object.entries(CRAFT.RECIPES).filter(([id, r]) => r.by === spec && !KNOWN.has(id) && !r.quiet).slice(0, 6);
+    return `<li class="hd">Уроци при ${obj(n.name)}</li>` + (les.length ? les.map(([id, r]) => { const pr = CRAFT.TEACH[id];
+      return `<li class="les"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} <em class="new">урок</em></b><small>${emoIc(r.desc || '', 14)}</small><div class="rq">${pr ? reqHTML(pr, 16) : '<span class="rqi ok">учи те без нищо в замяна</span>'}</div></div><button class="btn" data-sv="les" data-id="${id}" ${!pr || has(pr) ? '' : 'disabled'}>Научи</button></li>`; }).join('')
+      : `<li class="hd">Научила си всичко, което ${n.name} показва. Сега практика!</li>`);
+  }
+
+  // ---- the schools: every school a ladder of five rungs, taught by its teachers for жълтици and the land's stones ----
+  const RUNG = [
+    { n: 'Първа руна', lv: 0, coin: 0, mat: -1, q: 0, sk: [['q', 0]] },
+    { n: 'Втори кръг', lv: 1, coin: 25, mat: 0, q: 3, sk: [['w', 0]] },
+    { n: 'Трети кръг', lv: 2, coin: 60, mat: 1, q: 2, sk: [['e', 0], ['q', 1]] },
+    { n: 'Четвърти кръг', lv: 3, coin: 120, mat: 2, q: 2, sk: [['w', 1]] },
+    { n: 'Майсторски кръг', lv: 4, coin: 200, mat: 3, q: 1, plv: 8, sk: [['e', 1]] },
+  ];
+  const MATS = { vetria: ['fluff', 'silver', 'crystal', 'frost'], zharania: ['coal', 'copper', 'fireopal', 'obsidian'], morenia: ['salt', 'seaglass', 'pearl', 'coral'], gorania: ['clay', 'amber', 'jade', 'heartwood'], stars: ['shard', 'crystal', 'pearl', 'obsidian'] };
+  const SLAND = { air: 'vetria', lightning: 'vetria', ice: 'vetria', fire: 'zharania', light: 'zharania', water: 'morenia', life: 'morenia', earth: 'gorania', summon: 'gorania', beast: 'gorania', space: 'stars', time: 'stars', shadow: 'stars' };
+  const RARE = { space: 1, time: 1, shadow: 1 };   // the forts' rare teachers: by night only, for a price from the first rune
+  const MAPK = { heal: 'life', tame: 'beast' };   // world.js school ids -> the game's kits
+  // who teaches what: the map's teachers by NPC id; any other teacher teaches its zone's schools (and the Град на боговете's, when it comes, the same way)
+  const TEACH_AT = { vedrana: ['air', 'lightning'], ineya: ['ice'], risto: ['lightning'], plamena: ['fire'], zorana: ['light'], bistra: ['water'], zdravka: ['life'], kamen: ['earth'], valchan: ['beast'], vida: ['summon'], mraz: ['space'], delcho: ['time'], samuil: ['shadow'] };
+  const schoolsOf = (n) => (TEACH_AT[n.id] || n.schools || (roleOf(n) === 'teacher' || ZN?.kind === 'gods' && (n.role === 'portal' || n.role === 'priest') ? (ZN?.schools || []) : [])).map((s) => MAPK[s] || s).filter((s) => SCHOOL_NAME[s]);
+  const knows = (s) => knowsSchool(s);
+  const rungOf = (s) => Math.max(LAD()[s] | 0, knows(s) ? 1 : 0);
+  const plv = () => A().sys?.lvl || 1;
+  function costOf(s, i) {
+    const R = RUNG[i], c = {};
+    if (i === 0) { if (RARE[s]) { c.coin = 40; c.shard = 3; } return c; }
+    c.coin = Math.round(R.coin * (RARE[s] ? 1.5 : 1) / 5) * 5; c[MATS[SLAND[s]][R.mat]] = RARE[s] && i === 1 ? 5 : R.q; return c;
+  }
+  const reqOk = (s, i) => i === 0 ? (!RARE[s] || plv() >= 5) : SYS.ml(s) >= RUNG[i].lv && plv() >= (RUNG[i].plv || 0);
+  const reqTxt = (s, i) => i === 0 ? (RARE[s] ? `иска твое ниво 5 (сега ${plv()})` : '') : `иска ${SCHOOL_NAME[s]} ниво ${RUNG[i].lv} (сега ${SYS.ml(s)})${RUNG[i].plv ? ` и твое ниво ${RUNG[i].plv} (сега ${plv()})` : ''}`;
+  const skNames = (s, i) => RUNG[i].sk.map(([sl, k]) => SK.KITS[s]?.[sl]?.[k]).filter(Boolean).map((q) => `${q.i} ${q.n}`).join(', ');
+  function teacherHTML(o) {
+    let h = '';
+    if (o.rare && W.night < 0.5) return `<li class="hd">${o.n.name} учи само нощем, под звездите. Ела, когато се стъмни.</li>`;
+    for (const s of o.schools) {
+      const sc = SK.SCHOOL[s] || {}, r = rungOf(s), mx = RUNG.length;
+      h += `<li class="hd">${sc.icon || '✨'} ${SCHOOL_NAME[s]} · ниво ${SYS.ml(s)} · ${r ? RUNG[r - 1].n.toLowerCase() : 'още не я знаеш'} (${r}/${mx})${r > 1 ? ` · +${(r - 1) * 5}% сила` : ''}</li>`;
+      if (r < mx) { const c = costOf(s, r), ok = reqOk(s, r);
+        h += `<li class="les"><span class="ic">${ic('r_' + SCHOOL_RUNE[s], 30)}</span><div><b>${RUNG[r].n} <em class="new">урок</em></b><small>${r ? `открива ${skNames(s, r)} · +5% сила` : `първата магия на школата: ${skNames(s, 0)}`}${reqTxt(s, r) ? ` · ${reqTxt(s, r)}` : ''}</small><div class="rq">${Object.keys(c).length ? reqHTML(c, 16) : '<span class="rqi ok">безплатно</span>'}</div></div><button class="btn" data-sv="rung" data-s="${s}" ${ok && has(c) ? '' : 'disabled'}>Научи</button></li>`; }
+      else h += `<li class="eq"><span class="ic">👑</span><div><b>Майсторка на ${SCHOOL_NAME[s]}</b><small>знаеш цялата стълба на школата</small></div></li>`;
+      if (r + 1 < mx) h += `<li class="lock"><span class="ic">🔒</span><div><b>${RUNG[r + 1].n}</b><small>${skNames(s, r + 1)} · ${reqTxt(s, r + 1)}</small></div></li>`;
+      if (r >= 1) { const first = D().dr[s] !== W.day;
+        h += `<li><span class="ic">🎯</span><div><b>Упражнение: ${SCHOOL_NAME[s]}</b><small>${DRN} попадения в кристала за ${DRT} с · ${first ? '+1 Интелект, опит и ниво' : 'опит и ниво (точката за днес е взета)'}</small></div><button class="btn" data-sv="drill" data-s="${s}" ${DRL ? 'disabled' : ''}>${DRL?.s === s ? 'Тече…' : 'Започни'}</button></li>`; }
+    }
+    const st = CRAFT.STN.filter((q) => q.who === o.n.id);
+    if (st.length) h += `<li class="hd">Кухнята ${o.n.name.endsWith('а') ? 'ѝ' : 'му'}</li>` + st.map(stRow).join('') + st.filter((q) => q.bonus).slice(0, 1).map(bonusRow).join('') + lessonsHTML(o.n, 'rosa');
+    return h;
+  }
+  function teachFirst(s, v) {   // the first rune of a school, as the v25 teachers showed it
+    const n = v.n || v, r = SCHOOL_RUNE[s], p = new V3(P.pos.x, P.pos.y, P.pos.z);
+    if (RUNES[r] && !learned.has(r)) {
+      learned.add(r); SFX.play('learn'); magicCircle(p, RUNES[r].col, 3.5, 2.2); pillar(p, RUNES[r].col, 7, 0.8, 1.6);
+      say(`Гледай: ${GLYPH[r]} ${GLYPH_NAME[r]}. Това е руната ${RUNES[r].name}. Сега е и твоя.`, n.name, posOf(v));
+      toast(`Нова руна: ${RUNES[r].icon} ${RUNES[r].name}`, `${TOUCH ? 'натисни „Руна“' : 'натисни Z'} и нарисувай ${GLYPH[r]} ${GLYPH_NAME[r]}`, 1.4); renderBook(); renderQuest();
+    } else if (!RUNES[r]) SK.learnArt(s);
+    LAD()[s] = Math.max(LAD()[s] | 0, 1); SYS.gain(5); SK.renderBtns(true); save();
+  }
+  function learnRung(s) {
+    const o = CUR, r = rungOf(s); if (r >= RUNG.length) return;
+    const c = costOf(s, r); if (!reqOk(s, r) || !has(c)) { SFX.play('no'); return; }
+    pay(c);
+    if (r === 0) { teachFirst(s, o.v || o.n); return; }
+    LAD()[s] = r + 1; const sc = SK.SCHOOL[s] || {}, col = sc.col || 0xffd36a;
+    SFX.play('learn'); magicCircle(P.pos, col, 3.2, 1.8); pillar(P.pos, col, 6, 0.7, 1.3); burst(P.pos.clone().add(new V3(0, 1.2, 0)), [col, 0xffffff], 20, { up: 2, speed: 3, life: 1, add: true });
+    SYS.msg(`${sc.icon || '✨'} ${SCHOOL_NAME[s]}: ${RUNG[r].n}`, `ново: ${skNames(s, r)} · +5% сила на школата${r === RUNG.length - 1 ? ' · вече си майсторка!' : ''}`);
+    if (o?.n) say(LADDER_LINE[r] || 'Добре. Сега го повтори сама.', o.n.name, o.v ? posOf(o.v) : null);
+    SYS.gain(10 + r * 5); SK.renderBtns(true); save();
+  }
+  const LADDER_LINE = ['', 'Добре. Вторият кръг е като втората стъпка: вече знаеш накъде вървиш.', 'Третият кръг се учи с търпение. Ти го имаш.', 'Малко стигат дотук, мила. Пази това, което знаеш.', 'Вече няма какво да те науча. Сега ти ще учиш другите.'];
+  const dm0 = SYS.dmgMul; SYS.dmgMul = (src) => dm0(src) * (1 + 0.05 * Math.max(0, (A().lad?.[src] | 0) - 1));   // each rung after the first: +5% for that school
+
+  // ---- the teachers' drills: a practice crystal appears beside the teacher; hit it with the school's magic in time ----
+  const DRN = 8, DRT = 60; let DRL = null, hudT = 0;
+  function startDrill(s, v) {
+    if (DRL || SYS.drilling()) { toast('🎯 Вече се упражняваш', 'довърши започнатото'); SFX.play('no'); return; }
+    if (!knows(s)) { SFX.play('no'); return; }
+    const at = posOf(v), yaw = v.yaw ?? v.g?.rotation.y ?? 0; let spot = null;
+    for (let k = 0; k < 14 && !spot; k++) { const a = yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.45, px = at.x + Math.sin(a) * 3.4, pz = at.z + Math.cos(a) * 3.4;
+      if (!near(px, pz, 1.1, (n) => n.solid).length && !boxesNear(px, pz, 1).length && Math.hypot(px - P.pos.x, pz - P.pos.z) > 1.6 && terrainH(px, pz) > WATER + 0.3) spot = [px, pz]; }
+    if (!spot) { toast('🎯 Няма място за кристала', 'отдръпни се малко и опитай пак'); return; }
+    const [x, z] = spot, col = SK.SCHOOL[s]?.col || 0x9a7cff, c = new THREE.Group(); tbox(0.9, 0.5, 0.9, 0, 0.25, 0, M.brick, c); cyl(0.3, 0.38, 0.5, 0, 0.7, 0, M.brick, c, 8);
+    const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshToonMaterial({ color: col, gradientMap: grad, emissive: col, emissiveIntensity: 0.45 })); cr.scale.y = 1.6; cr.position.y = 1.7; c.add(cr);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(2); gl.position.y = 1.7; c.add(gl);
+    scene.add(c); const e = ADV.addDummy('crystal', x, z, c, cr, 1.7), nd = nodes[nodes.length - 1]; e.baseE = col; e.baseEI = 0.45;
+    magicCircle(new V3(x, terrainH(x, z), z), col, 2.2, 1.2); SFX.play('discover');
+    DRL = { s, n: 0, t: DRT, e, c, nd, v }; CRAFT.openShop(null); { const dx = x - P.pos.x, dz = z - P.pos.z; P.yaw = Math.atan2(dx, dz); camYaw = Math.atan2(-dx, -dz); }   // she turns to the crystal
+    SYS.msg(`Упражнение: ${SCHOOL_NAME[s]}`, `${DRN} попадения с ${SCHOOL_NAME[s]} в кристала за ${DRT} с`); hud();
+    if ((v.n || v).name) say('Кристалът е до мен. Удряй го с магията, спокойно и точно.', (v.n || v).name, posOf(v));
+  }
+  function hud() { if (!DRL) return; const h = $('drillhud'); h.classList.add('on'); h.innerHTML = `🎯 ${SK.SCHOOL[DRL.s]?.icon || ''} <b>${DRL.n}/${DRN}</b> · ${Math.ceil(DRL.t)} с`; }
+  function drillHit(src, e) {
+    if (!DRL || e !== DRL.e) return; const s = DRL.s;
+    if (src !== s && !(s === 'beast' && src === 'fist') && !(s === 'summon' && src === 'ally')) return;
+    DRL.n++; hud(); if (DRL.n >= DRN) endDrill(true);
+  }
+  function endDrill(ok) {
+    const d = DRL; if (!d) return; DRL = null; $('drillhud').classList.remove('on');
+    const i = ADV.foes.indexOf(d.e); if (i >= 0) ADV.foes.splice(i, 1);
+    scene.remove(d.c); d.c.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); if (d.nd) { d.nd.dead = true; d.nd.removed = true; unindex(d.nd); }
+    burst(new V3(d.e.x, d.e.y + 1.6, d.e.z), [SK.SCHOOL[d.s]?.col || 0xb18cff, 0xffffff], 14, { up: 2, speed: 3, life: 0.7, add: true });
+    const who = (d.v.n || d.v).name;
+    if (!ok) { SYS.msg('Времето изтече', `${who}: „Още веднъж, мила. Спокойно и точно.“`); return; }
+    const first = D().dr[d.s] !== W.day; D().dr[d.s] = W.day;
+    if (first && A().sys?.st) { A().sys.st.int++; SYS.apply(); }
+    SYS.gain(first ? 25 : 8); SYS.mast(d.s, first ? 10 : 4);
+    SYS.msg('Упражнението е успешно!', first ? `+1 Интелект · +25 опит · ${SCHOOL_NAME[d.s]} расте` : '+8 опит (точката за днес вече е взета)');
+    say('Точно така. Утре пак, ако искаш.', who, posOf(d.v)); save();
+  }
+  const oh0 = SYS.onHit; SYS.onHit = (src, n, e) => { oh0(src, n, e); if (DRL) drillHit(src, e); };   // the crystal counts the school's hits
+
+  // ---- the elders: a first small chain of tasks in each start village ----
+  const ELDER = {
+    vetrilo: { gift: { coin: 40, cloth: 2 }, end: 'Ветрило ти е благодарно. Вземи – Нада сама изтъка този плат.', steps: [
+      { t: 'Огън за площада', say: 'Нощите във Ветрило са дълги, а огънят на площада гладува. Донеси ми 6 дърва от боровете край селото.', need: { wood: 6 }, ok: 'Ех, как пращи! Сега децата ще имат къде да се стоплят.' },
+      { t: 'Желязо за стана', say: 'Станът на Леля Нада скърца – трябват ѝ нови железни куки. Донеси 3 буци руда от скалите над селото.', need: { ore: 3 }, ok: 'Ще ги занеса на Нада още довечера.' },
+      { t: 'Вихрушките', say: 'Вихрушките пак гонят овцете из ливадите. Разпръсни три от тях и ела да ми кажеш.', kill: 3, ok: 'Овцете се прибраха сами. Браво, мила!' }] },
+    zharava: { gift: { coin: 40, ingot: 2 }, end: 'Жарава помни добрината. Ето ти два слитъка от пещта, която ти запали.', steps: [
+      { t: 'Въглен за пещта', say: 'Пещта на Желязко изстина, а без нея Жарава е само пясък. Донеси ми 4 въглена – крият се в червените скали.', need: { coal: 4 }, ok: 'Ето това е огън! Чуваш ли как пее пещта?' },
+      { t: 'Руда за ковача', say: 'Желязко иска руда, за да ти изкове нещо хубаво някой ден. Донеси 4 буци руда.', need: { ore: 4 }, ok: 'Тежка е. Значи е хубава.' },
+      { t: 'Искриците', say: 'Жаравите искрици палят тревата край кладенеца. Угаси три от тях.', kill: 3, ok: 'Тревата е зелена, кладенецът е спокоен. Благодаря ти!' }] },
+    rositsa: { gift: { coin: 40, d_soup: 2 }, end: 'Росица ти казва благодаря. Вземи две купички супа от Зорка – още са топли.', steps: [
+      { t: 'Сол за улова', say: 'Чичо Петко донесе голям улов, а солта ни свърши. Донеси ми 3 шепи сол от белите скали по брега.', need: { salt: 3 }, ok: 'Рибата е спасена, а Петко се смее.' },
+      { t: 'Билки за чай', say: 'Зорка вари чай за рибарите, преди да излязат в морето. Донеси 3 билки – по ливадите ги има.', need: { herb: 3 }, ok: 'Мирише на лято. Рибарите ще са доволни.' },
+      { t: 'Мъглата', say: 'Мъглените сенки плашат лодкарите сутрин. Прогони три от тях.', kill: 3, ok: 'Морето пак се вижда от брега. Браво!' }] },
+    kamenitsa: { gift: { coin: 40, plank: 3 }, end: 'Ето ти три дъски от Горана. Каменица вече е и твой дом, мила.', steps: [
+      { t: 'Дърва за зимата', say: 'Зимата в Каменица идва рано. Донеси ми 6 дърва – от старите дървета, както казва Горана.', need: { wood: 6 }, ok: 'Сега зимата може да дойде.' },
+      { t: 'Камък за кладенеца', say: 'Кладенецът на площада се руши. Донеси 6 камъка – Велин ще го иззида.', need: { stone: 6 }, ok: 'Велин вече си точи длетото.' },
+      { t: 'Глина за огнището', say: 'Огнището ми се напука. Донеси 3 буци глина – има я в скалите около селото.', need: { clay: 3 }, ok: 'Като ново е! Ела довечера на топло.' }] },
+  };
+  const EQ = ELDER[ZID], elderN = () => !INVALLEY && ZL.npcs.find((n) => roleOf(n) === 'elder');
+  const qs = () => { const q = D().q; return q[ZID] = q[ZID] || { i: 0, k0: A().kills | 0, done: false }; };
+  const killsNow = (q) => (A().kills | 0) - (q.k0 | 0);
+  const ready = (st, q) => st.need ? has(st.need) : killsNow(q) >= st.kill;
+  const progTxt = (st, q) => st.need ? Object.entries(st.need).map(([k, n]) => `${ITEMS[k][1]} ${Math.min(inv[k] || 0, n)}/${n}`).join(', ') : `прогонени ${Math.min(killsNow(q), st.kill)}/${st.kill}`;
+  function elderHTML(o) {
+    if (!EQ) return '';
+    const q = qs();
+    if (q.done) return `<li class="eq"><span class="ic">📜</span><div><b>Задачите на ${obj(o.n.name)}</b><small>изпълнени · ${o.n.name}: „Благодаря ти още веднъж, мила.“</small></div></li>`;
+    const st = EQ.steps[q.i], ok = ready(st, q);
+    return `<li class="hd">📜 Задача ${q.i + 1} от ${EQ.steps.length}: ${st.t}</li><li class="les"><span class="ic">${st.need ? ic(Object.keys(st.need)[0], 30) : '⚔️'}</span><div><b>${st.t}</b><small>${st.say}</small><div class="rq">${st.need ? reqHTML(st.need, 16) : `<span class="rqi ${ok ? 'ok' : 'no'}">прогонени ${Math.min(killsNow(q), st.kill)} от ${st.kill}</span>`}</div></div><button class="btn" data-sv="quest" ${ok ? '' : 'disabled'}>${st.need ? 'Дай' : 'Готово'}</button></li>`
+      + `<li class="hd">Накрая: ${Object.entries(EQ.gift).map(([k, n]) => `${n} ${ic(k, 15)}`).join(' ')} и опит</li>`;
+  }
+  function questStep() {
+    const q = qs(), st = EQ && !q.done && EQ.steps[q.i], n = CUR?.n; if (!st || !ready(st, q)) { SFX.play('no'); return; }
+    if (st.need) pay(st.need);
+    SYS.gain(12); q.i++; q.k0 = A().kills | 0;
+    if (q.i >= EQ.steps.length) {
+      q.done = true; for (const [k, v] of Object.entries(EQ.gift)) give(k, v); SYS.gain(30); SFX.play('quest');
+      magicCircle(P.pos, 0xffd36a, 3, 1.6); burst(P.pos.clone().add(new V3(0, 1.4, 0)), [0xffd36a, 0xffffff], 22, { up: 2, speed: 3, life: 1, add: true });
+      toast('Задачите са изпълнени!', Object.entries(EQ.gift).map(([k, v]) => `+${v} ${ITEMS[k][0]}`).join(' '), 1.4); if (n) say(`${st.ok} ${EQ.end}`, n.name, CUR.v ? posOf(CUR.v) : null);
+    } else { SFX.play('learn'); toast(`📜 ${st.t}: готово`, `следва: ${EQ.steps[q.i].t}`); if (n) say(`${st.ok} ${EQ.steps[q.i].say}`, n.name, CUR.v ? posOf(CUR.v) : null); }
+    renderQuest(); save();
+  }
+  let qLine = '';
+  function questLine() {   // the zone's task in the quest corner, under the land's name
+    if (INVALLEY || !EQ) return; const q = D().q[ZID], n = elderN(); if (!q || q.done || !n) return;
+    const st = EQ.steps[q.i], t = `📜 ${n.name}: ${st.t} · ${progTxt(st, q)}${ready(st, q) ? ' · върни се' : ''}`;
+    const el = $('quest'), cur = el.querySelector('.svq'); if (cur && t === qLine) return; qLine = t;
+    if (cur) cur.textContent = t; else { const d = document.createElement('div'); d.className = 'prog svq'; d.textContent = t; el.appendChild(d); }
+  }
+
+  // ---- the inns: rest to the morning and a warm meal. A land with no innkeeper puts her up at the elder's, the quartermaster's or the merchant's ----
+  const INN_ROLES = ['inn'];
+  const INNHOST = INVALLEY ? null : ZL.npcs.find((n) => INN_ROLES.includes(roleOf(n))) || ZL.npcs.find((n) => roleOf(n) === 'elder') || ZL.npcs.find((n) => roleOf(n) === 'quarter') || ZL.npcs.find((n) => roleOf(n) === 'trade');
+  const MENU = { valley: ['d_soup', 'd_bread', 'd_tea', 'd_tikvenik'], vetria: ['d_tea', 'd_soup', 'd_bread'], zharania: ['d_roast', 'd_juice', 'd_bread'], morenia: ['d_soup', 'd_stonesoup', 'd_tea'], gorania: ['d_stew', 'd_pie', 'd_tea'] };
+  const restP = () => INVALLEY ? 5 : 4 + 2 * TIER;
+  function innHTML(o) {
+    const p = restP(), host = INVALLEY ? 'Гостилницата на Баба Роза' : `${roleOf(o.n) === 'inn' ? 'Ханът' : 'Нощувка'} при ${obj(o.n.name)}`;
+    return `<li class="hd">🛏️ ${host} · ${ci(15)} ${inv.coin}</li><li><span class="ic">🛏️</span><div><b>Поспи до сутринта</b><small>чисто легло и закуска · сърцата се пълнят</small></div><button class="btn" data-sv="sleep" ${inv.coin >= p && !MG.skip ? '' : 'disabled'}>${p} 🪙</button></li>`
+      + (MENU[LAND] || MENU.valley).filter((k) => ITEMS[k]).map((k) => { const q = buyP(k);
+        return `<li><span class="ic">${ic(k, 30)}</span><div><b>${cap(k)}</b><small>${FOOD.DISH[k]?.d || ''} · ${q} ${ci(13)}</small></div><button class="btn" data-sv="eat" data-k="${k}" ${inv.coin >= q ? '' : 'disabled'}>Хапни тук</button><button class="btn alt" data-sv="buy" data-k="${k}" data-n="1" ${inv.coin >= q && left(o.id, k) > 0 ? '' : 'disabled'}>За из път</button></li>`; }).join('');
+  }
+  function rest() {
+    const p = restP(); if (MG.skip || inv.coin < p) { SFX.play('no'); return; }
+    if (!skipTo(0.26)) { toast('Вече е сутрин', 'денят тепърва започва'); return; }
+    give('coin', -p); MG.skip.sleep = true; CRAFT.openShop(null); SFX.play('ui');
+    toast('Лека нощ', INVALLEY ? 'Баба Роза ти постла в гостилницата' : `${CUR?.n?.name || 'домакинът'} ти постла чисто легло`); save();
+  }
+  function eatHere(k) {
+    const p = buyP(k); if (inv.coin < p) { SFX.play('no'); return; }
+    give(k, 1); if (FOOD.eat(k)) give('coin', -p); else give(k, -1);   // full: she pays nothing
+    save();
+  }
+
+  // ---- who offers what: an NPC's role picks the window ----
+  function svcOf(n) {
+    const r = roleOf(n), host = INNHOST && INNHOST.id === n.id;
+    if (schoolsOf(n).length) return { label: `Говори ${sa(n.name)}`, open: (v) => openTeacher(v) };
+    if (r === 'trade' || r === 'quarter') return { label: `Пазарувай при ${obj(n.name)}`, open: (v) => openMerchant(v) };
+    if (r === 'bank') return { label: `Банка при ${obj(n.name)}`, open: (v) => open({ kind: 'bank', title: `💰 Банката на ${ZN.name}`, n, v, line: n.say }) };
+    if (r === 'craft' || r === 'craft2' || r === 'guild') return { label: `Говори ${sa(n.name)}`, open: (v) => openMaster(v) };
+    if (r === 'elder') return ZN.kind === 'start' && !A().zt?.[ZID + ':' + n.id] ? null : EQ || host ? { label: `Говори ${sa(n.name)}`, open: (v) => open({ kind: 'elder', title: `📜 ${n.name}`, n, v, id: `${ZID}:inn`, inn: host, line: EQ && !qs().done ? EQ.steps[qs().i].say : n.say }) } : null;
+    if (r === 'inn' || host) return { label: `Нощувка при ${obj(n.name)}`, open: (v) => open({ kind: 'inn', title: `🛏️ ${n.name}`, n, v, id: `${ZID}:inn`, inn: true, line: n.say }) };
+    return null;
+  }
+  function openMerchant(v) {
+    const n = v.n, q = roleOf(n) === 'quarter', host = INNHOST && INNHOST.id === n.id;
+    open({ kind: 'shop', id: `${ZID}:${n.id}`, title: q ? `📦 Интендантството · ${n.name}` : `🛒 Сергията на ${obj(n.name)}`, n, v, line: n.say, wares: q ? wares(['food', 'metal']) : wares(['food', 'mat', 'metal', 'gem']), tab: 'buy', inn: host });
+  }
+  function openMaster(v) {
+    const n = v.n, c = craftOf(n), K = c && CRAFTK[c.k];
+    open({ kind: 'master', id: `${ZID}:${n.id}`, title: `${K?.[2] || '🛠️'} ${n.name}${c ? ` · ${c.name}` : ''}`, n, v, line: n.say });
+  }
+  function openTeacher(v) {
+    const n = v.n, sch = schoolsOf(n), s0 = sch[0];
+    if (s0 && !RARE[s0] && !knows(s0)) { v.talkT = 6; const p = posOf(v); P.yaw = faceTo(p.x, p.z); (A().zt = A().zt || {})[ZID + ':' + n.id] = 1; teachFirst(s0, v); return; }   // the first talk teaches the school's first rune, as in v25
+    open({ kind: 'teacher', title: `✨ ${n.name}`, n, v, schools: sch, rare: sch.some((s) => RARE[s]), line: n.id === 'zorana' ? ZLINES[(W.day + (n.k = (n.k | 0) + 1)) % ZLINES.length] : n.say });
+  }
+  function openMarket(k) {
+    const cats = INVALLEY ? ['food', 'mat', 'metal', 'gem'] : [['food', 'mat', 'metal', 'gem'][k % 4]], c = cats[0];
+    open({ kind: 'shop', id: `${ZID}:market${INVALLEY ? '' : k % 4}`, title: INVALLEY ? '🍎 Пазарът на Светулково' : `🛒 Пазарът на ${ZN.name} · ${CATN[c]}`, wares: wares(cats), tab: 'buy' });
+  }
+
+  // ---- where she can reach them: the people (by role), the market stalls, the valley's inn door, and Зорана's temple ----
+  const POSTS = [];
+  if (INVALLEY) {
+    for (const [x, z] of [[13.4, 8.6], [13.4, 12.2], [7.9, 13.7]]) POSTS.push({ x, z, r: 2.4, label: 'Пазарувай на пазара', fn: () => openMarket(0) });
+    const b = TOWN.B?.inn; if (b) { const e = edgePos(...b.door), d = [[0, 1], [1, 0], [0, -1], [-1, 0]][b.door[2]];
+      POSTS.push({ x: e.x + d[0] * 1.2, z: e.z + d[1] * 1.2, r: 2.4, label: 'Влез в гостилницата', fn: () => open({ kind: 'inn', title: '🍲 Гостилницата на Баба Роза', n: { name: 'Баба Роза', role: 'inn' }, id: 'valley:inn', inn: true }) }); }
+  } else { let mk = 0; for (const p of ZL.props) if (p.type === 'stall') {
+    const x = p.i * CELL, z = p.j * CELL, n = ZL.npcs.find((q) => q.id === p.for);
+    if (n && svcOf(n)) POSTS.push({ x, z, r: 2.4, label: `Пазарувай при ${obj(n.name)}`, fn: () => { const v = ZT.V.find((q) => q.n.id === n.id); if (v) svcOf(n).open(v); } });
+    else if (p.for === 'market') { const k = mk++; POSTS.push({ x, z, r: 2.4, label: 'Пазарувай на сергията', fn: () => openMarket(k) }); }
+  } }
+
+  // ---- Пламенград: the sun temple beside the forge-temple, and Зорана who teaches Светлина there ----
+  const ZORANA = { id: 'zorana', name: 'Учителката Зорана', role: 'teacher', roleName: 'учителка по Светлина', schools: ['light'], say: 'Светлината не гори като огъня, мила. Тя показва.' };
+  const ZLINES = ['Светлината не гори като огъня, мила. Тя показва.', 'Казват, че на Слънчевия трон край Искровец някога е седяло самото лято. Камъкът още топли по пладне.',
+    'Когато стигнеш третия кръг, иди до Слънчевия трон на изгрев. Ще разбереш защо.', 'Ковачите отсреща правят мечове от огън. Ние правим път от светлина.', 'Слънчевият трон не е за сядане, мила. От него се гледа надалеч.'];
+  const TEMPLE = ZID === 'plamengrad' && !ZL.npcs.some((n) => n.id === ZORANA.id) ? (() => {   // if the towns' data ever houses Зорана herself, she is not built twice
+    const C = ZL.plaza, R = 4.4, rr = (l) => [l.i0 * 2 - 1, l.j0 * 2 - 1, (l.i0 + l.w) * 2 - 1, (l.j0 + l.d) * 2 - 1], lots = ZL.lots.map(rr), gl = ZL.lots.find((l) => l.role === 'guild');
+    const [fx, fz] = gl ? [(rr(gl)[0] + rr(gl)[2]) / 2, (rr(gl)[1] + rr(gl)[3]) / 2] : [C.x, C.z];
+    const ok = (x, z) => {
+      if (lots.some(([a, b, c, d]) => x > a - R - 1.5 && x < c + R + 1.5 && z > b - R - 1.5 && z < d + R + 1.5)) return false;
+      const dc = Math.hypot(x - C.x, z - C.z); if (dc < C.r + R + 2 || dc > ZN.townR * 0.92) return false;
+      let lo = 1e9, hi = -1e9;
+      for (let k = 0; k < 13; k++) { const a = k / 12 * 6.283, d = k === 12 ? 0 : R + 0.6, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, h = terrainH(px, pz);
+        if (roadD(px, pz) < 0.6 || h < WATER + 0.8 || near(px, pz, 1.3, (n) => n.solid && n.type === 'deco').length || boxesNear(px, pz, 1.3).length) return false; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      return hi - lo < 0.6;
+    };
+    let at = null;
+    for (let r = 9; r < 50 && !at; r += 1.5) for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283 + r * 0.37, x = fx + Math.cos(a) * r, z = fz + Math.sin(a) * r; if (ok(x, z)) { at = [x, z]; break; } }
+    if (!at) return null;
+    const [x, z] = at, face = Math.atan2(C.x - x, C.z - z), y0 = terrainH(x, z), top = y0 + 0.12;   // the open side looks to the square
+    let lo = 1e9; for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; lo = Math.min(lo, terrainH(x + Math.cos(a) * R, z + Math.sin(a) * R)); }
+    TOWN.clear([[x - R - 1, z - R - 1, x + R + 1, z + R + 1]]);
+    const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+    const sand = toon(0xecd2a6), sand2 = toon(0xd9b98a), gold = toon(0xf2bd4a), sunM = new THREE.MeshToonMaterial({ color: 0xffd66a, emissive: 0xffa21c, emissiveIntensity: 0.85, gradientMap: grad });
+    cyl(R, R + 0.3, top - lo + 0.5, 0, (top + lo - 0.5) / 2, 0, sand2, g, 28);   // the platform, sunk into the ground on its low side
+    const fl = new THREE.Mesh(new THREE.CircleGeometry(R - 0.3, 28).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ gradientMap: grad, map: canvasTex(256, 256, (c) => {   // a sun laid in the floor
+      c.fillStyle = '#f1dcb4'; c.fillRect(0, 0, 256, 256); c.translate(128, 128);
+      for (let k = 0; k < 16; k++) { c.rotate(Math.PI / 8); c.fillStyle = k % 2 ? '#e8b24a' : '#f3c766'; c.beginPath(); c.moveTo(-10, 30); c.lineTo(0, 118); c.lineTo(10, 30); c.fill(); }
+      c.fillStyle = '#f6c34a'; c.beginPath(); c.arc(0, 0, 34, 0, 7); c.fill(); c.strokeStyle = '#c9892a'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 120, 0, 7); c.stroke(); }) }));
+    fl.position.y = top + 0.015; fl.receiveShadow = true; g.add(fl);
+    const CR = R - 0.75;
+    for (let k = 0; k < 8; k++) {   // eight columns: she walks in between any two
+      const a = k / 8 * 6.283 + Math.PI / 8, cx = Math.cos(a) * CR, cz = Math.sin(a) * CR;
+      tbox(0.64, 0.2, 0.64, cx, top + 0.1, cz, sand2, g); cyl(0.25, 0.3, 3.1, cx, top + 1.75, cz, sand, g, 10); tbox(0.7, 0.24, 0.7, cx, top + 3.4, cz, gold, g);
+      const am = a + Math.PI / 8, L = 2 * CR * Math.sin(Math.PI / 8) + 0.55, bm = tbox(L, 0.36, 0.5, Math.cos(am) * CR * Math.cos(Math.PI / 8), top + 3.7, Math.sin(am) * CR * Math.cos(Math.PI / 8), sand, g); bm.rotation.y = -am - Math.PI / 2;
+      addNode({ type: 'deco', x: x + cx, z: z + cz, y: top, r: 0.34, solid: true });
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(CR * Math.cos(Math.PI / 8), 0.09, 6, 40), gold); ring.rotation.x = Math.PI / 2; ring.position.y = top + 3.92; g.add(ring);
+    cyl(0.48, 0.62, 1.1, 0, top + 0.55, 0, sand2, g, 10); cyl(0.62, 0.5, 0.14, 0, top + 1.16, 0, gold, g, 14);   // the altar
+    const sun = (() => { const parts = [new THREE.CylinderGeometry(0.62, 0.62, 0.1, 28).rotateX(Math.PI / 2)];
+      for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283, c = new THREE.ConeGeometry(0.1, 0.4, 4); c.rotateZ(a - Math.PI / 2); c.translate(Math.cos(a) * 0.86, Math.sin(a) * 0.86, 0); parts.push(c); }
+      const m = new THREE.Mesh(mergeGeometries(parts.map((q) => q.toNonIndexed())), sunM); m.position.y = top + 2.05; m.rotation.y = face; m.castShadow = true; m.userData.keep = true; g.add(m); return m; })();
+    halo(g, 0, top + 2.05, 0, 2.6);
+    for (const s of [-1, 1]) { const a = face + s * 0.42, bx = Math.sin(a) * (R + 0.2), bz = Math.cos(a) * (R + 0.2);   // two braziers by the way in
+      cyl(0.08, 0.12, 0.9, bx, top + 0.45, bz, gold, g, 6); cyl(0.28, 0.14, 0.22, bx, top + 1.0, bz, gold, g, 10); halo(g, bx, top + 1.25, bz, 1.0); addNode({ type: 'deco', x: x + bx, z: z + bz, y: top, r: 0.28, solid: true }); }
+    addNode({ type: 'deco', x, z, y: top, r: 0.7, solid: true });
+    { const a = face + 0.75, px = x + Math.sin(a) * (R + 1.6), pz = z + Math.cos(a) * (R + 1.6), py = terrainH(px, pz);   // the board: who teaches here
+      tbox(0.14, 2.5, 0.14, px - x, py + 1.25, pz - z, M.timber, g); addNode({ type: 'deco', x: px, z: pz, y: py, r: 0.2, solid: true });
+      TOWN.boards([['☀️ Слънчевият храм', 'Зорана · учителка по Светлина', px, py + 2.05, pz, face, 2.6, 0.66]]); }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); bakeGroup(g);
+    const nx = x + Math.sin(face) * 1.55, nz = z + Math.cos(face) * 1.55;
+    addNode({ type: 'deco', x: nx, z: nz, y: top, r: 0.4, solid: true });
+    return { x, z, top, face, sun, nx, nz };
+  })() : null;
+  let ZN_ = null;   // Зорана herself, made from the heroine's body like every NPC of the lands
+  if (TEMPLE) assetsP.then(([hero]) => guard('sv', () => {
+    const look = ['0.95,0.58,0.2', '0.5,0.26,0.1', '0.9,0.7,0.56', '0.99,0.86,0.42', 0x3a2414], m = skClone(hero.scene), T = TEMPLE;   // saffron and sun-gold
+    m.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat(look[0], look[1], look[2], look[3]); } });
+    { const sk = []; m.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
+    const head = m.getObjectByName('Head');
+    if (head) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.122, 16, 10), toon(look[4])); h.position.set(0, 0.1, -0.012); h.scale.set(1, 0.8, 1.08); h.castShadow = true; head.add(h);
+      const c = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.022, 6, 20), toon(0xf2bd4a)); c.rotation.x = Math.PI / 2; c.position.set(0, 0.15, -0.01); head.add(c); }   // a thin gold circlet: the sun's
+    const g = new THREE.Group(); g.add(m); g.scale.setScalar(0.97); g.position.set(T.nx, T.top, T.nz); g.rotation.y = T.face; scene.add(g);
+    const mixer = new THREE.AnimationMixer(m); if (clipInfo.Idle_Loop) mixer.clipAction(clipInfo.Idle_Loop).play();
+    const t = canvasTex(256, 64, (x) => { x.fillStyle = 'rgba(30,26,40,.72)'; x.beginPath(); x.roundRect(4, 6, 248, 52, 20); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Учителката Зорана', 128, 33, 236); });
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); sign.scale.set(1.6, 0.4, 1); scene.add(sign);
+    ZN_ = { n: ZORANA, g, m, mixer, x: T.nx, z: T.nz, yaw: T.face, home: T.face, talkT: 0, sign, pos: new V3(T.nx, T.top + 1.7, T.nz) };
+  }));
+
+  // ---- each frame: who is near, the drill's clock, the zone's task in the corner ----
+  let tq = 0, boot = false;
+  function consider(add) {
+    for (const p of POSTS) if (Math.abs(p.x - P.pos.x) < 4 && Math.abs(p.z - P.pos.z) < 4) add(p, p.x, p.z, p.r, p.label, p.fn, -0.02);
+    if (!INVALLEY) for (const v of ZT.V) { const n = v.n; if (!n) continue; const x = v.x ?? posOf(v).x, z = v.z ?? posOf(v).z; if (Math.abs(x - P.pos.x) > 4 || Math.abs(z - P.pos.z) > 4) continue;
+      const s = svcOf(n); if (s) add(v, x, z, 2.6, s.label, () => s.open(v), -0.05); }   // a hair ahead of ZT's „Говори“ at the same spot
+    if (ZN_ && Math.abs(ZN_.x - P.pos.x) < 4 && Math.abs(ZN_.z - P.pos.z) < 4) add(ZN_, ZN_.x, ZN_.z, 2.6, `Говори ${sa(ZORANA.name)}`, () => openTeacher(ZN_), -0.05);
+  }
+  function update(dt) {
+    if (!boot) { boot = true; if (TEST && inv.coin === 99) give('coin', 900); }   // the test world starts rich in coins too
+    if (DRL) { DRL.t -= dt; if ((hudT -= dt) <= 0) { hudT = 0.25; hud(); } if (DRL.t <= 0 || Math.hypot(DRL.e.x - P.pos.x, DRL.e.z - P.pos.z) > 28) endDrill(false); }
+    if (ZN_) { const v = ZN_, dx = P.pos.x - v.x, dz = P.pos.z - v.z, d = Math.hypot(dx, dz); v.talkT -= dt;
+      if (d < 60) { v.mixer.update(dt); const want = d < 3.4 || v.talkT > 0 ? Math.atan2(dx, dz) : v.home; v.yaw += angDiff(want, v.yaw) * Math.min(1, 4 * dt); v.g.rotation.y = v.yaw; }
+      v.sign.position.set(v.x, v.g.position.y + 2.45, v.z); v.sign.visible = d > 3.4 && d < 18; }
+    if (TEMPLE && Math.abs(P.pos.x - TEMPLE.x) < 90 && Math.abs(P.pos.z - TEMPLE.z) < 90) TEMPLE.sun.rotation.z += dt * 0.25;
+    if ((tq -= dt) <= 0) { tq = 0.5; questLine(); }
+  }
+
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && $('shop').classList.contains('on')) CRAFT.openShop(null); });   // on PC, Esc closes any shop or service window
+  // the panel's buttons: one listener for all of them
+  $('slist').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sv]'); if (!b || b.disabled) return; const d = b.dataset, a = d.sv, o = CUR;
+    if (a === 'tab' && o) o.tab = d.t;
+    else if (a === 'buy' && o) buy(o, d.k, +d.n);
+    else if (a === 'sell') sell(d.k, d.n);
+    else if (a === 'dep' || a === 'wd') bankMove(a, d.k, d.n);
+    else if (a === 'rung') learnRung(d.s);
+    else if (a === 'drill' && o?.v) { startDrill(d.s, o.v); return; }
+    else if (a === 'quest') questStep();
+    else if (a === 'sleep') { rest(); return; }
+    else if (a === 'eat') eatHere(d.k);
+    else if (a === 'les' && o?.n) { CRAFT.learnRecipe(d.id); if (KNOWN.has(d.id)) say('Гледай внимателно… ето така. Запомни ли? Вече е в книжката ти.', o.n.name, o.v ? posOf(o.v) : null); }
+    else if (a === 'go') { const q = CRAFT.STN.find((x) => x.id === d.id); if (!q) return; const K = CRAFT.STK[q.kind]; CRAFT.openShop(null); GUIDE.pin = { k: q.id, name: K.name, x: q.x, z: q.z };
+      say(`Ей там е ${K.name.toLowerCase()}. Застани до ${q.kind === 'furnace' || q.kind === 'anvil' ? 'нея' : 'него'} и натисни ${KB('F', '„Действие“')}.`, o?.n?.name || q.whoName, o?.v ? posOf(o.v) : null); return; }
+    refresh();
+  });
+  return { sell, bankMove, consider, update, bonus, bonusRow, buyP, sellP, VAL, RUNG, costOf, rungOf, schoolsOf, svcOf, open, openMarket, bankHTML, endDrill, get drill() { return DRL; }, get cur() { return CUR; }, TEACH_AT, ELDER, INNHOST, POSTS, get temple() { return TEMPLE; }, get zorana() { return ZN_; } };
+})();
+
 // ---------------- camera, loop ----------------
 const camTarget = new V3();
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
@@ -9906,6 +12896,9 @@ function frame(dt, draw = true) {
   guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);
   guard('town', TOWN.update, dt);   // v24: far village houses drawn as one mesh each
   guard('zt', ZT.update, dt); if (!loop.zt) { loop.zt = true; guard('zt', ZT.hello); }   // v25: the zone's people and the gates' light; a village start's first hello
+  guard('sv', SV.update, dt);   // v26: the services: drills, Зорана, the zone's task
+  if (LANDFX) guard('land', LANDFX.update, dt);   // v26: the land's weather, small plants and birds
+  guard('gods', GODS.update, dt);   // v26
   try {
   HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
@@ -10028,6 +13021,7 @@ function frame(dt, draw = true) {
   seaM.position.x = Math.round(camera.position.x / 10) * 10; seaM.position.z = Math.round(camera.position.z / 10) * 10;
   streamGround(); streamNature(); tuftRing(); ART.GR.uPl.value.copy(P.pos); GF.update(clock);
   guard('wheat', () => { WF.update(clock); WHEAT.tick(dt); });   // v24: the wheat field, the seed switch at a bed
+  guard('tiers', TIERS.update, dt);   // v26: sparks over enchanted things, spent nodes, the level-up toast
   const L = W.lightDir || new V3(0, 1, 0);
   { const sn = 2 * SBOX / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
     sunL.target.position.set(tx, P.pos.y, tz); sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
@@ -10049,7 +13043,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
+window.__cz = { ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
@@ -10061,5 +13055,9 @@ window.__cz = { ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get
     keys.clear(); return log.join('\n'); },
 };
 window.__cz.TOWN = TOWN; window.__cz.PLOT = PLOT;   // v24
+window.__cz.ZB = ZB;   // v26
 Object.assign(window.__cz, { WF, WHEAT });   // v24: the wheat field, reaping, wheat beds, flour and bread
 Object.assign(window.__cz, { ROADS, roadD, roadGrade, GRADE, PIERS, SIGNS, GATES, crPath });   // v24: the roads
+Object.assign(window.__cz, { SV });   // v26: the services
+Object.assign(window.__cz, { LK, TK, LAND, DECO, LANDFX, ZNAT });   // v26: the lands' own look
+Object.assign(window.__cz, { GODS, GODS_T: GODS.test });   // v26
