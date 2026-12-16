@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797390001';
+import { icon } from './icons.js?v=1797395802';
+import * as WZ from './world.js?v=1797395802';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -53,7 +54,27 @@ addEventListener('error', (e) => czErr(e.error || e.message, 'js'));
 addEventListener('unhandledrejection', (e) => czErr(e.reason, 'promise'));
 function GUIDED() { return TEST || ADV.S.mode === 'guided'; }   // the test world and an old world keep the free helpers; a new world makes her find things herself
 const LS = (k) => TEST ? k + '_test' : k;   // the test world keeps its own tutorial, lesson, auto and camera memory too
+// ---------------- v25: which place this load builds: the valley, or one of the lands beyond its four passes ----------------
+const SAVE = TEST ? 'firefly-valley-test' : 'firefly-valley-v1';   // read before anything is built: the save names the zone
+const SAVE0 = (() => { try { return WZ.migrateSave(JSON.parse(localStorage.getItem(SAVE))); } catch (e) { return null; } })();
+const ZQ = TEST ? new URLSearchParams(location.search).get('zone') : null;   // ?test=1&zone=<id> jumps straight there
+const START = SAVE0 ? null : (() => { const z = TEST ? new URLSearchParams(location.search).get('start') : lsGet('cozy_start'); return WZ.ZONES[z]?.kind === 'start' ? z : null; })();   // a new world begun in a start village (?test=1 starts in the valley unless &start=<id>)
+const [ZID, ZL, ZNAT] = (() => {   // a zone that cannot be laid out falls back to the valley: she is never stuck on a black screen
+  const z = WZ.ZONES[ZQ] ? ZQ : SAVE0 && WZ.ZONES[SAVE0.zone] ? SAVE0.zone : START || 'valley';
+  if (z === 'valley') return ['valley', null, null];
+  try { return [z, WZ.zoneLayout(z), WZ.zoneNature(z)]; } catch (e) { console.warn('zone', z, e); return ['valley', null, null]; }
+})();
+const ZN = WZ.ZONES[ZID], INVALLEY = ZID === 'valley';
+const HOME = INVALLEY ? { x: 2, z: 2 } : { x: ZL.plaza.x, z: ZL.plaza.z };   // the middle of the settlement: the valley's fountain or the zone's square
+const ORG = INVALLEY ? { x: 0, z: 0 } : HOME;   // what the valley measures from its origin, a zone measures from its square
+function loadScreen(t) {   // #load says „Пътуваш към …“ and the land · kind · tier instead of „Долината се събужда…“
+  const el = $('load'); if (!el || !t) return; el.firstChild.textContent = t.title;
+  const s = document.createElement('small'); s.textContent = t.sub; el.insertBefore(s, $('loadp'));
+}
+loadScreen(SAVE0?.arrive && SAVE0.zone === ZID ? WZ.travelText(ZID) : !INVALLEY ? { title: `${ZN.name} се събужда…`, sub: WZ.travelText(ZID).sub } : null);
 const renderer = new THREE.WebGLRenderer({ antialias: !WEAK, powerPreference: 'high-performance' });
+let LEAVING = false;   // v25: the page is about to reload (travel, a new world, an update): no more frames, and the GPU memory goes back first
+function leave(go) { if (LEAVING) return; LEAVING = true; try { renderer.setAnimationLoop(null); renderer.dispose(); renderer.forceContextLoss(); } catch (e) { } setTimeout(go, 60); }
 let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
 const pixMax = pixScale;
 renderer.setPixelRatio(pixScale);
@@ -101,18 +122,32 @@ const BACK = (() => {
   const rnd = mulberry(7177);
   // peaks: faceted cones with ridges, rock below, snow on the upper faces, hazy at the foot
   const pos = [], col = [], cA = new THREE.Color(), rock = new THREE.Color(0x8d8aa6), rock2 = new THREE.Color(0x6f7c9a), snow = new THREE.Color(0xf6f8ff), green = new THREE.Color(0x6f9a7a);
+  let PAL = { lo: rock2, hi: rock, top: snow, snowAt: 0.58, mesa: false };   // v25: each land paints its own horizon
   function peak(ang, dist, hgt, rad, seg = 9) {
-    const cx = Math.sin(ang) * dist, cz = -Math.cos(ang) * dist, base = -40, top = new V3(cx + (rnd() - 0.5) * rad * 0.2, hgt, cz + (rnd() - 0.5) * rad * 0.2);
-    const ring = (k, r, y) => Array.from({ length: seg }, (_, i) => { const a = i / seg * Math.PI * 2 + k * 0.3, rr = r * (0.75 + rnd() * 0.5); return new V3(cx + Math.cos(a) * rr, y + (rnd() - 0.5) * hgt * 0.08, cz + Math.sin(a) * rr); });
-    const r0 = ring(0, rad, base), r1 = ring(1, rad * 0.62, hgt * 0.38), r2 = ring(2, rad * 0.3, hgt * 0.72);
-    const put = (v) => { pos.push(v.x, v.y, v.z); const u = clamp((v.y - base) / (hgt - base), 0, 1), sn = u > 0.58 + rnd() * 0.12 ? 1 : 0;
-      cA.copy(rock2).lerp(rock, u).lerp(green, clamp(0.35 - u, 0, 0.35) * 2); if (sn) cA.copy(snow); col.push(cA.r, cA.g, cA.b); };
+    const cx = Math.sin(ang) * dist, cz = -Math.cos(ang) * dist, base = -40, top = new V3(cx + (rnd() - 0.5) * rad * 0.2, hgt, cz + (rnd() - 0.5) * rad * 0.2), M = PAL.mesa;
+    const ring = (k, r, y) => Array.from({ length: seg }, (_, i) => { const a = i / seg * Math.PI * 2 + k * 0.3, rr = r * (M ? 0.9 + rnd() * 0.2 : 0.75 + rnd() * 0.5); return new V3(cx + Math.cos(a) * rr, y + (rnd() - 0.5) * hgt * (M ? 0.02 : 0.08), cz + Math.sin(a) * rr); });
+    const r0 = ring(0, rad, base), r1 = M ? ring(1, rad * 0.92, hgt * 0.8) : ring(1, rad * 0.62, hgt * 0.38), r2 = M ? ring(2, rad * 0.86, hgt) : ring(2, rad * 0.3, hgt * 0.72);   // a mesa: steep striped walls, a flat top
+    if (M) top.y = hgt;
+    const put = (v) => { pos.push(v.x, v.y, v.z); const u = clamp((v.y - base) / (hgt - base), 0, 1), sn = u > PAL.snowAt + rnd() * 0.12 ? 1 : 0;
+      cA.copy(PAL.lo).lerp(PAL.hi, u).lerp(green, clamp(0.35 - u, 0, 0.35) * 2); if (sn) cA.copy(PAL.top); col.push(cA.r, cA.g, cA.b); };
     const band = (a, b) => { for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; [a[i], b[i], a[j], a[j], b[i], b[j]].forEach(put); } };
     band(r0, r1); band(r1, r2); for (let i = 0; i < seg; i++) [r2[i], top, r2[(i + 1) % seg]].forEach(put);
   }
-  peak(0.12, 600, 235, 190, 11);   // the hero peak, north
-  for (let i = 0; i < 26; i++) { const a = -1.5 + i * 0.12 + (rnd() - 0.5) * 0.08; if (Math.abs(a - 0.12) < 0.18) continue; peak(a, 630 + rnd() * 40, 60 + rnd() * 110 * (1 - Math.abs(a) / 2), 70 + rnd() * 60, 7); }   // the range on both sides
-  for (let i = 0; i < 9; i++) { const a = 1.9 + i * 0.34 + rnd() * 0.1; peak(a, 650, 28 + rnd() * 40, 70 + rnd() * 50, 6); }   // low far islands to the south
+  if (INVALLEY) {
+    peak(0.12, 600, 235, 190, 11);   // the hero peak, north
+    for (let i = 0; i < 26; i++) { const a = -1.5 + i * 0.12 + (rnd() - 0.5) * 0.08; if (Math.abs(a - 0.12) < 0.18) continue; peak(a, 630 + rnd() * 40, 60 + rnd() * 110 * (1 - Math.abs(a) / 2), 70 + rnd() * 60, 7); }   // the range on both sides
+    PAL = { lo: new THREE.Color(0x4f6f5c), hi: new THREE.Color(0x7d9a78), top: new THREE.Color(0x8fae84), snowAt: 2, mesa: false };   // v25: the sea is gone: low wooded hills all round the south, the lands beyond
+    for (let i = 0; i < 16; i++) { const a = 1.62 + i * 0.19 + rnd() * 0.08; peak(a, 640, 40 + rnd() * 50, 80 + rnd() * 60, 7); }
+  } else {   // v25: a zone: its land's own horizon, nothing where its sea is
+    const H = WZ.zoneHeight(ZID), B = ZN.biome, sea = (a) => H(Math.sin(a) * 600, -Math.cos(a) * 600) < 0 && H(Math.sin(a) * 520, -Math.cos(a) * 520) < 2;
+    const C = (h) => new THREE.Color(h);
+    PAL = B === 'snow' ? { lo: rock2, hi: rock, top: snow, snowAt: 0.5, mesa: false } : B === 'desert' ? { lo: C(0x8a3e2c), hi: C(0xd0784a), top: C(0xe6a46c), snowAt: 2, mesa: true }
+      : B === 'coast' ? { lo: C(0x4e7c62), hi: C(0x86b47e), top: C(0x9cc48a), snowAt: 2, mesa: false } : { lo: C(0x2c4a3a), hi: C(0x4f7352), top: C(0x5f8460), snowAt: 2, mesa: false };
+    const n = B === 'coast' ? 22 : 30;
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + (rnd() - 0.5) * 0.1; if (sea(a)) continue;
+      const k = B === 'snow' ? [90, 170] : B === 'desert' ? [40, 70] : B === 'coast' ? [30, 55] : [55, 95];
+      peak(a, 630 + rnd() * 40, k[0] + rnd() * k[1], (B === 'desert' ? 60 : 75) + rnd() * 60, B === 'desert' ? 8 : 7); }
+  }
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); mg.computeVertexNormals();
   const mm = new THREE.ShaderMaterial({ fog: false, vertexColors: true, uniforms: skyU,
     vertexShader: 'varying vec3 vC, vN; varying float vY; void main(){ vC = color; vN = normalize(normal); vY = position.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -179,6 +214,7 @@ const LOOKS = [
   { t: 1.0, ...NIGHT },
 ];
 const DAY_LEN = 480;
+const FOGT = INVALLEY ? null : new THREE.Color({ snow: 0xdde8f8, desert: 0xf4c08a, coast: 0xbfe8ec, forest: 0xb4d4aa }[ZN.biome] || 0xffffff);   // v25: each land's own air
 const W = { t: 0.3, day: 1, night: 0 };
 const cA = new THREE.Color(), cB = new THREE.Color();
 const mixC = (out, a, b, u) => out.copy(cA.setHex(a)).lerp(cB.setHex(b), u);
@@ -188,6 +224,7 @@ function applyLook() {
   const a = LOOKS[i], b = LOOKS[i + 1], u = smooth((W.t - a.t) / (b.t - a.t));
   mixC(skyU.top.value, a.top, b.top, u); mixC(skyU.hor.value, a.hor, b.hor, u);
   mixC(scene.fog.color, a.fog, b.fog, u);
+  if (FOGT) { const k = 0.3 * (1 - W.night); scene.fog.color.lerp(FOGT, k); skyU.hor.value.lerp(FOGT, k * 0.6); }   // v25: frosty, dusty, sea-blue or green haze
   mixC(sunL.color, a.sun, b.sun, u); sunL.intensity = lerp(a.si, b.si, u);
   mixC(hemi.color, a.hs, b.hs, u); mixC(hemi.groundColor, a.hg, b.hg, u); hemi.intensity = lerp(a.hi, b.hi, u);
   renderer.toneMappingExposure = lerp(a.exp, b.exp, u);
@@ -536,7 +573,7 @@ const ART = (() => {
         float gp = meadowW(vColor) * smoothstep(0.9, 1.6, vCWP.y) * (1.0 - smoothstep(0.12, 0.3, pm)) * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(wq - uGF.xy)));
         diffuseColor.rgb *= mix(vec3(1.0), mix(TUT_BOT, vec3(1.0), 0.62), gp);   // step 7: down between the leaves the ground is the bottom colour
         diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land * (1.0 - 0.7 * mw));     // a hint of brush left, barely any on the meadow
-        float wwg = wheatW(vColor) * land * (1.0 - smoothstep(150.0, 165.0, length(wq - vec2(200.0, 120.0)))), wrq = wq.y / uWF.w, wnr = step(1.0, uWF.z) * (1.0 - smoothstep(uWF.z * 0.75, uWF.z, length(wq - uWF.xy)));   // v24: wheat land
+        float wwg = wheatW(vColor) * land * (1.0 - smoothstep(150.0, 165.0, length(wq - vec2(${INVALLEY ? '200.0, 120.0' : '9.0e5, 9.0e5'})))), wrq = wq.y / uWF.w, wnr = step(1.0, uWF.z) * (1.0 - smoothstep(uWF.z * 0.75, uWF.z, length(wq - uWF.xy)));   // v24: wheat land
         diffuseColor.rgb *= 1.0 + wwg * 0.035 * sin(wq.y * 1.96) * (1.0 - smoothstep(0.3, 1.0, fwidth(wq.y * 1.96)));   // faint broad stripes along the rows, far off too
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.7, 0.55) * (1.0 - 0.12 * (1.0 - smoothstep(0.25, 0.6, fwidth(wrq))) * (0.5 + 0.5 * cos(wrq * 6.2832))), wwg * wnr);   // near her: soil between the stalks, darker between two rows
         float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55) * land;
@@ -560,18 +597,19 @@ const ART = (() => {
 // and one coarse mesh for everything far away
 const WORLD = 1280, WH = WORLD / 2, STEP = 4, SEG = WORLD / STEP, G1 = SEG + 1, SIZE = WORLD;
 const WATER = 0;
-const LAKE = { x: 40, z: -300, rx: 130, rz: 90 };
+const LAKE = INVALLEY ? { x: 40, z: -300, rx: 130, rz: 90 } : { x: 9e5, z: 9e5, rx: 130, rz: 90 };   // v25: the valley's lake, its shadow hills and its ruins are nowhere in a zone
 // v24: her own plot, 30 x 30 m outside the south-east of the village (cell edges at odd metres); the gate looks at the south street
 const PLOT = { x0: 11, z0: 33, x1: 41, z1: 63, gx: 11, gz: 48 };
-const TOWN_LANES = [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
+const TOWN_LANES = !INVALLEY ? [] : [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
   ...[-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14].map((z) => ({ w: 1.4, p: [[-10, z], [14, z]] }))];   // the paved square: no grass comes through
-const SHADOWZ = { x: -420, z: 380, r: 60 };
-const RIVER = [[60, -210], [140, -120], [260, -40], [400, 20], [580, 40]];
+const SHADOWZ = INVALLEY ? { x: -420, z: 380, r: 60 } : { x: 9e5, z: 9e5, r: 60 };
+const RIVER = [[60, -210], [140, -120], [260, -40], [400, 20], [580, 40], [640, 42]];   // v25: on out of the east pass into Жарания
+const ZRIV = INVALLEY ? [{ p: RIVER, wet: 13.4 }] : WZ._plan(ZID).rivers.map((r) => ({ p: r.p, wet: r.w + 1.2 }));   // v25: where a road needs a bridge: the channel of each river
 // the roads (v24): smooth curves through control points planned over the ground (gentle grades, hairpins up the mountain, square
 // to the river at the bridge). Each starts at a village gate or on another road and ends at a place; `to` and `from` (default
 // "Селото") are the names its two ends get on the fingerposts. `p` is the curve sampled every ~4 m: painting, roadD, the graph
-const GATES = [[2, -64], [64, 2], [2, 64], [-64, 2]];   // N E S W: the village's own paths end here and the roads begin
-const ROADS = [
+const GATES = INVALLEY ? [[2, -64], [64, 2], [2, 64], [-64, 2]] : [];   // N E S W: the village's own paths end here and the roads begin (v25: a zone's main roads start at its square)
+const ROADS = !INVALLEY ? [] : [
   { w: 3, to: 'Езерото', c: [[2, -64], [36, -124], [36, -144], [24, -170], [32, -196], [44, -209]] },   // north road down to the lake pier
   { w: 2, g: 0.36, to: 'Връх Снежанка', c: [[24, -170], [0, -192], [-44, -192], [-70, -205], [-80, -216], [-108, -272], [-108, -360], [-128, -400], [-128, -436], [-108, -436], [-92, -428], [-52, -428], [0, -404], [20, -404], [36, -412], [48, -412], [58, -414], [67, -422], [66, -436], [50, -440], [32, -438], [16, -444], [-8, -468], [-16, -472], [4, -472], [20, -464], [32, -464], [40, -470]] },   // round the lake's west shore and up the mountain
   { w: 3, to: 'Вятърната могила', c: [[64, 2], [100, 40], [148, 64], [160, 88], [240, 166]] },   // east road to the windmill hill
@@ -582,8 +620,18 @@ const ROADS = [
   { w: 2.5, to: 'Боровата гора', c: [[-118, 30], [-116, -4], [-128, -28], [-168, -52], [-190, -84], [-196, -136], [-204, -176], [-220, -208], [-272, -236], [-280, -252], [-300, -264], [-326, -252]] },   // past the fire stone into the pine forest
   { w: 2, from: 'Боровата гора', to: 'Езерото', c: [[-190, -84], [-168, -112], [-136, -128], [-124, -144], [-124, -158], [-108, -184], [-70, -205]] },   // from the forest road past the light stone to the lake road
   { w: 3, to: 'Южният плаж', c: [[2, 64], [-16, 104], [-16, 172], [48, 304], [48, 412], [2, 474]] },   // south road to the beach
+  // v25: the four passes, each from a road's junction to the edge of the valley, where the land beyond begins (world.js VALLEY_EXITS)
+  { w: 3, to: 'Ветрило', pass: 'N', c: [[-300, -264], [-292, -340], [-262, -450], [-228, -550], [-200, -640]] },   // north through the pines, west of Връх Снежанка
+  { w: 2.5, to: 'Жарава', pass: 'E', c: [[528, 66], [552, 98], [586, 116], [640, 125]] },   // from the cliffs east, over the river's gorge
+  { w: 3, to: 'Росица', pass: 'S', c: [[2, 474], [140, 500], [262, 552], [320, 640]] },   // from the beach east, past the lagoon
+  { w: 3, to: 'Каменица', pass: 'W', c: [[-284, 136], [-345, 128], [-445, 122], [-560, 105], [-640, 100]] },   // from the meadows straight west
 ];
-const PIERS = [{ a: [44, -209], b: [44, -252], w: 2.6 }];   // the north road ends on a pier out into the lake (its tip is 48 m from the middle)
+if (!INVALLEY) {   // v25: a zone's roads are already graded into its ground (world.js): drawn as they run, straight between their points
+  const dens = (P, ds = 2) => { const o = [P[0].slice()]; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / ds)); for (let k = 1; k <= n; k++) o.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]); } return o; };
+  const nm = (r) => r.main ? WZ.ZONES[r.to].name : r.to === 'path' ? 'Пътеката' : (ZL.ruin && Math.hypot(r.p.at(-1)[0] - ZL.ruin.at[0], r.p.at(-1)[1] - ZL.ruin.at[1]) < 30) ? ZL.ruin.name : ZL.portal ? 'Порталът' : 'Пътеката';
+  for (const r of WZ._plan(ZID).roads) { ROADS.push({ w: r.w, c: r.p, dense: dens(r.p), to: nm(r), from: ZN.name, main: r.main, zone: r.main ? r.to : null, pre: true }); if (r.main) GATES.push(r.p[0]); }
+}
+const PIERS = INVALLEY ? [{ a: [44, -209], b: [44, -252], w: 2.6 }] : [];   // the north road ends on a pier out into the lake (its tip is 48 m from the middle)
 function crPath(P, ds = 4) {   // a centripetal Catmull-Rom curve through P, a point about every ds metres; every control point is kept exactly
   const out = [];
   for (let i = 0; i < P.length - 1; i++) {
@@ -602,12 +650,13 @@ function crPath(P, ds = 4) {   // a centripetal Catmull-Rom curve through P, a p
   out.push(P[P.length - 1].slice()); return out;
 }
 for (const r of ROADS) {
-  r.p = crPath(r.c); r.from = r.from || 'Селото';
+  r.p = r.dense || crPath(r.c); r.from = r.from || 'Селото';
   // where the curve dips into the river's channel (13.4 m from its middle line) a bridge carries it from bank top to bank top: not painted, not graded
   r.br = []; r.bs = new Uint8Array(r.p.length); let i0 = -1;
-  for (let i = 0; i < r.p.length; i++) { const wet = polyD(r.p[i][0], r.p[i][1], RIVER) < 13.4; if (wet && i0 < 0) i0 = Math.max(0, i - 1); if (!wet && i0 >= 0) { r.br.push([i0, i]); r.bs.fill(1, i0, i); i0 = -1; } }
+  for (let i = 0; i < r.p.length; i++) { const wet = ZRIV.some((v) => polyD(r.p[i][0], r.p[i][1], v.p) < v.wet); if (wet && i0 < 0) i0 = Math.max(0, i - 1); if (!wet && i0 >= 0) { r.br.push([i0, i]); r.bs.fill(1, i0, i); i0 = -1; } }
   r.paint = []; let s = 0; for (const [a, b] of r.br) { r.paint.push(r.p.slice(s, a + 1)); s = b; } r.paint.push(r.p.slice(s));
 }
+if (INVALLEY) WZ.setValleyRoads(ROADS.filter((r) => r.pass).map((r) => ({ p: r.p, north: r.pass === 'N' })));   // v25: the hills open exactly where the pass roads run
 ART.makePaths(ROADS, TOWN_LANES);   // v24: the village's streets, its square and the lane to her plot
 // every road piece listed in the 16 m cells it passes near (its width + 12 m; a piece in a deep cut also where its wider banks reach): roadD and the grading look only there
 const RG = { S: 16, N: WORLD / 16, cells: new Array((WORLD / 16) ** 2).fill(null) };
@@ -656,7 +705,8 @@ const ROADNET = (() => {
   const node = (x, z) => { for (let i = 0; i < N.length; i++) if (Math.abs(N[i].x - x) < 3 && Math.abs(N[i].z - z) < 3) return i; N.push({ x, z, adj: [] }); return N.length - 1; };
   const link = (a, b) => { if (a === b || N[a].adj.some((q) => q[0] === b)) return; const d = Math.hypot(N[a].x - N[b].x, N[a].z - N[b].z); N[a].adj.push([b, d]); N[b].adj.push([a, d]); };
   const line = (pts) => { let prev = null; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 6)); for (let k = i ? 1 : 0; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (prev !== null) link(prev, id); prev = id; } } };
-  line([[-64, 2], [64, 2]]); line([[2, -64], [2, 64]]); line([[2, PLOT.gz], [PLOT.gx + 2, PLOT.gz]]);   // v24: the two streets through the village, gate to gate, and the lane to her plot
+  if (INVALLEY) { line([[-64, 2], [64, 2]]); line([[2, -64], [2, 64]]); line([[2, PLOT.gz], [PLOT.gx + 2, PLOT.gz]]); }   // v24: the two streets through the village, gate to gate, and the lane to her plot
+  else for (const r of ROADS) if (r.main) line([[HOME.x, HOME.z], r.p[0]]);   // v25: a zone's square joins its roads
   for (const r of ROADS) line(r.p);
   for (const pr of PIERS) { const L = Math.hypot(pr.b[0] - pr.a[0], pr.b[1] - pr.a[1]); line([pr.a, [pr.b[0] + (pr.a[0] - pr.b[0]) * 2 / L, pr.b[1] + (pr.a[1] - pr.b[1]) * 2 / L]]); }   // v24: a trip to the lake ends near the pier's tip, still on its boards
   for (const r of ROADS) for (const q of [r.p[0], r.p[r.p.length - 1]]) {   // a road that starts beside a lane joins it
@@ -739,7 +789,7 @@ function makeSigns() {
     if (!gate && !hosts.length) continue;   // a road's own end at its place
     let j = J.find((k) => Math.hypot(k.x - q[0], k.z - q[1]) < 1.5); if (!j) J.push(j = { x: q[0], z: q[1], b: [], w: 0 });
     j.w = Math.max(j.w, r.w); add(j, way(r, end ? r.p.length - 1 : 0, end ? -1 : 1), end ? [r.from] : gate ? [r.to, ...branches(r)] : [r.to]);
-    if (gate) { const L = Math.hypot(q[0], q[1]); add(j, [-q[0] / L, -q[1] / L], ['Площада']); }
+    if (gate) { const ox = q[0] - (INVALLEY ? 0 : HOME.x), oz = q[1] - (INVALLEY ? 0 : HOME.z), L = Math.hypot(ox, oz); add(j, [-ox / L, -oz / L], ['Площада']); }
     for (const o of hosts) { const i = idx(o, q); j.w = Math.max(j.w, o.w); if (i < o.p.length - 1) add(j, way(o, i, 1), [o.to]); if (i > 0) add(j, way(o, i, -1), [o.from]); }
   }
   // one atlas: a row of wood with the name for each place; the arrow shape is the board's own outline
@@ -783,8 +833,11 @@ function roadMap(cx, S) {   // on the map: the bridges and the pier, which stand
   for (const b of BRIDGES) { cx.lineWidth = Math.max(2.5, b.w * k * 1.4); cx.beginPath(); cx.moveTo((b.x - b.d.x * b.L / 2 + WH) * k, (b.z - b.d.z * b.L / 2 + WH) * k); cx.lineTo((b.x + b.d.x * b.L / 2 + WH) * k, (b.z + b.d.z * b.L / 2 + WH) * k); cx.stroke(); }
   cx.restore();
 }
-const riverD = (x, z) => (x < 14 || z < -256 || z > 86) ? 99 : polyD(x, z, RIVER);   // the cut-off lies past the 45 m the banks reach: no step in the ground at its edge
+const riverD = INVALLEY ? (x, z) => (x < 14 || z < -256 || z > 86) ? 99 : polyD(x, z, RIVER)   // the cut-off lies past the 45 m the banks reach: no step in the ground at its edge
+  : (x, z) => { let b = 99; for (const r of ZRIV) b = Math.min(b, polyD(x, z, r.p)); return b; };   // v25: a zone's rivers
+const ZHf = INVALLEY ? null : WZ.zoneHeight(ZID), ZCf = INVALLEY ? null : WZ.zoneColor(ZID);   // v25: a zone's ground and colours come from world.js
 function heightFn(x, z) {
+  if (ZHf) return ZHf(x, z);
   const n1 = fbm(x * 0.0025 + 3.1, z * 0.0025 - 7.3), n2 = fbm(x * 0.004 - 11, z * 0.004 + 5), n3 = fbm(x * 0.016 + 3.1, z * 0.016 - 7.3);
   let h = 7 + (n1 - 0.5) * 34 + Math.max(0, n2 - 0.5) * 70 + (n3 - 0.5) * 7;
   const dm = Math.hypot((x - 60) / 1.15, z + 560);
@@ -795,6 +848,10 @@ function heightFn(x, z) {
   h = lerp(h, 42 + (n3 - 0.5) * 1.5, 1 - sstep(55, 110, Math.hypot(x - 380, z + 180)));   // the ruins plateau
   if (x > 400) h = lerp(h, Math.max(h, 30 + (n3 - 0.5) * 8), sstep(430, 500, x) * sstep(-360, -290, z) * (1 - sstep(380, 440, z)));   // the east cliffs
   h = lerp(h, 1.2 + (n3 - 0.5) * 1.6, 1 - sstep(90, 165, Math.hypot(x, z - 500)));         // the south beach
+  // v25: the sea round the valley became wooded hills with four passes, and the beach keeps a lagoon (world.js valleyBorder);
+  // before the lake and the river, so the river cuts its gorge out through the east pass
+  const sx = Math.abs(x) / 560, sz = Math.abs(z) / 560, rc = Math.pow(sx ** 4 + sz ** 4, 0.25) * 560 + (fbm(x * 0.006 + 20, z * 0.006 - 4) - 0.5) * 90;
+  h = WZ.valleyBorder(h, x, z, rc, n2, n3);
   const e = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
   if (e < 1.5) h = lerp(h, -5 + (n3 - 0.5) * 2, 1 - sstep(0.78, 1.18, e));                // the mirror lake
   const dr = riverD(x, z);
@@ -802,17 +859,13 @@ function heightFn(x, z) {
   h = lerp(h, 2.0, 1 - sstep(70, 112, Math.hypot(x, z)));                               // the village meadow stays flat: old saves keep their houses level
   h = lerp(h, 2.0, 1 - sstep(3, 14, Math.max(PLOT.x0 - x, x - PLOT.x1, PLOT.z0 - z, z - PLOT.z1)));   // v24: her plot is level ground
   if (GRADE.on) h = roadGrade(x, z, h);   // v24: the roads cut and fill their way, gently
-  // the coast: a rounded square, wobbly, no coast under the mountains of the north
-  const sx = Math.abs(x) / 560, sz = Math.abs(z) / 560, rc = Math.pow(sx ** 4 + sz ** 4, 0.25) * 560 + (fbm(x * 0.006 + 20, z * 0.006 - 4) - 0.5) * 90;
-  const north = sstep(-360, -440, z) * (1 - sstep(420, 520, Math.abs(x))), cliff = sstep(430, 490, x) * sstep(-340, -290, z) * (1 - sstep(390, 440, z)), wdt = lerp(48, 9, cliff);
-  h = lerp(h, -8, sstep(555 - wdt, 562, rc) * (1 - north));
   return h;
 }
 { // v24: each road's own level: the ground along it smoothed over about 40 m each way, then held to a gentle grade (a mountain
   // road may climb more). A road that starts or ends on another starts at that road's level; one at a gate starts on the ground.
   // Where the level leaves the ground by more than 2.5 m the cut or bank beside it is spread wider, so it stays a slope and not a wall
   const t0 = performance.now();
-  ROADS.forEach((r, ri) => { if (r.stub) return;
+  ROADS.forEach((r, ri) => { if (r.stub || r.pre) return;   // v25: a zone's roads came graded
     const n = r.p.length, raw = r.p.map(([x, z]) => heightFn(x, z)), ph = r.ph = new Float32Array(n), span = (f) => { for (const [a, b] of r.br) for (let i = a + 1; i < b; i++) f[i] = lerp(f[a], f[b], (i - a) / (b - a)); };
     span(raw);
     for (let i = 0; i < n; i++) { let s = 0, ws = 0; for (let k = -10; k <= 10; k++) { const w = 11 - Math.abs(k); s += raw[clamp(i + k, 0, n - 1)] * w; ws += w; } ph[i] = Math.max(s / ws, 1.5); }
@@ -858,8 +911,10 @@ const REG = {
   village: (x, z) => 1 - sstep(60, 90, Math.hypot(x, z)),
   shadow: (x, z) => 1 - sstep(SHADOWZ.r - 10, SHADOWZ.r + 25, Math.hypot(x - SHADOWZ.x, z - SHADOWZ.z)),
 };
+if (!INVALLEY) { for (const k of Object.keys(REG)) REG[k] = () => 0; REG.village = (x, z) => 1 - sstep(ZN.townR * 0.9, ZN.townR * 1.3, Math.hypot(x - HOME.x, z - HOME.z)); }   // v25: a zone has none of the valley's regions; its settlement is its village
 const BC = { sand: new THREE.Color(0xf0d9a0), g1: new THREE.Color(0x5fa36c), g2: new THREE.Color(0x4a8c68), g3: new THREE.Color(0x8fc777), forest: new THREE.Color(0x347a5c), rock: new THREE.Color(0x9a98aa), rock2: new THREE.Color(0x7f8296), soil: new THREE.Color(0xb7a392), deep: new THREE.Color(0x4fb6c4), snow: new THREE.Color(0xf4f6fb), wheat: new THREE.Color(0xe8c45c), crop: new THREE.Color(0xa6c85a), bloom: new THREE.Color(0xf2a6c8), sh: new THREE.Color(0x5a4a8a) };
 function biomeColor(c, x, z, h, sl, roads) {
+  if (ZCf) return ZCf(c, x, z, h, sl, roads);   // v25: a zone paints its own ground
   const n = fbm(x * 0.06, z * 0.06);
   c.copy(BC.g1).lerp(BC.g2, smooth((n - 0.35) * 2.5)).lerp(BC.g3, sstep(0.6, 0.8, fbm(x * 0.02 + 9, z * 0.02)) * 0.7);
   const fo = REG.forest(x, z); if (fo > 0) c.lerp(BC.forest, fo * 0.55);
@@ -972,6 +1027,21 @@ const WATERW = 2600; let seaM;
   wm.customProgramCacheKey = () => 'water-2';
   seaM = new THREE.Mesh(new THREE.PlaneGeometry(WATERW, WATERW, 64, 64), wm);
   seaM.rotation.x = -Math.PI / 2; seaM.position.y = WATER; scene.add(seaM);
+}
+{ // v25: the land goes on past the edge: a skirt of rising hills hides the sea plane wherever the edge is land (a coast keeps its sea)
+  const ring = [], pos = [], col = [], idx = [], c = new THREE.Color(), far = new THREE.Color(INVALLEY ? 0x5b7d62 : { snow: 0x9aa6c2, desert: 0xb0603e, coast: 0x5e8c6a, forest: 0x3c5c44 }[ZN.biome]);
+  for (let s = 0; s < 4; s++) for (let k = 0; k < 80; k++) { const t = -WH + k * 16; ring.push(s === 0 ? [t, -WH] : s === 1 ? [WH, t] : s === 2 ? [-t, WH] : [-WH, -t]); }
+  const n = ring.length, R = [1, 1.18, 2.1];
+  for (const k of [0, 1, 2]) for (const [x, z] of ring) {
+    const h = terrainH(x, z), sea = h < 0.5, nz = fbm(x * 0.01 + k * 7, z * 0.01 - k * 3);
+    const y = k === 0 ? h - 0.3 : sea ? -6 - k * 4 : k === 1 ? h + 6 + nz * 26 : Math.max(h, 20) + 70 + nz * 90;
+    pos.push(x * R[k], y, z * R[k]);
+    if (k === 0) biomeColor(c, x, z, h, slopeAt(x, z), false); else c.copy(far);
+    col.push(c.r, c.g, c.b);
+  }
+  for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + (i + 1) % n, cc = a + n, d = b + n; idx.push(a, cc, b, b, cc, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide }))); m.name = 'skirt'; m.receiveShadow = false; scene.add(m);
 }
 // under the water: teal fog that thickens with depth, no sky or painted backdrop, a CSS tint over the canvas, muffled sound
 const UW = (() => {
@@ -1189,6 +1259,15 @@ pool('bush', [bushM, berriesM], NB, TOUCH ? 60 : 85, (n) => { col(bushM, n.i, [0
 pool('flower', [stemsM, headsM], NF, TOUCH ? 45 : 65, (n) => { col(headsM, n.i, FLOWERCOL[n.fc]); setFlower(n); });
 const land = (x, z) => { const h = terrainH(x, z); return h > 0.9 && h < 112 && slopeAt(x, z) < 0.7; };
 const offRoad = (x, z) => roadD(x, z) > 1.5 && riverD(x, z) > 9;
+// v25: a zone's rocks: its land's stone colour, and an ore drawn from its list (the finer ores are rarer); a rock with a rare ore shows its colour
+const ROCKK = { granite: 0xe6e2ea, snowstone: 0xf6f9ff, redstone: 0xe39a7e, basalt: 0x9a92a4, seastone: 0xcfdadf, chalk: 0xfbfaf4, sandstone: 0xeccba2 };
+const ORECOL = { silver: 0xdfe8f4, copper: 0xe8a070, crystal: 0xb8ccff, frost: 0xc8f2ff, fireopal: 0xffa070, obsidian: 0x6e6680, salt: 0xfaf6f0, seaglass: 0x9fe4cf, pearl: 0xf6eef8, coral: 0xff9086, amber: 0xffc274, jade: 0x8fd4a6, heartwood: 0xc08a5a };
+const rcOf = (hex) => { let i = ROCKCOL.indexOf(hex); if (i < 0) i = ROCKCOL.push(hex) - 1; return i; };
+function zoneRock(n, u, v) {
+  const O = ZNAT.ores, K = ZNAT.rocks.kinds, sum = O.reduce((a, o) => a + o.w, 0); let t = u * sum, ore = O[0]?.k || 'ore';
+  for (const o of O) { t -= o.w; if (t <= 0) { ore = o.k; break; } }
+  n.ore = ore; n.rc = rcOf(ORECOL[ore] ?? ROCKK[K[Math.floor(v * K.length) % K.length]] ?? 0xffffff);
+}
 function treeDensity(x, z, h) {
   if (h < 1.2 || h > 112) return 0;
   let d = 0.05 + (fbm(x * 0.012 + 50, z * 0.012) > 0.55 ? 0.35 : 0);   // groves
@@ -1204,36 +1283,38 @@ function treeDensity(x, z, h) {
 function genNature() {
   const H = (i, j, s) => hash2(i * 1.37 + s, j * 0.91 - s * 2.3);
   // trees on a jittered 7 m grid
+  const Z = ZNAT, TR = INVALLEY ? 0 : ZN.townR, SNOW = INVALLEY ? 999 : (ZN.g.snow ?? 999) + 8, away = (x, z, r) => Math.hypot(x - ORG.x, z - ORG.z) >= r;   // v25: a zone's woods come from world.js, its square stays open
   for (let j = -91; j <= 91; j++) for (let i = -91; i <= 91; i++) {
     const x = i * 7 + (H(i, j, 1) - 0.5) * 5.5, z = j * 7 + (H(i, j, 2) - 0.5) * 5.5;
-    if (Math.hypot(x, z) < 16) continue;
-    const h = terrainH(x, z); if (H(i, j, 3) > treeDensity(x, z, h) || slopeAt(x, z) > 0.7 || !offRoad(x, z)) continue;
-    const pine = REG.forest(x, z) > 0.4 ? H(i, j, 4) < 0.8 : h > 40 ? H(i, j, 4) < 0.85 : H(i, j, 4) < 0.2;
+    if (!away(x, z, Z ? TR : 16)) continue;
+    const h = terrainH(x, z); if (H(i, j, 3) > (Z ? (h < 1.2 || h > SNOW ? 0 : Z.trees.density(x, z, h, slopeAt(x, z))) : treeDensity(x, z, h)) || slopeAt(x, z) > 0.7 || !offRoad(x, z)) continue;
+    const pine = Z ? H(i, j, 4) < Z.trees.pine(x, z, h) : REG.forest(x, z) > 0.4 ? H(i, j, 4) < 0.8 : h > 40 ? H(i, j, 4) < 0.85 : H(i, j, 4) < 0.2;
     addTree(x, z, { pine });
   }
   // rocks: more on slopes, under the cliffs and on the mountain
   for (let j = -45; j <= 45; j++) for (let i = -45; i <= 45; i++) {
     const x = i * 14 + (H(i, j, 11) - 0.5) * 11, z = j * 14 + (H(i, j, 12) - 0.5) * 11, h = terrainH(x, z);
-    if (h < 0.5 || Math.hypot(x, z) < 14) continue;
-    const sl = slopeAt(x, z), d = 0.12 + sl * 0.5 + (h > 50 ? 0.25 : 0) + (x > 440 ? 0.3 : 0);
+    if (h < 0.5 || !away(x, z, Z ? TR * 0.8 : 14)) continue;
+    const sl = slopeAt(x, z), d = Z ? Z.rocks.density(x, z, h, sl) : 0.12 + sl * 0.5 + (h > 50 ? 0.25 : 0) + (x > 440 ? 0.3 : 0);
     if (H(i, j, 13) > d || !freeSpot(x, z, 2.5) || !offRoad(x, z)) continue;
-    addRock(x, z, sl > 0.5 || h > 50 ? 0.9 + nrnd() * 0.8 : undefined, { now: false });
+    const n = addRock(x, z, sl > 0.5 || h > 50 ? 0.9 + nrnd() * 0.8 : undefined, { now: false });
+    if (Z) zoneRock(n, H(i, j, 14), H(i, j, 15));
   }
   // berry bushes at the forest edges and in the meadows
   for (let j = -64; j <= 64; j++) for (let i = -64; i <= 64; i++) {
     const x = i * 10 + (H(i, j, 21) - 0.5) * 8, z = j * 10 + (H(i, j, 22) - 0.5) * 8;
-    if (Math.hypot(x, z) < 12 || !land(x, z) || !offRoad(x, z)) continue;
-    const d = 0.08 + 0.25 * REG.meadow(x, z) + 0.15 * REG.forest(x, z);
+    if (!away(x, z, Z ? TR * 0.7 : 12) || !land(x, z) || !offRoad(x, z)) continue;
+    const d = Z ? Z.bushes : 0.08 + 0.25 * REG.meadow(x, z) + 0.15 * REG.forest(x, z);
     if (H(i, j, 23) > d || !freeSpot(x, z, 1.6)) continue;
     addBush(x, z);
   }
   // flowers in patches, thick in the meadows
   for (let j = -53; j <= 53; j++) for (let i = -53; i <= 53; i++) {
     const cx = i * 12 + (H(i, j, 31) - 0.5) * 9, cz = j * 12 + (H(i, j, 32) - 0.5) * 9;
-    const d = 0.1 + 0.6 * REG.meadow(cx, cz) + 0.15 * REG.village(cx, cz) - 0.08 * REG.forest(cx, cz);
+    const d = Z ? Z.flowers : 0.1 + 0.6 * REG.meadow(cx, cz) + 0.15 * REG.village(cx, cz) - 0.08 * REG.forest(cx, cz);
     if (H(i, j, 33) > d) continue;
     const fc = Math.floor(H(i, j, 34) * FLOWERCOL.length);
-    for (let k = 0; k < 6; k++) { const x = cx + (nrnd() - 0.5) * 5, z = cz + (nrnd() - 0.5) * 5; if (land(x, z) && Math.hypot(x, z) > 6 && offRoad(x, z)) addFlower(x, z, { fc: nrnd() < 0.7 ? fc : undefined }); }
+    for (let k = 0; k < 6; k++) { const x = cx + (nrnd() - 0.5) * 5, z = cz + (nrnd() - 0.5) * 5; if (land(x, z) && away(x, z, Z ? TR * 0.5 : 6) && offRoad(x, z)) addFlower(x, z, { fc: nrnd() < 0.7 ? fc : undefined }); }
   }
 }
 // grass tufts: a ring that follows her
@@ -1453,7 +1534,7 @@ const wheatW = (r, g, b) => sstep(0, 0.06, r - g) * (1 - sstep(0.22, 0.32, b / M
 ART.GR.uWF = { value: new THREE.Vector4(0, 0, 0, 0.5) };   // the eye, the wheat radius, the row spacing: the ground shader darkens the soil between the stalks
 const WF = (() => {
   const LV = WEAK ? [0.32, 6, 12, 18] : TOUCH ? [0.27, 8, 16, 26] : [0.25, 10, 20, 32];   // cell (m), ring edges from the eye (m)
-  const S = LV[0], R = LV[3], TL = 8, TN = TL * TL, MAXT = 256, BW = 2.5, FX = 200, FZ = 120;   // FX, FZ: the middle of REG.fields
+  const S = LV[0], R = LV[3], TL = 8, TN = TL * TL, MAXT = 256, BW = 2.5, FX = INVALLEY ? 200 : 9e5, FZ = INVALLEY ? 120 : 9e5;   // FX, FZ: the middle of REG.fields (v25: only the valley has the wheat field)
   ART.GR.uWF.value.w = 2 * S;
   // ---- one plant, 1 m tall: a stalk, two broad blades, an ear of plump kernels in pairs that turn a quarter each level; far rings get less ----
   // wb: x = how much it bends (height squared), y = part (0 stalk, 1-2 blades, 3-4 kernels, 5 the tip kernel), z = along the part
@@ -1660,7 +1741,7 @@ const GK = { twig: { label: 'Вземи клонката', n: 96 }, pebble: { la
 function setGround(n) { const m = GK[n.kind].m; if (n.dead) hide(m, n.i); else place(m, n.i, n.x, n.y, n.z, n.yaw, n.s); }
 function addGround(k, x, z) {
   const K = GK[k]; if (K.m.count >= K.n) return null;
-  const h = terrainH(x, z); if (h < 0.35 || h > 17 || slopeAt(x, z) > 0.8 || Math.hypot(x, z) < 5.5) return null;
+  const h = terrainH(x, z); if (h < 0.35 || (INVALLEY && h > 17) || slopeAt(x, z) > 0.8 || Math.hypot(x - ORG.x, z - ORG.z) < 5.5) return null;
   if (near(x, z, 0.75, (q) => q.type === 'ground' || (q.solid && q.type !== 'tree' && q.type !== 'rock')).length || pieces.some((q) => Math.abs(q.x - x) < 1.5 && Math.abs(q.z - z) < 1.5)) return null;
   const n = addNode({ type: 'ground', kind: k, i: K.m.count++, x, z, y: h + 0.01, yaw: grnd() * 6.28, s: 0.95 + grnd() * 0.45 });
   setGround(n); return n;
@@ -1679,10 +1760,10 @@ function genGround() {
       part(new THREE.CylinderGeometry(0.022, 0.028, 0.1, 5).translate(0.14, 0.05, 0.05), 0xf3ead8), part(new THREE.SphereGeometry(0.07, 7, 4, 0, 6.283, 0, 1.6).scale(1, 0.75, 1).translate(0.14, 0.09, 0.05), 0xe86a4a)],
   };
   for (const k of Object.keys(GK)) { GK[k].n = Math.round(GK[k].n * (WEAK ? 0.65 : 1)); GK[k].m = kind(mergeGeometries(GEO[k]), mat, GK[k].n, { shadow: false }); }
-  const byHome = (t) => nodes.filter((n) => n.type === t && !n.removed).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  const byHome = (t) => nodes.filter((n) => n.type === t && !n.removed).sort((a, b) => Math.hypot(a.x - ORG.x, a.z - ORG.z) - Math.hypot(b.x - ORG.x, b.z - ORG.z));
   const trees = byHome('tree'), rocks = byHome('rock'), pickOf = (list) => list[Math.floor(grnd() * grnd() * list.length)];   // the nearer to the village, the likelier
   const around = (k, list, d0, d1, cnt) => { for (let c = 0, t = 0; c < cnt && t < cnt * 8 && list.length; t++) { const n = pickOf(list), a = grnd() * 6.28, d = (n.r || 0.4) + d0 + grnd() * d1; if (addGround(k, n.x + Math.cos(a) * d, n.z + Math.sin(a) * d)) c++; } };
-  const ring = (k, r0, r1, cnt, ok) => { for (let c = 0, t = 0; c < cnt && t < cnt * 30; t++) { const a = grnd() * 6.28, r = r0 + Math.sqrt(grnd()) * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r; if ((!ok || ok(x, z)) && addGround(k, x, z)) c++; } };
+  const ring = (k, r0, r1, cnt, ok) => { for (let c = 0, t = 0; c < cnt && t < cnt * 30; t++) { const a = grnd() * 6.28, r = r0 + Math.sqrt(grnd()) * (r1 - r0), x = ORG.x + Math.cos(a) * r, z = ORG.z + Math.sin(a) * r; if ((!ok || ok(x, z)) && addGround(k, x, z)) c++; } };
   ring('twig', 7, 20, 16, land); ring('pebble', 7, 20, 14, land); ring('herb', 8, 22, 8, land);   // a new player finds her first axe a few steps from the square
   around('twig', trees, 0.6, 1.7, GK.twig.n); around('mushroom', trees, 0.45, 1.0, GK.mushroom.n);
   around('pebble', rocks, 0.4, 1.3, Math.round(GK.pebble.n * 0.5)); ring('pebble', 24, 104, GK.pebble.n, (x, z) => terrainH(x, z) < 1.3);   // the rest lie on the sand
@@ -1870,7 +1951,7 @@ function removePiece(p) { if (p.type === 'roof' || p.type === 'floor') roofDirty
 function boxesNear(x, z, r) { const out = []; for (const p of pieces) if (p.boxes.length && Math.abs(p.x - x) < r + 1.2 && Math.abs(p.z - z) < r + 1.2) out.push(...p.boxes); for (const s of SITES) if (s.boxes && Math.abs(s.x - x) < r + 4 && Math.abs(s.z - z) < r + 4) out.push(...s.boxes); return out; }
 const FLOES = [];   // ice on the water, made by magic, melts after a while
 // ---------------- the Wind Ruins: old stone walls and pillars to climb, vault, run along and swing between ----------------
-const RUINS = { c: new V3(380, 0, -180), boxes: [], anchors: [] };
+const RUINS = { c: INVALLEY ? new V3(380, 0, -180) : new V3(9e5, 0, 9e5), boxes: [], anchors: [] };
 function ruinBoxes(x, z, r) { const o = []; for (const b of RUINS.boxes) if (x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) o.push(b); return o; }
 function buildRuins() {
   const C = RUINS.c, gy = C.y = terrainH(C.x, C.z);
@@ -3050,6 +3131,8 @@ const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['�
 for (const t of FURN) ITEMS['f_' + t] = ['🪑', PIECES[t].name.toLowerCase()];
 Object.assign(ITEMS, { d_juice: ['🧃', 'горски сок'], d_tea: ['🍵', 'билков чай'], d_roast: ['🎃', 'печена тиква'], d_soup: ['🍲', 'гъбена супа'], d_pie: ['🥧', 'тиквен пай'], d_stew: ['🥘', 'горска яхния'], d_stonesoup: ['🥣', 'супа от камък'] });   // v23: cooked at a pot, eaten from the bag   // v22: a piece of furniture is a thing in the bag
 Object.assign(ITEMS, { wheat: ['🌾', 'жито'], wseed: ['🫘', 'житни семена'], flour: ['🫙', 'брашно'], d_bread: ['🍞', 'хляб'], d_tikvenik: ['🥮', 'тиквеник'] });   // v24: the wheat field, Роза's quern, bread
+Object.assign(ITEMS, { silver: ['🥈', 'сребърна руда'], copper: ['🟠', 'медна руда'], crystal: ['💎', 'небесен кристал'], frost: ['❄️', 'леден кристал'], fireopal: ['🔥', 'огнен опал'], obsidian: ['⬛', 'обсидиан'],
+  salt: ['🧂', 'сол'], seaglass: ['🟢', 'морско стъкло'], pearl: ['🫧', 'бисер'], coral: ['🪸', 'червен корал'], amber: ['🟡', 'кехлибар'], jade: ['💚', 'горски нефрит'], heartwood: ['🪵', 'вековна сърцевина'] });   // v25: what the rocks of the four lands hold
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
 const KNOWN = new Set(['axe0', 'pick0']);   // recipe ids she knows; the two stone tools are basic knowledge
@@ -3142,7 +3225,7 @@ function talk() {
   renderQuest(); openChat('rosa', npc.pos);
 }
 let sayAt = null;
-function say(t, who = npc.name, at = npc.pos) { SFX.play('babble'); const s = $('say'); s.innerHTML = `<b>${who}:</b> ${t}`; s.classList.add('on'); sayT = 7 + t.length / 40; sayAt = at; }
+function say(t, who = npc.name, at = INVALLEY ? npc.pos : null) { SFX.play('babble'); const s = $('say'); s.innerHTML = `<b>${who}:</b> ${t}`; s.classList.add('on'); sayT = 7 + t.length / 40; sayAt = at; }   // v25: away from the valley a line has no Роза to stand by
 
 // ---------------- magic ----------------
 let sel = [];   // only the buffer of the rune panels; a spell she can throw lives in a hotbar slot
@@ -3747,7 +3830,7 @@ const UPD = (() => {
   function show() {
     if (el) return; el = document.createElement('button'); el.id = 'upd'; el.textContent = '✨ Има нова версия · докосни, за да я заредиш';
     el.style.cssText = 'position:fixed;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:9999;font:700 14px Nunito,sans-serif;padding:9px 16px;border-radius:18px;border:2px solid #ffe7a0;background:#3b2a6e;color:#fff6d8;box-shadow:0 4px 14px #0006';
-    const go = (e) => { e.preventDefault(); e.stopPropagation(); try { save(); } catch (err) { } location.reload(); };
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); try { save(); } catch (err) { } leave(() => location.reload()); };
     el.addEventListener('touchend', go); el.addEventListener('click', go); document.body.appendChild(el);
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
@@ -3932,6 +4015,7 @@ function renderInv(bump) {   // the top bar is only a glance: what she has, one 
 }
 function renderQuest() {
   const q = QUESTS[qi];
+  if (!INVALLEY) { document.body.classList.remove('free'); $('quest').innerHTML = `<h2>${ZN.name}</h2><div class="prog">${WZ.LANDS[ZN.land].name} · ${WZ.KINDS[ZN.kind]} · Т${ZN.tier}</div>${q && (qi > 0 || q.started) ? '<div class="prog">задачите на Баба Роза те чакат в долината</div>' : ''}`; return; }   // v25: the valley's quests never point into another land
   document.body.classList.toggle('free', !q);
   if (!q) { $('quest').innerHTML = `<h2>Свободна игра</h2>Открития: ${found.size}/${Object.keys(FINDS).length}`; return; }
   $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : GUIDED() || qi > 0 ? `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? '„Говори“' : 'десен бутон или F'}). Тя е до къщичката в селото.` : `<h2>Първи ден</h2>Разходи се и се огледай. Може някой тук да те познава.`;
@@ -4292,7 +4376,7 @@ let siteN = 0;
 function confirmSite() {   // the only way a blueprint becomes a site; the place is checked again here, and leaving the mode makes a second press do nothing
   if (!BP.on) return null;
   updateBlueprint(); if (!BP.on) return null;
-  if (!BP.ok && BP.why === TOWN.WHY) { TOWN.toPlot(); return null; }   // v24
+  if (!BP.ok && (BP.why === TOWN.WHY || BP.why === TOWN.ZWHY)) { TOWN.toPlot(); return null; }   // v24
   if (!BP.ok) { toast('Тук не може', BP.why); SFX.play('no'); return null; }
   const id = Math.max(siteN, ...SITES.map((s) => s.id | 0)) + 1; siteN = id;
   const s = addSite({ id, kind: BP.kind, x: BP.x, z: BP.z, y: BP.y, rot: BP.r, stage: 0, got: {}, parent: BP.par ? BP.par.id : null, socket: BP.sk });
@@ -4497,7 +4581,7 @@ function updateGhost() {
 function placeAtTarget() {   // target and rules are read again in the call that pays: a repeat in the same frame finds the place taken and charges nothing
   if (!BM.on || BP.on) return false;
   const fu = isFurn(BM.type), t = buildTarget(), cost = fu ? { ['f_' + BM.type]: 1 } : PIECES[BM.type].cost, why = whyNot(t); BM.target = t; BM.aim = null; BM.aimPt = null;
-  if (why === TOWN.WHY) { BM.ok = false; TOWN.toPlot(); return false; }   // v24: a friendly no, and the way to her plot
+  if (why === TOWN.WHY || why === TOWN.ZWHY) { BM.ok = false; TOWN.toPlot(); return false; }   // v24: a friendly no, and the way to her plot
   if (why || !has(cost)) { BM.ok = false; toast(why ? 'Тук не може' : fu ? `Нямаш ${PIECES[BM.type].name.toLowerCase()}` : 'Не стигат материали', why || (fu ? 'прави се на тезгяха: твоя или на Тошо' : costHTML(cost, 18))); SFX.play('no'); return false; }
   const p = makePiece(BM.type, t.i, t.j, t.r, true); pay(cost); SFX.play('place');
   if (p.type === 'floor' || p.type === 'path') relevel();
@@ -4543,7 +4627,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
     const s = L + a * 1.5 + pen - (aimed && !pen ? 3 : 0); if (s < bs) { bs = s; best = { o, x, z, label, fn }; }
   };
   if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk, DEMO.L && DEMO.a?.o === npc ? 2.5 : 0);   // while Роза teaches, the tree or the bed beside her comes first
-  PETS.consider(consider); CRAFT.consider(consider); FOOD.consider(consider); if (!skipLocked) siteConsider(consider);
+  PETS.consider(consider); ZT.consider(consider); CRAFT.consider(consider); FOOD.consider(consider); if (!skipLocked) siteConsider(consider);
   if (!skipLocked) WHEAT.consider(consider);   // v24: reap the wheat field (not in the auto mode: it would reap on and on)
   for (const n of near(P.pos.x, P.pos.z, 3)) {
     if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
@@ -4586,7 +4670,7 @@ function mine(n) {
   const tool = CRAFT.pick(), iron = tool === 'pick'; if (!tool) return refuse('pick', n);
   startAct('Melee_Hook', 0.95, { tool, at: 0.45, face: faceTo(n.x, n.z), hit: () => {
     n.hp -= iron ? 1.5 : 1; n.shake = 1; hitstop(0.035); SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
-    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = iron ? 3 : 2; give('stone', st); const far = Math.hypot(n.x, n.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give('ore', ore); SYS.mast('mine', 2); SYS.gain(1); toast(`+${st} 🪨${ore ? ` +${ore} 🔶` : ''}`); }
+    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = iron ? 3 : 2; give('stone', st); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give(n.ore || 'ore', ore); SYS.mast('mine', 2); SYS.gain(1); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : ''); }   // v25: a zone's rock gives its own ore
   } });
 }
 function pick(n) {
@@ -4674,6 +4758,10 @@ const PERSONA = {
   chief: { who: 'Вела', role: 'кметицата – мъдра, грижовна, знае всеки в селото; даде на момичето парцела до южната порта, за да си построи дом там' },
 };
 function destinations() {
+  if (!INVALLEY) { const L = [{ k: 'square', name: `Площада на ${ZN.name}`, x: HOME.x, z: HOME.z + ZL.plaza.r * 0.5 }];   // v25: a zone's square, its people, its places, its gates
+    for (const v of ZT.V) L.push({ k: 'p:' + v.n.id, name: `${v.n.name} (${ZT.roleOf(v.n)})`, x: v.x, z: v.z });
+    for (const p of ADV.PLACES) if (!p.k.endsWith(':town') && (GUIDED() || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
+    return L; }
   const L = [{ k: 'square', name: 'Площада', x: 2, z: 6.5 }, { k: 'rosa', name: 'Гостилницата на Баба Роза', x: TOWN.ROSA.x, z: TOWN.ROSA.z + 1.4 }, TOWN.plotDest()];   // v24
   for (const [k, sh] of Object.entries(CRAFT.SHOPS)) if (sh.at) L.push({ k, name: sh.title || sh.who, x: sh.at[0], z: sh.at[1] });
   for (const p of ADV.PLACES) if (p.k !== 'village' && (GUIDED() || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
@@ -5005,6 +5093,7 @@ const GUIDE = { pin: null, last: null, dots: [], reachedT: 0 };
 for (let i = 0; i < 10; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(0.5); sp.visible = false; scene.add(sp); GUIDE.dots.push(sp); }
 function nearestNode(f, r = 60) { let b = null, bd = r; for (const n of nodes) { if (!f(n)) continue; const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z); if (d < bd) { bd = d; b = n; } } return b; }
 function guideTarget() {
+  if (!INVALLEY) return GUIDE.pin ? { ...GUIDE.pin, name: GUIDE.pin.name || 'Целта' } : null;   // v25: beyond the passes only her own pin and the people's directions
   const t = TUT.target(); if (t) return t;
   if (DEMO.L) return demoTarget();
   if (ESC.v) return null;   // someone is walking you there
@@ -5076,6 +5165,7 @@ function tutShow() {
 setTimeout(() => { const b = $('tutskip'); if (b) b.onclick = (e) => { e.stopPropagation(); tutEnd(); toast('Обучението е пропуснато'); }; }, 0);
 function tutEnd() { TUT.i = 99; lsSet(LS('cozy_tut'), '99'); tutShow(); }
 function updateTut() {
+  if (!INVALLEY) { document.body.classList.add('tutwait'); return; }   // v25: the tutorial waits in the valley
   const st = TUT_STEPS[TUT.i]; if (!st || P.state === 'load') return;
   const busy = TUT.i >= 4 && (!!DEMO.L || !!ESC.v || !!CHAT.id); document.body.classList.toggle('tutwait', busy); if (busy) return;   // one voice at a time: Роза first, then the tutorial
   if (!st.started) { st.started = true; st.start?.(); tutShow(); }
@@ -5126,7 +5216,7 @@ function pushOut(p) {
       else { const ex = [b.min.x - R - p.x, b.max.x + R - p.x], ez = [b.min.z - R - p.z, b.max.z + R - p.z]; const mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) p.x += mx; else p.z += mz; }
     }
   }
-  p.x = clamp(p.x, -600, 600); p.z = clamp(p.z, -600, 600);
+  p.x = clamp(p.x, -632, 632); p.z = clamp(p.z, -632, 632);   // v25: land all round now: she can walk up to the gates at the edge
 }
 // ---------------- parkour: the moves from the parkour game, the Wind Ruins to use them on, a vine to swing up with ----------------
 // boxes she can climb, vault and run along: the ruins, built walls and fences, house walls
@@ -5544,10 +5634,10 @@ function update(dt) {
   else if (BM.on) h = `${PIECES[BM.type].name} ${costText(PIECES[BM.type].cost)} · ${TOUCH ? 'докосни мястото, после пак него или „Сложи“' : 'клик: сложи · колелце: избор · R: завърти · X: махни'}`;
   else if (AIM.on) h = `${spellIcons(HB.slots[AIM.slot]?.runes || [])} → ${updateAim.label || '…'} · ${TOUCH ? 'пусни: хвърляш · плъзни встрани: отказ' : 'пусни: хвърляш · десен бутон: отказ'}`;
   else if (P.swim && !TOUCH) h = P.subm ? 'Space: нагоре' : 'Shift: гмурни се · Space: скок';
-  else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'десен бутон / F: '}${t.label}`; verb = t ? t.label.split(' ')[0].replace(/[^\p{L}]/gu, '') : ''; }
+  else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'десен бутон / F: '}${t.label}`; verb = t ? (t.label.startsWith('🧭 ') ? t.label.slice(3) : t.label.split(' ')[0].replace(/[^\p{L}]/gu, '')) : ''; }   // v25: a gate says where: „Към Ветрило“
   if (!h && !BM.on && !BP.on && !AIM.on && canPK) h = PK.lookHint();
   if ($('hint').textContent !== h) $('hint').textContent = h;
-  if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && verb.length <= 9 ? verb : 'Действие'; if (big && big.textContent !== tx) big.textContent = tx; }   // the big button says what it will do
+  if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && (verb.length <= 9 || verb.startsWith('Към ')) ? verb : 'Действие'; if (big && big.textContent !== tx) { big.textContent = tx; big.classList.toggle('two', tx.length > 9); } }   // the big button says what it will do
   for (const k of pressed) tapped.add(k); pressed.clear();
 }
 
@@ -5793,36 +5883,45 @@ function updateHair(dt) {
 }
 
 // ---------------- save ----------------
-const SAVE = TEST ? 'firefly-valley-test' : 'firefly-valley-v1';
 const PREVW = 'firefly-valley-prev';   // the world she left with „Нов свят“
 let SAVE_OFF = false;
+// v25: one save as before. What she carries sits at the top; what belongs to a place (pieces, chests, sites, pos) is the valley's at the top and each other zone's in zones[id].
+// The places she is not in ride along untouched from the save the game booted with.
+const ZKEEP = { valley: { pieces: SAVE0?.pieces || [], chests: SAVE0?.chests || [], sites: SAVE0?.sites || [], pos: Array.isArray(SAVE0?.pos) ? SAVE0.pos : [2, 9, 9] }, zones: SAVE0?.zones || {} };
 let saveT = 0;
 function save() {
   try {
     if (SAVE_OFF) return;
     if (![P.pos.x, P.pos.y, P.pos.z, W.t, W.day].every(Number.isFinite)) return;   // something went wrong this frame: keep the last good save
     hbTick();
-    localStorage.setItem(SAVE, JSON.stringify({ inv, learned: [...learned], found: [...found], qi, started: QUESTS[qi]?.started, t: W.t, day: W.day, pos: P.pos.toArray(), stats,
-      pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), adv: ADV.state(), hb: { i: HB.i, slots: HB.slots }, known: [...KNOWN], seen: [...SEEN], sites: saveSites() }));
+    const here = { pos: P.pos.toArray(), pieces: pieces.filter((p) => p.mine).map((p) => [p.type, p.i, p.j, p.r, p.crop, p.lit, p.stone ? 1 : 0]), chests: treasures.map((t) => t.open ? 1 : 0), sites: saveSites() };
+    const o = { inv, learned: [...learned], found: [...found], qi, started: QUESTS[qi]?.started, t: W.t, day: W.day, stats, adv: ADV.state(), hb: { i: HB.i, slots: HB.slots }, known: [...KNOWN], seen: [...SEEN], zone: ZID, arrive: null, zones: ZKEEP.zones };
+    if (INVALLEY) Object.assign(o, here); else { Object.assign(o, ZKEEP.valley); ZKEEP.zones[ZID] = { ...here, nodes: [] }; }   // v25: where she is goes to its own slot
+    localStorage.setItem(SAVE, JSON.stringify(o));
+    if (START && !TEST) try { localStorage.removeItem('cozy_start'); } catch (e) { /* only a hint for the first boot */ }
     if (!save.asked && !TEST && (qi >= 1 || pieces.some((p) => p.mine))) { save.asked = true; navigator.storage?.persisted?.().then((p) => p || navigator.storage.persist()).catch(() => {}); }   // a home-screen game she has played in is not cache to be cleared
   } catch (e) { /* storage may be blocked */ }
 }
 function loadSave() {
   PK.stop();
-  let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return; }
+  let s; try { s = WZ.migrateSave(JSON.parse(localStorage.getItem(SAVE))); } catch (e) { return; }   // v25: an old save is a valley save; a missing or unknown zone field gets its default
   if (!s) TOWN.start(null);   // v24: a new world is born on the new village plan
   if (!s) { if (TEST) { for (const r of Object.keys(RUNES)) learned.add(r); for (const k of Object.keys(inv)) { inv[k] = 99; SEEN.add(k); } CRAFT.testAll(); } return; }   // a fresh test world starts rich; the real game never does
   if (TEST) for (const k of Object.keys(inv)) if (s.inv[k] === undefined) inv[k] = 99;
   Object.assign(inv, s.inv); for (const k of Object.keys(ITEMS)) { inv[k] = Math.max(0, +inv[k] || 0); if (inv[k] > 0) SEEN.add(k); }
   if (Array.isArray(s.known)) s.known.forEach((k) => typeof k === 'string' && KNOWN.add(k)); if (Array.isArray(s.seen)) s.seen.forEach((k) => ITEMS[k] && SEEN.add(k)); s.learned.forEach((r) => learned.add(r)); s.found.forEach((f) => found.add(f)); qi = s.qi; if (QUESTS[qi]) QUESTS[qi].started = s.started;
-  TOWN.migrate(s); TOWN.start(s);   // v24: what of hers stands where the new village is goes to her plot, and she does not wake up inside a wall
-  W.t = s.t; W.day = s.day; P.pos.fromArray(s.pos); Object.assign(stats, s.stats || {});
-  loadSites(s.sites);
-  for (const [type, i, j, r, crop, lit, stone] of s.pieces) { if (!PIECES[type]) continue; const p = makePiece(type, i, j, r, true); if (stone) { p.g.position.y = WATER - 0.02; p.top = WATER + 0.03; p.stone = true; } if (crop) { p.crop = crop; setCrop(p); } if (lit) lightFire(p, true); }
+  const zs = WZ.zoneState(s, ZID);   // v25: the place data of where she is (the valley's is the top of the save itself)
+  if (INVALLEY) { TOWN.migrate(s); TOWN.start(s); }   // v24: what of hers stands where the new village is goes to her plot, and she does not wake up inside a wall
+  W.t = s.t; W.day = s.day; Object.assign(stats, s.stats || {});
+  if (Array.isArray(zs.pos) && zs.pos.length === 3 && zs.pos.every(Number.isFinite)) P.pos.fromArray(zs.pos); else if (!INVALLEY) ZT.wake(false); else P.pos.set(2, 9, 9);
+  const arr = s.zone === ZID && s.arrive ? WZ.arrival(ZID, s.arrive.from) : null;   // she came by a road: she stands on it, 34 m in, facing the land
+  if (arr) { P.pos.set(arr.x, terrainH(arr.x, arr.z) + 0.1, arr.z); P.yaw = arr.yaw; camYaw = arr.yaw + Math.PI; }
+  loadSites(zs.sites);
+  for (const [type, i, j, r, crop, lit, stone] of zs.pieces) { if (!PIECES[type]) continue; const p = makePiece(type, i, j, r, true); if (stone) { p.g.position.y = WATER - 0.02; p.top = WATER + 0.03; p.stone = true; } if (crop) { p.crop = crop; setCrop(p); } if (lit) lightFire(p, true); }
   relevel();
   ADV.load(s.adv); if (!s.adv || !s.adv.mode) ADV.S.mode = 'guided'; try { hbLoad(s.hb); } catch (e) { console.warn(e); }
   CRAFT.migrate(); if (TEST) CRAFT.testAll();
-  (s.chests || []).forEach((o, k) => { if (o && treasures[k]) { treasures[k].open = treasures[k].found = true; treasures[k].g.visible = true; } });
+  (zs.chests || []).forEach((o, k) => { if (o && treasures[k]) { treasures[k].open = treasures[k].found = true; treasures[k].g.visible = true; } });
   TOWN.afterLoad();
 }
 
@@ -5941,7 +6040,7 @@ function interiors() {   // every house tells you who lives there
 // A paved square round a fountain, four streets to the gates, a house for each villager with a board over the door,
 // workshops in the yards of their masters, and outside the south-east her own plot: the one place in the valley kept for her home.
 const TOWN = (() => {
-  const C = { x: 2, z: 2 };   // the middle of the square: the fountain
+  const C = { x: HOME.x, z: HOME.z };   // the middle of the square: the fountain (v25: a zone's square)
   // the houses in cells: i0, j0, size w x d, door [i, j, side], roof direction, the board over the door
   const B = {
     inn: { i0: -8, j0: -9, w: 5, d: 3, door: [-6, -7, 0], rr: 0, sign: ['🍲 Гостилница', 'при Баба Роза'], sp: [-9.4, -11.6] },   // sp: the signboard by the door
@@ -5953,21 +6052,26 @@ const TOWN = (() => {
     tailor: { i0: -6, j0: 9, w: 3, d: 2, door: [-5, 9, 2], rr: 0, sign: ['🧵 Шивачница', 'Деси'], sp: [-7.6, 15.6] },
     train: { i0: -13, j0: 4, w: 2, d: 2, door: [-12, 4, 2], rr: 0, sign: ['🏡 Яра', 'учителката'], sp: [-21.8, 5.6] },
   };
+  if (!INVALLEY) { for (const k of Object.keys(B)) delete B[k]; for (const l of ZL.lots) B[l.id] = { i0: l.i0, j0: l.j0, w: l.w, d: l.d, door: l.door, rr: l.roof }; }   // v25: a zone's houses (drawn far as one mesh each, like the valley's)
   const FIRE = { x: -6, z: -6 }, ROSA = { x: -13.9, z: -10.2 }, HALL = { x: -26, z: 21 };   // HALL: Яра's training yard, SYS builds it there
   const rect = (b, m = 0) => [b.i0 * 2 - 1 - m, b.j0 * 2 - 1 - m, (b.i0 + b.w) * 2 - 1 + m, (b.j0 + b.d) * 2 - 1 + m];
   const inR = (x, z, r) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
   // what the village keeps clear: the houses, the square, the streets, the yards
   const HARD = [...Object.values(B).map((b) => rect(b, 0.6)), [-11, -11, 15, 15], [-1.4, -66, 5.4, 66], [-66, -1.4, 66, 5.4], [18.5, 5.5, 29, 11], [13, 16.5, 20.5, 24], [-18.5, 15.5, -13, 25], [-32, 15.5, -20, 26.5], [-22, -12, -18, -6]];
-  const inTown = (x, z) => (x > -40 && x < 44 && z > -40 && z < 32) || (Math.abs(x - 2) < 5 && Math.abs(z) < 68) || (Math.abs(z - 2) < 5 && Math.abs(x) < 68);
-  const onPlot = (x, z, m = 0) => x > PLOT.x0 - m && x < PLOT.x1 + m && z > PLOT.z0 - m && z < PLOT.z1 + m;
-  const lane = (x, z) => (Math.abs(x - 2) < 3.4 && Math.abs(z) < 66) || (Math.abs(z - 2) < 3.4 && Math.abs(x) < 66);   // the walking line of a street: nothing stands on it
-  const WHY = 'в селото не се строи: твоят парцел е до южната порта';
-  const safe = (x, z) => inTown(x, z) || onPlot(x, z, 8);   // no shadows come into the village or onto her plot at night
-  const why = (x, z) => inTown(x, z) && !onPlot(x, z) ? WHY : '';
+  const inTown = !INVALLEY ? (x, z) => Math.hypot(x - C.x, z - C.z) < ZN.townR * 0.8   // v25: a zone's settlement is a circle round its square
+    : (x, z) => (x > -40 && x < 44 && z > -40 && z < 32) || (Math.abs(x - 2) < 5 && Math.abs(z) < 68) || (Math.abs(z - 2) < 5 && Math.abs(x) < 68);
+  const onPlot = (x, z, m = 0) => INVALLEY && x > PLOT.x0 - m && x < PLOT.x1 + m && z > PLOT.z0 - m && z < PLOT.z1 + m;
+  const lane = !INVALLEY ? (x, z) => { const d = Math.hypot(x - C.x, z - C.z); return d < ZL.plaza.r + 1.5 || (d < ZN.townR && roadD(x, z) < 0.3); }
+    : (x, z) => (Math.abs(x - 2) < 3.4 && Math.abs(z) < 66) || (Math.abs(z - 2) < 3.4 && Math.abs(x) < 66);   // the walking line of a street: nothing stands on it
+  const WHY = 'в селото не се строи: твоят парцел е до южната порта', ZWHY = 'тук живеят хора: строи извън селото';
+  const atGate = (x, z) => ZT.EXITS.some((e) => Math.abs(e.at[0] - x) < 60 && Math.abs(e.at[1] - z) < 60);   // v25: nothing waits for her where a road comes in from another land
+  const safe = !INVALLEY ? (x, z) => ZNAT.safe(x, z) || atGate(x, z) : (x, z) => inTown(x, z) || onPlot(x, z, 8) || atGate(x, z);   // no shadows come into the village or onto her plot at night
+  const why = (x, z) => inTown(x, z) && !onPlot(x, z) ? (INVALLEY ? WHY : ZWHY) : '';
   const plotDest = () => ({ k: 'plot', name: '🏡 Моят парцел', x: PLOT.gx + 3, z: PLOT.gz });
   const ownHere = (x, z) => pieces.some((p) => p.mine && p.type === 'floor' && Math.abs(p.x - x) <= 1.05 && Math.abs(p.z - z) <= 1.05) || siteFloorAt(x, z) !== null;   // her own house kept in the village
-  const buildWhy = (x, z) => why(x, z) && !ownHere(x, z) ? WHY : '';
+  const buildWhy = (x, z) => why(x, z) && !ownHere(x, z) ? (INVALLEY ? WHY : ZWHY) : '';
   function toPlot(soft) {   // a friendly no: the fireflies take her to her plot
+    if (!INVALLEY) { if (!soft) { SFX.play('no'); toast('🏘️ Тук живеят хора', 'строи извън селото: земята наоколо е свободна'); } return; }   // v25: a zone has no plot of hers
     GUIDE.pin = plotDest(); if (!soft) SFX.play('no');
     if (BM.on) toast('🏡 Следвай светулките');   // in build mode the line under it already says why: one line, no overlap
     else toast('🏡 Тук е селото', 'строиш на своя парцел до южната порта: следвай светулките');
@@ -5979,8 +6083,8 @@ const TOWN = (() => {
   }
   const rooms = {}, BAT = [], msgs = [];
   // ---- building it ----
-  function clear() {   // no tree, rock or bush grows in a house, on the square, the streets, the yards or her plot
-    const R = [...HARD, [-12.5, -12.5, 16.5, 16.5], [PLOT.x0 - 1.5, PLOT.z0 - 1.5, PLOT.x1 + 1.5, PLOT.z1 + 1.5], [5, PLOT.gz - 2.5, PLOT.x0, PLOT.gz + 2.5], ...Object.values(B).map((b) => rect(b, 2.2))];
+  function clear(R0) {   // no tree, rock or bush grows in a house, on the square, the streets, the yards or her plot (v25: or in the rects a zone gives)
+    const R = R0 || [...HARD, [-12.5, -12.5, 16.5, 16.5], [PLOT.x0 - 1.5, PLOT.z0 - 1.5, PLOT.x1 + 1.5, PLOT.z1 + 1.5], [5, PLOT.gz - 2.5, PLOT.x0, PLOT.gz + 2.5], ...Object.values(B).map((b) => rect(b, 2.2))];
     for (const r of R) {
       const cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2, rad = Math.hypot(r[2] - r[0], r[3] - r[1]) / 2 + 1.5;
       for (const n of near(cx, cz, rad, (n) => !n.removed && n.x > r[0] - 1.2 && n.x < r[2] + 1.2 && n.z > r[1] - 1.2 && n.z < r[3] + 1.2)) {
@@ -5999,9 +6103,9 @@ const TOWN = (() => {
     for (const [i, j, r] of edges) makePiece(i === door[0] && j === door[1] && r === door[2] ? 'door' : (i + j + r) % 2 ? 'window' : 'wall', i, j, r, false);
     for (let i = i0; i < i0 + w; i++) for (let j = j0; j < j0 + d; j++) makePiece('roof', i, j, rr, false);
   }
-  const BOARDS = [];   // [title, line, x, y, z, yaw, w, h]
-  function boards() {   // every board of the village in one texture and one mesh: a single draw call for all the signs
-    const N = BOARDS.length, RH = 128, cv = document.createElement('canvas'); cv.width = 512; cv.height = RH * N; const x = cv.getContext('2d');
+  const BOARDS = [], BOARDS0 = BOARDS;   // [title, line, x, y, z, yaw, w, h]
+  function boards(BOARDS = BOARDS0) {   // every board of the village in one texture and one mesh: a single draw call for all the signs (v25: or a zone's list)
+    if (!BOARDS.length) return; const N = BOARDS.length, RH = 128, cv = document.createElement('canvas'); cv.width = 512; cv.height = RH * N; const x = cv.getContext('2d');
     BOARDS.forEach(([t1, t2], k) => { const y = k * RH;
       x.fillStyle = '#e8c27a'; x.fillRect(0, y, 512, RH); x.fillStyle = '#5b3a22'; x.fillRect(8, y + 8, 496, RH - 16);   // a dark board in a light frame: light letters read from afar
       x.fillStyle = 'rgba(0,0,0,.18)'; for (let q = 1; q < 4; q++) x.fillRect(10, y + q * 30, 492, 3);
@@ -6099,7 +6203,7 @@ const TOWN = (() => {
     boards();
     for (const g of G) { g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); bakeGroup(g); }
   }
-  const fountain = { x: C.x, z: C.z, y: 2 };
+  const fountain = INVALLEY ? { x: C.x, z: C.z, y: 2 } : { x: 9e5, z: 9e5, y: 0 };   // v25: a zone's square has no fountain
   // ---- the far village: a house nobody is near is drawn as one mesh per material, the same shapes; near her it opens up again ----
   function collect(o, bk) {
     if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.dress || !o.geometry?.attributes?.position) return;
@@ -6140,12 +6244,12 @@ const TOWN = (() => {
   function cull() {   // the villagers' bodies are never frustum-culled (they walk about), so one behind the camera costs as much as one in view: draw only those she could see
     FR.setFromProjectionMatrix(PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const cx = camera.position.x, cz = camera.position.z, far = TOUCH ? 50 : 72;   // on the phone a villager 50 m off is a few pixels tall
-    for (const o of CRAFT.V.concat(npc.g ? [npc] : [])) { const g = o.g; if (!g.visible) continue; const q = g.position, d = Math.hypot(q.x - cx, q.z - cz); SPH.center.set(q.x, q.y + 0.9, q.z); SPH.radius = 3.5;
+    for (const o of CRAFT.V.concat(npc.g ? [npc] : [], ZT.V)) { const g = o.g; if (!g.visible) continue; const q = g.position, d = Math.hypot(q.x - cx, q.z - cz); SPH.center.set(q.x, q.y + 0.9, q.z); SPH.radius = 3.5;
       if (d > far || (d > 5 && !FR.intersectsSphere(SPH))) { g.visible = false; if (g.userData.ink) g.userData.ink.visible = false; } }
   }
   // ---- old saves: her things that stand where the new village is now go to her plot, in the same order; nothing is lost ----
   function migrate(s) {
-    if (!s || (s.adv && s.adv.townV >= 24)) return;
+    if (!INVALLEY || !s || (s.adv && s.adv.townV >= 24)) return;   // v25: only the valley's own things can stand where its village is
     const items = [], cellsOf = (x0, z0, x1, z1) => { const o = []; for (let i = Math.floor((x0 - 1) / 2) + 1; i <= Math.ceil((x1 + 1) / 2) - 1; i++) for (let j = Math.floor((z0 - 1) / 2) + 1; j <= Math.ceil((z1 + 1) / 2) - 1; j++) o.push([i, j]); return o; };
     (Array.isArray(s.pieces) ? s.pieces : []).forEach((a) => { if (!Array.isArray(a) || !PIECES[a[0]]) return; const [type, i, j, r] = a;
       if (PIECES[type].edge) { const e = edgePos(i, j, r); items.push({ a, type, x: e.x, z: e.z, cells: [[i, j], [e.i2, e.j2]] }); }
@@ -6204,8 +6308,9 @@ const TOWN = (() => {
     TOWN.report = { moved, kept, gone, back };
   }
   const gone_st = [];
-  function afterLoad() { for (const p of gone_st) CRAFT.stationGone(p); gone_st.length = 0; ADV.S.townV = 24; }   // what a removed workshop held comes back, and the save knows the new village
+  function afterLoad() { for (const p of gone_st) CRAFT.stationGone(p); gone_st.length = 0; if (INVALLEY || !SAVE0?.pieces?.length) ADV.S.townV = 24; }   // v25: away from the valley, an old valley still waiting to be tidied keeps its mark   // what a removed workshop held comes back, and the save knows the new village
   function start(s) {   // a new world, or a save from before the new village: where she stands must not be inside a house or the fountain
+    if (!s && !INVALLEY) { ADV.S.townV = 24; ZT.wake(); return; }   // v25: a world begun in a start village, or a test jump: she stands on its square
     if (!s) { ADV.S.townV = 24;   // a new world: she wakes on the square by the fire, Роза in front of her, as close as in the old village
       const x = -8.6, z = 0.6, dx = ROSA.x - x, dz = ROSA.z - z; P.pos.set(x, terrainH(x, z) + 0.1, z); P.yaw = Math.atan2(dx, dz); camYaw = Math.atan2(-dx, -dz); return; }
     const p = s.pos; if (!Array.isArray(p) || (s.adv && s.adv.townV >= 24)) return;
@@ -6219,10 +6324,168 @@ const TOWN = (() => {
     + '<li class="hd">„Скоро ще имам и задачи за теб. Ела пак!“</li>';
   function bindChief(el) { el.querySelectorAll('[data-plot]').forEach((b) => b.onclick = () => { CRAFT.openShop(null); GUIDE.pin = plotDest(); say('Следвай светулките до южната порта. Парцелът е твой, мила!', 'Вела', CRAFT.V.find((v) => v.k === 'chief')?.g.position); }); }
   function drawMap(cx, T, q) {   // her plot on the map: a dashed square with its name
+    if (!INVALLEY) return;
     const [a, b] = T(PLOT.x0, PLOT.z0), [c, d] = T(PLOT.x1, PLOT.z1); cx.save(); cx.setLineDash([4, 3]); cx.strokeStyle = '#ffe07a'; cx.lineWidth = 2; cx.strokeRect(a, b, c - a, d - b); cx.restore();
     if (q > 2) { cx.font = `${Math.min(14, q * 3) | 0}px sans-serif`; cx.fillStyle = '#ffe07a'; cx.fillText('🏡', (a + c) / 2, (b + d) / 2); }
   }
-  return { C, B, FIRE, ROSA, HALL, HARD, rooms, fountain, inTown, onPlot, lane, safe, why, buildWhy, WHY, toPlot, plotDest, spot, clear, cottage, build, update, migrate, afterLoad, start, cull, bankRows, chiefRows, bindChief, drawMap, report: null, get far() { return BAT.map((b) => ({ k: b.k, near: b.near })); } };
+  return { C, B, FIRE, ROSA, HALL, HARD, rooms, fountain, inTown, onPlot, lane, safe, why, buildWhy, WHY, toPlot, plotDest, spot, clear, cottage, build, update, boards, ZWHY, migrate, afterLoad, start, cull, bankRows, chiefRows, bindChief, drawMap, report: null, get far() { return BAT.map((b) => ({ k: b.k, near: b.near })); } };
+})();
+// ---------------- v25: beyond the passes: a zone's settlement and its people; the gate arches out of every place ----------------
+const ZT = (() => {
+  const V = [], NRM = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+  const short = (id) => id === 'valley' ? 'Долината' : WZ.ZONES[id].name;   // the big button has room for a short name
+  const vIn = (n) => (/^[вфВФ]/.test(n) ? 'във ' : 'в ') + n;   // „във Ветрило“, „в Жарава“
+  const roleOf = (n) => n.role === 'teacher' && /[ая]$/.test(n.name) ? (n.roleName || '').replace(/^учител /, 'учителка ') : n.roleName || '';   // Ведрана is an „учителка“
+  const RUNE = { air: 'wind', fire: 'fire', water: 'water', earth: 'earth', lightning: 'lightning', ice: 'ice', light: 'light', space: 'space', time: 'time', shadow: 'shadow' };   // what each school's teacher shows first
+  const TINT = { snow: 0xdff0ff, desert: 0xffc890, coast: 0xbff4ff, forest: 0xd8ffc0, meadow: 0xfff2b8 };
+  const EXITS = (INVALLEY ? Object.entries(WZ.VALLEY_EXITS).map(([side, e]) => ({ to: e.to, side, at: e.at })) : ZL.gates.map((g) => ({ to: g.to, side: g.side, at: g.at })))
+    .filter((e) => WZ.ZONES[e.to] && NRM[e.side]).map((e) => ({ ...e, n: NRM[e.side], label: `🧭 Към ${short(e.to)}` }));
+  let veils = [], busy = false, fresh = false;
+  // ---- the arch over every road out: stone posts, a lintel with a lantern, a board „Към …“, a soft light in the opening and along the edge ----
+  function arches(BOARDS) {
+    const g = new THREE.Group(); scene.add(g);
+    const stone = toon(INVALLEY ? 0xd8cfc2 : { snow: 0xe2e8f2, desert: 0xe6b98e, coast: 0xd9d6cc, forest: 0xa89a82 }[ZN.biome] || 0xd8cfc2);
+    const vtex = (fx) => canvasTex(64, 64, (x) => { const gr = x.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+      if (fx) { x.globalCompositeOperation = 'destination-in'; const h = x.createLinearGradient(0, 0, 64, 0); h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(0.3, 'rgba(0,0,0,1)'); h.addColorStop(0.7, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = h; x.fillRect(0, 0, 64, 64); } });
+    const T1 = vtex(false), T2 = vtex(true);
+    for (const e of EXITS) {
+      const [nx, nz] = e.n; let ax = e.at[0] - nx * 18, az = e.at[1] - nz * 18, dx = nx, dz = nz, bd = 12;
+      for (const r of ROADS) for (let k = 1; k < r.p.length - 1; k++) { const q = r.p[k], d = Math.hypot(q[0] - ax, q[1] - az); if (d < bd) { bd = d; const a = r.p[k - 1], b = r.p[k + 1]; dx = b[0] - a[0]; dz = b[1] - a[1]; e.q = q; } }   // stand on the road itself
+      if (e.q) { ax = e.q[0]; az = e.q[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (dx * nx + dz * nz < 0) { dx = -dx; dz = -dz; } }
+      const y = terrainH(ax, az), px = dz, pz = -dx, yaw = Math.atan2(dx, dz), Z = WZ.ZONES[e.to];
+      e.ax = ax; e.az = az; e.y = y;
+      for (const s of [-3.7, 3.7]) { const x = ax + px * s, z = az + pz * s; tbox(0.8, 4.9, 0.8, x, terrainH(x, z) + 2.2, z, stone, g); tbox(1.05, 0.35, 1.05, x, terrainH(x, z) + 4.75, z, stone, g); addNode({ type: 'deco', x, z, y: terrainH(x, z), r: 0.55, solid: true }); }
+      const lt = tbox(8.6, 0.55, 0.9, ax, y + 5.05, az, stone, g); lt.rotation.y = yaw;   // across the road
+      lantern(g, ax, y + 4.25, az, 0.9); halo(g, ax, y + 4.25, az, 1.3);
+      BOARDS.push([`Към ${Z.obl || Z.name}`, Z.kind === 'hub' ? 'Светулково · пазар · учители' : `${WZ.LANDS[Z.land].name} · ${WZ.KINDS[Z.kind]} · Т${Z.tier}`, ax, y + 3.45, az, yaw, 3.4, 0.85]);
+      const col = TINT[Z.biome] || 0xffffff, mat = (t, o) => new THREE.MeshBasicMaterial({ map: t, color: col, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+      const cur = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 4.4), mat(T1, 0.3)); cur.position.set(ax, y + 2.2, az); cur.rotation.y = yaw; cur.renderOrder = 3; scene.add(cur);   // the light in the opening
+      const ex = e.at[0] - nx * 6, ez = e.at[1] - nz * 6, vy = Math.max(terrainH(ex, ez), WATER);
+      const veil = new THREE.Mesh(new THREE.PlaneGeometry(110, 30), mat(T2, 0.4)); veil.position.set(ex, vy + 12, ez); veil.rotation.y = Math.atan2(nx, nz); veil.renderOrder = 3; scene.add(veil);   // the soft edge: the land goes on, in light
+      veils.push(cur, veil); e.gx = e.at[0] - nx * 9; e.gz = e.at[1] - nz * 9;
+    }
+    g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); bakeGroup(g);
+  }
+  // ---- a zone's settlement: the square, the houses on their lots, the yard things, the fences, the boards ----
+  function build() {
+    const L = ZL, C = L.plaza, BOARDS = [];
+    TOWN.clear([[C.x - C.r - 2, C.z - C.r - 2, C.x + C.r + 2, C.z + C.r + 2], ...L.lots.map((l) => [l.i0 * 2 - 3.2, l.j0 * 2 - 3.2, (l.i0 + l.w) * 2 + 1.2, (l.j0 + l.d) * 2 + 1.2])]);
+    { const PAVE = clouds(tm(TX.brick, 0xf0e4cc, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), geo = new THREE.CircleGeometry(C.r + 1, 40).rotateX(-Math.PI / 2), p = geo.attributes.position, uv = geo.attributes.uv;
+      for (let k = 0; k < p.count; k++) { const x = C.x + p.getX(k), z = C.z + p.getZ(k); p.setY(k, terrainH(x, z) + 0.05); uv.setXY(k, uv.getX(k) * 9, uv.getY(k) * 9); }   // the flagstones follow the ground
+      geo.translate(C.x, 0, C.z); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, PAVE); m.receiveShadow = true; m.name = 'square'; scene.add(m); }
+    for (const l of L.lots) TOWN.cottage({ i0: l.i0, j0: l.j0, w: l.w, d: l.d, door: l.door, rr: l.roof });
+    const g = new THREE.Group(); scene.add(g);   // every yard thing and fence in one group, baked: a handful of draw calls, not a hundred
+    for (const p of L.props) {
+      if (!PIECES[p.type]) continue;
+      if (p.type === 'fire') { const f = makePiece('fire', p.i, p.j, 0, false); lightFire(f, true); continue; }
+      const x = p.i * CELL, z = p.j * CELL, t = new THREE.Group(); t.position.set(x, terrainH(x, z), z); t.rotation.y = objYaw(p.r || 0); buildMesh(p.type, t); g.add(t);
+      addNode({ type: 'deco', x, z, y: t.position.y, r: p.type === 'stall' ? 0.9 : 0.45, solid: true });
+      if (p.type === 'lamp') halo(g, x, t.position.y + 1.8, z, 1.1);
+    }
+    for (const [i, j, r] of L.fences) { const e = edgePos(i, j, r), t = new THREE.Group(); t.position.set(e.x, terrainH(e.x, e.z), e.z); t.rotation.y = e.rot; buildMesh('fence', t); g.add(t); addNode({ type: 'deco', x: e.x, z: e.z, y: t.position.y, r: 1.0, solid: true }); }
+    for (const l of L.lots) {   // a board by every door: who lives there
+      const v = L.npcs.find((n) => n.id === l.who || n.id === l.id); if (!v) continue;
+      const [i, j, r] = l.door, e = edgePos(i, j, r), [nx, nz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][r], x = e.x + nx * 1.2 + nz * 1.6, z = e.z + nz * 1.2 - nx * 1.6, y = terrainH(x, z);
+      tbox(0.14, 2.5, 0.14, x, y + 1.25, z, M.timber, g); addNode({ type: 'deco', x, z, y, r: 0.2, solid: true });
+      BOARDS.push([v.name, roleOf(v), x, y + 2.05, z, Math.atan2(nx, nz), 1.9, 0.5]);
+    }
+    for (const s of [L.ruin, L.portal]) if (s) {   // the old ruin and the portal: a ring of standing stones and a glow, so she knows them when she finds them
+      const [x, z] = s.at, y = terrainH(x, z), st = toon(s === L.portal ? 0xb8b4d8 : 0xb3aa9c), R = s === L.portal ? 3.2 : 4.5;
+      for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R, h = 1.6 + (k % 3) * 0.7; tbox(0.7, h, 0.55, px, terrainH(px, pz) + h / 2 - 0.2, pz, st, g).rotation.y = -a; addNode({ type: 'deco', x: px, z: pz, y: terrainH(px, pz), r: 0.5, solid: true }); }
+      if (s === L.portal) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.16, 8, 28), new THREE.MeshBasicMaterial({ color: 0xc9b8ff })); ring.position.set(x, y + 2.2, z); scene.add(ring); halo(g, x, y + 2.2, z, 2.6); }
+    }
+    arches(BOARDS);
+    TOWN.boards(BOARDS);
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); bakeGroup(g);
+  }
+  function valleyArches() { const B = []; arches(B); TOWN.boards(B); }   // the valley's four passes get the same arches
+  // ---- the people: the hero's body, dressed by role; each stands by their door and has a word for her ----
+  const LOOK = [['0.36,0.52,0.86', '0.2,0.24,0.4', '0.98,0.8,0.68', '0.95,0.85,0.4', 0x4a3020], ['0.86,0.42,0.36', '0.36,0.2,0.18', '0.9,0.7,0.56', '0.95,0.95,0.9', 0x22180f], ['0.42,0.7,0.44', '0.2,0.34,0.22', '0.98,0.82,0.7', '0.6,0.4,0.2', 0xc98a40],
+    ['0.72,0.6,0.92', '0.35,0.25,0.4', '0.76,0.56,0.42', '0.95,0.85,0.95', 0xe6e6ee], ['0.95,0.78,0.36', '0.45,0.3,0.15', '0.98,0.8,0.68', '0.4,0.3,0.6', 0x6a3a1a], ['0.5,0.5,0.56', '0.25,0.25,0.3', '0.86,0.66,0.52', '0.8,0.3,0.3', 0x2a2a2a]];
+  function sign(n) {
+    const t = canvasTex(256, 64, (x) => { x.fillStyle = 'rgba(30,26,40,.72)'; x.beginPath(); x.roundRect(4, 6, 248, 52, 20); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n.name, 128, 33, 236); });
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(1.6, 0.4, 1); scene.add(s); return s;
+  }
+  function spawn(model, clips) {
+    if (INVALLEY) return;
+    ZL.npcs.forEach((n, k) => {
+      const lot = ZL.lots.find((l) => l.who === n.id || l.id === n.id);
+      let x, z, yaw;
+      if (lot) { const [i, j, r] = lot.door, e = edgePos(i, j, r), d = [[0, 1], [1, 0], [0, -1], [-1, 0]][r]; x = e.x + d[0] * 1.7; z = e.z + d[1] * 1.7; yaw = Math.atan2(d[0], d[1]); }
+      else { const a = k * 2.4; x = ZL.plaza.x + Math.cos(a) * (ZL.plaza.r - 2); z = ZL.plaza.z + Math.sin(a) * (ZL.plaza.r - 2); yaw = Math.atan2(ZL.plaza.x - x, ZL.plaza.z - z); }
+      const look = LOOK[(k + n.id.length) % LOOK.length], m = skClone(model);
+      m.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat(look[0], look[1], look[2], look[3]); } });
+      { const sk = []; m.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
+      const head = m.getObjectByName('Head'); if (head) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.122, 16, 10), toon(look[4])); h.position.set(0, 0.1, -0.012); h.scale.set(1, n.role === 'elder' ? 0.92 : 0.8, 1.08); h.castShadow = true; head.add(h); }
+      const g = new THREE.Group(); g.add(m); g.scale.setScalar(n.role === 'elder' ? 0.93 : 0.97); g.position.set(x, groundAt(x, z, 99), z); g.rotation.y = yaw; scene.add(g);
+      const mixer = new THREE.AnimationMixer(m), acts = {}; for (const c of clips) acts[c.name] = mixer.clipAction(c);
+      (acts.Idle_Loop || Object.values(acts)[0])?.play(); mixer.update(k * 0.37);
+      addNode({ type: 'deco', x, z, y: g.position.y, r: 0.4, solid: true });
+      V.push({ n, g, m, mixer, acts, x, z, yaw, home: yaw, talkT: 0, sign: sign(n), pos: new V3(x, g.position.y + 1.7, z) });
+    });
+  }
+  function update(dt) {
+    if (!INVALLEY && sayAt && Math.hypot(P.pos.x - sayAt.x, P.pos.z - sayAt.z) > 7 && sayT > 0) sayT = Math.min(sayT, 0.5);   // she walked off: the line fades, as with Роза (the valley keeps Роза's own rule: she calls from afar)
+    for (const t of veils) t.material.opacity = (t.geometry.parameters.width > 50 ? 0.3 : 0.26) + Math.sin(clock * 1.3 + t.position.x) * 0.06;
+    for (const v of V) {
+      const dx = P.pos.x - v.x, dz = P.pos.z - v.z, d = Math.hypot(dx, dz); v.talkT -= dt;
+      if (d > 60) { v.sign.visible = false; continue; }
+      v.mixer.update(dt);
+      const want = d < 3.4 || v.talkT > 0 ? Math.atan2(dx, dz) : v.home; v.yaw += angDiff(want, v.yaw) * Math.min(1, 4 * dt); v.g.rotation.y = v.yaw;
+      v.sign.position.set(v.x, v.g.position.y + 2.45, v.z); v.sign.visible = d > 3.4 && d < 18;
+    }
+  }
+  // ---- talking: the line from the map; the elder welcomes her, the teacher shows her the school's first rune ----
+  const A = () => ADV.S, teacher = () => V.find((v) => v.n.role === 'teacher');
+  function talk(v) {
+    v.talkT = 6; P.yaw = faceTo(v.x, v.z); const n = v.n, z = (A().zt = A().zt || {}), k = ZID + ':' + n.id;
+    if (n.role === 'elder' && ZN.kind === 'start' && !z[k]) {
+      z[k] = 1; const t = teacher(), ways = EXITS.map((e) => short(e.to)).join(', ');
+      say(`${/^Добре дошла/.test(n.say) ? n.say : `Добре дошла ${vIn(ZN.name)}, мила! ${n.say}`} ${t ? `Иди първо при ${t.n.name} – там ще научиш първата си руна.` : ''} Пътищата от селото водят към ${ways}.`, n.name, v.pos);
+      if (t) GUIDE.pin = { x: t.x, z: t.z, name: t.n.name }; save(); return;
+    }
+    if (n.role === 'teacher') {
+      const r = (ZN.schools || []).map((s) => RUNE[s]).find((r) => r && RUNES[r] && !learned.has(r));
+      if (r) {
+        learned.add(r); z[k] = 1; SFX.play('learn'); const p = new V3(P.pos.x, P.pos.y, P.pos.z);
+        magicCircle(p, RUNES[r].col, 3.5, 2.2); pillar(p, RUNES[r].col, 7, 0.8, 1.6);
+        say(`${n.say} Гледай: ${GLYPH[r]} ${GLYPH_NAME[r]}. Това е руната ${RUNES[r].name}. Сега е и твоя.`, n.name, v.pos);
+        toast(`Нова руна: ${RUNES[r].icon} ${RUNES[r].name}`, `${TOUCH ? 'натисни „Руна“' : 'натисни Z'} и нарисувай ${GLYPH[r]} ${GLYPH_NAME[r]}`, 1.4); renderBook(); renderQuest(); save(); return;
+      }
+    }
+    say(n.say, n.name, v.pos); SFX.play('babble');
+  }
+  // ---- the gates: near the arch or the edge beyond it, the big button says „Към …“ ----
+  function consider(add) {
+    for (const v of V) if (Math.abs(v.x - P.pos.x) < 4 && Math.abs(v.z - P.pos.z) < 4) add(v, v.x, v.z, 2.6, `Говори с ${v.n.name}`, () => talk(v));
+    for (const e of EXITS) if (e.ax !== undefined && Math.hypot(e.gx - P.pos.x, e.gz - P.pos.z) < 40) { add(e, e.ax, e.az, 10, e.label, () => go(e.to)); add(e, e.gx, e.gz, 11, e.label, () => go(e.to)); }
+  }
+  function go(to) {   // save, write where she goes, reload: the next boot builds that land and puts her on the road in
+    if (busy || SAVE_OFF) return; busy = true;
+    A().mountAt = null;   // a mount that is out comes along and stands beside her there; one gone to the woods stays there until the horn
+    save(); let s = null; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { s = null; }
+    if (!s || !WZ.travel(WZ.migrateSave(s), ZID, to)) { busy = false; toast('Не стана', 'пътят нататък още е затворен'); return; }
+    try { localStorage.setItem(SAVE, JSON.stringify(s)); } catch (e) { busy = false; toast('Не стана', 'няма място за запис'); return; }
+    SAVE_OFF = true; SFX.play('quest');
+    const t = WZ.travelText(to), el = document.createElement('div'); el.id = 'load'; el.textContent = t.title; const sm = document.createElement('small'); sm.textContent = t.sub; el.appendChild(sm); document.body.appendChild(el);
+    setTimeout(() => leave(() => { if (ZQ) { const u = new URL(location.href); u.searchParams.delete('zone'); location.replace(u.href); } else location.reload(); }), 350);   // a test jump must not jump back
+  }
+  function wake(born = true) {   // she stands on the square; born: a new world in a start village (or a test jump with no save)
+    const e = ZL.npcs.find((n) => n.role === 'elder'), C = ZL.plaza, free = (x, z) => !near(x, z, 2.2, (n) => n.solid).length && !boxesNear(x, z, 2).length;
+    let x = C.x + 3, z = C.z + 3;
+    for (const r of [C.r - 3, C.r - 5, C.r - 1.5, 3]) { let ok = false; for (let k = 0; k < 16 && !ok; k++) { const a = 0.7 + k * 0.39, px = C.x + Math.cos(a) * r, pz = C.z + Math.sin(a) * r, bx = px + Math.cos(a) * 3, bz = pz + Math.sin(a) * 3;   // room for her and for the lens behind her
+      if (free(px, pz) && free(bx, bz)) { x = px; z = pz; ok = true; } } if (ok) break; }
+    P.pos.set(x, terrainH(x, z) + 0.1, z); P.yaw = Math.atan2(C.x - x, C.z - z); camYaw = P.yaw + Math.PI;
+    if (!born) return;
+    A().met = true; A().townV = 24; fresh = !!START && !!e;
+    if (TUT.i < 99) { TUT.i = 99; lsSet(LS('cozy_tut'), '99'); }   // the valley's tutorial is not for a village start
+  }
+  function hello() {   // the first frame of a village start: who to talk to
+    if (!fresh) return; fresh = false; const v = V.find((q) => q.n.role === 'elder'); if (!v) return;
+    GUIDE.pin = { x: v.x, z: v.z, name: v.n.name };
+    toast(`Добре дошла ${vIn(ZN.name)}!`, `${WZ.LANDS[ZN.land].name} · поговори с ${v.n.name}`, 6);
+  }
+  return { V, EXITS, build, valleyArches, spawn, update, consider, go, wake, hello, talk, roleOf };
 })();
 function buildVillage() {   // v24: the new plan: houses round the square, the garden by Роза's cottage, the fire by the inn
   TOWN.clear();
@@ -6295,9 +6558,9 @@ const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) =
 await buildStep(0.05);
 window.__czT.n0 = performance.now(); genNature(); window.__czT.n1 = performance.now();
 await buildStep(0.45);
-const RS = [['water', -50, -215], ['growth', -300, 150], ['earth', 210, 95], ['fire', -200, -100], ['wind', 392, -168], ['lightning', 520, 40], ['light', -120, -170], ['space', 420, -420], ['ice', 60, -420], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 30, 520]];
+const RS = !INVALLEY ? [] : [['water', -50, -215], ['growth', -300, 150], ['earth', 210, 95], ['fire', -200, -100], ['wind', 392, -168], ['lightning', 520, 40], ['light', -120, -170], ['space', 420, -420], ['ice', 60, -420], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 30, 520]];
 const RSN = RS.map(([r, x, z]) => makeRunestone(r, x, z));
-const BEAM = (() => {   // at night a thin column of light stands over every stone she still needs: something to spot from a hill, not a trail to follow
+const BEAM = !RSN.length ? { mesh: null, update() {} } : (() => {   // at night a thin column of light stands over every stone she still needs: something to spot from a hill, not a trail to follow (v25: a zone has no stones)
   const geos = RSN.map((n) => {
     const g = new THREE.CylinderGeometry(0.55, 1.5, 70, 8, 2, true); g.translate(n.x, n.y + 36, n.z); g.deleteAttribute('uv'); g.deleteAttribute('normal');
     const c = new THREE.Color(RUNES[n.rune].col), p = g.attributes.position, a = new Float32Array(p.count * 4);
@@ -6325,12 +6588,13 @@ const BEAM = (() => {   // at night a thin column of light stands over every sto
     },
   };
 })();
-makeTreasures();
+if (INVALLEY) makeTreasures();
 await buildStep(0.65);
-buildVillage();
+if (INVALLEY) { buildVillage(); ZT.valleyArches(); } else ZT.build();   // v25: a zone builds its own settlement; every place gets its gate arches
+if (!INVALLEY) { const h = document.querySelector('#title h1'); if (h) h.innerHTML = `<b>${ZN.name}</b>`; }   // v25: the corner says where she is, not the valley's name
 makeBridges();
 genGround();
-buildRuins();
+if (INVALLEY) buildRuins();
 // placeProps();   // v17f: AI props off until the 4-view versions are ready (blurry, not enterable, rocks not minable)
 await buildStep(1);
 
@@ -6355,7 +6619,7 @@ assetsP.then(async ([hero, mine]) => {
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12), hm); cap.scale.set(1, 0.9, 1.08); cap.castShadow = true; scene.add(cap);
   hair = [cap];
   for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.06 - i * 0.008, 12, 8), hm); s.castShadow = true; scene.add(s); hair.push({ mesh: s, p: new V3(), q: new V3() }); }
-  // Баба Роза
+  if (INVALLEY) {   // Баба Роза lives in the valley (v25: a zone has its own people, ZT.spawn)
   npcModel.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat('0.72,0.6,0.92', '0.35,0.25,0.22', '0.98,0.8,0.68', '0.95,0.95,0.95'); } });
   { const sk = []; npcModel.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
   const ng = new THREE.Group(); ng.add(npcModel); ng.scale.setScalar(0.93); ng.position.copy(npc.pos); scene.add(ng);
@@ -6368,11 +6632,12 @@ assetsP.then(async ([hero, mine]) => {
   npc.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: 0xffd65a })); ng.add(npc.marker);
   npc.yaw = npc.home; ng.rotation.y = npc.yaw;
   CRAFT.spawn(model, clips);
+  } else { npc.pos.set(9e5, 0, 9e5); ZT.spawn(model, clips); }
   $('mute').textContent = SFX.muted ? '🔇' : '🔊';
   $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
   loadSave(); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);
   streamGround(true); streamNature(true); tuftRing(true);
-  if (!QUESTS[qi]?.started && qi === 0 && TUT.i === 0) toast('Добре дошла в долината!', !GUIDED() ? 'разходи се и се огледай' : TOUCH ? 'иди при Баба Роза и натисни „Говори“' : 'иди при Баба Роза: десен бутон или F');
+  if (INVALLEY && !QUESTS[qi]?.started && qi === 0 && TUT.i === 0) toast('Добре дошла в долината!', !GUIDED() ? 'разходи се и се огледай' : TOUCH ? 'иди при Баба Роза и натисни „Говори“' : 'иди при Баба Роза: десен бутон или F');
   else if (qi > 0) { const r = bedRecap(); if (r) toast('Добре дошла отново', r); }
   renderInv(); renderQuest(); renderBook();
   P.pos.y = groundAt(P.pos.x, P.pos.z, 99); P.state = 'play';
@@ -6532,7 +6797,7 @@ const ADV = (() => {
     dagger: { name: 'Кинжали', icon: '🔪', cost: { wood: 2, stone: 4 }, dmg: 0.7, range: 2.2, col: 0xe8eef6, desc: 'два бързи кинжала: удряш често и отскачаш' },   // v24
   };
   const FIST = { name: 'Юмруци', icon: '👊', dmg: 0.8, range: 2.0, col: 0xffe6c4 };
-  const PLACES = [
+  const PLACES = !INVALLEY ? ZL.places.map((p) => ({ ...p, k: ZID + ':' + p.k })) : [   // v25: a zone's places from its map, kept apart from the valley's by name
     { k: 'village', name: 'Селото', x: 2, z: 2, r: 30 },   // v24: the bigger village
     { k: 'lake', name: 'Езерото', x: LAKE.x, z: LAKE.z, r: 60 },
     { k: 'peak', name: 'Връх Снежанка', x: 40, z: -470, r: 14 },
@@ -6543,6 +6808,7 @@ const ADV = (() => {
     { k: 'forest', name: 'Боровата гора', x: -330, z: -260, r: 60 },
     { k: 'meadow', name: 'Цветните ливади', x: -300, z: 150, r: 60 },
     { k: 'cliffs', name: 'Източните скали', x: 540, z: 60, r: 20 },
+    ...Object.values(WZ.VALLEY_EXITS).map((e) => ({ k: 'exit_' + e.to, name: `Пътят към ${WZ.ZONES[e.to].obl || WZ.ZONES[e.to].name}`, x: e.at[0] * 0.95, z: e.at[1] * 0.95, r: 25 })),   // v25: the four passes
   ];
   const owned = (k) => S.owned.includes(k);
   const MISSIONS = [
@@ -6578,6 +6844,8 @@ const ADV = (() => {
     PK.stop();
     const h = S.home, cot = h && pieces.find((q) => q.type === 'cot' && Math.hypot(q.x - h[0], q.z - h[1]) < 2.5);
     if (cot) { toast('Събуди се в леглото си', 'почини си и опитай пак'); P.pos.set(cot.x, groundAt(cot.x, cot.z, (cot.base ?? terrainH(cot.x, cot.z)) + 1.2) + 0.05, cot.z); }
+    else if (!INVALLEY) { const v = ZT.V.find((q) => q.n.role === 'elder') || ZT.V[0], x = v ? v.x + 1.5 : HOME.x + 4, z = v ? v.z + 1.5 : HOME.z + 4;   // v25: away from the valley the village's own people find her
+      toast(v ? `${v.n.name} те намери` : 'Хората от селото те намериха', 'почини си тук, на площада'); P.pos.set(x, terrainH(x, z) + 1.5, z); }
     else { toast('Баба Роза те намери', 'и те доведе да си починеш в селото'); P.pos.set(npc.pos.x + 1.5, terrainH(npc.pos.x + 1.5, npc.pos.z + 3) + 1.5, npc.pos.z + 3); }
     P.vel.set(0, 0, 0);
     S.hp = S.max; renderHearts(); for (const e of foes) if (!e.dummy) e.hp = 0, e.gone = true; save();
@@ -6700,16 +6968,29 @@ const ADV = (() => {
     shockRing(new V3(e.x, e.y, e.z), 0xa77bff, e.big ? 5 : 2.4, 0.5); SFX.play('crumble', p); if (e.big) { shake(0.4); flash(p, 0xa77bff, 20); }
     const n = e.big ? 4 : 1; give('shard', n); toast(`+${n} 🔮`, e.big ? 'Голямата сянка изчезна!' : kind === 'peace' ? 'сянката си тръгна с мир' : 'сенчест кристал'); checkMissions(); save();
   }
+  // v25: a zone's own wild things: the kind from its list, stronger and tinted by the land's tier
+  const FOECOL = { gust: 0xbfd8f0, frostling: 0x8fd8f6, stormcrow: 0x3a3f5a, snowgiant: 0xdfeaf8, ember: 0xff8a3a, ashlizard: 0x6e5a50, magmaball: 0xff5a2a, ashshade: 0x4a3434, mist: 0x8fa4b8, rockcrab: 0x9a7466, jelly: 0x8fe4ff, drowned: 0x2a4a5a, thorn: 0x5a8a3a, mossling: 0x6aa05a, rootling: 0x8a6a3a, oakshade: 0x34442a };
+  function zoneFoe(x, z, night) {
+    const L = ZNAT.foes.filter((f) => night || !f.night); if (!L.length) return null;
+    let t = rnd() * L.reduce((a, f) => a + f.n, 0), f = L[0]; for (const q of L) { t -= q.n; if (t <= 0) { f = q; break; } }
+    const big = !!f.big && !foes.some((q) => q.big && !q.gone) && rnd() < 0.12, [a, b] = f.lvl || [1, 1], lv = a + Math.floor(rnd() * (b - a + 1));
+    const e = spawnFoe(x, z, big); e.hp = e.max = Math.round(e.hp * (1 + (lv - 1) * 0.45)); e.dmg = Math.min(3, Math.floor((lv - 1) / 6));   /* a blow costs 1 heart at Т1, +1 at Т3–4, +2 at Т6, +3 in the wild: she has 5 hearts until vitality grows */ e.day = !f.night; e.kindName = f.name;
+    if (FOECOL[f.k]) { e.col = FOECOL[f.k]; e.em = new THREE.Color(e.col).multiplyScalar(0.35).getHex(); e.body.material.color.setHex(e.col); e.body.material.emissive.setHex(e.em); e.aura.material.color.setHex(e.col); }
+    if (lv > 2) e.sc *= 1 + (lv - 2) * 0.08;
+    return e;
+  }
   let spawnT = 0;
   function updateFoes(dt) {
-    const px = P.pos.x, pz = P.pos.z, nearZone = inZone(px, pz, 22), night = W.night > 0.5, villageR = Math.hypot(px, pz);
+    const px = P.pos.x, pz = P.pos.z, nearZone = inZone(px, pz, 22), night = W.night > 0.5, villageR = Math.hypot(px - ORG.x, pz - ORG.z);
     spawnT -= dt;
     if (spawnT <= 0) {
       spawnT = 2.2;
-      const alive = foes.filter((e) => !e.gone && !e.dummy).length, want = nearZone ? 5 : night && villageR > 22 && !TOWN.safe(px, pz) ? 3 : 0;
+      const alive = foes.filter((e) => !e.gone && !e.dummy).length, want = !INVALLEY ? (TOWN.safe(px, pz) || villageR < ZN.townR ? 0 : night ? 3 + (ZNAT.tier > 2 ? 1 : 0) : ZNAT.foes.some((f) => !f.night) ? 2 : 0)   // v25: beyond the passes the wild things are out by day too
+        : nearZone ? 5 : night && villageR > 22 && !TOWN.safe(px, pz) ? 3 : 0;
       if (alive < want) for (let tries = 0; tries < 8; tries++) {
         const a = rnd() * 6.283, r = 15 + rnd() * 10, x = nearZone ? SHADOWZ.x + Math.cos(a) * rnd() * SHADOWZ.r : px + Math.cos(a) * r, z = nearZone ? SHADOWZ.z + Math.sin(a) * rnd() * SHADOWZ.r : pz + Math.sin(a) * r;
-        if (Math.hypot(x - px, z - pz) < 10 || Math.hypot(x, z) < 26 || TOWN.safe(x, z) || terrainH(x, z) < 0.6) continue;
+        if (Math.hypot(x - px, z - pz) < 10 || Math.hypot(x - ORG.x, z - ORG.z) < (INVALLEY ? 26 : ZN.townR) || TOWN.safe(x, z) || terrainH(x, z) < 0.6) continue;
+        if (!INVALLEY) { zoneFoe(x, z, night); break; }
         const big = nearZone && !foes.some((f) => f.big && !f.gone) && S.big < 1 + Math.floor(S.kills / 12) && rnd() < 0.35;
         spawnFoe(x, z, big); break;
       }
@@ -6718,16 +6999,16 @@ const ADV = (() => {
       const e = foes[k];
       if (e.dummy) { tickDummy(e, dt); continue; }
       const dP = Math.hypot(px - e.x, pz - e.z);
-      if (!e.gone && (e.tut ? dP > 40 : dP > 60 || (!night && !inZone(e.x, e.z, 8) && dP > 6))) { e.gone = true; burst(new V3(e.x, e.y + 0.5, e.z), 0x7a3cff, 8, { up: 1, life: 0.6, add: true }); }
+      if (!e.gone && (e.tut ? dP > 40 : dP > 60 || (!night && !e.day && !inZone(e.x, e.z, 8) && dP > 6))) { e.gone = true; burst(new V3(e.x, e.y + 0.5, e.z), 0x7a3cff, 8, { up: 1, life: 0.6, add: true }); }
       if (e.gone) { e.g.scale.multiplyScalar(Math.pow(0.002, dt)); if (e.g.scale.x < 0.03) { scene.remove(e.g); e.body.material.dispose(); e.aura.material.dispose(); foes.splice(k, 1); } else e.g.position.y += dt * 1.5; continue; }
       e.born = Math.min(1, e.born + dt * 2); e.t += dt; e.cd -= dt; e.stun -= dt; e.slow -= dt; e.root -= dt; e.blind -= dt; e.frozen -= dt; if (e.slow <= 0) e.slowK = 0;
       if (e.sleep > 0) {   // asleep: it does nothing, and a small one left in peace simply drifts away
         e.sleep -= dt; if (rnd() < dt * 1.6) burst(new V3(e.x, e.y + 1.1 * e.sc, e.z), 0xd9c8ff, 1, { up: 0.7, speed: 0.2, life: 1.1, g: -0.3, add: true, size: 0.8 });
         if (e.sleep <= 0 && !e.big) { discover('peace'); kill(e, 'peace'); continue; }
       }
-      if (e.hit > 0) { e.hit -= dt; if (e.hit <= 0) { e.body.material.emissive.setHex(0x24104a); e.body.material.emissiveIntensity = 0.5; } }
+      if (e.hit > 0) { e.hit -= dt; if (e.hit <= 0) { e.body.material.emissive.setHex(e.em ?? 0x24104a); e.body.material.emissiveIntensity = 0.5; } }
       let vx = 0, vz = 0; const sp = (e.big ? 2.2 : 3.1) * (e.slow > 0 ? (e.slowK || 0.4) : 1);
-      const chase = dP < (e.big ? 20 : 14) && (e.tut || Math.hypot(px, pz) > 20) && P.state !== 'load' && !(e.blind > 0);   // the tutorial shadow is the only one that may follow her into the village
+      const chase = dP < (e.big ? 20 : 14) && (e.tut || (INVALLEY ? Math.hypot(px, pz) > 20 : !TOWN.safe(px, pz))) && P.state !== 'load' && !(e.blind > 0);   // the tutorial shadow is the only one that may follow her into the village
       if (chase && !e.chased && e.t - (e.noticeT ?? -9) > 6) { SFX.play('foeNotice', e); e.noticeT = e.t; } e.chased = chase;
       if (e.stun <= 0 && e.root <= 0 && !(e.sleep > 0)) {
         if (chase) { vx = (px - e.x) / dP * sp; vz = (pz - e.z) / dP * sp; }
@@ -6736,7 +7017,7 @@ const ADV = (() => {
       { const o = SK.foeAI(e, dt, dP, sp); if (o) { vx = o[0]; vz = o[1]; } }   // v24: fear, calm, her veil and a golem's taunt steer it
       e.kb.multiplyScalar(Math.pow(0.02, dt));
       let nx = e.x + (vx + e.kb.x) * dt, nz = e.z + (vz + e.kb.z) * dt;
-      if (terrainH(nx, nz) < 0.4 || (!e.tut && Math.hypot(nx, nz) < 20)) { nx = e.x; nz = e.z; e.wander += Math.PI; }
+      if (terrainH(nx, nz) < 0.4 || (!e.tut && (INVALLEY ? Math.hypot(nx, nz) < 20 : TOWN.safe(nx, nz)))) { nx = e.x; nz = e.z; e.wander += Math.PI; }
       e.x = nx; e.z = nz;
       const gy = terrainH(e.x, e.z), hop = e.stun > 0 || e.root > 0 || e.sleep > 0 ? 0 : Math.abs(Math.sin(e.t * (e.big ? 4 : 6.5))) * (chase ? 0.45 : 0.2);
       e.vy -= 18 * dt; e.y = Math.max(gy, e.y + e.vy * dt); if (e.y <= gy) e.vy = 0;
@@ -6744,13 +7025,13 @@ const ADV = (() => {
       e.body.scale.set(1 + hop * 0.25, 0.82 - hop * 0.3, 1 + hop * 0.25);
       if (dP > 0.01) e.g.rotation.y = Math.atan2(px - e.x, pz - e.z);
       e.aura.material.opacity = 0.35 + Math.sin(e.t * 3) * 0.15 + (e.root > 0 ? 0 : 0);
-      e.body.material.color.setHex(e.frozen > 0 ? 0x9fe8ff : e.sleep > 0 ? 0x2a2350 : 0x3b2a63); if (e.sleep > 0) e.body.scale.set(1.12, 0.62, 1.12);
+      e.body.material.color.setHex(e.frozen > 0 ? 0x9fe8ff : e.sleep > 0 ? 0x2a2350 : e.col ?? 0x3b2a63); if (e.sleep > 0) e.body.scale.set(1.12, 0.62, 1.12);
       if (e.blind > 0 && rnd() < dt * 5) burst(new V3(e.x, e.y + 0.9 * e.sc, e.z), 0xfff2b8, 1, { up: 0.4, speed: 1.5, life: 0.4, g: 0, add: true, size: 0.6 });
       if (e.root > 0 && rnd() < dt * 6) burst(new V3(e.x, e.y + 0.2, e.z), 0x7ee06a, 1, { up: 1, life: 0.6 });
       if (e.slow > 0 && rnd() < dt * 6) burst(new V3(e.x, e.y + 0.6, e.z), 0x4cc9ff, 1, { up: 0.5, life: 0.5, add: true });
       if (rnd() < dt * 3) burst(new V3(e.x + (rnd() - 0.5) * 0.6 * e.sc, e.y + 0.8 * e.sc, e.z + (rnd() - 0.5) * 0.6 * e.sc), 0x6a3cff, 1, { up: 0.6, life: 0.9, g: -0.5, add: true, size: 0.6 });
       const reach = 0.55 * e.sc + 0.45;
-      if (dP < reach && Math.abs(P.pos.y - e.y) < 1.6 && e.cd <= 0 && e.stun <= 0 && !(e.sleep > 0) && !(e.blind > 0)) { e.cd = e.tut ? 2.6 : 1.2; hurt(e.big ? 2 : 1, e); }
+      if (dP < reach && Math.abs(P.pos.y - e.y) < 1.6 && e.cd <= 0 && e.stun <= 0 && !(e.sleep > 0) && !(e.blind > 0)) { e.cd = e.tut ? 2.6 : 1.2; hurt((e.big ? 2 : 1) + (e.dmg || 0), e); }
     }
   }
 
@@ -6919,7 +7200,7 @@ const ADV = (() => {
   let missionsOpen = false;
   function renderMissions() {
     const q = QUESTS[qi];
-    const main = q ? `<li class="main"><b>Баба Роза: ${q.title}</b><span>${q.started ? q.prog?.() || '' : 'говори с нея'}</span></li>` : '';
+    const main = q ? `<li class="main"><b>Баба Роза: ${q.title}</b><span>${!INVALLEY ? 'чака те в долината' : q.started ? q.prog?.() || '' : 'говори с нея'}</span></li>` : '';
     $('mlist').innerHTML = main + MISSIONS.map((m) => `<li class="${isDone(m) ? 'done' : ''}"><b>${isDone(m) ? '✅' : '◻️'} ${m.title}</b><small>${m.text}</small><span>${isDone(m) ? 'готово' : m.prog()} · награда ${costText(m.reward)}</span></li>`).join('');
   }
   function openMissions(on) { missionsOpen = on; $('missions').classList.toggle('on', on); if (on) { closeOthers('missions'); renderMissions(); SFX.play('ui'); } }
@@ -6966,9 +7247,10 @@ const ADV = (() => {
     TOWN.drawMap(cx, T, CELL / MAPW * s * zoom);   // v24: her plot
     for (const n of stones) { if (learned.has(n.rune)) dot(n.x, n.z, '#' + new THREE.Color(RUNES[n.rune].col).getHexString(), 4 * Math.min(zoom, 2)); else if (GUIDED() || S.seenSt.includes(n.rune)) icon(n.x, n.z, '❔', 9 * Math.min(zoom, 1.6)); }
     for (const t of treasures) if (t.found) icon(t.x, t.z, '💰', 9 * Math.min(zoom, 1.6));
-    icon(npc.pos.x, npc.pos.z, '👵', 11 * Math.min(zoom, 1.4));
+    if (INVALLEY) icon(npc.pos.x, npc.pos.z, '👵', 11 * Math.min(zoom, 1.4)); else for (const v of ZT.V) icon(v.x, v.z, '🙂', 9 * Math.min(zoom, 1.4));
+    for (const e of ZT.EXITS) if (e.ax !== undefined) icon(e.ax, e.az, '🧭', 11 * Math.min(zoom, 1.4));   // v25: the gates out
     if (typeof PETS !== 'undefined') for (const [k, c] of Object.entries(PETS.C)) { if ((PETS.riding() && c === PETS.mountC()) || c.gone) continue; if (!S.pets?.[k] && !GUIDED() && !S.seenPet.includes(k)) continue; icon(c.x, c.z, S.pets?.[k] ? c.K.icon : '🐾', 10 * Math.min(zoom, 1.4)); }
-    const m = MISSIONS.find((q) => !isDone(q) && q.where?.()); if (m) { const pl = m.where(); const [a, b] = T(pl.x, pl.z); const pulse = 1 + Math.sin(performance.now() / 250) * 0.25; cx.strokeStyle = '#ffd54a'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(a, b, 7 * pulse * Math.min(zoom, 1.5), 0, 7); cx.stroke(); }
+    const m = INVALLEY && MISSIONS.find((q) => !isDone(q) && q.where?.()); if (m) { const pl = m.where(); const [a, b] = T(pl.x, pl.z); const pulse = 1 + Math.sin(performance.now() / 250) * 0.25; cx.strokeStyle = '#ffd54a'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(a, b, 7 * pulse * Math.min(zoom, 1.5), 0, 7); cx.stroke(); }   // v25: a mission's place is in the valley
     if (zoom >= 1.5) for (const e of foes) if (!e.gone && !e.dummy) dot(e.x, e.z, '#7a3cff', e.big ? 4.5 : 2.6);
     // her arrow
     const [a, b] = T(P.pos.x, P.pos.z); cx.save(); cx.translate(a, b); cx.rotate(-P.yaw + Math.PI); cx.fillStyle = '#ff5f95'; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(0, -8); cx.lineTo(6, 6); cx.lineTo(0, 3); cx.lineTo(-6, 6); cx.closePath(); cx.fill(); cx.stroke(); cx.restore();
@@ -7154,7 +7436,8 @@ const PETS = (() => {
 
 
   const C = {};
-  for (const [id, kind, hx0, hz0, v] of SPAWN) {
+  const TAMED0 = new Set(Object.keys(SAVE0?.adv?.pets || {}));   // v25: beyond the passes only her own animals come along, and wait by the square
+  for (const [id, kind, hx0, hz0, v] of INVALLEY ? SPAWN : SPAWN.filter(([id]) => TAMED0.has(id)).map(([id, k, , , v], i) => [id, k, HOME.x + ZL.plaza.r + 3 + i * 2.5, HOME.z + 4, v])) {
     const K = KINDS[kind], rad = Math.max(0.3, K.len * 0.45); let [hx, hz] = findLand(hx0, hz0, 1.3);
     for (let t = 0; t < 30 && blocked(hx, hz, terrainH(hx, hz), rad + 0.4); t++) [hx, hz] = findLand(hx0 + (rnd() - 0.5) * (4 + t), hz0 + (rnd() - 0.5) * (4 + t), 1.3);
     const c = build(kind, v); c.id = id; c.rad = rad; c.kind = kind; c.K = K; c.v = v; c.home = [hx, hz];
@@ -8426,7 +8709,7 @@ const SYS = (() => {
     g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
     for (const [x, z, r] of [[HALL.x - 2.3, HALL.z - 4.6, 0.25], [HALL.x + 2.3, HALL.z - 4.6, 0.25], [HALL.x - 2.3, HALL.z - 2.2, 0.25], [HALL.x + 2.3, HALL.z - 2.2, 0.25]]) addNode({ type: 'deco', x, z, y: terrainH(x, z), r, solid: true });
   }
-  buildHall();
+  if (INVALLEY) buildHall();   // v25: Яра's yard is in the valley
   // ---- drills with Yara ----
   const DRILLS = {
     fist: { icon: '👊', name: 'Юмруци', text: '15 удара с ръце по чучелата за 45 сек', need: 15, time: 45, src: ['fist'], dummy: 'straw', st: 'str' },
@@ -8483,7 +8766,7 @@ const SYS = (() => {
   function openStatus(on) { $('status').classList.toggle('on', on); if (on) { closeOthers('status'); renderStatus(); SFX.play('ui'); } }
   // carry your village to another device or browser: a code with the whole save
   document.addEventListener('click', async (ev) => {
-    const b = ev.target.closest?.('#svout,#svin,#svnew,#svprev,#svdiag'); if (!b) return;
+    const b = ev.target.closest?.('#svout,#svin,#svnew,#svprev,#svdiag,[data-start]'); if (!b) return;
     if (b.id === 'svdiag') {   // a short report she can paste to Claude: version, phone, each error with what she did just before
       let d = []; try { d = JSON.parse(lsGet('ff-diag') || '[]'); } catch (e) {}
       const txt = `Светулките · версия ${VER} · ${navigator.userAgent}\n` + d.map((r) => `${r.n}× [${r.where}] ${r.m}\n  ${r.at}\n  преди това: ${(r.crumbs || []).join(', ')}`).join('\n');
@@ -8491,17 +8774,25 @@ const SYS = (() => {
       try { await navigator.clipboard.writeText(txt); toast('📋 Докладът е копиран', 'изпрати го на Claude'); } catch { toast('Задръж върху текста и избери „Copy“', ''); }
       return;
     }
-    if (b.id === 'svnew' || b.id === 'svprev') {   // two taps; the world she leaves is kept whole and can be brought back
+    if (b.id === 'svnew' && b.dataset.sure === '1' && !TEST) {   // v25: the second tap asks where the new world begins: the valley with Роза's lessons, or one of the four start villages
+      if (document.getElementById('svpick')) return;
+      const one = (id, t, sub, line) => `<button class="btn alt" data-start="${id}" style="display:block;width:100%;text-align:left;margin:4px 0;white-space:normal"><b>${t}</b><br><small>${sub}</small>${line ? `<br><small style="opacity:.8">„${line}“</small>` : ''}</button>`;
+      const L = [one('valley', '🌼 Долината на светулките', 'спокойни земи · с Баба Роза и уроците', 'Тук всичко започва.')];
+      for (const Z of Object.values(WZ.ZONES)) if (Z.kind === 'start') { const t = (Z.npcs || []).find((n) => n[2] === 'teacher'); L.push(one(Z.id, `${Z.name}`, `${WZ.LANDS[Z.land].name} · ${(Z.schools || []).map((k) => WZ.SCHOOLS[k]).join(', ')}`, t ? t[3] : Z.note)); }
+      b.parentElement.insertAdjacentHTML('afterend', `<div id="svpick" style="margin:6px 0"><b>Къде започва новият свят?</b>${L.join('')}</div>`); b.textContent = '🌱 Избери откъде'; SFX.play('ui'); return;
+    }
+    if (b.id === 'svnew' || b.id === 'svprev' || b.dataset.start) {   // two taps; the world she leaves is kept whole and can be brought back
       if (TEST) return;
-      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = b.id === 'svnew' ? '🌱 Сигурна ли си? Натисни пак' : '↩ Натисни пак, за да се върнеш'; SFX.play('ui'); return; }
-      save(); const KEYS = [SAVE, 'cozy_tut', 'cozy_tutw', 'cozy_demo', 'cozy_moves', 'cozy_auto', 'cozy_cam'], cur = {};
+      if (!b.dataset.start && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = b.id === 'svnew' ? '🌱 Сигурна ли си? Натисни пак' : '↩ Натисни пак, за да се върнеш'; SFX.play('ui'); return; }
+      const st = WZ.ZONES[b.dataset.start]?.kind === 'start' ? b.dataset.start : null;   // v25: a village start: no valley tutorial, the elder welcomes her
+      save(); const KEYS = [SAVE, 'cozy_tut', 'cozy_tutw', 'cozy_demo', 'cozy_moves', 'cozy_auto', 'cozy_cam', 'cozy_start'], cur = {};
       for (const k of KEYS) { const v = localStorage.getItem(k); if (v !== null) cur[k] = v; }
       const empty = qi === 0 && !pieces.some((p) => p.mine) && !SITES.length && learned.size === 0 && (inv.wood || 0) < 6;   // a world just begun is not worth keeping over the one she left
       let back = null; if (b.id === 'svprev') { try { back = JSON.parse(localStorage.getItem(PREVW)); } catch (e) { back = null; } if (!back) return; }
       SAVE_OFF = true;
-      try { for (const k of KEYS) localStorage.removeItem(k); if (back) for (const [k, v] of Object.entries(back)) localStorage.setItem(k, v); if (!(b.id === 'svnew' && empty && localStorage.getItem(PREVW))) localStorage.setItem(PREVW, JSON.stringify(cur)); }
+      try { for (const k of KEYS) localStorage.removeItem(k); if (back) for (const [k, v] of Object.entries(back)) localStorage.setItem(k, v); if (!(b.id !== 'svprev' && empty && localStorage.getItem(PREVW))) localStorage.setItem(PREVW, JSON.stringify(cur)); if (st) { localStorage.setItem('cozy_start', st); localStorage.setItem('cozy_tut', '99'); } }
       catch (e) { for (const [k, v] of Object.entries(cur)) try { localStorage.setItem(k, v); } catch (e2) {} SAVE_OFF = false; toast('Не стана', 'няма място за запис'); return; }
-      toast(b.id === 'svnew' ? '🌱 Нов свят' : '↩ Предишният свят', 'другият свят е запазен в Статус'); setTimeout(() => location.reload(), 900); return;
+      toast(b.id !== 'svprev' ? `🌱 Нов свят${st ? ' · ' + WZ.ZONES[st].name : ''}` : '↩ Предишният свят', 'другият свят е запазен в Статус'); setTimeout(() => leave(() => location.reload()), 900); return;
     }
     if (b.id === 'svout') {
       save(); const all = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); all[k] = localStorage.getItem(k); }
@@ -8514,7 +8805,7 @@ const SYS = (() => {
       if (!code.startsWith('FV1:')) { try { code = (await navigator.clipboard.readText()).trim(); } catch {} }
       if (!code.startsWith('FV1:')) { ta.value = ''; ta.style.display = 'block'; ta.placeholder = 'Постави кода тук и натисни пак „Зареди запис“'; ta.focus(); return; }
       if (!code.startsWith('FV1:')) { toast('Няма код на запис', 'първо натисни „Копирай записа“ в другата игра'); return; }
-      try { const all = JSON.parse(decodeURIComponent(escape(atob(code.slice(4).trim())))); SAVE_OFF = true; localStorage.clear(); for (const [k, v] of Object.entries(all)) localStorage.setItem(k, v); toast('📥 Записът е зареден', 'играта се отваря отново…'); setTimeout(() => location.reload(), 900); }
+      try { const all = JSON.parse(decodeURIComponent(escape(atob(code.slice(4).trim())))); SAVE_OFF = true; localStorage.clear(); for (const [k, v] of Object.entries(all)) localStorage.setItem(k, v); toast('📥 Записът е зареден', 'играта се отваря отново…'); setTimeout(() => leave(() => location.reload()), 900); }
       catch { toast('Кодът не става', 'копирай го пак'); }
     }
   });
@@ -8685,7 +8976,7 @@ const FOOD = (() => {
     if (was >= 30 && v < 30) toast(f ? 'Огладня' : 'Ожадня', f ? (TOUCH ? 'изяж нещо от 🎒 или сготви на котлето при Баба Роза' : 'изяж нещо от раницата (E) или сготви на котлето при Баба Роза') : 'пийни вода от езерото, реката или кладенеца');
     if (was >= 12 && v < 12) toast(f ? 'Много си гладна' : 'Много си жадна', 'сърцата не се пълнят и си по-бавна, докато не ' + (f ? 'хапнеш' : 'пийнеш'));
   }
-  let mig = false, wellDone = false, t0 = 0;
+  let mig = false, wellDone = !INVALLEY, t0 = 0;   // v25: the well is the valley village's
   function update(dt) {
     if (!wellDone && P.state === 'play') { wellDone = true; try { buildWell(); } catch (e) { console.warn(e); } }
     if (!mig && P.state === 'play') { mig = true; if (KNOWN.has('brew')) KNOWN.add('d_tea'); if (KNOWN.has('stew')) KNOWN.add('d_stew'); KNOWN.add('d_roast'); KNOWN.add('d_juice'); }
@@ -9398,7 +9689,7 @@ const SK = (() => {
 
   // ---- the spirit stone in Боровата гора: touch it and the spirits answer her ----
   const SPIRIT = (() => {
-    const [x, z] = findLand(-322, -252);
+    const [x, z] = INVALLEY ? findLand(-322, -252) : [9e5, 9e5];   // v25: the spirit stone stands in the valley's pine forest only
     for (const n of near(x, z, 3.2, (n) => n.solid)) { n.dead = true; n.removed = true; unindex(n); n.type === 'tree' ? setTree(n) || hide(stumps, n.i) : setRock(n); }
     const y = terrainH(x, z), g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
     const st = toon(0x8d93a6), base0 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 0.45, 7), st); base0.position.y = 0.2; base0.castShadow = true; g.add(base0);
@@ -9601,6 +9892,7 @@ function watchPerf(raw) {
   else if (avg > 1 / 12 && renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; sunL.castShadow = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
 }
 function loop(now) {
+  if (LEAVING) return;
   requestAnimationFrame(loop);   // first: whatever happens below, the next frame comes
   const raw = Math.min(0.1, (now - last) / 1000); last = now;
   guard('perf', watchPerf, raw);
@@ -9613,6 +9905,7 @@ function frame(dt, draw = true) {
   for (let i = 0; i < n; i++) { clock += sdt; guard('update', update, sdt); }
   guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);
   guard('town', TOWN.update, dt);   // v24: far village houses drawn as one mesh each
+  guard('zt', ZT.update, dt); if (!loop.zt) { loop.zt = true; guard('zt', ZT.hello); }   // v25: the zone's people and the gates' light; a village start's first hello
   try {
   HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
@@ -9756,7 +10049,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
+window.__cz = { ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
