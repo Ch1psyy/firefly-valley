@@ -86,7 +86,7 @@ body.touch #inv{top:6px;left:auto;right:6px;transform:none;max-width:60vw;font-s
 .tb{pointer-events:auto;position:fixed;width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(28,36,62,.75);color:#fff;font-weight:800;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;line-height:1.05;text-align:center}
 .tb.on{background:var(--pink)}
 .tb.big{width:88px;height:88px;right:20px;bottom:30px;background:rgba(255,95,149,.8);font-size:15px}
-.tb[data-k=Space]{right:118px;bottom:22px}.tb[data-k=KeyQ]{right:30px;bottom:132px}.tb[data-k=KeyB]{right:112px;bottom:104px}
+.tb[data-k=Space]{right:118px;bottom:22px}.tb[data-k=Draw]{right:30px;bottom:132px}.tb[data-k=KeyB]{right:112px;bottom:104px}
 body.touch #hint{bottom:auto;top:46%}
 body.touch #build{bottom:auto;top:96px}
 body.touch #say{bottom:auto;top:110px}
@@ -100,7 +100,7 @@ body.touch #build{top:auto;bottom:calc(6px + env(safe-area-inset-bottom,0px));le
 body.touch #build button{flex:0 0 auto;min-height:48px;padding:3px 10px}
 body.touch #build button[data-a]{display:none}
 body.touch.building .tb{transform:translateY(-66px)}
-body.touch.building .tb[data-k=KeyQ]{display:none}
+body.touch.building .tb[data-k=Draw]{display:none}
 body.touch.building .tb.bt{display:flex}
 .tb[data-k=KeyR]{right:30px;bottom:132px}.tb[data-k=KeyX]{right:196px;bottom:30px}
 body.touch.building #hint{top:18%;bottom:auto}
@@ -182,7 +182,7 @@ body.touch #hint{top:22%}
 body.touch .dlg{left:8px;transform:translateY(-50%);width:min(560px,calc(100vw - 300px))}
 #sysmsg{top:60px}
 .tb{width:56px;height:56px;font-size:12px}.tb.big{width:76px;height:76px;right:16px;bottom:16px}
-.tb[data-k=Space]{right:100px;bottom:12px}.tb[data-k=KeyQ]{right:22px;bottom:104px}.tb[data-k=KeyB]{right:92px;bottom:82px}
+.tb[data-k=Space]{right:100px;bottom:12px}.tb[data-k=Draw]{right:22px;bottom:104px}.tb[data-k=KeyB]{right:92px;bottom:82px}
 .tb[data-k=KeyR]{right:22px;bottom:104px}.tb[data-k=KeyX]{right:168px;bottom:16px}
 .tb.wp{right:160px;bottom:90px}.tb.sld{right:92px;bottom:82px}.tb.pv{right:22px;top:auto;bottom:178px;width:44px;height:44px;font-size:18px}.tb.au{right:72px;top:auto;bottom:184px;width:64px;height:34px;border-radius:17px;font-size:12px}.tb.mt{right:160px;bottom:152px}#joy{bottom:10px}
 #side{padding:4px}#minic{width:74px;height:74px}#sbtns button{width:28px;height:28px;font-size:15px;line-height:28px}
@@ -283,11 +283,36 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 #sitel div{flex:1;display:flex;flex-direction:column}#sitel small{opacity:.85}#sitel svg{flex:0 0 auto}
 .sbtn{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.sbtn .btn{flex:1 1 auto;min-height:46px}.sbtn .btn[disabled]{opacity:.45}#site .sub{margin:8px 0 0}
 @media (orientation:landscape) and (max-height:440px){#site{left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(400px,60vw)!important;max-height:86vh!important;padding:8px 12px!important;z-index:40}#site h2{font-size:15px!important;margin:0 36px 4px 0}.sdots i{font-size:10px;padding:2px 1px}#sitel{gap:4px}#sitel li{padding:3px 8px}#sitel li svg{width:24px;height:24px}#sitel b{font-size:13px}#sitel small{font-size:11.5px}.sbtn{margin-top:6px}.sbtn .btn{min-height:40px}#bp .btn{min-height:40px;padding:6px 10px;font-size:13px}#bpt{font-size:12.5px}}
+
+/* v23: hunger and thirst by the hearts */
+#needs{display:flex;gap:6px;align-items:center;margin-top:2px;font:800 11px Nunito,sans-serif}#needs .nd{display:flex;align-items:center;gap:2px}#needs em{font-style:normal;font-size:12px}#needs b{display:block;width:38px;height:6px;border-radius:4px;background:rgba(30,26,40,.45);overflow:hidden}#needs i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ffb35c,#ffd27a)}#needs .dr i{background:linear-gradient(90deg,#4cc9ff,#9fe6ff)}#needs .low b{box-shadow:0 0 0 1.5px #ff5b6e;animation:ndl 1s infinite}#needs .bf{font-size:12px}@keyframes ndl{50%{opacity:.5}}
+@media (orientation:landscape) and (max-height:520px){#needs{margin:0}#needs b{width:26px;height:5px}#title{flex-wrap:nowrap}}
+/* v23: three skill buttons by "Удар" on a phone, a little bar over the hotbar on a computer */
+#skbar{display:none}body.haskit:not(.building):not(.aiming) #skbar{display:block}
+#skbar .sk{width:50px;height:50px;font-size:22px;background:rgba(70,44,140,.8);overflow:hidden;padding:0}
+#skbar .sk span{position:relative;z-index:1;line-height:1;display:flex}#skbar .sk small{position:absolute;right:6px;bottom:3px;font-size:10px;z-index:3;opacity:.9}
+#skbar .sk::after{content:attr(data-cd);position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(10,8,30,.66) var(--cd,0deg),transparent 0);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;color:#fff;z-index:2;pointer-events:none}
+#skbar .sk.lock{opacity:.45;font-size:16px}#skbar .sk.on{background:var(--pink)}
+.tb.s1{right:272px;bottom:60px}.tb.s2{right:274px;bottom:128px}.tb.s3{right:248px;bottom:192px}
+@media (orientation:landscape) and (max-height:520px){#skbar .sk{width:46px;height:46px;font-size:20px}.tb.s1{right:226px;bottom:52px}.tb.s2{right:232px;bottom:106px}.tb.s3{right:228px;bottom:160px}}
+body:not(.touch) #skbar{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);gap:8px;z-index:5}body:not(.touch).haskit:not(.building) #skbar{display:flex}
+body:not(.touch) #skbar .tb{position:relative;right:auto;bottom:auto;top:auto;left:auto;cursor:pointer;width:46px;height:46px}
+@media (orientation:landscape) and (max-height:520px){body:not(.touch) #skbar{bottom:46px}}
+/* v23: skills in the weapons panel */
+#alist li.kit{flex-direction:column;align-items:stretch;gap:4px}#alist li.kit.eq{background:rgba(255,95,149,.18)}#alist .kh{display:flex;flex-direction:row!important;justify-content:space-between;align-items:baseline}
+#alist .sks{display:flex;flex-direction:row!important;gap:5px;align-items:stretch}#alist .sks .skk{font-weight:900;width:18px;flex:0 0 18px;align-self:center;opacity:.8;text-align:center}
+#alist .skc{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:2px solid rgba(255,255,255,.18);background:rgba(0,0,0,.18);color:#fff;border-radius:9px;padding:4px 7px;font:inherit;cursor:pointer}
+#alist .skc span{font-size:18px}#alist .skc b{font-size:12.5px}#alist .skc small{font-size:10.5px;line-height:1.2}#alist .skc.on{border-color:#ffd36a;background:rgba(255,211,106,.16)}#alist .skc.lock{opacity:.5;cursor:default}
+#alist li.hd{background:none;padding:6px 2px 0;font-weight:800;opacity:.85}
+/* v23: the cooking game on the work bar */
+#workbar.cook{top:46%}#workbar .cg{position:relative;width:200px;height:16px;border-radius:9px;background:rgba(30,26,40,.6);box-shadow:0 0 0 2px rgba(255,255,255,.7);margin-top:4px}
+#workbar .cg em{position:absolute;top:0;bottom:0;width:22%;border-radius:9px;background:linear-gradient(90deg,#ffd36a,#ffb02e)}#workbar .cg s{position:absolute;top:-4px;width:8px;height:24px;margin-left:-4px;border-radius:4px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.5)}
+#workbar .cg small{position:absolute;top:20px;left:0;right:0;text-align:center;font-size:12px;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div id="title" class="panel"><h1><b>Долината</b> на светулките</h1><div id="clock"></div><div id="hearts"></div><button id="mute" aria-label="Звук">🔊</button></div>
+<div id="title" class="panel"><h1><b>Долината</b> на светулките</h1><div id="clock"></div><div id="hearts"></div><div id="needs"></div><button id="mute" aria-label="Звук">🔊</button></div>
 <div id="side" class="panel"><canvas id="minic" width="180" height="180"></canvas><div id="sbtns"><button id="bbag" title="Раница (E)">🎒</button><button id="bmap" title="Карта (M)">🗺️</button><button id="bmis" title="Мисии (J)">📜</button><button id="barm" title="Оръжия (I)">⚔️</button><button id="bpet" title="Приятели (P)">🐾</button><button id="bst" title="Статус (U)">📊</button></div></div>
 <div id="hurt"></div>
 <div id="mapp" class="panel dlg"><h2>Карта на долината</h2><canvas id="mapc" width="512" height="512"></canvas><div id="places"></div><button class="btn alt x" id="mapclose">✕</button></div>
@@ -306,7 +331,7 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <div id="keys" class="panel">
 <div><kbd>WASD</kbd>ходене <kbd>Ctrl</kbd>или 2×<kbd>W</kbd>тичане <kbd>Shift</kbd>тихо, а при тичане: плъзгане <kbd>Space</kbd>скок, във въздуха: още скок или лиана</div>
 <div><kbd>ляв бутон</kbd>удар, а с магия: задръж и пусни <kbd>десен бутон</kbd>/<kbd>F</kbd>действие</div>
-<div><kbd>1-9</kbd>и колелце: лента <kbd>Q</kbd>рисувай руна <kbd>X</kbd>махни магия <kbd>K</kbd>книга <kbd>B</kbd>строене</div>
+<div><kbd>1-9</kbd>и колелце: лента <kbd>Q</kbd><kbd>R</kbd><kbd>X</kbd>умения <kbd>Z</kbd>рисувай руна <kbd>Del</kbd>махни магия <kbd>K</kbd>книга <kbd>B</kbd>строене</div>
 <div><kbd>F5</kbd>камера <kbd>E</kbd>раница <kbd>U</kbd>статус <kbd>M</kbd>карта <kbd>J</kbd>мисии <kbd>I</kbd>оръжия <kbd>P</kbd>приятели <kbd>V</kbd>язди <kbd>T</kbd>авто</div>
 <div>клик в играта: мишката върти гледката · Esc я пуска · <span id="fps"></span></div>
 </div>
@@ -334,8 +359,8 @@ body.touch #bp{left:auto;transform:none;right:calc(8px + env(safe-area-inset-rig
 <script type="importmap">
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
-<script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"9e44692a50","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
-<script type="module" src="game.js?v=1797375483"></script>
+<script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"859954a6e4","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
+<script type="module" src="game.js?v=1797379364"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>

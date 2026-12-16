@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797375483';
+import { icon } from './icons.js?v=1797379364';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -1390,10 +1390,11 @@ const PIECES = {
 };
 Object.assign(PIECES, { wb: { name: 'Тезгях', cost: { wood: 6 } }, saw: { name: 'Магаре за рязане', cost: { wood: 4, stone: 1 } }, furnace: { name: 'Пещ', cost: { stone: 8, clay: 2 } }, anvil: { name: 'Наковалня', cost: { ingot: 2, stone: 2 } }, loom: { name: 'Стан', cost: { wood: 4, plank: 2 } } });
 const FURN = ['cot', 'table', 'dresser', 'rug', 'hearth', 'candle', 'barrel', 'crate', 'bench', 'planter', 'stall'];   // v22: made at a workbench, kept in the bag, placed freely
-const STATIONS_T = ['wb', 'saw', 'furnace', 'anvil', 'loom'];   // v22: workshops she works at herself
+const STATIONS_T = ['wb', 'saw', 'furnace', 'anvil', 'loom', 'pot'];   // v22: workshops she works at herself; v23: the cooking pot
+PIECES.pot = { name: 'Котле', cost: { stone: 3, ingot: 1 } };
 const isFurn = (t) => FURN.includes(t), FREE = (t) => FURN.includes(t) || STATIONS_T.includes(t);
-const LAYER = { wb: 'obj', saw: 'obj', furnace: 'obj', anvil: 'obj', loom: 'obj', floor: 'ground', path: 'ground', bed: 'obj', fire: 'obj', lamp: 'obj', roof: 'roof', barrel: 'obj', crate: 'obj', bench: 'obj', planter: 'obj', stall: 'obj', chimney: 'obj', cot: 'obj', table: 'obj', dresser: 'obj', hearth: 'obj', candle: 'obj', rug: 'rug' };
-const OBOX = { wb: [0.8, 0.5, 1.0], saw: [0.85, 0.4, 0.95], furnace: [0.62, 0.55, 1.5], anvil: [0.4, 0.32, 0.85], loom: [0.85, 0.5, 1.7], barrel: [0.42, 0.42, 1.0], crate: [0.42, 0.42, 0.8], bench: [0.9, 0.32, 0.6], planter: [0.7, 0.32, 0.5], stall: [1.05, 0.7, 1.0], chimney: [0.55, 0.55, 6], cot: [0.52, 0.98, 0.6], table: [1.15, 0.45, 0.9], dresser: [0.64, 0.27, 0.95], hearth: [0.78, 0.42, 1.65], candle: [0.2, 0.2, 1.35] };
+const LAYER = { pot: 'obj', wb: 'obj', saw: 'obj', furnace: 'obj', anvil: 'obj', loom: 'obj', floor: 'ground', path: 'ground', bed: 'obj', fire: 'obj', lamp: 'obj', roof: 'roof', barrel: 'obj', crate: 'obj', bench: 'obj', planter: 'obj', stall: 'obj', chimney: 'obj', cot: 'obj', table: 'obj', dresser: 'obj', hearth: 'obj', candle: 'obj', rug: 'rug' };
+const OBOX = { pot: [0.55, 0.55, 1.2], wb: [0.8, 0.5, 1.0], saw: [0.85, 0.4, 0.95], furnace: [0.62, 0.55, 1.5], anvil: [0.4, 0.32, 0.85], loom: [0.85, 0.5, 1.7], barrel: [0.42, 0.42, 1.0], crate: [0.42, 0.42, 0.8], bench: [0.9, 0.32, 0.6], planter: [0.7, 0.32, 0.5], stall: [1.05, 0.7, 1.0], chimney: [0.55, 0.55, 6], cot: [0.52, 0.98, 0.6], table: [1.15, 0.45, 0.9], dresser: [0.64, 0.27, 0.95], hearth: [0.78, 0.42, 1.65], candle: [0.2, 0.2, 1.35] };
 const pieces = [];   // {type, i, j, r, g, boxes:[], top, mine}
 const SITES = [];    // staged kit houses: {id, kind, x, z, y, rot, stage, got, parent, socket}
 const box = (w, h, d, x, y, z, m, g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
@@ -1604,7 +1605,7 @@ function bedRecap() {   // what is waiting in her garden, in a few words
 }
 function wakeUp() {   // morning after a night in her own bed: full hearts, what grew, and a save
   const A = ADV.S; if (A.woke === W.day) return; A.woke = W.day;
-  A.hp = A.max; ADV.renderHearts();
+  A.hp = A.max; ADV.renderHearts(); FOOD.wake();
   toast('Добро утро · ден ' + W.day, bedRecap() || 'нов ден в долината', 1.4); SFX.play('discover'); save();
 }
 function growCrops(dt) {
@@ -1856,6 +1857,7 @@ function flowerBox(g, x, y, z, w = 1.1) {
   for (let k = 0; k < 6; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), k % 3 ? M.pinkF : M.yelF); f.position.set(x - w / 2 + 0.12 + k * (w - 0.24) / 5, y + 0.17, z + (k % 2) * 0.06 - 0.03); g.add(f); const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), M.leaf); l.position.set(f.position.x + 0.05, y + 0.11, z); g.add(l); }
 }
 function buildMesh(type, g) {
+  if (type === 'pot') { decoPot(g); return; }
   if (type === 'wb') { decoBench(g); return; } if (type === 'saw') { decoSawhorse(g, 0, 0, 0, 0); return; } if (type === 'furnace') { decoFurnace(g); return; } if (type === 'anvil') { decoAnvil(g, 0, 0, 0, 0); return; } if (type === 'loom') { decoLoom(g); return; }
   if (type === 'floor') { tbox(1.96, 3.4, 1.96, 0, -1.7, 0, M.brick, g); tbox(2, 0.24, 2, 0, 0.08, 0, M.plank, g); }
   else if (type === 'path') {
@@ -2093,6 +2095,22 @@ function fitRoofs() {
   }
 }
 // ---- the craftsfolk lane ----
+function decoPot(g) {   // v23: a ring of stones, a little fire, a tripod and an iron pot of soup on a chain
+  const st = toon(0x9aa1ad), dk = toon(0x767d8a), iron = toon(0x3d4350), log = toon(0x7a5230);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), i % 2 ? st : dk); m.position.set(Math.cos(a) * 0.46, 0.08, Math.sin(a) * 0.46); m.scale.set(1.2, 0.75, 1); m.rotation.y = a; g.add(m); }
+  for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.62, 6), log); l.rotation.z = Math.PI / 2; l.rotation.y = i * 1.05; l.position.y = 0.07 + i * 0.03; g.add(l); }
+  const ember = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.3, 7), new THREE.MeshBasicMaterial({ color: 0xff8a3a })); ember.position.y = 0.2; g.add(ember);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff9a3a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(0.9); glow.position.y = 0.25; g.add(glow);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * 6.283 + 0.5, foot = new V3(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62), top = new V3(0, 1.3, 0), d = top.clone().sub(foot), L = d.length();
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, L, 6), log); leg.position.copy(foot).addScaledVector(d, 0.5); leg.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.normalize()); g.add(leg); }
+  const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.42, 4), iron); chain.position.y = 1.08; g.add(chain);
+  const pts = []; for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push(new THREE.Vector2(0.06 + Math.sin(u * Math.PI * 0.55) * 0.3, u * 0.38)); }
+  const pot = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), iron); pot.position.y = 0.48; g.add(pot);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.022, 6, 18).rotateX(Math.PI / 2), iron); rim.position.y = 0.86; g.add(rim);
+  const soup = new THREE.Mesh(new THREE.CircleGeometry(0.22, 18).rotateX(-Math.PI / 2), toon(0xd9a25a)); soup.position.y = 0.83; g.add(soup);
+  for (const [x, z, c] of [[0.07, 0.03, 0xf08a2e], [-0.06, -0.05, 0x7ec850], [-0.02, 0.09, 0xf4e6d4]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), toon(c)); b.position.set(x, 0.845, z); g.add(b); }
+  const hd = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.012, 5, 16, Math.PI), iron); hd.position.y = 0.86; g.add(hd);
+}
 function decoAnvil(g, x, y, z, rot) {
   const a = new THREE.Group(); a.position.set(x, y, z); a.rotation.y = rot; g.add(a);
   cyl(0.28, 0.34, 0.55, 0, 0.27, 0, M.timber, a, 10);
@@ -2633,6 +2651,14 @@ const anchor = new THREE.Group(); unpiv.add(anchor);
 let handBone = null;
 let mixer, rootBone, headBone, neckBone, cur = null, curName = '';
 const actions = {}, clipInfo = {};
+const UPL = { a: null };   // v23: the arms and chest play a blow while the legs keep walking, running or sitting the saddle
+function playUp(name, o = {}) {
+  const a = actions[name + '@U']; if (!a) return null;
+  if (UPL.a && UPL.a !== a) UPL.a.fadeOut(0.08);
+  a.reset(); a.timeScale = o.speed ?? 1; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.setEffectiveWeight(1); a.play(); a.fadeIn(o.fade ?? 0.08);
+  UPL.a = a; return a;
+}
+function stopUp(fade = 0.25) { if (UPL.a) { UPL.a.fadeOut(fade); UPL.a = null; } }
 function play(name, o = {}) {
   const a = actions[name]; if (!a) return null;
   a.timeScale = o.speed ?? 1;
@@ -2652,7 +2678,8 @@ const npc = { name: 'Баба Роза', pos: new V3(-3, 0, -1.2), yaw: 0, g: nu
 // ---------------- inventory, discoveries, quests ----------------
 const ONE = { twig: 'клонка', pebble: 'камъче', herb: 'билка', mushroom: 'гъба', wood: 'дърво', stone: 'камък', seeds: 'семе', pumpkin: 'тиква', flowers: 'цвете' };   // the word for just one
 const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['🪵', 'дърва'], stone: ['🪨', 'камъни'], berries: ['🫐', 'боровинки'], flowers: ['🌸', 'цветя'], seeds: ['🌱', 'семена'], pumpkin: ['🎃', 'тикви'], clay: ['🟫', 'глина'], glass: ['🔷', 'стъкло'], coal: ['⚫', 'въглен'], ore: ['🔶', 'руда'], fiber: ['🧶', 'влакна'], fluff: ['☁️', 'пух'], plank: ['📏', 'дъски'], ingot: ['🔩', 'слитъци'], cloth: ['🧵', 'плат'], twig: ['🍂', 'клонки'], pebble: ['⚪', 'камъчета'], herb: ['🌿', 'билки'], mushroom: ['🍄', 'гъби'] };
-for (const t of FURN) ITEMS['f_' + t] = ['🪑', PIECES[t].name.toLowerCase()];   // v22: a piece of furniture is a thing in the bag
+for (const t of FURN) ITEMS['f_' + t] = ['🪑', PIECES[t].name.toLowerCase()];
+Object.assign(ITEMS, { d_juice: ['🧃', 'горски сок'], d_tea: ['🍵', 'билков чай'], d_roast: ['🎃', 'печена тиква'], d_soup: ['🍲', 'гъбена супа'], d_pie: ['🥧', 'тиквен пай'], d_stew: ['🥘', 'горска яхния'], d_stonesoup: ['🥣', 'супа от камък'] });   // v23: cooked at a pot, eaten from the bag   // v22: a piece of furniture is a thing in the bag
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
 const KNOWN = new Set(['axe0', 'pick0']);   // recipe ids she knows; the two stone tools are basic knowledge
@@ -2704,7 +2731,7 @@ const QUESTS = [
     need: () => inv.wood >= 5, prog: () => `${CRAFT.axe() || inv.wood >= 5 ? '' : `клонки ${Math.min(inv.twig, 3)}/3 · камъчета ${Math.min(inv.pebble, 2)}/2 · `}дърва ${Math.min(inv.wood, 5)}/5`, take: { wood: 5 },
     done: 'Благодаря! Ето ти семена за тикви. Цветята по поляните също дават семена.', reward: () => give('seeds', 4) },
   { title: 'Светещите камъни', say: 'В четирите краища на долината и на най-високия хълм свети по един камък. Казват, че който ги докосне, научава стара руна. Намери поне един!', goal: 'Намери и докосни светещ камък', need: () => learned.size >= 1, prog: () => `${learned.size}/1 руна`,
-    get done() { return 'Научи руна! Натисни ' + KB('Q', 'Магия') + ', нарисувай руната и я запази в лентата (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.'; } },
+    get done() { return 'Научи руна! Натисни ' + KB('Z', '„Руна“') + ', нарисувай руната и я запази в лентата (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.'; } },
   { title: 'Първа градина', get say() { return 'Време е за градина. Влез в строене (' + KB('B', '„Строй“') + '), сложи леха и засади семената в нея с ' + KB('десен бутон или F', '„Засади“') + '.'; }, goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
     get done() { return 'Прекрасно! Поливай я (' + KB('десен бутон или F', '„Полей“') + ') и тиквата ще порасне по-бързо.'; } },
   { title: 'Голямата тиква', say: 'Донеси ми една тиква, когато узрее. Ще ти дам нещо, което ще ти трябва за прозорци.', goal: 'Донеси 1 тиква на Баба Роза', need: () => inv.pumpkin >= 1, prog: () => `${Math.min(inv.pumpkin, 1)}/1 🎃`, take: { pumpkin: 1 },
@@ -2764,13 +2791,19 @@ function hbSync() {   // every owned weapon has a slot, nothing she does not own
     let e = HB.slots.indexOf(null); if (e < 0) e = HB.slots.map((s) => s.k).lastIndexOf('spell');
     if (e >= 0) HB.slots[e] = { k: 'weapon', id };
   }
+  // v23: one "element" slot: its blow and its three skills; tapping it again switches to the next element she knows
+  const els = Object.keys(SCHOOL_RUNE).filter((id) => learned.has(SCHOOL_RUNE[id])); let seenS = false;
+  HB.slots.forEach((s, i) => { if (s && s.k === 'school') { if (seenS || !els.length) HB.slots[i] = null; else { seenS = true; if (!els.includes(s.id)) s.id = els[0]; } } });
+  if (els.length && !seenS) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'school', id: els[0] }; }
 }
+const SCHOOL_RUNE = { fire: 'fire', water: 'water', earth: 'earth', air: 'wind' }, SCHOOL_NAME = { fire: 'Огън', water: 'Вода', earth: 'Земя', air: 'Въздух' };
 function hbLoad(hb) {   // old saves have no hotbar: they get the default one with the weapon they held
   if (hb && Array.isArray(hb.slots)) {
     HB.slots = Array.from({ length: 9 }, (_, i) => {
       const s = hb.slots[i]; if (!s || typeof s !== 'object') return null;
       if (s.k === 'hand') return { k: 'hand' };
       if (s.k === 'weapon' && typeof s.id === 'string') return { k: 'weapon', id: s.id };
+      if (s.k === 'school' && SCHOOL_RUNE[s.id]) return { k: 'school', id: s.id };
       if (s.k === 'spell' && Array.isArray(s.runes)) { const r = [...new Set(s.runes.filter((x) => RUNES[x]))].slice(0, 2); return r.length ? { k: 'spell', runes: r, power: clamp(+s.power || 1, 0.8, 1.3) } : null; }
       return null;
     });
@@ -2782,8 +2815,11 @@ function hbLoad(hb) {   // old saves have no hotbar: they get the default one wi
 }
 function hbSelect(i, quiet) {
   if (AIM.on && i !== HB.i) aimOff();
+  { const c = HB.slots[i]; if (!quiet && i === HB.i && c && c.k === 'school') {   // v23: the element slot again: the next element she knows
+    const els = Object.keys(SCHOOL_RUNE).filter((id) => learned.has(SCHOOL_RUNE[id])); if (els.length > 1) { c.id = els[(els.indexOf(c.id) + 1) % els.length]; toast(`${ic('r_' + SCHOOL_RUNE[c.id], 26)} ${SCHOOL_NAME[c.id]}`, TOUCH ? 'докосни слота пак за следващата стихия' : 'натисни цифрата пак за следващата стихия'); save(); } } }
   HB.i = i; const s = HB.slots[i], S = ADV.S;
-  if (!s || s.k === 'hand') S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell slot leaves what she holds alone, so the staff keeps helping
+  if (!s || s.k === 'hand') S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell or element slot leaves what she holds alone, so the staff keeps helping
+  SK.renderBtns(true);
   HB.eq = S.eq; renderHotbar(); if (!quiet) SFX.play('ui');
 }
 function hbRemove(i) {
@@ -2792,7 +2828,7 @@ function hbRemove(i) {
   HB.slots[i] = null; renderHotbar(); SFX.play('remove'); toast(`${spellIcons(s.runes)} махната`, 'магията вече не е в лентата'); save();
 }
 function hbTick() {   // weapons bought, taken or put away elsewhere show up in the bar
-  const S = ADV.S, sig = S.owned.join();
+  const S = ADV.S, sig = S.owned.join() + '|' + ['fire', 'water', 'earth', 'wind'].filter((r) => learned.has(r)).join();   // v23: a new element brings the element slot
   if (sig !== HB.own) { HB.own = sig; hbSync(); renderHotbar(); }
   if (S.eq !== HB.eq) {
     HB.eq = S.eq; const k = HB.slots.findIndex((s) => s && (S.eq ? s.k === 'weapon' && s.id === S.eq : s.k === 'hand')), c = HB.slots[HB.i];
@@ -2803,13 +2839,13 @@ function hbTick() {   // weapons bought, taken or put away elsewhere show up in 
 function renderHotbar() {
   const el = $('hotbar'); if (!el) return;
   el.innerHTML = HB.slots.map((s, i) => {
-    const pic = !s ? '' : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
-    const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.runes.map((r) => RUNES[r].name).join(' + ');
+    const pic = !s ? '' : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
+    const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'school' ? SCHOOL_NAME[s.id] : s.runes.map((r) => RUNES[r].name).join(' + ');
     const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
     return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ''}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i></button>`;
   }).join('');
   const b = document.querySelector('.tb.wp'), s = HB.slots[HB.i];   // the touch button does what the selected slot does
-  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : 'Удар';
+  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : 'Удар';
 }
 function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same pair never takes two slots
   if (!sel.length) return -1;
@@ -2834,7 +2870,7 @@ function primary(down) {   // the main action of the selected slot: a blow, or h
   const s = hbSpell();
   if (!down) { if (AIM.on) { const ok = s && AIM.slot === HB.i; pickAim(); const t = reticleTarget(); aimOff(); if (ok) startCast(t); } return; }
   if (P.state !== 'play' || BM.on || panelOpen()) return;
-  if (!s) { ADV.attack(); return; }
+  if (!s) { if (!SK.basic()) ADV.attack(); return; }
   if (P.swim) return;
   if (SELF.has(spellKey(s.runes))) { startCast(); return; }
   AIM.on = true; AIM.slot = HB.i; document.body.classList.add('aiming'); pickAim();
@@ -2864,7 +2900,7 @@ function startCast(target, sp = hbSpell()) {   // throws the spell saved in the 
   const dd = Math.hypot(tgt.x - P.pos.x, tgt.z - P.pos.z); if (dd > 18) { tgt.x = P.pos.x + (tgt.x - P.pos.x) * 18 / dd; tgt.z = P.pos.z + (tgt.z - P.pos.z) * 18 / dd; tgt.y = groundY(tgt.x, tgt.z); }
   const cc = runeColor(runes).getHex();
   magicCircle(P.pos, cc, 1.8, 1.1); SFX.play('charge'); P.charge = 0.42;
-  startAct('Spell_Simple_Shoot', 0.8, { at: 0.5, speed: 0.75, face: dd > 0.5 ? faceTo(tgt.x, tgt.z) : undefined, hit: () => {
+  startAct('Spell_Simple_Shoot', 0.8, { at: 0.5, speed: 0.75, face: dd > 0.5 ? faceTo(tgt.x, tgt.z) : undefined, mob: true, hit: () => {
     SFX.play('throw'); P.charge = 0;
     if (proj.on) { proj.on = false; resolveSpell(proj.runes, proj.p.clone(), proj.power); }
     proj.on = true; proj.foe = foe; proj.runes = runes; SYS.onCast(); proj.t = 0; proj.power = pw * ADV.spellPower();
@@ -3420,7 +3456,7 @@ let joyMag = 0;
   const ui = document.createElement('div'); ui.id = 'touchui';
   ui.innerHTML = `<div id="joy"><div id="knob"></div></div>
     <button data-k="Use" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
-    <button data-k="KeyQ" class="tb">Магия</button><button data-k="KeyB" class="tb">Строй</button>
+    <button data-k="Draw" class="tb">Руна</button><button data-k="KeyB" class="tb">Строй</button>
     <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="Slide" class="tb sld">Плъзни</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
   document.body.appendChild(ui);
   const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob');
@@ -3431,14 +3467,14 @@ let joyMag = 0;
     knob.style.transform = `translate(${ax * k * r}px,${ay * k * r}px)`;
     joyMag = k < 0.2 ? 0 : k; P.joy = k < 0.2 ? null : [ax, ay];
   };
-  touchReset = () => { for (const k in taps) delete taps[k]; for (const k in hsT) { clearTimeout(hsT[k].lp); delete hsT[k]; } jid = cid = pid = null; wp = null; setDir(0, 0); joy.classList.remove('live'); ui.querySelectorAll('.tb.on').forEach(tbOff); };
+  touchReset = () => { for (const k in taps) delete taps[k]; for (const k in hsT) { clearTimeout(hsT[k].lp); delete hsT[k]; } jid = cid = pid = null; wp = null; setDir(0, 0); joy.classList.remove('live'); document.querySelectorAll('.tb.on').forEach(tbOff); };
   addEventListener('touchstart', (e) => {
     setTouch(true);
     { const live = new Set(Array.from(e.touches, (t) => t.identifier));   // heal fingers the browser no longer reports (an app switch can swallow their touchend)
       if (jid !== null && !live.has(jid)) { jid = null; setDir(0, 0); joy.classList.remove('live'); }
       if (pid !== null && !live.has(pid)) pid = null;
       if (cid !== null && !live.has(cid)) { cid = pid; c0 = p0; pid = null; }
-      ui.querySelectorAll('.tb.on').forEach((b) => { if (!live.has(b._tid)) tbOff(b); }); }
+      document.querySelectorAll('.tb.on').forEach((b) => { if (!live.has(b._tid)) tbOff(b); }); }
     for (const t of e.changedTouches) {
       const el = t.target;
       if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; if (b.classList.contains('wp')) wp = { id: t.identifier, x: t.clientX, y: t.clientY, lx: t.clientX, ly: t.clientY }; continue; }
@@ -3475,7 +3511,7 @@ let joyMag = 0;
       else if (t.identifier === pid) pid = null;
       if (wp && t.identifier === wp.id) { if (e.type === 'touchcancel') aimOff(); wp = null; }
       const h = hsT[t.identifier]; if (h) { clearTimeout(h.lp); delete hsT[t.identifier]; if (!h.done && e.type === 'touchend' && P.state === 'play') hbSelect(h.i); }
-      ui.querySelectorAll('.tb.on').forEach((b) => { if (b._tid === t.identifier) { keys.delete(b.dataset.k); b.classList.remove('on'); } });
+      document.querySelectorAll('.tb.on').forEach((b) => { if (b._tid === t.identifier) { keys.delete(b.dataset.k); b.classList.remove('on'); } });
     }
   };
   addEventListener('touchend', end); addEventListener('touchcancel', end);
@@ -4093,10 +4129,12 @@ function removeAtTarget() {   // the selected kind first, then what stands on th
 
 // ---------------- interaction ----------------
 function startAct(name, dur, o = {}) {
-  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk, tool: o.tool, bow: o.bow, aim: o.aim };
+  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk, tool: o.tool, bow: o.bow, aim: o.aim, mob: !!o.mob, lock: o.lock, layer: false, tick: o.tick };
   if (o.face !== undefined) P.yaw = o.face;
-  P.vel.x = P.vel.z = 0;
-  play(name, { once: !o.loop, fade: 0.15, restart: true, speed: o.speed ?? 1 });
+  if (!o.mob) { P.vel.x = P.vel.z = 0; stopUp(0.1); }
+  const moving = P.ride || Math.hypot(P.vel.x, P.vel.z) > 0.8;   // v23: on the move or in the saddle the blow is only in her arms; the legs go on
+  if (o.mob && moving && actions[name + '@U']) { P.act.layer = true; playUp(name, { speed: o.speed ?? 1 }); }
+  else { stopUp(0.1); play(name, { once: !o.loop, fade: 0.15, restart: true, speed: o.speed ?? 1 }); }
 }
 function interactTarget(skipLocked) {   // skipLocked: the auto mode does not stand in front of a tree she has no axe for
   const fw = fwdOf(P.yaw); let best = null, bs = 1e9;
@@ -4109,7 +4147,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
     const s = L + a * 1.5 + pen - (aimed && !pen ? 3 : 0); if (s < bs) { bs = s; best = { o, x, z, label, fn }; }
   };
   if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk, DEMO.L && DEMO.a?.o === npc ? 2.5 : 0);   // while Роза teaches, the tree or the bed beside her comes first
-  PETS.consider(consider); CRAFT.consider(consider); if (!skipLocked) siteConsider(consider);
+  PETS.consider(consider); CRAFT.consider(consider); FOOD.consider(consider); if (!skipLocked) siteConsider(consider);
   for (const n of near(P.pos.x, P.pos.z, 3)) {
     if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
     else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) { if (pk || !skipLocked) consider(n, n.x, n.z, 1.4 + n.r, pk ? 'Копай камъка' : 'Копай камъка (трябва кирка)', () => mine(n), pk ? 0 : 1.6); }
@@ -4167,7 +4205,7 @@ function learn(n) {
   if (learned.has(n.rune)) { toast(`${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, 'вече знаеш тази руна'); return; }
   startAct('Chest_Open', 1.4, { at: 0.5, face: faceTo(n.x, n.z), hit: () => {
     learned.add(n.rune); SFX.play('learn'); magicCircle(new V3(n.x, n.y, n.z), RUNES[n.rune].col, 3.5, 2.2); pillar(new V3(n.x, n.y, n.z), RUNES[n.rune].col, 7, 0.8, 1.6); burst(new V3(n.x, n.y + 1.5, n.z), RUNES[n.rune].col, 30, { up: 2, speed: 5, life: 1.2, g: 0, add: true });
-    toast(`Нова руна: ${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, `${TOUCH ? 'натисни Магия' : 'натисни Q'} и нарисувай ${GLYPH[n.rune]} ${GLYPH_NAME[n.rune]}`, 1.4); renderBook(); renderQuest(); save();
+    toast(`Нова руна: ${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, `${TOUCH ? 'натисни „Руна“' : 'натисни Z'} и нарисувай ${GLYPH[n.rune]} ${GLYPH_NAME[n.rune]}`, 1.4); renderBook(); renderQuest(); save();
   } });
 }
 function openChest(n) {
@@ -4265,7 +4303,7 @@ function closeChat() { document.body.classList.remove('chatting'); CHAT.id = nul
 function npcContext(id) {
   const q = QUESTS[qi];
   return `Ти си ${PERSONA[id].who}, ${PERSONA[id].role}, в уютната игра „Долината на светулките“. Говори САМО на български, топло и кратко (най-много 2 изречения), като герой от приказка – никога не казвай, че си изкуствен интелект. Играчката е момиче, пазителка на долината.
-Какво знаеш: Действие = сечене (трябва брадва), копаене (трябва кирка), бране, говорене; каменна брадва и кирка се правят в раницата от 3 клонки и 2 камъчета, събрани от земята; рецептите за всичко друго се учат при майсторите; Удар = бой; Магия = рисуваш руна; Строй = строене на къща; 🤖 Авто = тя сама се бие и събира; 👁 = през нейните очи; сенките излизат нощем; светещите камъни учат руни; Мирко кове оръжия, Деси шие дрехи, Тошо прави лъкове и жезли, Яра учи в Залата.
+Какво знаеш: Действие = сечене (трябва брадва), копаене (трябва кирка), бране, говорене; каменна брадва и кирка се правят в раницата от 3 клонки и 2 камъчета, събрани от земята; рецептите за всичко друго се учат при майсторите; Удар = бой; трите кръгли бутона до него = умения на оръжието или стихията; Руна = рисуваш руна; Котлето на Роза = готвене; вода се пие от кладенеца, езерото и реката; Строй = строене на къща; 🤖 Авто = тя сама се бие и събира; 👁 = през нейните очи; сенките излизат нощем; светещите камъни учат руни; Мирко кове оръжия, Деси шие дрехи, Тошо прави лъкове и жезли, Яра учи в Залата.
 Сега: ден ${W.day}, ${W.night > 0.5 ? 'нощ' : 'ден'}. Задача: ${q ? `${q.title} – ${q.goal || q.say}` : 'няма, свободна игра'}.${q && !GUIDED() && id === 'rosa' && HINTS[qi] ? ` Намек, който можеш да дадеш сега, и нищо повече: ${hintFor(false)}` : ''}${GUIDED() ? '' : ' Не казваш точно къде са камъните и не издаваш какво правят смесите на руните – тя ги открива сама.'} Има: брадва ${CRAFT.axe() ? 'да' : 'не'}, кирка ${CRAFT.pick() ? 'да' : 'не'}, клонки ${inv.twig}, камъчета ${inv.pebble}, дърва ${inv.wood}, камъни ${inv.stone ?? 0}, тикви ${inv.pumpkin ?? 0}, руни ${learned.size}/${Object.keys(RUNES).length}.${PERSONA[id].lead ? `\nМожеш да я заведеш до: ${destinations().map((d) => `${d.k}=${d.name}`).join(', ')}. Ако тя иска да отиде някъде, завърши отговора с [ВОДИ:ключ].` : ''}`;
 }
 async function askNpc(text, kind) {
@@ -4473,7 +4511,7 @@ function questLesson(i) {
       go: 'Ела, да ти покажа как расте тиква.', show: 'Поливаш всеки ден… и когато узрее, я откъсваш ето така!', turn: 'Сега ти – поливай лехата си, а когато тиквата узрее, обери я.', base: () => inv.pumpkin || 0, done: (b) => (inv.pumpkin || 0) > b,
       fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.6, s.z); if (t < 1.6) { burst(g, 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } else { if (!DEMO.pump) DEMO.pump = demoProp(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), toon(0xff9a3a)), s.x, s.z, terrainH(s.x, s.z) + 0.22); DEMO.pump.position.y += 0.02; burst(g, 0xffc04a, 3, { up: 1.5, life: 0.4 }); } } }; },
     4: () => ({ tgt: { ...spotNear(npc, 2), name: 'Тук' }, stand: 0, anim: 'Spell_Simple_Shoot', dur: 3.4, here: true,
-      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни ' + KB('Q', '„Магия“') + ', нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
+      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни ' + KB('Z', '„Руна“') + ', нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
       fx: (t, a) => { const f = fwdOf(a.o.yaw), p = new V3(a.x + f.x * 1.6, terrainH(a.x, a.z) + 1.1, a.z + f.z * 1.6); magicCircle(p.clone().setY(p.y - 1.05), t < 1.7 ? 0xff8ad8 : 0x8ad8ff, 1.6, 0.8); burst(p, [0xff8ad8, 0x8ad8ff, 0xfff27a], 6, { up: 1.5, life: 0.6, add: true }); SFX.play(t < 1.7 ? 'charge' : 'discover'); } }),
     5: () => { const s = spotNear(npc, 3); return { tgt: { ...s, name: 'Тук' }, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
       go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни ' + KB('B', '„Строй“') + ' и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
@@ -4995,7 +5033,7 @@ const PK = (() => {
 })();
 function update(dt) {
   P.cd = Math.max(0, P.cd - dt);
-  if (pressed.has('KeyQ')) { if (DR.on) saveSpell(DR.power); openDraw(!DR.on); }
+  if (pressed.has('KeyZ') || pressed.has('Draw')) { if (DR.on) saveSpell(DR.power); openDraw(!DR.on); }
   if (pressed.has('KeyC')) camNext();
   for (let n = 0; n < 9; n++) if (pressed.has('Digit' + (n + 1))) hbSelect(n);
   hbTick();
@@ -5014,31 +5052,34 @@ function update(dt) {
   if (BM.on && pressed.has('KeyR')) BM.rot = (BM.rot + 1) % 16;
   if (BP.on) { if (pressed.has('KeyR')) rotBlueprint(); if (pressed.has('Enter') || pressed.has('NumpadEnter')) confirmSite(); }
   if (BM.on && pressed.has('KeyX')) removeAtTarget();
-  if (pressed.has('KeyX') && !BM.on && !panelOpen()) hbRemove(HB.i);
+  if (pressed.has('Delete') && !BM.on && !panelOpen()) hbRemove(HB.i);
   if (pressed.has('Use')) {
     if (BP.on) { /* a blueprint is placed only by its own button or Enter */ } else if (BM.on) placeAtTarget();
     else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) t.fn(); }
   }
-  // actions hold her in place
+  // work holds her in place; blows and casts (mob) let her keep moving
   if (P.act) {
-    const a = P.act; a.t += dt;
+    const a = P.act; a.t += dt; a.tick?.(dt, a);
     const hitT = a.dur * a.at + a.n * a.dur;
     if (a.hit && a.t >= hitT && a.n < a.hits) { a.n++; a.hit(); }
-    if (a.t >= a.dur * a.hits) { P.act = null; a.end?.(); }
+    if (P.act === a && a.t >= a.dur * a.hits) { P.act = null; if (a.layer) stopUp(0.25); a.end?.(); }
   }
   const canPK = !P.act && !P.swim && !P.ride && !(P.bubble > 0) && !BM.on && !BP.on && !DR.on && !AIM.on;
   if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5 && (pressed.has('ShiftLeft') || pressed.has('ShiftRight') || pressed.has('Slide')) && PK.slide()) { endF(); return; }   // Shift on the run: slide
-  const inp = P.act ? new V3() : moveInput();
-  if (!P.act && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
+  const inp = P.act && !P.act.mob ? new V3() : moveInput();
+  if ((!P.act || P.act.mob) && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
   const mag = P.joy ? joyMag : inp.length();
   const sneak = P.sneak = !P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !P.swim && !P.ride && !P.air;
   const run = P.joy ? joyMag > 0.92 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
   const walk = P.joy && joyMag < 0.55;
   const speed = (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : sneak ? 1.98 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
-  const want = inp.clone().normalize().multiplyScalar(mag ? speed : 0);
+  const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
+  if (P.act?.mob && !P.act.layer && (mag > 0.05 || P.ride) && actions[P.act.name + '@U']) { const t0 = cur?.time || 0, ts = cur?.timeScale ?? 1; P.act.layer = true; const ua = playUp(P.act.name, { speed: ts, fade: 0.12 }); if (ua) ua.time = Math.min(t0, ua.getClip().duration); }   // she starts moving mid-blow: the legs take over
   const k = P.air ? ((P.flyT || 0) > clock || mag < 0.05 ? 0.25 : 2.5) : 12;   // a kick off a wall or the vine's hop keeps its momentum for a moment
   P.vel.x = lerp(P.vel.x, want.x, Math.min(1, k * dt)); P.vel.z = lerp(P.vel.z, want.z, Math.min(1, k * dt));
-  if (mag > 0.05 && !P.act) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
+  if (P.dashT > clock) { P.vel.x = P.dashV.x; P.vel.z = P.dashV.z; }   // v23: a skill's dash carries her; walls still stop her
+  if (P.act?.mob && P.act.lock && !P.act.lock.gone) P.yaw += angDiff(Math.atan2(P.act.lock.x - P.pos.x, P.act.lock.z - P.pos.z), P.yaw) * Math.min(1, 14 * dt);   // she keeps her eyes on the one she fights
+  if (mag > 0.05 && (!P.act || (P.act.mob && !P.act.lock))) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
   if (pressed.has('Space') && !P.air && !P.act && !P.subm) {
     if (canPK && PK.groundSpace(Math.hypot(P.vel.x, P.vel.z), run)) { endF(); return; }   // a ledge, a wall to vault or to run along
     const wasSwim = P.swim; P.vel.y = wasSwim ? 4.5 : P.ride ? 8.5 : 6.2; P.air = true; P.swim = false; play('Jump_Start', { once: true, fade: 0.08, restart: true }); if (wasSwim) splash(P.pos, 4, true); else SFX.play('jump');   // the splash sound never played: swim was cleared first
@@ -5080,15 +5121,15 @@ function update(dt) {
   if (canPK && P.air && PK.airAuto()) { endF(); return; }   // a ledge in reach, a wall alongside
   if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5.5 && PK.autoGround(Math.hypot(P.vel.x, P.vel.z))) { endF(); return; }   // running into something low: over it
   // animation
-  if (!P.act) {
-    const hs = Math.hypot(P.vel.x, P.vel.z);
-    if (P.ride) play('Crouch_Idle_Loop', { fade: 0.2 });
+  if (!P.act || P.act.layer) {
+    const hs = Math.hypot(P.vel.x, P.vel.z), L = P.act?.layer ? '@L' : '', pl = (n, o) => play(L && actions[n + L] ? n + L : n, o);   // during a blow on the move only the legs follow the walk
+    if (P.ride) pl('Crouch_Idle_Loop', { fade: 0.2 });
     else if (P.swim) play(hs > 0.4 ? 'Swim_Fwd_Loop' : 'Swim_Idle_Loop', { fade: 0.3 });
-    else if (P.air) { if (curName !== 'Jump_Start' || cur.time > 0.25) play('Jump_Loop', { fade: 0.2 }); }
-    else if (hs < 0.3) play(P.sneak && actions.Crouch_Idle_Loop ? 'Crouch_Idle_Loop' : 'Idle_Loop', { fade: 0.25 });
-    else if (hs < 2.8) play('Walk_Loop', { speed: hs / 1.6, fade: 0.25 });
-    else if (hs < 5.6) play('Jog_Fwd_Loop', { speed: hs / 4.2, fade: 0.25 });
-    else play('Sprint_Loop', { speed: hs / 6.5, fade: 0.25 });
+    else if (P.air) { if (L || curName !== 'Jump_Start' || cur.time > 0.25) pl('Jump_Loop', { fade: 0.2 }); }
+    else if (hs < 0.3) pl(P.sneak && actions.Crouch_Idle_Loop ? 'Crouch_Idle_Loop' : 'Idle_Loop', { fade: 0.25 });
+    else if (hs < 2.8) pl('Walk_Loop', { speed: hs / 1.6, fade: 0.25 });
+    else if (hs < 5.6) pl('Jog_Fwd_Loop', { speed: hs / 4.2, fade: 0.25 });
+    else pl('Sprint_Loop', { speed: hs / 6.5, fade: 0.25 });
   }
   // hint
   let h = '', verb = '';
@@ -5600,6 +5641,13 @@ assetsP.then(async ([hero, mine]) => {
   handBone = model.getObjectByName('hand_r'); HANDS.init(model); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
   mixer = new THREE.AnimationMixer(model);
   for (const c of clips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }
+  {   // v23: split copies of the clips: the legs of a walk, the chest and arms of a blow, so she can fight on the move
+    const UPB = /^(spine_0[123]|neck_01|Head|clavicle_|upperarm_|lowerarm_|hand_)/, LOB = /^(root|pelvis|thigh_|calf_|foot_|ball_)/, LOCO = /^(Idle_Loop|Walk_Loop|Jog_Fwd_Loop|Sprint_Loop|Crouch_Idle_Loop|Crouch_Fwd_Loop|Jump_Loop)$/;
+    for (const c of clips) {
+      const part = (re, tag) => { const k = new THREE.AnimationClip(c.name + tag, c.duration, c.tracks.filter((t) => re.test(t.name.split('.')[0]))); actions[k.name] = mixer.clipAction(k); clipInfo[k.name] = k; };
+      part(UPB, '@U'); if (LOCO.test(c.name)) part(LOB, '@L');
+    }
+  }
   const hm = toon(0xe8562a);
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12), hm); cap.scale.set(1, 0.9, 1.08); cap.castShadow = true; scene.add(cap);
   hair = [cap];
@@ -5773,6 +5821,8 @@ const ADV = (() => {
   const S = { hp: 5, max: 5, owned: [], eq: null, kills: 0, big: 0, fireKills: 0, visited: [], done: [], seenZone: false, mode: 'discover', seenSt: [], seenPet: [], hint: { q: -1, lvl: 0, at: 0 }, met: false, woke: -1, home: null };   // mode: 'discover' (a new world) or 'guided' (a world begun before v19)
   const WEAP = {
     sword: { name: 'Дървен меч', icon: '🗡️', cost: { wood: 4 }, dmg: 1, range: 2.5, col: 0xfff3c4, desc: 'удар отблизо' },
+    spear: { name: 'Копие', icon: '🔱', cost: { wood: 4, stone: 2 }, dmg: 1.3, range: 3.4, col: 0xfff3c4, desc: 'дълъг удар напред, държи сенките настрани' },
+    hammer: { name: 'Боен чук', icon: '🔨', cost: { wood: 3, stone: 5 }, dmg: 1.8, range: 2.6, col: 0xf0d8a8, desc: 'бавен и тежък, третият удар зашеметява' },
     bow: { name: 'Лък', icon: '🏹', cost: { wood: 5, flowers: 2 }, dmg: 1.2, range: 24, col: 0xffe08a, desc: 'стреля надалеч' },
     staff: { name: 'Жезъл на светулките', icon: '🪄', cost: { wood: 3, glass: 1, shard: 3 }, dmg: 0.9, range: 20, col: 0xb6f0ff, desc: 'магиите стават по-силни, пуска светулка' },
     crystal: { name: 'Кристален меч', icon: '⚔️', cost: { stone: 3, glass: 1, shard: 5 }, dmg: 2.6, range: 2.9, col: 0xc59bff, desc: 'най-силният удар' },
@@ -5811,6 +5861,8 @@ const ADV = (() => {
   function hurt(n, from) {
     if (invul > 0 || P.state === 'load') return;
     if (wardBlocks(from)) { invul = 0.4; return; }   // inside a dome of light nothing reaches her
+    n = SK.absorb(n, from); n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);   // v23: a block, stone skin or a shield take part of the blow
+    if (n <= 0) { invul = 0.6; shockRing(P.pos, 0xfff3c4, 1.4, 0.3); return; }
     if (!P.ride && !P.swim && !P.act && !PK.on()) startAct('Hit_Chest', 0.35, { speed: 1 });
     S.hp = Math.max(0, S.hp - n); invul = 1.1; calm = 0; renderHearts();
     const d = new V3(P.pos.x - from.x, 0, P.pos.z - from.z).normalize(); P.vel.x = d.x * 7; P.vel.z = d.z * 7; P.vel.y = 4; P.air = true;
@@ -5849,6 +5901,15 @@ const ADV = (() => {
       const gd = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.22), m(0x7a5230)); gd.position.y = 0.095; g.add(gd);
       const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.2, 7), m(0x5a3a22)); hd.position.y = 0; g.add(hd);
       const pm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), m(0x7a5230)); pm.position.y = -0.11; g.add(pm);
+    } else if (k === 'spear') {   // v23: a long shaft held a third of the way down, a leaf blade and a red tassel
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.7, 7), m(0x8a5a32)); sh.position.y = 0.35; g.add(sh);
+      const bl = new THREE.Mesh(new THREE.OctahedronGeometry(0.1).scale(0.45, 1.9, 0.16), m(0xd9dee6)); bl.position.y = 1.36; g.add(bl);
+      const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.07, 7), m(0x6a6c78)); cl.position.y = 1.18; g.add(cl);
+      const ts = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 7), m(0xd94a3a)); ts.position.y = 1.08; ts.rotation.x = Math.PI; g.add(ts);
+    } else if (k === 'hammer') {   // v23: a short handle and a heavy stone head bound with iron
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.8, 7), m(0x8a5a32)); h.position.y = 0.22; g.add(h);
+      const hd = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.36), m(0x9aa1ad)); hd.position.y = 0.64; g.add(hd);
+      for (const z of [-0.12, 0.12]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.185, 0.035), m(0x5a5f6b)); b.position.set(0, 0.64, z); g.add(b); }
     } else if (k === 'bow') {
       return HANDS.makeBow(m);
     } else {   // the staff: held a third of the way up
@@ -5895,8 +5956,9 @@ const ADV = (() => {
       SFX.play(e.dummy === 'crystal' ? 'discover' : 'chop', new V3(e.x, e.y, e.z));
       SYS.onHit(src || kind, n, e); return;
     }
+    if (kind === 'dot') { e.hp -= n; e.hit = Math.max(e.hit, 0.06); if (e.hp <= 0) kill(e, kind); return; }   // v23: fire, poison, bleeding: a quiet nibble, no push
     e.hp -= n; e.hit = 0.18; e.body.material.emissive.setHex(0xffffff); e.body.material.emissiveIntensity = 1.2;
-    const d = new V3(e.x - from.x, 0, e.z - from.z); if (d.lengthSq() < 1e-4) d.set(rnd() - 0.5, 0, rnd() - 0.5); d.normalize(); e.kb.copy(d).multiplyScalar(e.big ? 4 : 9); e.vy = e.big ? 2 : 5;
+    const d = new V3(e.x - from.x, 0, e.z - from.z); if (d.lengthSq() < 1e-4) d.set(rnd() - 0.5, 0, rnd() - 0.5); d.normalize(); e.kb.copy(d).multiplyScalar(e.big ? 4 : kind === 'skill' ? 3.5 : 9); e.vy = e.big ? 2 : kind === 'skill' ? 2.5 : 5;
     burst(new V3(e.x, e.y + 0.6 * e.sc, e.z), 0xb38cff, 8, { up: 1, speed: 3, life: 0.45, add: true });
     SFX.play('mine', new V3(e.x, e.y, e.z));
     if (src) SYS.onHit(src, n, e);
@@ -6015,24 +6077,28 @@ const ADV = (() => {
     const now = clock; combo = now - lastAtk < 1.1 ? (combo + 1) % 3 : 0; lastAtk = now;
     if (!ranged) {
       const fist = k === 'fist', fin = combo === 2;
+      const spear = k === 'spear', ham = k === 'hammer';
       const [an, dur, at, sp] = fist ? (combo === 1 ? ['Punch_Cross', 0.62, 0.42, 1.6] : fin ? ['Melee_Hook', 0.55, 0.36, 1.8] : ['Punch_Jab', 0.5, 0.42, 1.7])
+        : spear ? (fin ? ['Sword_Attack', 0.8, 0.42, 1.7] : combo === 1 ? ['Punch_Cross', 0.5, 0.42, 1.5] : ['Punch_Jab', 0.45, 0.42, 1.5])
+        : ham ? (fin ? ['Sword_Attack', 1.0, 0.5, 1.3] : combo === 1 ? ['Sword_Regular_B', 0.62, 0.55, 0.85] : ['Sword_Regular_A', 0.58, 0.55, 0.8])
         : fin ? ['Sword_Attack', 0.85, 0.42, 1.8] : combo === 1 ? ['Sword_Regular_B', 0.5, 0.5, 1.05] : ['Sword_Regular_A', 0.45, 0.5, 1.0];
       const reachB = P.ride ? 1.2 : 0;
-      startAct(an, dur, { at, speed: sp, face, atk: true, hit: () => {
-        if (tgt && !tgt.gone && !P.ride) {   // step in: a short dash so the blow lands
+      startAct(an, dur, { at, speed: sp, face, atk: true, mob: true, lock: tgt, hit: () => {
+        if (tgt && !tgt.gone && !P.ride && !P.act?.layer) {   // step in: a short dash so the blow lands
           const dx = tgt.x - P.pos.x, dz = tgt.z - P.pos.z, d = Math.hypot(dx, dz), want = w.range * 0.75 + 0.3 * tgt.sc;
           if (d > want) { const m = Math.min(d - want, 2.4); P.pos.x += dx / d * m; P.pos.z += dz / d * m; P.pos.y = Math.max(P.pos.y, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5)); burst(P.pos.clone().add(new V3(0, 0.6, 0)), 0xffffff, 6, { up: 0.3, speed: 2, life: 0.3, add: true }); }
           P.yaw = Math.atan2(tgt.x - P.pos.x, tgt.z - P.pos.z);
         }
-        slash(w.col, k === 'crystal' || (fin && !fist)); SFX.play('throw');
-        const f = fwdOf(P.yaw); let n = 0;
-        for (const e of foes) { if (e.gone || wrongDummy(e)) continue; const dx = e.x - P.pos.x, dz = e.z - P.pos.z, d = Math.hypot(dx, dz); if (d < w.range + reachB + 0.4 * e.sc && (e === tgt || (dx * f.x + dz * f.z) / (d || 1) > (fist ? 0.2 : -0.2))) { damage(e, w.dmg * gm * (fin ? 1.5 : 1), P.pos, 'melee', fist ? 'fist' : 'sword'); n++; } }
-        if (n) { shake(fin ? 0.2 : 0.12); flash(P.pos.clone().addScaledVector(f, 1.5), w.col, 8); hitstop(fin ? 0.09 : 0.05); }   // a tiny freeze on every blow, a longer one on the last of the combo
+        if (spear && !fin) SK.thrust(w.col, w.range + 0.4); else slash(w.col, k === 'crystal' || (fin && !fist)); SFX.play('throw');
+        const f = fwdOf(P.yaw); let n = 0; const cone = fist ? 0.2 : spear && !fin ? 0.75 : -0.2, src = fist ? 'fist' : k === 'crystal' ? 'sword' : k;
+        if (ham && fin) { shockRing(P.pos.clone().addScaledVector(f, 1.2), 0xc99a62, 2.6, 0.5); burst(P.pos.clone().addScaledVector(f, 1.3).add(new V3(0, 0.2, 0)), [0xb08a5a, 0x7a6248], 10, { up: 3, speed: 2, life: 0.6, size: 1, g: 14 }); SFX.play('mine'); }
+        for (const e of foes) { if (e.gone || wrongDummy(e)) continue; const dx = e.x - P.pos.x, dz = e.z - P.pos.z, d = Math.hypot(dx, dz); if (d < w.range + reachB + 0.4 * e.sc && (e === tgt || (dx * f.x + dz * f.z) / (d || 1) > cone)) { damage(e, w.dmg * gm * FOOD.dmgMul() * (fin ? 1.5 : 1), P.pos, 'melee', src); if (ham && fin && !e.dummy) { e.stun = Math.max(e.stun, e.big ? 0.6 : 1.3); } n++; } }
+        if (n) { shake(fin || ham ? 0.2 : 0.12); flash(P.pos.clone().addScaledVector(f, 1.5), w.col, 8); hitstop(fin ? 0.09 : ham ? 0.08 : 0.05); }   // a tiny freeze on every blow, a longer one on the last of the combo
         if (k === 'crystal') burst(P.pos.clone().add(new V3(0, 1, 0)).addScaledVector(f, 1.4), 0xc59bff, 10, { up: 0.6, speed: 3, life: 0.4, add: true });
       } });
     } else if (k === 'bow') {   // left arm out, the right hand draws the string to her cheek, the arrow leaves the bow
       const aim = () => tgt && !tgt.gone ? foeAim(tgt) : CAM.mode === 'first' && ptr.ok ? ptr.p.clone() : P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 20).setY(P.pos.y + 1.1);
-      startAct(P.ride ? curName : 'Idle_Loop', 0.78, { at: 0.55, face, atk: true, bow: true, aim, hit: () => {
+      startAct('Idle_Loop', 0.78, { at: 0.55, face, atk: true, bow: true, aim, mob: true, lock: tgt, hit: () => {
         const bow = held; let from;
         if (bow && bow.userData.bow) { bow.updateMatrixWorld(true); from = bow.localToWorld(new V3(0, 0.03, 0.1)); } else from = P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 0.5);
         const to = aim(), v = to.clone().sub(from).normalize().multiplyScalar(30);
@@ -6043,7 +6109,7 @@ const ADV = (() => {
         SFX.play('throw');
       } });
     } else {
-      startAct('Spell_Simple_Shoot', 0.6, { at: 0.45, speed: 0.9, face, atk: true, hit: () => {
+      startAct('Spell_Simple_Shoot', 0.6, { at: 0.45, speed: 0.9, face, atk: true, mob: true, lock: tgt, hit: () => {
         const from = P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 0.5), to = tgt ? foeAim(tgt) : CAM.mode === 'first' && ptr.ok ? ptr.p.clone() : from.clone().addScaledVector(fwdOf(P.yaw), 20).setY(from.y - 1);
         const v = to.clone().sub(from).normalize().multiplyScalar(16);
         const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb6f0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(0.8);
@@ -6143,9 +6209,10 @@ const ADV = (() => {
   function renderArms() {
     $('alist').innerHTML = Object.entries(WEAP).map(([k, w]) => {
       const o = owned(k), eq = S.eq === k;
-      const at = k === 'bow' || k === 'staff' ? 'дърводелеца Тошо' : 'ковача Мирко';
+      const at = k === 'bow' || k === 'staff' ? 'дърводелеца Тошо' : 'ковача Мирко';   // spear and hammer: Мирко too
       return `<li class="${eq ? 'eq' : ''}"><span class="ic">${ic('w_' + k, 30)}</span><div><b>${w.name}</b><small>${w.desc}</small></div>${o ? `<button class="btn ${eq ? 'alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи'}</button>` : `<small class="where">${KNOWN.has('w_' + k) ? `прави се при ${at}<br>${costHTML(w.cost)}` : `${ic('lock', 14)} научи рецептата при ${at}`}</small>`}</li>`;
     }).join('');
+    $('alist').insertAdjacentHTML('beforeend', SK.armsHTML()); SK.bindArms($('alist'));   // v23: the skills of every weapon and element she has
     $('alist').querySelectorAll('[data-eq]').forEach((b) => b.onclick = () => { S.eq = S.eq === b.dataset.eq ? null : b.dataset.eq; SFX.play('pick'); renderArms(); save(); });
     $('alist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { const k = b.dataset.mk, w = WEAP[k]; if (!has(w.cost)) { SFX.play('no'); return; } pay(w.cost); S.owned.push(k); S.eq = k; SFX.play('learn'); toast(`${w.icon} ${w.name}`, TOUCH ? 'натисни Удар' : 'ляв бутон: удар'); magicCircle(P.pos, w.col, 2, 1.2); checkMissions(); renderArms(); save(); });
   }
@@ -6216,7 +6283,7 @@ const ADV = (() => {
 
   function update(dt) {
     if (invul > 0) invul -= dt;
-    calm += dt; if (calm > CRAFT.regen() && S.hp < S.max) { S.hp++; calm = CRAFT.regen() * 2 / 3; renderHearts(); }
+    calm += dt; if (calm > CRAFT.regen() * FOOD.regenMul() && S.hp < S.max) { S.hp++; calm = CRAFT.regen() * 2 / 3; renderHearts(); }
     if (buffered > 0) { buffered -= dt; if (!P.act && P.cd <= 0) attack(); }
     if (tapped.has('KeyM')) openMap(!mapOpen);
     if (tapped.has('KeyJ')) openMissions(!missionsOpen);
@@ -6240,7 +6307,7 @@ const ADV = (() => {
   addEventListener('resize', placeSide);
   renderHearts();
   return {
-    S, WEAP, damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
+    S, WEAP, renderArms: () => renderArms(), damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
     PLACES, state: () => S, held: () => held, handsWant,
     load: (s) => { if (!s) return; Object.assign(S, s); S.hp = clamp(S.hp, 1, S.max); renderHearts(); },
   };
@@ -6349,7 +6416,14 @@ const PETS = (() => {
       const tail = new THREE.Group(); tail.position.set(0, 0.15, -0.92); tail.add(ball(0.2, wool, 0, 0.05, -0.08, 1, 1.1, 1)); body.add(tail); c.tail = tail;
       fluff(fur, 0, 0, 0, 0.53, 0.47, 0.95, 150, wool, 0.16); fluff(fur, 0, 0.12, 0.55, 0.46, 0.46, 0.46, 60, wool, 0.15, 0.2); fluff(neck, 0, 0.18, 0.05, 0.24, 0.32, 0.24, 30, wool, 0.11, 0.4);
       // saddle: a soft woven blanket
-      const sad = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.5, 18, 1, true, -1.1, 2.2), toon(0xd8566f)); sad.rotation.z = Math.PI / 2; sad.rotation.y = Math.PI / 2; sad.scale.set(1, 1, 1); sad.position.set(0, 0.36, -0.05); sad.material.side = THREE.DoubleSide; sad.rotation.x = 0; body.add(sad); c.saddle = sad; sad.visible = false;
+      // v23: the saddle sits ON the back (the old cloth was turned on its side and hung off the left flank)
+      const sad = new THREE.Group(); sad.position.set(0, 0, -0.04);
+      const arc = (r, len, z, m) => { const k = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 22, 1, true, -1.2, 2.4).rotateX(-Math.PI / 2).translate(0, 0, z), m); m.side = THREE.DoubleSide; k.castShadow = true; sad.add(k); return k; };
+      arc(0.6, 0.72, 0, toon(0xd8566f)); arc(0.607, 0.07, 0.34, toon(0xfff1d6)); arc(0.607, 0.07, -0.34, toon(0xfff1d6));
+      const lea = toon(0x8a5a3a), dk = toon(0x5e3a22), bx = (w, h, d, x, y, z, m) => { const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); k.position.set(x, y, z); k.castShadow = true; sad.add(k); return k; };
+      bx(0.46, 0.1, 0.56, 0, 0.62, 0, lea); bx(0.44, 0.16, 0.08, 0, 0.7, -0.27, dk); const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.16, 8), dk); pm.position.set(0, 0.72, 0.26); sad.add(pm);
+      for (const sx of [-1, 1]) { bx(0.025, 0.46, 0.05, sx * 0.6, 0.3, 0.02, dk); const st = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 6, 14), toon(0xc8b27a)); st.position.set(sx * 0.62, 0.05, 0.02); st.rotation.y = Math.PI / 2; sad.add(st); }
+      body.add(sad); c.saddle = sad; sad.visible = false;
       for (const [x, z] of [[-0.27, 0.58], [0.27, 0.58], [-0.27, -0.6], [0.27, -0.6]]) { const l = leg(body, x, z, 0.62, 0.11, wool); l.add(ball(0.2, wool, 0, -0.12, 0, 1, 1.3, 1)); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.12, 8), hoof); h.position.y = -0.8; l.add(h); c.legs.push(l); }
       c.legLen = 0.9;
     }
@@ -6753,7 +6827,7 @@ const CRAFT = (() => {
   };
   const TIER = [0, 1, 1.4, 1.9, 2.5], SPEC = [0, 0, 3, 6, 9];
   const QN = ['Нормално', 'Добро', 'Отлично', 'Шедьовър'], QM = [1, 1.1, 1.25, 1.5], QC = ['#d6dae4', '#86f08a', '#6fc2ff', '#ffbf4a'];
-  const WSHOP = { sword: 'smith', crystal: 'smith', bow: 'carp', staff: 'carp' };
+  const WSHOP = { sword: 'smith', spear: 'smith', hammer: 'smith', crystal: 'smith', bow: 'carp', staff: 'carp' };
   const SPECK = { smith: 'smith', carp: 'carp', tailor: 'tailor' };
   const REFINE = { smith: [['ingot', { ore: 2, wood: 2 }]], carp: [['plank', { wood: 3 }]], tailor: [['cloth', { fiber: 3 }], ['cloth', { fluff: 2 }]] };
   const gearOf = (k) => S.gear[k] || { t: 1, q: 0 };
@@ -6820,13 +6894,14 @@ const CRAFT = (() => {
   // ---- recipes: she can make or order only what somebody has taught her ----
   const BASIC = { axe0: { name: 'Каменна брадва', desc: 'сече дървета: 3 удара, 3 дърва' }, pick0: { name: 'Каменна кирка', desc: 'троши камъни и вади руда' } };
   const TEACHER = { self: 'Сама', rosa: 'Баба Роза', smith: 'Мирко', carp: 'Тошо', tailor: 'Деси' };
-  const TEACH = { t_axe: { stone: 2 }, t_pick: { stone: 2 }, w_crystal: { shard: 1 }, w_staff: { shard: 1 }, t_can: { wood: 2 }, t_saddle: { wood: 2 }, fl_yard: { wood: 3 }, fl_market: { wood: 3 }, c_forest: { flowers: 2 }, c_sea: { flowers: 2 }, c_warm: { fluff: 1 }, c_glow: { shard: 1 }, stew: { mushroom: 2 } };   // what the teacher asks for the lesson; not listed = free
+  const TEACH = { t_axe: { stone: 2 }, t_pick: { stone: 2 }, w_crystal: { shard: 1 }, w_staff: { shard: 1 }, w_hammer: { stone: 2 }, d_pie: { pumpkin: 1 }, d_stew: { mushroom: 2 }, d_stonesoup: { pebble: 2 }, t_can: { wood: 2 }, t_saddle: { wood: 2 }, fl_yard: { wood: 3 }, fl_market: { wood: 3 }, c_forest: { flowers: 2 }, c_sea: { flowers: 2 }, c_warm: { fluff: 1 }, c_glow: { shard: 1 } };   // what the teacher asks for the lesson; not listed = free
   const RECIPES = {
     axe0: { by: 'self', hand: true, kind: 'tool', key: 'axe0', icon: 'axe0', ...BASIC.axe0, cost: { twig: 3, pebble: 2 } },
     pick0: { by: 'self', hand: true, kind: 'tool', key: 'pick0', icon: 'pick0', ...BASIC.pick0, cost: { twig: 3, pebble: 2 } },
-    brew: { by: 'rosa', hand: true, kind: 'heal', n: 1, icon: 'heart', name: 'Билков чай', desc: 'връща едно сърце', cost: { herb: 2, berries: 1 } },
-    stew: { by: 'rosa', hand: true, kind: 'heal', n: 99, icon: 'heart', name: 'Гъбена яхния', desc: 'пълни всички сърца', cost: { mushroom: 3, herb: 1 } },
   };
+  // v23: food is cooked at a pot (Роза's by her house, or her own hearth or pot at home), then eaten from the bag
+  const DISHES = { d_juice: { berries: 3 }, d_tea: { herb: 2, berries: 1 }, d_roast: { pumpkin: 1, wood: 1 }, d_soup: { mushroom: 2, herb: 1 }, d_pie: { pumpkin: 2, berries: 2 }, d_stew: { mushroom: 3, herb: 1, pumpkin: 1 }, d_stonesoup: { pebble: 1, herb: 2, mushroom: 1 } };
+  for (const [k, cost] of Object.entries(DISHES)) RECIPES[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
   const refId = (out, i) => i ? out + (i + 1) : out;
   for (const [shop, list] of Object.entries(REFINE)) list.forEach(([out, cost], i) => { RECIPES[refId(out, i)] = { by: shop, kind: 'item', key: out, icon: out, name: Cap(ITEMS[out][1]) + (list.length > 1 ? (i ? ' от пух' : ' от влакна') : ''), desc: 'суровина за по-хубави неща', cost }; });
   for (const [k, w] of Object.entries(ADV.WEAP)) RECIPES['w_' + k] = { by: WSHOP[k], kind: 'weapon', key: k, icon: 'w_' + k, name: w.name, desc: w.desc, cost: w.cost };
@@ -6842,6 +6917,7 @@ const CRAFT = (() => {
     furnace: { name: 'Пещ', icon: '🔥', spec: 'smith', who: 'smith', anim: 'Farm_Harvest', speed: 0.8, fx: [0xff9a3a, 0xffd36a], what: 'топи руда на слитъци, сама' },
     anvil: { name: 'Наковалня', icon: '🔨', spec: 'smith', who: 'smith', anim: 'Melee_Hook', speed: 0.55, fx: [0xffd36a, 0xffffff], what: 'брадва, кирка, мечове' },
     loom: { name: 'Стан', icon: '🧵', spec: 'tailor', who: 'tailor', anim: 'Farm_Harvest', speed: 0.7, fx: [0xffb3d1, 0xfff1f6], what: 'тъче плат сам; шиеш дрехи' },
+    pot: { name: 'Котле', icon: '🍲', spec: 'cook', who: 'rosa', anim: 'Interact', speed: 0.8, fx: [0xffc68a, 0xffffff], what: 'сок, чай, супи, пай и яхния' },
   };
   for (const [k, K] of Object.entries(STK)) RECIPES['s_' + k] = { by: K.who, kind: 'lesson', icon: 'b_' + k, name: `Свой ${K.name.toLowerCase()}`, desc: `строиш си го у дома от „Строй“ → Работилници: ${K.what}`, build: k };
   const axe = () => ownedT('axe') ? 'axe' : ownedT('axe0') ? 'axe0' : null, pick = () => ownedT('pick') ? 'pick' : ownedT('pick0') ? 'pick0' : null;   // the best one she owns; she takes it out by herself
@@ -6849,6 +6925,7 @@ const CRAFT = (() => {
   const owns = (r) => r.kind === 'tool' ? ownedT(r.key) : r.kind === 'weapon' ? ADV.S.owned.includes(r.key) : r.kind === 'cloth' ? S.clothes.includes(r.key) : false;
   function migrate() {   // nobody loses what she already has: owning the thing means knowing how it is made
     KNOWN.add('axe0'); KNOWN.add('pick0');
+    if (KNOWN.has('brew')) KNOWN.add('d_tea'); if (KNOWN.has('stew')) KNOWN.add('d_stew');   // v23: the old hand recipes became dishes
     for (const [id, r] of Object.entries(RECIPES)) if (owns(r) || (r.kind === 'item' && inv[r.key] > 0)) KNOWN.add(id);
     for (const [old, id] of Object.entries(SETS)) if (ownedT(old) || KNOWN.has('t_' + old)) { KNOWN.add(id); for (const f of RECIPES[id].teaches) KNOWN.add(f); }
     for (const [id, r] of Object.entries(RECIPES)) if (r.kind === 'lesson' && r.teaches && KNOWN.has(id)) for (const f of r.teaches) KNOWN.add(f);
@@ -6857,7 +6934,8 @@ const CRAFT = (() => {
   function testAll() { for (const k of ['axe0', 'pick0', ...Object.keys(TOOLS)]) if (!ownedT(k)) S.tools.push(k); for (const id of Object.keys(RECIPES)) KNOWN.add(id); }
   // what each thing is for and where it comes from; the second speaks only of what she has already found out
   const USE = {
-    twig: 'За каменна брадва и кирка', pebble: 'За каменна брадва и кирка', herb: 'За билков чай, който връща сърце', mushroom: 'За гъбена яхния, която пълни сърцата',
+    twig: 'За каменна брадва и кирка', pebble: 'За каменна брадва и кирка', herb: 'За чай и супи на котлето', mushroom: 'За супа и яхния на котлето',
+    d_juice: 'Пие се: утолява жаждата, тичаш по-бързо', d_tea: 'Пие се: връща сърце, сърцата се пълнят по-бързо', d_roast: 'Яде се: засища', d_soup: 'Яде се: засища и връща сърце', d_pie: 'Яде се: засища за дълго', d_stew: 'Яде се: пълни сърцата, по-силен удар', d_stonesoup: 'Яде се: засища',
     wood: 'За строене, дъски, слитъци и първите оръжия', stone: 'За огнище, пътека, комин и кристален меч', ore: 'Мирко я топи на слитъци', berries: 'Храна за горските животни и за билков чай', flowers: 'За лък, дрехи и сандъчета с цветя',
     fiber: 'Деси тъче плат от тях', seeds: 'Садиш ги в леха и растат тикви', pumpkin: 'За Баба Роза и за облачния елен', clay: 'За покрив', glass: 'За прозорци, жезъл, лейка и дрехи', coal: 'За фенери',
     shard: 'За жезъл, кристален меч и по-силни оръжия', fluff: 'Деси тъче плат и шие шал от него', plank: 'За сечива, мебели и по-силни оръжия', ingot: 'За желязна брадва, кирка и по-силни мечове', cloth: 'За дрехи, седло и сергия',
@@ -6918,7 +6996,8 @@ const CRAFT = (() => {
     if (t === 'i' && ITEMS[k]) { const sn = SEEN.has(k) || inv[k] > 0; pic = ic(sn ? k : 'unknown', 40); nm = Cap(ITEMS[k][1]); cnt = sn ? `× ${inv[k]}` : 'още не си намирала'; tx = k.startsWith('f_') ? 'Мебел: сложи я от „Строй“ където искаш, в къщата или на двора. „Махни“ я връща тук. Прави се на тезгяха.' : `${USE[k]}. Откъде: ${src(k)}.`; }
     else if (t === 't' && tinfo(k)) { pic = ic(tkey(k), 40); nm = tinfo(k).name; tx = `${Cap(emoIc(tinfo(k).desc, 14))}. ${BASIC[k] ? 'Направи я сама от клонки и камъчета.' : `Направено при ${TEACHER[TOOLS[k].shop]}.`}${/axe|pick/.test(k) ? ' Не заема място в лентата: тя сама я вади, когато трябва.' : ''}`; }
     else if (t === 'w' && ADV.WEAP[k]) { const g = gearOf(k), eq = A.eq === k; pic = ic('w_' + k, 40); nm = ADV.WEAP[k].name; cnt = `T${g.t} · ${QN[g.q]}`; tx = `${Cap(ADV.WEAP[k].desc)}, сила ×${gearMul(k).toFixed(2)}. Прави се и се подсилва при ${TEACHER[WSHOP[k]]}. Има свой слот в лентата.`; btn = `<button class="btn${eq ? ' alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи в ръка'}</button>`; }
-    else if (t === 'c' && CLOTHES[k]) { const on = S.wear === k; pic = ic('c_' + k, 40); nm = CLOTHES[k].name; tx = `${Cap(CLOTHES[k].desc)}. Ушито при Деси.`; btn = `<button class="btn${on ? ' alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>`; }
+    if (t === 'i' && FOOD.edible(k) && inv[k] > 0) btn = `<button class="btn" data-eat="${k}">${FOOD.how(k)}</button>`;   // v23: food is eaten from the bag
+    if (t === 'c' && CLOTHES[k]) { const on = S.wear === k; pic = ic('c_' + k, 40); nm = CLOTHES[k].name; tx = `${Cap(CLOTHES[k].desc)}. Ушито при Деси.`; btn = `<button class="btn${on ? ' alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>`; }
     $('bagdet').innerHTML = nm ? `${pic}<div><b>${nm}</b> ${cnt}<br>${tx}</div>${btn}` : `<div>Докосни нещо от раницата, за да видиш какво е, за какво служи и откъде идва.</div>`;
   }
   function openInv(on) {
@@ -6928,7 +7007,8 @@ const CRAFT = (() => {
   }
   $('bag').addEventListener('click', (e) => {
     const A = ADV.S, q = (sel) => e.target.closest(sel); let b;
-    if ((b = q('[data-mk]'))) { if (make(b.dataset.mk)) renderBag(); }
+    if ((b = q('[data-eat]'))) { FOOD.eat(b.dataset.eat); renderBag(); }
+    else if ((b = q('[data-mk]'))) { if (make(b.dataset.mk)) renderBag(); }
     else if ((b = q('[data-eq]'))) { A.eq = A.eq === b.dataset.eq ? null : b.dataset.eq; SFX.play('pick'); hbTick(); renderBag(); save(); }
     else if ((b = q('[data-wear]'))) { S.wear = S.wear === b.dataset.wear ? null : b.dataset.wear; dress(); SFX.play('pick'); renderBag(); save(); }
     else if ((b = q('[data-s]'))) { BAG.sel = b.dataset.s; const [t, k] = BAG.sel.split(':'); if (t === 'w' && A.eq !== k) { A.eq = k; hbTick(); save(); } SFX.play('ui'); renderBag(); }
@@ -6943,8 +7023,9 @@ const CRAFT = (() => {
   function bindLessons() { $('slist').querySelectorAll('[data-learn]').forEach((b) => b.onclick = () => learnRecipe(b.dataset.learn)); }
   function renderRosa() {   // Баба Роза teaches what is cooked by hand
     $('shopt').textContent = 'Кухнята на Баба Роза';
-    $('slist').innerHTML = '<li class="hd">Баба Роза учи как се готви от билки и гъби. Готвиш сама, от раницата или оттук.</li>' + Object.entries(RECIPES).filter(([, r]) => r.by === 'rosa').map(([id, r]) => KNOWN.has(id)
-      ? `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${r.desc}</small>${reqBox(r.cost)}</div><button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>Направи</button></li>` : lessonRow(id, r)).join('');
+    $('slist').innerHTML = '<li class="hd">Баба Роза учи как се готви. Готвиш на котлето до нейната къща или на своя камина у дома, после ядеш от раницата.</li>' + Object.entries(RECIPES).filter(([, r]) => r.by === 'rosa' && r.kind !== 'lesson').map(([id, r]) => KNOWN.has(id)
+      ? `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${r.desc}</small>${reqBox(r.cost)}</div><em>🍲 на котлето</em></li>` : lessonRow(id, r)).join('')
+      + Object.entries(RECIPES).filter(([id, r]) => r.by === 'rosa' && r.kind === 'lesson' && !KNOWN.has(id)).map(([id, r]) => lessonRow(id, r)).join('');
     bindLessons(); $('slist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { make(b.dataset.mk); renderShop(); });
   }
   function renderShop() {
@@ -6978,10 +7059,10 @@ const CRAFT = (() => {
     const spot = (x, z) => { for (let k = 0; k < 60; k++) { const a = k * 2.39, d = k * 0.25, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (free(px, pz)) return [px, pz]; } return [x, z]; };
     const put = (kind, who, x0, z0, yaw) => { const [x, z] = spot(x0, z0), g = new THREE.Group(); buildMesh(kind, g); g.position.set(x, terrainH(x, z), z); g.rotation.y = yaw; g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(g);
       addNode({ type: 'deco', x, z, y: terrainH(x, z), r: 0.75, solid: true }); STN.push({ kind, x, z, id: 'v:' + kind, who }); };
-    put('wb', 'carp', -1.2, 8.2, Math.PI / 2); put('loom', 'tailor', -9.0, 1.4, 0);
+    put('wb', 'carp', -1.2, 8.2, Math.PI / 2); put('loom', 'tailor', -9.0, 1.4, 0); put('pot', 'rosa', -6.8, 0.6, 0);
   }
   villageStations();
-  const stOf = (r) => !r ? null : r.kind === 'furn' || (r.kind === 'lesson' && r.teaches) ? 'wb' : r.kind === 'cloth' ? 'loom' : r.kind === 'weapon' ? (WSHOP[r.key] === 'smith' ? 'anvil' : 'wb')
+  const stOf = (r) => !r ? null : r.kind === 'furn' || (r.kind === 'lesson' && r.teaches) ? 'wb' : r.kind === 'cloth' ? 'loom' : r.kind === 'food' ? 'pot' : r.kind === 'weapon' ? (WSHOP[r.key] === 'smith' ? 'anvil' : 'wb')
     : r.kind === 'tool' && !r.hand ? (TOOLS[r.key]?.shop === 'smith' ? 'anvil' : 'wb') : r.kind === 'item' ? ({ plank: 'saw', ingot: 'furnace', cloth: 'loom' })[r.key] : r.build || null;
   function settle(st, q = S.q[st.id]) {   // what the workshop finished while she was busy or away
     if (!q || !q.n || !q.t0) return;
@@ -7009,13 +7090,13 @@ const CRAFT = (() => {
     settle({ kind: p.type, id }, q); const r = RECIPES[q.id]; if (q.done) give(r.key, q.done); for (const [k, v] of Object.entries(r.cost)) give(k, v * q.n); delete S.q[id]; save();
   }
   const WK = { cur: null, fxT: 0 };
-  const workT = (k, r, up) => Math.round((r.kind === 'furn' ? 4 : r.kind === 'weapon' || up ? 5 : 3.5) * tMul(k) * 10) / 10;
+  const workT = (k, r, up) => Math.round((r.kind === 'food' ? 4.5 : r.kind === 'furn' ? 4 : r.kind === 'weapon' || up ? 5 : 3.5) * tMul(k) * 10) / 10;
   let STC = null;   // the workshop whose window is open
   function openStation(st) { STC = st; shopK = 'st'; $('shop').classList.add('on'); closeOthers('shop'); SFX.play('ui'); renderStation(); }
   function renderStation() {
     const st = STC; if (!st || shopK !== 'st') return; const K = STK[st.kind], lv = SYS.ml(K.spec);
-    $('shopt').textContent = `${K.icon} ${K.name}${st.own ? ' (твой)' : ` на ${SHOPS[st.who].who}`}`;
-    let h = `<li class="hd">${({ carp: '🪚 Дърводелство', smith: '🔨 Ковачество', tailor: '🧵 Шивачество' })[K.spec]} ур. ${lv} · колкото повече работиш, толкова по-бързо и по-хубаво</li>`;
+    $('shopt').textContent = `${K.icon} ${K.name}${st.own ? ' (твой)' : ` на ${SHOPS[st.who]?.who || TEACHER[st.who]}`}`;
+    let h = `<li class="hd">${({ carp: '🪚 Дърводелство', smith: '🔨 Ковачество', tailor: '🧵 Шивачество', cook: '🍲 Готварство' })[K.spec]} ур. ${lv} · ${K.spec === 'cook' ? 'докато ври, натискай ' + KB('F', '„Действие“') + ' когато точката е в златото: така става повече' : 'колкото повече работиш, толкова по-бързо и по-хубаво'}</li>`;
     const qr = QREC[st.kind] || [];
     if (qr.length) {
       const q = S.q[st.id]; settle(st, q);
@@ -7027,12 +7108,12 @@ const CRAFT = (() => {
         return `<li><span class="ic">${ic(r.key, 30)}</span><div><b>${r.name}</b><small>${Math.round(QT[id] * tMul(st.kind))} с всяко</small>${reqBox(r.cost)}</div><button class="btn" data-q="${id}" data-n="1" ${has(r.cost) ? '' : 'disabled'}>+1</button><button class="btn" data-q="${id}" data-n="5">+5</button><button class="btn" data-q="${id}" data-n="all">Всичко</button></li>`; }).join('');
     }
     const cr = Object.entries(RECIPES).filter(([, r]) => stOf(r) === st.kind && r.kind !== 'item' && r.kind !== 'lesson');
-    if (cr.length) h += `<li class="hd">Изработи сама</li>` + cr.map(([id, r]) => {
+    if (cr.length) h += `<li class="hd">${st.kind === 'pot' ? 'Сготви' : 'Изработи сама'}</li>` + cr.map(([id, r]) => {
       if (!KNOWN.has(id)) return `<li class="lock"><span class="ic">${ic('unknown', 30)}</span><div><b>${r.name}</b><small>научи при ${TEACHER[r.by]}</small></div></li>`;
       if (r.kind === 'weapon' && ADV.S.owned.includes(r.key)) { const gg = gearOf(r.key), nt = gg.t + 1, uc = nt <= 4 ? upCost(r.key, nt) : null, can = uc && lv >= SPEC[nt];
         return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(r.key).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small>${uc ? reqBox(uc) : ''}</div>${uc ? `<button class="btn" data-up="${id}" ${can && has(uc) ? '' : 'disabled'}>T${nt} · ${workT(st.kind, r, true)} с</button>` : ''}</li>`; }
       if (owns(r)) return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>имаш го</small></div></li>`;
-      return `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${emoIc(r.desc, 14)}${r.kind === 'furn' ? ` · имаш ${inv['f_' + r.key]}` : ''}</small>${reqBox(r.cost)}</div><button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>Изработи · ${workT(st.kind, r)} с</button></li>`;
+      return `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${emoIc(r.desc, 14)}${r.kind === 'furn' ? ` · имаш ${inv['f_' + r.key]}` : r.kind === 'food' && inv[r.key] ? ` · имаш ${inv[r.key]}` : ''}</small>${reqBox(r.cost)}</div><button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>${r.kind === 'food' ? 'Сготви' : 'Изработи'} · ${workT(st.kind, r)} с</button></li>`;
     }).join('');
     $('slist').innerHTML = h;
     $('slist').querySelectorAll('[data-q]').forEach((b) => b.onclick = () => enqueue(st, b.dataset.q, b.dataset.n === 'all' ? 'all' : +b.dataset.n));
@@ -7049,7 +7130,7 @@ const CRAFT = (() => {
     pay(cost); openShop(null);
     const T = workT(st.kind, r, up); P.yaw = faceTo(st.x, st.z);
     startAct(K.anim, T, { loop: true, speed: K.speed, end: () => finishWork() }); P.act.work = true;
-    WK.cur = { st, id, up, cost, T, t: 0 }; const bar = $('workbar'); if (bar) { bar.classList.add('on'); bar.querySelector('span').textContent = `${K.icon} ${r.name}…`; }
+    WK.cur = { st, id, up, cost, T, t: 0, cook: r.kind === 'food' ? { hits: 0, tries: 0, u: 0, dir: 1, z: 0.35 + rnd() * 0.4 } : null }; const bar = $('workbar'); if (bar) { bar.classList.add('on'); bar.classList.toggle('cook', !!WK.cur.cook); bar.querySelector('span').textContent = `${K.icon} ${r.name}…`; if (WK.cur.cook) cookDraw(); }
   }
   function finishWork() {
     const w = WK.cur; if (!w) return; WK.cur = null; $('workbar')?.classList.remove('on');
@@ -7059,15 +7140,29 @@ const CRAFT = (() => {
     else if (r.kind === 'tool') S.tools.push(k);
     else if (r.kind === 'weapon') { ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; name = `${r.name} · ${QN[q]}`; hbTick(); }
     else if (r.kind === 'cloth') { S.clothes.push(k); S.wear = k; dress(); }
+    else if (r.kind === 'food') { const c = w.cook || { hits: 0 }, n = (k === 'd_juice' || k === 'd_roast' ? 2 : 1) + (c.hits >= 3 ? 1 : 0); give(k, n); name = `${r.name} ×${n}`; sub = `${'⭐'.repeat(c.hits)}${c.hits ? ' ' : ''}${c.hits >= 3 ? 'съвършено! една порция отгоре · ' : ''}в раницата е: ${TOUCH ? 'отвори 🎒' : 'отвори раницата (E)'} и я изяж`; }
     SYS.mast(sk, w.up ? 8 : 6); SYS.gain(3); SFX.play('learn'); magicCircle(P.pos, 0xffd36a, 2, 1.2);
     burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.2, w.st.z), [0xffd36a, 0xffffff], 14, { up: 2, life: 0.8 });
     toast(`${ic(r.icon, 26)} ${name}`, sub); ADV.checkMissions(); renderInv(); renderQuest(); if (BM.on) renderBuild(); save();
+  }
+  function cookDraw() {
+    const bar = $('workbar'), c = WK.cur?.cook; if (!bar || !c) return;
+    let g = bar.querySelector('.cg'); if (!g) { g = document.createElement('div'); g.className = 'cg'; g.innerHTML = '<em></em><s></s><small></small>'; bar.appendChild(g); }
+    g.querySelector('em').style.left = `${(c.z - 0.11) * 100}%`; g.querySelector('s').style.left = `${c.u * 100}%`;
+    g.querySelector('small').textContent = `${'⭐'.repeat(c.hits)}${'☆'.repeat(3 - c.hits)} ${TOUCH ? 'натисни Действие в златото' : 'F в златото'}`;
   }
   function tickStations(dt) {
     if (WK.cur) {
       const w = WK.cur;
       if (!P.act || !P.act.work) { for (const [k, n] of Object.entries(w.cost)) give(k, n); WK.cur = null; $('workbar')?.classList.remove('on'); toast('Работата спря', 'материалите са в раницата'); return; }
       w.t += dt; const bar = $('workbar'); if (bar) bar.querySelector('i').style.width = `${Math.min(100, w.t / w.T * 100)}%`;
+      if (w.cook) {   // v23: the stirring game: a dot runs along the pot's bar; F (or the action button) while it is in the gold
+        const c = w.cook; c.u += dt * c.dir * 1.25; if (c.u > 1) { c.u = 2 - c.u; c.dir = -1; } if (c.u < 0) { c.u = -c.u; c.dir = 1; }
+        if (tapped.has('Use') && c.tries < 6 && c.hits < 3) { c.tries++;
+          if (Math.abs(c.u - c.z) < 0.11) { c.hits++; SFX.play('pick'); burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.1, w.st.z), [0xffe08a, 0xffffff], 10, { up: 2, life: 0.6, add: true }); c.z = 0.15 + rnd() * 0.7; }
+          else { SFX.play('no'); burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.0, w.st.z), [0x9a8a7a], 4, { up: 1, life: 0.5 }); } }
+        cookDraw();
+      }
       if ((WK.fxT -= dt) <= 0) { WK.fxT = 0.5; burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.0, w.st.z), STK[w.st.kind].fx, 5, { up: 1.3, life: 0.5, size: 0.3 }); SFX.play(w.st.kind === 'anvil' ? 'hit' : 'chop'); }
     }
     if ((WK.qT = (WK.qT || 0) - dt) <= 0) { WK.qT = 0.9;   // a working workshop puffs: sawdust, sparks, fluff
@@ -7107,8 +7202,8 @@ const SYS = (() => {
   const S = ADV.S;
   const fresh = () => ({ lvl: 1, xp: 0, pts: 0, st: { str: 5, agi: 5, int: 5, vit: 5 }, m: {}, daily: { day: -1 }, drills: {} });
   const sys = () => { if (!S.sys) S.sys = fresh(); return S.sys; };
-  const MAST = { fist: ['👊', 'Юмруци'], sword: ['🗡️', 'Меч'], bow: ['🏹', 'Лък'], staff: ['🪄', 'Жезъл'], magic: ['✨', 'Магия'], chop: ['🪓', 'Дърварство'], mine: ['⛏️', 'Копаене'], tame: ['🐾', 'Опитомяване'], smith: ['🔨', 'Ковачество'], carp: ['🪚', 'Дърводелство'], tailor: ['🧵', 'Шивачество'] };
-  const MDESC = { fist: '+6% удар с ръце', sword: '+6% удар с меч', bow: '+6% стрели', staff: '+6% жезъл', magic: '+6% магии', chop: '+6% шанс за още дърва', mine: '+6% шанс за още камък и руда', tame: '+12% доверие', smith: 'по-високи нива и по-добро качество', carp: 'по-високи нива и по-добро качество', tailor: 'по-високи нива и по-добро качество' };
+  const MAST = { fist: ['👊', 'Юмруци'], sword: ['🗡️', 'Меч'], spear: ['🔱', 'Копие'], hammer: ['🔨', 'Чук'], bow: ['🏹', 'Лък'], staff: ['🪄', 'Жезъл'], fire: ['🔥', 'Огън'], water: ['💧', 'Вода'], earth: ['🪨', 'Земя'], air: ['🌪️', 'Въздух'], cook: ['🍲', 'Готварство'], magic: ['✨', 'Магия'], chop: ['🪓', 'Дърварство'], mine: ['⛏️', 'Копаене'], tame: ['🐾', 'Опитомяване'], smith: ['🔨', 'Ковачество'], carp: ['🪚', 'Дърводелство'], tailor: ['🧵', 'Шивачество'] };
+  const MDESC = { spear: '+6% удар с копие', hammer: '+6% удар с чук', fire: '+6% огнени умения', water: '+6% водни умения', earth: '+6% земни умения', air: '+6% въздушни умения', cook: 'по-бързо готвене', fist: '+6% удар с ръце', sword: '+6% удар с меч', bow: '+6% стрели', staff: '+6% жезъл', magic: '+6% магии', chop: '+6% шанс за още дърва', mine: '+6% шанс за още камък и руда', tame: '+12% доверие', smith: 'по-високи нива и по-добро качество', carp: 'по-високи нива и по-добро качество', tailor: 'по-високи нива и по-добро качество' };
   const STATS = { str: ['💪', 'Сила', 'юмруци и меч'], agi: ['🏃', 'Ловкост', 'лък и бързина'], int: ['🔮', 'Интелект', 'магия и жезъл'], vit: ['❤️', 'Издръжливост', '+1 сърце на 2 точки'] };
   const TITLES = [[1, 'Новачка'], [3, 'Чирак'], [6, 'Пазителка'], [10, 'Ловец на сенки'], [15, 'Майсторка на руните'], [22, 'Светулкова кралица']];
   const need = (l) => 20 + l * 15, mneed = (l) => 8 + l * 6;
@@ -7125,12 +7220,12 @@ const SYS = (() => {
   function mast(k, n) {
     const s = sys(), m = s.m[k] = s.m[k] || { l: 1, x: 0 }; m.x += n; let up = false;
     while (m.x >= mneed(m.l)) { m.x -= mneed(m.l); m.l++; up = true; }
-    if (up) msg(`${MAST[k][0]} ${MAST[k][1]} — ниво ${m.l}`, MDESC[k]);
+    if (up) msg(`${MAST[k][0]} ${MAST[k][1]} — ниво ${m.l}`, SK.onLevel(k, m.l) || MDESC[k]);
     renderStatus();
   }
   const statMul = (v) => 1 + (sys().st[v] - 5) * 0.07;
   const mMul = (k) => 1 + (ml(k) - 1) * 0.06;
-  function dmgMul(src) { const st = src === 'fist' || src === 'sword' ? 'str' : src === 'bow' ? 'agi' : 'int'; return statMul(st) * mMul(src); }
+  function dmgMul(src) { const st = src === 'fist' || src === 'sword' || src === 'spear' || src === 'hammer' ? 'str' : src === 'bow' ? 'agi' : 'int'; return statMul(st) * mMul(src); }
   const speedMul = () => 1 + Math.min(0.25, (sys().st.agi - 5) * 0.015);
   // ---- floating damage numbers ----
   const nums = [];
@@ -7385,6 +7480,533 @@ function cutaway(dt = 0.016) {
   }
 }
 
+// ---------------- v23 food and drink: she gets hungry and thirsty, drinks from the lake, the river or the well, cooks at a pot ----------------
+// Soft rules for a cozy game: an empty belly never kills. Hungry or thirsty: no hearts come back and she is a little slower.
+const FOOD = (() => {
+  const V = (x = 0, y = 0, z = 0) => new V3(x, y, z);
+  const S = () => ADV.S;
+  const DISH = {   // [food, drink] it gives; heal: hearts; buff: [kind, seconds]
+    d_juice: { eat: [6, 40], buff: ['haste', 180], how: 'Изпий', d: 'жаждата минава; тичаш по-бързо 3 минути' },
+    d_tea: { eat: [0, 35], heal: 1, buff: ['regen', 240], how: 'Изпий', d: 'връща едно сърце; сърцата се пълнят двойно по-бързо 4 минути' },
+    d_roast: { eat: [35, 5], how: 'Изяж', d: 'засища добре' },
+    d_soup: { eat: [45, 20], heal: 1, buff: ['regen', 300], how: 'Изяж', d: 'засища, утолява жажда, връща сърце' },
+    d_pie: { eat: [60, 5], buff: ['regen', 300], how: 'Изяж', d: 'засища за дълго; сърцата се пълнят по-бързо 5 минути' },
+    d_stew: { eat: [70, 15], heal: 99, buff: ['str', 300], how: 'Изяж', d: 'пълни всички сърца; удряш с 20% по-силно 5 минути' },
+    d_stonesoup: { eat: [30, 25], how: 'Изяж', d: 'от камък, билки и гъба: старата приказка, но засища' },
+  };
+  const RAW = { berries: [5, 3, 'Изяж шепа'], pumpkin: [10, 4, 'Изяж сурова'], mushroom: [5, 0, 'Изяж'], herb: [2, 1, 'Сдъвчи'] };   // raw: little
+  const BUFF = { haste: '🏃', regen: '💚', str: '💪' };
+  const buffs = () => (S().fbuf = S().fbuf || {});
+  const on = (k) => (buffs()[k] || 0) > Date.now();
+  const need = () => { const s = S(); if (s.food == null) s.food = 100; if (s.drink == null) s.drink = 100; return s; };
+  const hungry = () => need().food < 12, thirsty = () => need().drink < 12;
+  const regenMul = () => (hungry() || thirsty() ? 1e6 : 1) * (on('regen') ? 0.5 : 1);
+  const speedMul = () => (hungry() || thirsty() ? 0.88 : 1) * (on('haste') ? 1.12 : 1);
+  const dmgMul = () => (hungry() ? 0.85 : 1) * (on('str') ? 1.2 : 1);
+  const edible = (k) => !!(DISH[k] || RAW[k]);
+
+  function eat(k) {
+    const s = need(), d = DISH[k], r = RAW[k]; if (!d && !r) return false;
+    if (!(inv[k] > 0)) { SFX.play('no'); return false; }
+    const [f, w] = d ? d.eat : r, healN = d?.heal || 0;
+    if (s.food > 96 && (w === 0 || s.drink > 96) && !(healN && s.hp < s.max) && !(d?.buff)) { toast('Сита си', 'запази го за по-късно'); SFX.play('no'); return false; }
+    inv[k]--; s.food = Math.min(100, s.food + f); s.drink = Math.min(100, s.drink + w);
+    if (healN) { s.hp = Math.min(s.max, s.hp + healN); ADV.renderHearts(); }
+    if (d?.buff) buffs()[d.buff[0]] = Date.now() + d.buff[1] * 1000;
+    if (!P.act && !P.swim && !P.ride && P.state === 'play') startAct('Consume', 1.0, { speed: 1.3 });
+    burst(P.pos.clone().add(V(0, 1.4, 0)).addScaledVector(fwdOf(P.yaw), 0.3), [0xffd27a, 0xffffff], 6, { up: 1, speed: 1, life: 0.5 });
+    SFX.play('pick'); toast(`${ic(k, 26)} ${Cap(ITEMS[k][1])}`, d ? d.d : 'малко, но помага; сготвено засища много повече');
+    renderNeeds(true); renderInv(); save(); return true;
+  }
+  // ---- water: the lake, the river, the sea's fresh coves, the village well ----
+  let WELL = null;
+  function waterNear() {
+    if (P.swim) return P.pos.clone();
+    const f = fwdOf(P.yaw);
+    for (const r of [0.8, 1.3, 1.9, 2.6, 3.2]) for (const a of [0, 0.45, -0.45, 0.9, -0.9]) { const d = f.clone().applyAxisAngle(V(0, 1, 0), a), x = P.pos.x + d.x * r, z = P.pos.z + d.z * r; if (terrainH(x, z) < WATER - 0.05 && !bridgeAt(x, z)) return V(x, WATER, z); }
+    return null;
+  }
+  function drink(at) {
+    const s = need(); if (s.drink > 97) { toast('Не си жадна', 'водата ще те чака'); SFX.play('no'); return; }
+    P.yaw = faceTo(at.x, at.z); startAct('Consume', 1.3, { speed: 1.1, hit: () => { s.drink = Math.min(100, s.drink + 40); renderNeeds(true); SFX.play('splash', at); wake(at, 0.9, 0.6, 0.7); burst(at.clone().add(V(0, 0.2, 0)), [0xdff6ff, 0x9fe6ff], 6, { up: 1.5, life: 0.4 }); toast(`${ic('water', 26)} Пи вода`, 'жаждата мина'); save(); } });
+  }
+  function consider(add) {
+    const w = waterNear(); if (w) add({ water: true }, w.x, w.z, 3.6, '💧 Пий вода', () => drink(w), 0.6);
+    if (WELL && Math.hypot(WELL.x - P.pos.x, WELL.z - P.pos.z) < 2.6) add(WELL, WELL.x, WELL.z, 2.4, '💧 Пий от кладенеца', () => drink(V(WELL.x, WELL.y + 0.6, WELL.z)));
+    for (const p of pieces) if (p.type === 'hearth' && p.lit && Math.abs(p.x - P.pos.x) < 2.6 && Math.abs(p.z - P.pos.z) < 2.6) add({ hearth: p }, p.x, p.z, 2.1, '🍲 Готви на камината', () => CRAFT.openStation({ kind: 'pot', x: p.x, z: p.z, id: `p:hearth:${p.x.toFixed(2)},${p.z.toFixed(2)}`, own: true }), 0.3);
+  }
+  function buildWell() {   // a stone well with a little roof in the village, where there is room
+    const free = (x, z) => !near(x, z, 1.6, (n) => n.solid).length && !boxesNear(x, z, 1.6).some((b) => x > b.min.x - 1.2 && x < b.max.x + 1.2 && z > b.min.z - 1.2 && z < b.max.z + 1.2)
+      && !pieces.some((q) => Math.abs(q.x - x) < 1.8 && Math.abs(q.z - z) < 1.8) && Math.abs(x - 1) > 1.8 && Math.abs(z - 1) > 1.8 && terrainH(x, z) > WATER + 0.5 && Math.hypot(x, z - 2) > 4.5;
+    let at = null; for (const [x0, z0] of [[4.5, -4.5], [-6.5, -4.2], [5.2, 9.5], [-4.5, 9.5]]) { for (let k = 0; k < 50 && !at; k++) { const a = k * 2.39, d = k * 0.22, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d; if (free(x, z)) at = [x, z]; } if (at) break; }
+    if (!at) return;
+    const [x, z] = at, y = terrainH(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+    const st = toon(0x9aa1ad), dk = toon(0x767d8a), wd = toon(0x8a5a30), rf = toon(0x3f6db0);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.7, 0.28), i % 2 ? st : dk); m.position.set(Math.cos(a) * 0.62, 0.35, Math.sin(a) * 0.62); m.rotation.y = -a; g.add(m); }
+    const wt = new THREE.Mesh(new THREE.CircleGeometry(0.52, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2a7fa8 })); wt.position.y = 0.45; g.add(wt);
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), wd); p.position.set(s * 0.7, 1.1, 0); g.add(p); }
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 8).rotateZ(Math.PI / 2), wd); bar.position.y = 1.45; g.add(bar);
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 5), toon(0xe2c48a)); rope.position.y = 1.15; g.add(rope);
+    const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.2, 10), wd); bk.position.y = 0.8; g.add(bk);
+    for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 0.62), rf); r.position.set(0, 2.05, s * 0.26); r.rotation.x = s * 0.62; g.add(r); }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(g);
+    addNode({ type: 'deco', x, z, y, r: 0.85, solid: true }); WELL = { x, z, y };
+  }
+  // ---- the meters by her hearts ----
+  let last = '', warned = { food: 100, drink: 100 };
+  function renderNeeds(force) {
+    const el = $('needs'); if (!el) return; const s = need();
+    const sig = `${s.food | 0}|${s.drink | 0}|${Object.keys(BUFF).filter(on).join()}`; if (!force && sig === last) return; last = sig;
+    el.innerHTML = `<span class="nd fd${s.food < 25 ? ' low' : ''}" title="Ситост"><em>🍞</em><b><i style="width:${Math.max(3, s.food) | 0}%"></i></b></span><span class="nd dr${s.drink < 25 ? ' low' : ''}" title="Жажда"><em>💧</em><b><i style="width:${Math.max(3, s.drink) | 0}%"></i></b></span>${Object.keys(BUFF).filter(on).map((k) => `<span class="bf">${BUFF[k]}</span>`).join('')}`;
+  }
+  function warn(k, v) {
+    const was = warned[k]; warned[k] = v;
+    const f = k === 'food';
+    if (was >= 30 && v < 30) toast(f ? 'Огладня' : 'Ожадня', f ? (TOUCH ? 'изяж нещо от 🎒 или сготви на котлето при Баба Роза' : 'изяж нещо от раницата (E) или сготви на котлето при Баба Роза') : 'пийни вода от езерото, реката или кладенеца');
+    if (was >= 12 && v < 12) toast(f ? 'Много си гладна' : 'Много си жадна', 'сърцата не се пълнят и си по-бавна, докато не ' + (f ? 'хапнеш' : 'пийнеш'));
+  }
+  let mig = false, wellDone = false, t0 = 0;
+  function update(dt) {
+    if (!wellDone && P.state === 'play') { wellDone = true; try { buildWell(); } catch (e) { console.warn(e); } }
+    if (!mig && P.state === 'play') { mig = true; if (KNOWN.has('brew')) KNOWN.add('d_tea'); if (KNOWN.has('stew')) KNOWN.add('d_stew'); KNOWN.add('d_roast'); KNOWN.add('d_juice'); }
+    if (P.state !== 'play') return;
+    const s = need(), day = DAY_LEN;
+    s.food = Math.max(0, s.food - dt * 100 / (3 * day) * (P.sprint || P.swim ? 1.4 : 1));
+    s.drink = Math.max(0, s.drink - dt * 100 / (2 * day) * (P.sprint || P.swim ? 1.4 : 1) * (W.t > 0.45 && W.t < 0.65 ? 1.2 : 1));
+    warn('food', s.food); warn('drink', s.drink);
+    if ((t0 -= dt) <= 0) { t0 = 0.5; renderNeeds(); }
+  }
+  function morning() { const s = need(); s.food = Math.max(0, s.food - 12); s.drink = Math.max(0, s.drink - 12); renderNeeds(true); }   // a night's sleep makes her hungry for breakfast
+  return { DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL };
+})();
+
+// ---------------- v23 skills: every weapon and every element has its blow and three skills, each slot with choices ----------------
+// The idea of three skill slots per weapon with options that open by practice is from the big online RPGs she plays; every skill here is our own.
+// slot q (first), w (second), e (the big one): on a phone the three round buttons by "Удар"; on a computer the keys Q, R and X.
+const SK = (() => {
+  const V = (x = 0, y = 0, z = 0) => new V3(x, y, z);
+  const A = () => ADV.S;
+  const SCHOOL = { fire: { rune: 'fire', name: 'Огън', icon: '🔥', col: 0xff7a3c }, water: { rune: 'water', name: 'Вода', icon: '💧', col: 0x4cc9ff }, earth: { rune: 'earth', name: 'Земя', icon: '🪨', col: 0xc99a62 }, air: { rune: 'wind', name: 'Въздух', icon: '🌪️', col: 0xd8f4ff } };
+  const LOOK = { fire: [0xff7a3c, 0xffd27a], water: [0x4cc9ff, 0xdff6ff], earth: [0xb08a5a, 0x7a6248], air: [0xe8f8ff, 0x9fe0ff], light: [0xfff2b0, 0x9ff0ff], ice: [0x8ff5ea, 0xffffff], poison: [0x8be04a, 0xd8ff9a], steel: [0xfff3c4, 0xffffff], blood: [0xff5d7a, 0xffb0c0], rage: [0xff9a3a, 0xffe08a] };
+  const KDMG = { fist: 0.8, sword: 1, spear: 1.3, hammer: 1.7, bow: 1.2, staff: 0.9, fire: 1.1, water: 0.95, earth: 1.2, air: 0.95 };
+  let K = 'fist';   // the kit in her hands this frame
+  const cd = {};    // 'kit:slot' -> clock when ready again
+  const timers = [], MS = [], ZONES = [], WALLS = [];
+  const later = (t, fn) => timers.push({ t: clock + t, fn });
+  const sel = () => (A().sk = A().sk || {});
+  const isSchool = (k) => !!SCHOOL[k];
+
+  // ---- which kit she holds ----
+  function kitOf(s = HB.slots[HB.i]) {
+    if (!s || s.k === 'hand') return 'fist';
+    if (s.k === 'school') return SCHOOL[s.id] ? s.id : null;
+    if (s.k === 'weapon') return s.id === 'crystal' ? 'sword' : KITS[s.id] ? s.id : null;
+    return null;   // a drawn spell slot throws its runes; it has no skills
+  }
+  function base(k = K) {   // how hard a skill of this kit hits, before her mastery and strength
+    const eq = A().eq; let d = KDMG[k] || 1;
+    if (k === 'sword' && eq === 'crystal') d = 2.6;
+    if (ADV.WEAP[eq] && (eq === k || (k === 'sword' && eq === 'crystal'))) d *= CRAFT.gearMul(eq);
+    if (isSchool(k) && eq === 'staff') d *= 1.35;
+    return d * FOOD.dmgMul() * (buffOn('rage') ? 1.3 : 1);
+  }
+
+  // ---- aiming: the shadow she means, else the point ahead ----
+  function target(range = 14) {
+    const pov = CAM.mode === 'first' && ptr.ok;
+    const e = ADV.aimFoe(range, pov ? ptr.p : null) || (pov ? null : ADV.nearestFoe(range, 1.4));
+    let p;
+    if (e) p = V(e.x, e.y, e.z); else if (pov && ptrValid(range)) p = ptr.p.clone(); else p = P.pos.clone().addScaledVector(fwdOf(P.yaw), Math.min(8, range));
+    const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (d > range) { p.x = P.pos.x + (p.x - P.pos.x) * range / d; p.z = P.pos.z + (p.z - P.pos.z) * range / d; }
+    p.y = groundY(p.x, p.z);
+    return { e, p, yaw: d > 0.4 ? faceTo(p.x, p.z) : P.yaw, d: Math.min(d, range) };
+  }
+  const chest = (yaw = P.yaw, f = 0.5) => P.pos.clone().add(V(0, 1.25, 0)).addScaledVector(fwdOf(yaw), f);
+  const dirTo = (from, to) => to.clone().sub(from).normalize();
+  const aimAt = (t) => t.e ? ADV.foeAim(t.e) : t.p.clone().setY(t.p.y + 0.8);
+
+  // ---- who gets hit ----
+  const inR = (c, r) => (e) => Math.hypot(e.x - c.x, e.z - c.z) < r + 0.4 * e.sc;
+  const inCone = (c, yaw, r, half) => (e) => { const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); return d < r + 0.4 * e.sc && (d < 0.9 || Math.abs(angDiff(Math.atan2(dx, dz), yaw)) < half); };
+  const inLine = (a, yaw, len, w) => (e) => { const f = fwdOf(yaw), dx = e.x - a.x, dz = e.z - a.z, t = dx * f.x + dz * f.z; return t > -0.6 && t < len + 0.6 && Math.abs(dx * f.z - dz * f.x) < w + 0.4 * e.sc; };
+  function status(e, o, from) {
+    if (e.dummy || e.gone) return; const half = e.big ? 0.5 : 1;
+    if (o.stun) e.stun = Math.max(e.stun, o.stun * half);
+    if (o.root) e.root = Math.max(e.root, o.root * half);
+    if (o.slow) { e.slow = Math.max(e.slow, o.slow); e.slowK = o.slowK || 0.45; }
+    if (o.freeze) { e.stun = Math.max(e.stun, o.freeze * half); e.frozen = e.stun; }
+    if (o.burn) { e.burn = Math.max(e.burn || 0, o.burn); e.burnC = o.burnC || LOOK.fire; }
+    if (o.blind) e.blind = Math.max(e.blind || 0, o.blind * half);
+    if (o.pull) { const p = o.pull; e.kb.set(p.x - e.x, 0, p.z - e.z).multiplyScalar(e.big ? 1.3 : 2.6); e.vy = 2.5; }
+    if (o.push) { const d = V(e.x - from.x, 0, e.z - from.z); if (d.lengthSq() < 1e-4) d.copy(fwdOf(P.yaw)); d.normalize(); e.kb.copy(d).multiplyScalar(o.push * (e.big ? 0.45 : 1)); }
+    if (o.up) e.vy = o.up * (e.big ? 0.4 : 1);
+  }
+  function hit(test, dmg, o = {}) {
+    let n = 0; const from = o.from || P.pos;
+    for (const e of [...ADV.foes]) {
+      if (e.gone || ADV.wrongDummy(e) || (o.seen && o.seen.has(e)) || !test(e)) continue;
+      n++; o.seen?.add(e);
+      ADV.damage(e, dmg, from, o.dot ? 'dot' : 'skill', o.src || K);
+      status(e, o, from);
+    }
+    if (n && !o.quiet) { hitstop(o.stop ?? 0.05); shake(o.shake ?? 0.12); }
+    return n;
+  }
+
+  // ---- looks ----
+  const trail = (look, p, s = 1) => burst(p, LOOK[look] || LOOK.light, 1, { up: 0.2, speed: 0.6, life: 0.35, g: 0, add: true, size: 0.55 * s });
+  function boom(p, look, r = 2.5, o = {}) {
+    const c = LOOK[look] || LOOK.light; p = p.clone(); p.y = Math.max(p.y, groundY(p.x, p.z));
+    shockRing(p, c[0], r, 0.55); burst(p.clone().add(V(0, 0.5, 0)), c, 10 + (r * 5 | 0), { up: look === 'earth' ? 3.5 : 2.5, speed: 2 + r, life: 0.7, add: look !== 'earth', size: look === 'earth' ? 1.1 : 0.9, g: look === 'earth' ? 14 : 4 });
+    flash(p, c[0], 10 + r * 6);
+    if (look === 'fire') { pillar(p, c[0], 2 + r * 0.6, r * 0.35, 0.5); SFX.play('fire', p); }
+    else if (look === 'earth') { spikes(p, 5, r * 0.45, 1.2); SFX.play('mine', p); }
+    else if (look === 'water' || look === 'ice') { magicCircle(p, c[0], r * 1.1, 0.6); SFX.play('splash', p); }
+    else if (look === 'air') { tornado(p, c[0], 2.2, 0.6); SFX.play('wind', p); }
+    else SFX.play('hit', p);
+    if (!o.quiet) shake(Math.min(0.5, 0.1 + r * 0.06), p);
+  }
+  // shared shapes for flying things
+  const GEO = {
+    rock: new THREE.IcosahedronGeometry(0.3, 0), boulder: new THREE.IcosahedronGeometry(0.62, 0), orb: new THREE.IcosahedronGeometry(0.2, 1),
+    shard: new THREE.ConeGeometry(0.08, 0.55, 5).rotateX(Math.PI / 2), crescent: new THREE.RingGeometry(0.32, 0.56, 18, 1, 0, Math.PI).rotateX(Math.PI / 2),
+    shaft: new THREE.CylinderGeometry(0.012, 0.012, 0.72, 5).rotateX(Math.PI / 2), tip: new THREE.ConeGeometry(0.025, 0.08, 5).rotateX(Math.PI / 2).translate(0, 0, 0.39), fletch: new THREE.BoxGeometry(0.004, 0.04, 0.1).translate(0, 0, -0.3),
+    spear: new THREE.CylinderGeometry(0.022, 0.022, 1.7, 6).rotateX(Math.PI / 2), spearTip: new THREE.ConeGeometry(0.06, 0.26, 4).rotateX(Math.PI / 2).translate(0, 0, 0.97),
+    wave: new THREE.CylinderGeometry(2.2, 2.2, 1.5, 20, 1, true, -0.75, 1.5).translate(0, 0.75, -2.2), crest: new THREE.CylinderGeometry(2.25, 2.25, 0.18, 20, 1, true, -0.75, 1.5).translate(0, 1.5, -2.2),
+    pillarRock: new THREE.BoxGeometry(1.1, 1.7, 0.75).translate(0, 0.85, 0),
+  };
+  const glowS = (col, s) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(s); return m; };
+  function lookMesh(look, size = 1) {
+    const g = new THREE.Group(), c = LOOK[look] || LOOK.light;
+    if (look === 'earth') { const m = new THREE.Mesh(size > 1.4 ? GEO.boulder : GEO.rock, toon(0x9d8a72)); m.castShadow = true; g.add(m); g.userData.spin = 7; }
+    else if (look === 'water') { const m = new THREE.Mesh(GEO.orb, new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.85 })); m.scale.setScalar(size * 1.3); g.add(m, glowS(c[0], 0.9 * size)); }
+    else if (look === 'ice') { const m = new THREE.Mesh(GEO.shard, new THREE.MeshBasicMaterial({ color: 0xbffaf2 })); m.scale.setScalar(size * 1.4); g.add(m, glowS(c[0], 0.5 * size)); g.userData.face = true; }
+    else if (look === 'air') { const m = new THREE.Mesh(GEO.crescent, new THREE.MeshBasicMaterial({ color: 0xf2fbff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(size * 1.3); g.add(m); g.userData.face = true; }
+    else if (look === 'arrow' || look === 'poison') { const mm = (c) => new THREE.MeshBasicMaterial({ color: c }); g.add(new THREE.Mesh(GEO.shaft, mm(0xd9b98a)), new THREE.Mesh(GEO.tip, mm(look === 'poison' ? 0x6cd04a : 0x8a8f9a)), new THREE.Mesh(GEO.fletch, mm(0xe8e2f4))); if (look === 'poison') g.add(glowS(0x8be04a, 0.4)); g.userData.face = true; }
+    else if (look === 'javelin') { const mm = (c) => new THREE.MeshBasicMaterial({ color: c }); g.add(new THREE.Mesh(GEO.spear, mm(0xb9834a)), new THREE.Mesh(GEO.spearTip, mm(0xc9d2de))); g.userData.face = true; }
+    else { g.add(glowS(c[0], 1.1 * size), glowS(c[1], 0.5 * size)); }
+    if (look === 'fire') g.add(glowS(0xff4a1a, 1.6 * size));
+    return g;
+  }
+  // ---- flying things: bolts, rocks, arrows, waves ----
+  function missile(o) {
+    const m = o.mesh || lookMesh(o.look, o.size || 1); m.userData.temp = true; m.position.copy(o.from); scene.add(m);
+    MS.push({ m, v: o.dir.clone().normalize().multiplyScalar(o.speed || 18), t: 0, o, seen: new Set() }); return m;
+  }
+  function endMissile(k, s) {
+    MS.splice(k, 1); scene.remove(s.m);
+    s.m.traverse((q) => { if (q.material && !Object.values(matCache).includes(q.material)) { q.material.dispose(); } });
+  }
+  function tickMissiles(dt) {
+    for (let k = MS.length - 1; k >= 0; k--) {
+      const s = MS[k], o = s.o; s.t += dt;
+      if (o.home && !o.home.gone) { const want = ADV.foeAim(o.home).sub(s.m.position).normalize().multiplyScalar(s.v.length()); s.v.lerp(want, Math.min(1, (o.turn || 4) * dt)); }
+      if (o.grav) s.v.y -= o.grav * dt;
+      const prev = s.m.position.clone(); s.m.position.addScaledVector(s.v, dt);
+      if (s.m.userData.spin) { s.m.rotation.x += dt * s.m.userData.spin; s.m.rotation.z += dt * s.m.userData.spin * 0.6; }
+      if (s.m.userData.face || o.face) s.m.lookAt(s.m.position.clone().add(s.v));
+      if (o.trail !== false && rnd() < 0.85) trail(o.look === 'arrow' ? 'steel' : o.look === 'javelin' ? 'steel' : o.look, s.m.position, o.size || 1);
+      o.tick?.(s, dt);
+      let end = s.t > (o.life || 2.4);
+      const seg = s.m.position.clone().sub(prev), L2 = seg.lengthSq() || 1e-6;
+      if (!end) for (const e of ADV.foes) {
+        if (e.gone || ADV.wrongDummy(e) || s.seen.has(e)) continue;
+        const c = V(e.x, e.y + 0.45 * e.sc, e.z), tt = clamp(c.clone().sub(prev).dot(seg) / L2, 0, 1);
+        if (prev.clone().addScaledVector(seg, tt).distanceTo(c) < (o.r || 0.45) + 0.45 * e.sc) {
+          s.seen.add(e);
+          if (o.dmg) { ADV.damage(e, o.dmg, s.m.position, 'skill', o.src || K); status(e, o.hitO || {}, P.pos); }
+          o.onHit?.(e, s.m.position.clone()); if (!o.pierce) { end = true; break; }
+        }
+      }
+      if (!end && !o.noGround && s.m.position.y < terrainH(s.m.position.x, s.m.position.z) + 0.05) end = true;
+      if (end) { o.onEnd?.(s.m.position.clone()); endMissile(k, s); }
+    }
+  }
+
+  // ---- her own body: dashes, leaps, shields, buffs ----
+  let DASH = null, LEAP = null; P.dashV = new V3(); P.dashT = 0; P.invT = 0; P.floatT = 0;
+  function dash(yaw, dist, time, o = {}) {
+    P.dashV = fwdOf(yaw).multiplyScalar(dist / time); P.dashT = clock + time; P.yaw = o.back ? P.yaw : yaw;
+    if (o.inv) P.invT = clock + time + 0.1;
+    DASH = { end: clock + time, look: o.look || 'steel', dmg: o.dmg || 0, hitO: o.hitO || {}, seen: new Set(), carry: o.carry, r: o.r || 1.3 };
+    SFX.play('wind');
+  }
+  function leap(to, h, land) {   // up and over to a point, a slam on landing
+    const d = Math.hypot(to.x - P.pos.x, to.z - P.pos.z), T = 2 * h / G, yaw = d > 0.3 ? faceTo(to.x, to.z) : P.yaw;
+    P.vel.y = h; P.air = true; P.flyT = clock + T + 0.3; const f = fwdOf(yaw); P.vel.x = f.x * d / T; P.vel.z = f.z * d / T; P.yaw = yaw;
+    LEAP = { t0: clock, land }; P.invT = clock + T + 0.4; SFX.play('jump');   // nothing knocks her out of the air on the way to the slam
+  }
+  const buffs = {};   // rage, armor, haste: until when
+  const buffOn = (k) => (buffs[k] || 0) > clock;
+  function buff(k, t, look) { buffs[k] = clock + t; if (look) { magicCircle(P.pos, LOOK[look][0], 2.2, 1); burst(P.pos.clone().add(V(0, 1, 0)), LOOK[look], 16, { up: 1.5, speed: 2, life: 0.8, add: true }); } }
+  let SH = null; const shM = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); shM.visible = false; scene.add(shM);
+  function shield(hp, t, look) { SH = { hp, until: clock + t, look }; shM.material.color.setHex(LOOK[look][0]); shM.visible = true; magicCircle(P.pos, LOOK[look][0], 2.4, 0.9); SFX.play(look === 'water' ? 'bubble' : 'learn'); }
+  function heal(n) { const S = A(); S.hp = Math.min(S.max, S.hp + n); ADV.renderHearts(); burst(P.pos.clone().add(V(0, 1.2, 0)), [0x7ee06a, 0xffffff, 0xff8fb0], 14, { up: 1.6, speed: 1.6, life: 0.9, add: true }); SFX.play('learn'); }
+  let BLOCK = 0;
+  function absorb(n, from) {   // hurt() asks first: a block, armour or a shield take some or all of the blow
+    if ((P.invT || 0) > clock) return 0;
+    if (BLOCK > clock) { BLOCK = 0; SFX.play('hit'); flash(P.pos, 0xfff3c4, 16); shockRing(P.pos, 0xfff3c4, 2.2, 0.35);
+      const e = ADV.foes.find((q) => !q.gone && Math.hypot(q.x - from.x, q.z - from.z) < 1.5); if (e) { K = 'sword'; ADV.damage(e, base('sword') * 1.5, P.pos, 'skill', 'sword'); status(e, { stun: 1.2 }, P.pos); }
+      toast('Блок!', 'и контраудар'); return n * 0.15; }
+    if (buffOn('armor')) n *= 0.4;
+    if (SH && SH.until > clock) { const k = Math.min(SH.hp, n); SH.hp -= k; n -= k; burst(P.pos.clone().add(V(0, 1, 0)), LOOK[SH.look], 8, { up: 1, speed: 2.5, life: 0.4, add: true }); if (SH.hp <= 0.01) { SH = null; shM.visible = false; SFX.play('pop'); } }
+    return n;
+  }
+  const speedMul = () => (buffOn('haste') ? 1.35 : 1) * FOOD.speedMul();
+
+  // ---- an act on the move: the blow is in her arms, her legs keep going ----
+  function act(t, name, dur, o = {}) {
+    const sp = o.speed ?? 1; let k = 1;
+    const tick = (dt, a) => { if (a.hits > 1 && a.t >= a.dur * k && k < a.hits) { k++; if (a.layer) playUp(name, { speed: sp }); else play(name, { once: true, fade: 0.05, restart: true, speed: sp }); } o.tick?.(dt, a); };
+    startAct(name, dur, { mob: o.mob ?? true, atk: true, face: o.face ?? t.yaw, lock: o.lock === undefined ? t.e : o.lock, at: o.at ?? 0.5, speed: sp, hit: o.hit, hits: o.hits, tick, end: o.end, loop: o.loop });
+  }
+  // ---- rings of flame, healing rain and the like: zones that work for a few seconds ----
+  function zone(p, r, t, o) { ZONES.push({ p: p.clone(), r, until: clock + t, every: o.every || 0.5, next: 0, o, follow: o.follow }); }
+  function wall(yaw, at) {   // earth: three standing stones across her front
+    const f = fwdOf(yaw), side = V(f.z, 0, -f.x), c = P.pos.clone().addScaledVector(f, at);
+    for (let i = -1; i <= 1; i++) {
+      const x = c.x + side.x * i * 1.15, z = c.z + side.z * i * 1.15, y = groundY(x, z) - 0.05;
+      const m = new THREE.Mesh(GEO.pillarRock, toon(0x9d8a72)); m.castShadow = true; m.position.set(x, y, z); m.rotation.set((rnd() - 0.5) * 0.15, yaw + (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.15); m.scale.y = 0.01; scene.add(m);
+      WALLS.push({ m, x, z, until: clock + 6, t: 0 }); burst(V(x, y + 0.3, z), LOOK.earth, 6, { up: 3, speed: 2, life: 0.6, size: 1.1, g: 14 });
+    }
+    shake(0.25); SFX.play('mine');
+  }
+  // a whip of water: a bent tube from her hand to the end of the reach
+  function whip(yaw, len, col) {
+    const a = chest(yaw, 0.3), f = fwdOf(yaw), side = V(f.z, 0, -f.x), pts = [];
+    for (let i = 0; i <= 10; i++) { const u = i / 10; pts.push(a.clone().addScaledVector(f, len * u).addScaledVector(side, Math.sin(u * Math.PI * 2) * 0.35 * (1 - u)).add(V(0, -0.6 * u * u, 0))); }
+    const m = new THREE.Mesh(tmpGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.09, 6, false)), addMat(col)); m.material.opacity = 0.9;
+    addFx(m, 0.4, (o, u) => { o.material.opacity = 0.9 * (1 - u); o.scale.setScalar(1 + u * 0.08); });
+  }
+  function beamLine(from, yaw, len, col, w = 0.25) {   // a straight shaft of light from her hand
+    const g = new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(w, w, len, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, len / 2)), addMat(col, fadeTex)); g.position.copy(from); g.rotation.y = yaw;
+    addFx(g, 0.45, (o, u) => { o.material.opacity = 1 - u; o.scale.set(1 - u * 0.7, 1 - u * 0.7, 1); });
+  }
+  function streak(from, yaw, len, col) {   // the line a thrust or a dash leaves in the air
+    const g = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(0.16, len).rotateX(-Math.PI / 2).translate(0, 0, len / 2)), addMat(col)); g.position.copy(from); g.rotation.y = yaw;
+    addFx(g, 0.25, (o, u) => { o.material.opacity = 0.9 * (1 - u); o.scale.x = 1 + u * 2; });
+  }
+  function ringSlash(col, r = 3) {   // a full circle of the blade around her
+    const m = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(r * 0.35, r, 40).rotateX(-Math.PI / 2)), addMat(col)); m.position.copy(P.pos).add(V(0, 0.9, 0));
+    addFx(m, 0.32, (o, u) => { o.material.opacity = 0.75 * (1 - u); o.rotation.y -= 0.4; o.scale.setScalar(0.7 + u * 0.4); });
+  }
+  const thrust = (col, len = 3.2) => streak(chest(P.yaw, 0.2).setY(P.pos.y + 1.15), P.yaw, len, col);
+
+  // ---- the kits ----
+  // each skill: n (name), i (icon), c (cooldown s), d (what it does), r (run with the target)
+  const S = (n, i, c, d, r, tr = 14) => ({ n, i, c, d, r, tr });
+  const fist = {
+    q: [S('Серия удари', '🥊', 5, 'четири бързи удара', (t) => act(t, 'Punch_Jab', 0.26, { speed: 2.2, at: 0.5, hits: 4, hit: () => { thrust(LOOK.steel[0], 1.8); hit(inCone(P.pos, P.yaw, 2.4, 0.8), base() * 0.75, { stop: 0.03 }); } })),
+        S('Претъркаляне', '💨', 4, 'бързо претъркаляне, нищо не те докосва', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw; act(t, 'Roll', 0.5, { speed: 1.6, lock: null, face: y }); dash(y, 5, 0.38, { inv: true, look: 'air' }); })],
+    w: [S('Ъперкът', '⤴️', 7, 'вдига сянката във въздуха', (t) => act(t, 'Melee_Hook', 0.5, { speed: 1.7, at: 0.42, hit: () => { hit(inCone(P.pos, P.yaw, 2.4, 0.7), base() * 1.6, { up: 9, stun: 1.1, stop: 0.09 }); burst(chest(), LOOK.rage, 10, { up: 3, speed: 2, life: 0.5, add: true }); } })),
+        S('Кураж', '💪', 14, '+30% удар за 6 секунди', () => { buff('rage', 6, 'rage'); SFX.play('learn'); })],
+    e: [S('Земен юмрук', '💥', 16, 'скок и удар в земята: всичко наоколо се зашеметява', (t) => { act(t, 'NinjaJump_Start', 0.9, { speed: 1.3, lock: null }); leap(P.pos.clone().addScaledVector(fwdOf(t.yaw), Math.min(3, t.d)), 7, () => { boom(P.pos, 'earth', 3.5); hit(inR(P.pos, 3.5), base() * 2.6, { stun: 1.5, push: 6, stop: 0.12, shake: 0.4 }); }); }),
+        S('Вихрушка', '🌀', 15, 'въртиш се и удряш всички около теб', (t) => act(t, 'Punch_Cross', 0.27, { speed: 2.3, at: 0.5, hits: 6, lock: null, tick: (dt) => { P.yaw += dt * 16; }, hit: () => { ringSlash(LOOK.rage[0], 2.6); hit(inR(P.pos, 2.6), base() * 0.6, { stop: 0.02, push: 3 }); } }))],
+  };
+  const sword = {
+    q: [S('Пронизващ скок', '⚔️', 6, 'хвърляш се напред и сечеш всички по пътя', (t) => { act(t, 'Sword_Dash', 0.55, { speed: 1.9, lock: null }); dash(t.yaw, Math.min(7, Math.max(4, t.d + 1)), 0.3, { dmg: base() * 1.6, hitO: { stun: 0.4 }, look: 'steel' }); streak(chest(t.yaw, 0).setY(P.pos.y + 1), t.yaw, 6, LOOK.steel[0]); }),
+        S('Кръгов удар', '🌀', 6, 'завърташ меча около себе си', (t) => act(t, 'Sword_Regular_C', 0.6, { speed: 2.4, at: 0.35, lock: null, hit: () => { ringSlash(LOOK.steel[0], 3); hit(inR(P.pos, 3), base() * 1.4, { push: 7, stop: 0.07 }); SFX.play('throw'); } }))],
+    w: [S('Блок', '🛡️', 8, 'спираш удара и отвръщаш', (t) => { act(t, 'Sword_Block', 1.2, { speed: 1, lock: t.e }); BLOCK = clock + 1.2; shockRing(P.pos, LOOK.steel[0], 1.6, 0.4); }),
+        S('Разсичане', '🩸', 8, 'тежък удар, който кърви', (t) => act(t, 'Sword_Regular_B', 0.55, { speed: 1.1, at: 0.5, hit: () => { slashArc(LOOK.blood[0]); hit(inCone(P.pos, P.yaw, 2.9, 0.8), base() * 1.2, { burn: 4, burnC: LOOK.blood, stop: 0.08 }); } }))],
+    e: [S('Вихър от остриета', '🌪️', 18, 'три големи завъртания напред', (t) => act(t, 'Sword_Regular_Combo', 0.55, { speed: 1.8, at: 0.45, hits: 3, hit: () => { const last = P.act && P.act.n >= 3; dash(P.yaw, 0.9, 0.12); ringSlash(LOOK.steel[0], 3.2); hit(inR(P.pos, 3.2), base() * 1.3, { push: last ? 8 : 1.5, stop: 0.06 }); } })),
+        S('Небесен удар', '☄️', 18, 'скачаш високо и удряш отгоре', (t) => { act(t, 'NinjaJump_Start', 1.0, { speed: 1.2, lock: null }); leap(t.p, 9, () => { boom(P.pos, 'steel', 4); beamLine(P.pos.clone().add(V(0, 0.1, 0)), P.yaw, 0.1, LOOK.steel[0]); hit(inR(P.pos, 4), base() * 3.2, { stun: 1.2, push: 8, stop: 0.14, shake: 0.5 }); }); }, 9)],
+  };
+  const spear = {
+    q: [S('Пронизване', '➶', 5, 'дълъг скок напред с копието', (t) => { act(t, 'Punch_Jab', 0.45, { speed: 1.5, at: 0.35, hit: () => { thrust(LOOK.steel[0], 4.6); hit(inLine(P.pos, P.yaw, 4.6, 0.7), base() * 1.6, { push: 4, stop: 0.07 }); } }); dash(t.yaw, Math.min(4, Math.max(0, t.d - 1.5)), 0.2); }),
+        S('Метене', '〰️', 6, 'широк замах: отблъсква и забавя', (t) => act(t, 'Sword_Regular_C', 0.6, { speed: 2.2, at: 0.35, hit: () => { slashArc(LOOK.steel[0], 3.4); hit(inCone(P.pos, P.yaw, 3.4, 1.9), base() * 1.1, { push: 6, slow: 2, stop: 0.06 }); } }))],
+    w: [S('Хвърли копие', '🎯', 9, 'копието лети и приковава сянката', (t) => act(t, 'OverhandThrow', 0.7, { speed: 1.5, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'javelin', home: t.e, turn: 5, dmg: base() * 2, hitO: { root: 2.2 }, life: 1.5, trail: false, onHit: (e, p) => boom(p, 'steel', 1.2, { quiet: true }) }); SFX.play('throw'); } })),
+        S('Скок с копие', '🤸', 9, 'подпираш се и прелиташ напред', (t) => { act(t, 'NinjaJump_Start', 0.9, { speed: 1.4, lock: null }); leap(P.pos.clone().addScaledVector(fwdOf(t.yaw), Math.max(5, Math.min(8, t.d))), 8, () => { boom(P.pos, 'steel', 2.4); hit(inR(P.pos, 2.4), base() * 1.2, { stun: 0.6, stop: 0.06 }); }); })],
+    e: [S('Буря от удари', '⚡', 16, 'седем бързи пробождания', (t) => act(t, 'Punch_Jab', 0.2, { speed: 2.6, at: 0.5, hits: 7, hit: () => { const last = P.act && P.act.n >= 7; thrust(LOOK.steel[0], 3.8); hit(inLine(P.pos, P.yaw, 3.8, 0.8), base() * 0.6, { push: last ? 8 : 1.5, stop: 0.02 }); } })),
+        S('Драконов устрем', '🐉', 18, 'носиш се напред и влачиш сенките със себе си', (t) => { act(t, 'Shield_Dash', 0.6, { speed: 1.8, lock: null, end: () => { boom(P.pos, 'steel', 2.6); hit(inR(P.pos, 2.6), base() * 2, { up: 9, stun: 1, stop: 0.1 }); } }); dash(t.yaw, 10, 0.5, { carry: true, look: 'steel', r: 1.6 }); })],
+  };
+  const hammer = {
+    q: [S('Трус', '🪨', 6, 'ударна вълна в линия напред', (t) => act(t, 'Sword_Attack', 0.75, { speed: 1.4, at: 0.55, hit: () => { const f = fwdOf(P.yaw); for (let i = 1; i <= 5; i++) later(i * 0.06, () => { const p = P.pos.clone().addScaledVector(f, i * 1.2); shockRing(p, LOOK.earth[0], 1.1, 0.4); burst(p.clone().add(V(0, 0.2, 0)), LOOK.earth, 4, { up: 3, speed: 1.5, life: 0.5, size: 1, g: 14 }); }); hit(inLine(P.pos, P.yaw, 6, 1), base() * 1.2, { stun: 0.8, stop: 0.08, shake: 0.3 }); } })),
+        S('Удар с рамо', '🛡️', 6, 'зашеметява и отблъсква', (t) => { act(t, 'Shield_OneShot', 0.6, { speed: 1.3, at: 0.45, hit: () => { hit(inCone(P.pos, P.yaw, 2.4, 0.8), base() * 1, { stun: 1.6, push: 6, stop: 0.1 }); flash(chest(), 0xffe08a, 12); } }); dash(t.yaw, Math.min(2.5, Math.max(0, t.d - 1.2)), 0.2); })],
+    w: [S('Каменна кожа', '🧱', 14, 'ударите те болят с 60% по-малко за 5 с', () => { buff('armor', 5, 'earth'); SFX.play('mine'); }),
+        S('Придърпване', '🧲', 10, 'дърпа сенките до теб', (t) => act(t, 'Interact', 0.5, { speed: 1.6, at: 0.4, lock: null, hit: () => { shockRing(P.pos, LOOK.earth[0], 6, 0.5); hit(inR(P.pos, 7), base() * 0.4, { pull: P.pos, slow: 1.5, stop: 0.04 }); } }))],
+    e: [S('Земетресение', '🌋', 20, 'три кръга, които разтърсват всичко', (t) => act(t, 'Sword_Attack', 0.9, { speed: 1.2, at: 0.55, lock: null, hit: () => { for (let i = 0; i < 3; i++) later(i * 0.22, () => { const r = 2 + i * 2; boom(P.pos, 'earth', r, { quiet: i > 0 }); hit((e) => { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); return d < r + 0.5 && d > r - 2.4; }, base() * 1.2, { stun: 2, stop: 0.05, shake: 0.35 }); }); } })),
+        S('Падаща планина', '⛰️', 20, 'скачаш до сянката и удряш с цялата си тежест', (t) => { act(t, 'NinjaJump_Start', 1.0, { speed: 1.2, lock: null }); leap(t.p, 9, () => { boom(P.pos, 'earth', 4); spikes(P.pos, 9, 2.6, 2); hit(inR(P.pos, 4), base() * 3, { stun: 1.5, push: 7, stop: 0.15, shake: 0.55 }); }); }, 8)],
+  };
+  const bow = {
+    q: [S('Многострел', '🏹', 5, 'пет стрели наведнъж', (t) => act(t, 'Idle_Loop', 0.5, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6), d0 = dirTo(a, aimAt(t)); for (let i = -2; i <= 2; i++) { const d = d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.17); missile({ from: a, dir: d, speed: 30, look: 'arrow', dmg: base() * 0.8, grav: 2, life: 1.2 }); } SFX.play('throw'); } })),
+        S('Отровна стрела', '☠️', 6, 'отровата яде сянката 4 секунди', (t) => act(t, 'Idle_Loop', 0.55, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'poison', home: t.e, dmg: base() * 0.8, hitO: { burn: 4, burnC: LOOK.poison, slow: 2 } }); SFX.play('throw'); } }))],
+    w: [S('Отскок назад', '↩️', 7, 'скачаш назад и стреляш', (t) => { act(t, 'Roll', 0.5, { speed: 1.7, face: t.yaw }); dash(t.yaw + Math.PI, 5, 0.3, { inv: true, look: 'air', back: true }); later(0.36, () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 32, look: 'arrow', home: t.e, dmg: base() * 1.4 }); SFX.play('throw'); }); }),
+        S('Мрежа', '🕸️', 10, 'стрела с мрежа: всичко около нея спира', (t) => act(t, 'Idle_Loop', 0.55, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 26, look: 'arrow', home: t.e, dmg: base() * 0.5, onEnd: (p) => { magicCircle(p, 0xd8ffb0, 3, 2.5); shockRing(p, 0xd8ffb0, 2.5, 0.4); hit(inR(p, 2.5), 0.01, { root: 2.5, quiet: true }); } }); SFX.play('throw'); } }))],
+    e: [S('Дъжд от стрели', '🌧️', 16, 'стрелите падат от небето върху сянката', (t) => act(t, 'Idle_Loop', 0.6, { at: 0.5, hit: () => { const c = t.p.clone(); magicCircle(c, 0xffe08a, 7, 1.6); for (let i = 0; i < 14; i++) later(0.25 + i * 0.08, () => { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 3.4, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); missile({ from: p.clone().add(V(-1, 12, -1)), dir: V(1, -12, 1), speed: 34, look: 'arrow', trail: false, onEnd: (q) => { burst(q.clone().add(V(0, 0.2, 0)), [0xffe9b0, 0xffffff], 3, { up: 1, life: 0.3 }); hit(inR(q, 1), base() * 0.7, { stop: 0.01, quiet: true }); } }); }); SFX.play('throw'); } }), 18),
+        S('Пробиваща стрела', '➹', 16, 'опъваш докрай: стрелата минава през всички', (t) => act(t, 'Idle_Loop', 1.0, { at: 0.75, tick: (dt) => { if (rnd() < 0.6) burst(chest(P.yaw, 0.7), LOOK.light, 1, { up: 0.3, speed: 1, life: 0.3, add: true }); }, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 55, look: 'arrow', pierce: true, r: 0.7, dmg: base() * 4, hitO: { push: 6 }, life: 1, tick: (s) => trail('light', s.m.position, 1.2) }); flash(a, 0xfff2b0, 18); shake(0.2); SFX.play('throw'); } }), 26)],
+  };
+  const staff = {
+    q: [S('Светулков рояк', '✨', 6, 'пет светулки намират сенките сами', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const foes = ADV.foes.filter((e) => !e.gone && !ADV.wrongDummy(e) && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 16); for (let i = 0; i < 5; i++) { const a = chest(); missile({ from: a, dir: V(Math.sin(P.yaw + (i - 2) * 0.5), 0.6, Math.cos(P.yaw + (i - 2) * 0.5)), speed: 10, look: 'light', size: 0.6, home: foes[i % Math.max(1, foes.length)] || t.e, turn: 3, dmg: base() * 0.6, life: 2.6 }); } SFX.play('charge'); } })),
+        S('Светъл лъч', '☀️', 6, 'лъч, който ослепява', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { beamLine(chest(P.yaw, 0.4), P.yaw, 12, LOOK.light[0], 0.3); hit(inLine(P.pos, P.yaw, 12, 0.8), base() * 1.3, { blind: 2.5, stop: 0.05 }); SFX.play('charge'); } }))],
+    w: [S('Купол от светлина', '🔆', 14, 'щит, който поема 3 удара', () => shield(3, 6, 'light')),
+        S('Изцеление', '💚', 16, 'връща две сърца', () => { heal(2); magicCircle(P.pos, 0x7ee06a, 2.6, 1.2); })],
+    e: [S('Звездопад', '🌠', 18, 'шест лъча от небето около сянката', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.45, hit: () => { const c = t.p.clone(); for (let i = 0; i < 6; i++) later(0.15 * i, () => { const a = rnd() * 6.28, r = i ? 1 + rnd() * 2.4 : 0, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); beam(p, 0xfff2b0, 12, 0.7, 0.7); later(0.12, () => { boom(p, 'light', 1.6, { quiet: true }); hit(inR(p, 1.8), base() * 1.5, { blind: 1.5, stop: 0.02 }); }); }); } }), 16),
+        S('Портал', '🌀', 12, 'мигваш до мястото, което гледаш', (t) => { const a = P.pos.clone(), d = Math.max(3, Math.min(8, t.d)), f = fwdOf(t.yaw), b = a.clone().addScaledVector(f, d); b.y = groundAt(b.x, b.z, a.y + 3); magicCircle(a, 0x7b7dff, 2, 0.6); burst(a.clone().add(V(0, 1, 0)), [0x7b7dff, 0xffffff], 14, { up: 1, speed: 3, life: 0.5, add: true }); P.pos.copy(b); P.yaw = t.yaw; P.invT = clock + 0.3; magicCircle(b, 0x7b7dff, 2, 0.6); burst(b.clone().add(V(0, 1, 0)), [0x7b7dff, 0xffffff], 14, { up: 1, speed: 3, life: 0.5, add: true }); SFX.play('discover'); })],
+  };
+  const fire = {
+    q: [S('Огнена топка', '☄️', 5, 'избухва и подпалва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.95, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 16, look: 'fire', size: 1.5, home: t.e, turn: 3, onEnd: (p) => { boom(p, 'fire', 2.6); hit(inR(p, 2.6), base() * 2, { burn: 3, push: 5, stop: 0.08 }); } }); SFX.play('charge'); } })),
+        S('Огнен дъх', '🐲', 6, 'пламък от ръцете ти', (t) => act(t, 'Spell_Simple_Shoot', 1.0, { speed: 0.5, at: 0.95, tick: (dt, a) => { const f = fwdOf(P.yaw); for (let i = 0; i < 3; i++) burst(chest(P.yaw, 0.6), LOOK.fire, 1, { vel: f.clone().multiplyScalar(9).add(V((rnd() - 0.5) * 3, (rnd() - 0.3) * 2, (rnd() - 0.5) * 3)), life: 0.55, add: true, size: 1.2, g: -1 }); a.k = (a.k || 0) - dt; if (a.k <= 0) { a.k = 0.25; hit(inCone(P.pos, P.yaw, 6, 0.45), base() * 0.45, { burn: 2, stop: 0.01, quiet: true }); SFX.play('fire'); } } }))],
+    w: [S('Огнен скок', '🔥', 7, 'изстрелваш се напред и оставяш огън', (t) => { const y = t.yaw; dash(y, 6, 0.3, { look: 'fire', dmg: base() * 0.8, hitO: { burn: 2 } }); for (let i = 0; i < 5; i++) later(i * 0.06, () => zone(P.pos, 0.9, 3, { every: 0.4, look: 'fire', fn: (p) => hit(inR(p, 0.9), base() * 0.25, { burn: 1.5, dot: true, quiet: true }) })); SFX.play('fire'); }),
+        S('Огнен пръстен', '⭕', 10, 'кръг от огън около теб за 4 с', () => { zone(P.pos, 3.2, 4, { every: 0.3, look: 'ring', follow: true, fn: (p) => hit(inR(p, 3.2), base() * 0.3, { burn: 2, quiet: true }) }); magicCircle(P.pos, LOOK.fire[0], 3.4, 1); SFX.play('fire'); })],
+    e: [S('Метеор', '🌋', 18, 'камък от небето избухва в огън', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.4, hit: () => { const c = t.p.clone(); magicCircle(c, LOOK.fire[0], 9, 1.4); missile({ from: c.clone().add(V(-5, 18, -5)), dir: V(5, -18, 5), speed: 22, look: 'fire', size: 2.4, noGround: false, mesh: (() => { const g = lookMesh('fire', 2.4), r = new THREE.Mesh(GEO.boulder, toon(0x6a4a3a)); g.add(r); g.userData.spin = 4; return g; })(), onEnd: (p) => { boom(p, 'fire', 4.5); spikes(p, 6, 2, 1.6); hit(inR(p, 4.5), base() * 4, { stun: 1, burn: 3, push: 9, stop: 0.18, shake: 0.6 }); zone(p, 2.5, 3, { every: 0.4, look: 'fire', fn: (q) => hit(inR(q, 2.5), base() * 0.3, { burn: 1.5, quiet: true }) }); } }); } }), 16),
+        S('Феникс', '🐦‍🔥', 20, 'огнени крила: лекува те и изгаря всички наоколо', () => { heal(1); buff('haste', 3); boom(P.pos, 'fire', 4.2); pillar(P.pos, 0xff7a3c, 7, 1.4, 1); for (const s of [-1, 1]) { const w = glowS(0xff9a3a, 2.6); w.scale.set(3.2, 1.4, 1); w.material.userData.temp = true; addFx(w, 0.9, (o, u) => { o.position.copy(P.pos).add(V(s * (0.9 + u), 1.6 + u * 0.6, 0)); o.material.opacity = 1 - u; }); } hit(inR(P.pos, 4.2), base() * 2.2, { burn: 3, push: 9, stop: 0.1 }); })],
+  };
+  const water = {
+    q: [S('Воден камшик', '〽️', 6, 'дърпа сенките към теб', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { whip(P.yaw, 7, LOOK.water[0]); hit(inLine(P.pos, P.yaw, 7, 0.9), base() * 1.2, { pull: P.pos.clone().addScaledVector(fwdOf(P.yaw), 1.6), slow: 2.5, stop: 0.06 }); SFX.play('splash'); } })),
+        S('Ледени остриета', '❄️', 6, 'три ледени висулки замразяват', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -1; i <= 1; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.2), speed: 24, look: 'ice', dmg: base() * 0.9, hitO: { freeze: 1.3 } }); SFX.play('charge'); } }))],
+    w: [S('Мехур', '🫧', 14, 'воден мехур поема 3 удара', () => shield(3, 6, 'water')),
+        S('Вълна под краката', '🌊', 7, 'плъзгаш се по вълна и разблъскваш', (t) => { dash(t.yaw, 8, 0.45, { look: 'water', dmg: base() * 0.7, hitO: { push: 7, slow: 2 }, r: 1.5 }); wake(P.pos, 2, 0.6, 0.8); SFX.play('splash'); })],
+    e: [S('Приливна вълна', '🌊', 18, 'огромна вълна помита всичко напред', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.45, hit: () => { const y = P.yaw, from = P.pos.clone().add(V(0, 0, 0)).addScaledVector(fwdOf(y), 0.5); from.y = groundY(from.x, from.z) - 0.2; const g = new THREE.Group(), body = new THREE.Mesh(GEO.wave, new THREE.MeshBasicMaterial({ color: 0x4cc9ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })), crest = new THREE.Mesh(GEO.crest, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); body.rotation.y = crest.rotation.y = Math.PI; g.add(body, crest); missile({ from, dir: fwdOf(y), speed: 10, mesh: g, face: true, look: 'water', pierce: true, r: 2.2, noGround: true, life: 1.4, dmg: base() * 1.6, hitO: { push: 10, slow: 3 }, tick: (s) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z) - 0.2; if (rnd() < 0.7) burst(s.m.position.clone().add(V((rnd() - 0.5) * 3, 1.4, 0)), LOOK.water, 1, { up: 2, life: 0.5, add: true }); } }); SFX.play('plunge'); shake(0.3); } })),
+        S('Лечебен дъжд', '🌧️', 22, 'дъжд, който те лекува и спъва сенките', () => { zone(P.pos, 4, 6, { every: 0.5, look: 'rain', fn: (p) => { if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 4 && (ZONES.healT = (ZONES.healT || 0) + 1) % 4 === 0) heal(1); hit(inR(p, 4), 0.01, { slow: 1, slowK: 0.35, quiet: true }); } }); magicCircle(P.pos, 0x7fdcff, 8, 6); SFX.play('splash'); })],
+  };
+  const earth = {
+    q: [S('Каменни шипове', '🗻', 6, 'шипове изскачат в линия', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const y = P.yaw, f = fwdOf(y), seen = new Set(); for (let i = 1; i <= 6; i++) later(i * 0.07, () => { const p = P.pos.clone().addScaledVector(f, i * 1.3); p.y = groundY(p.x, p.z); spikes(p, 4, 0.6, 1.4); burst(p.clone().add(V(0, 0.3, 0)), LOOK.earth, 4, { up: 3, life: 0.5, size: 1, g: 14 }); hit(inR(p, 1.1), base() * 1.3, { stun: 1, up: 6, seen, stop: 0.02 }); }); shake(0.2); SFX.play('mine'); } })),
+        S('Скален удар', '🪨', 6, 'хвърляш голям камък', (t) => act(t, 'OverhandThrow', 0.7, { speed: 1.4, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)).add(V(0, 0.12, 0)), speed: 18, look: 'earth', size: 1.8, grav: 5, dmg: base() * 1.8, hitO: { push: 10, stun: 0.8 }, onEnd: (p) => boom(p, 'earth', 1.8) }); SFX.play('throw'); } }))],
+    w: [S('Каменна броня', '🧱', 15, 'ударите те болят с 60% по-малко за 6 с', () => { buff('armor', 6, 'earth'); spikes(P.pos, 6, 1.2, 0.8); SFX.play('mine'); }),
+        S('Каменна стена', '🧱', 12, 'стена пред теб за 6 секунди', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.4, hit: () => wall(P.yaw, 2.6) }))],
+    e: [S('Земетресение', '🌋', 18, 'три вълни от трус', () => { for (let i = 0; i < 3; i++) later(i * 0.3, () => { const r = 2 + i * 2; boom(P.pos, 'earth', r, { quiet: i > 0 }); hit((e) => { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); return d < r + 0.5 && d > r - 2.4; }, base() * 1.4, { stun: 2, up: 5, stop: 0.05, shake: 0.4 }); }); }),
+        S('Лавина', '⛰️', 18, 'камъни падат от небето', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const c = t.p.clone(); magicCircle(c, LOOK.earth[0], 8, 2); for (let i = 0; i < 8; i++) later(0.2 + i * 0.18, () => { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 3.5, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); missile({ from: p.clone().add(V(-2, 14, -2)), dir: V(2, -14, 2), speed: 24, look: 'earth', size: 2, onEnd: (q) => { boom(q, 'earth', 1.8, { quiet: true }); hit(inR(q, 1.8), base() * 1.2, { stun: 0.8, stop: 0.02, shake: 0.2 }); } }); }); } }), 16)],
+  };
+  const air = {
+    q: [S('Вихрушка', '🌪️', 7, 'вихър тръгва напред и вдига сенките', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const y = P.yaw, p0 = P.pos.clone().addScaledVector(fwdOf(y), 1.5), cur = p0.clone(); tornado(p0, 0xe8f6ff, 3.6, 2.4, () => cur.clone().setY(groundY(cur.x, cur.z))); zone(p0, 2.2, 2.4, { every: 0.25, look: 'none', move: (z, dt) => { cur.addScaledVector(fwdOf(y), 4.5 * dt); z.p.copy(cur); }, fn: (p) => hit(inR(p, 2.2), base() * 0.35, { pull: p, up: 4, quiet: true }) }); SFX.play('wind'); } })),
+        S('Въздушни остриета', '🍃', 5, 'три остриета от вятър', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -1; i <= 1; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.18), speed: 26, look: 'air', pierce: true, r: 0.6, dmg: base() * 0.9, hitO: { push: 4 } }); SFX.play('wind'); } }))],
+    w: [S('Порив', '💨', 5, 'вятърът те носи далеч напред', (t) => { dash(moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw, 9, 0.3, { inv: true, look: 'air' }); tornado(P.pos, 0xe8f6ff, 1.6, 0.5); }),
+        S('Издигане', '🪶', 8, 'вятърът те вдига високо и те спуска бавно', () => { P.vel.y = 13; P.air = true; P.flyT = clock + 0.4; P.floatT = clock + 3.5; tornado(P.pos, 0xe8f6ff, 2.6, 0.8); burst(P.pos.clone().add(V(0, 0.5, 0)), LOOK.air, 16, { up: 4, speed: 3, life: 0.7, add: true }); SFX.play('wind'); })],
+    e: [S('Буря', '⛈️', 18, 'мълнии удрят сенките наоколо', () => { const foes = ADV.foes.filter((e) => !e.gone && !ADV.wrongDummy(e) && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 11); magicCircle(P.pos, 0xffe53b, 3, 2.2); for (let i = 0; i < 7; i++) later(0.1 + i * 0.28, () => { const e = foes.filter((q) => !q.gone)[i % Math.max(1, foes.length)]; const p = e && !e.gone ? V(e.x, e.y, e.z) : P.pos.clone().add(V((rnd() - 0.5) * 12, 0, (rnd() - 0.5) * 12)); p.y = groundY(p.x, p.z); bolt(p.clone().add(V((rnd() - 0.5) * 3, 13, (rnd() - 0.5) * 3)), p, 0xbfdcff, 0.3, 0.25); flash(p, 0xbfdcff, 18); SFX.play('thunder', p); hit(inR(p, 1.6), base() * 1.6, { stun: 0.8, stop: 0.04 }); }); }),
+        S('Ураган', '🌀', 16, 'вятърът разхвърля всичко около теб', () => { tornado(P.pos, 0xe8f6ff, 5, 1.2); boom(P.pos, 'air', 7); hit(inR(P.pos, 7), base() * 1.6, { push: 14, up: 7, stop: 0.1, shake: 0.45 }); })],
+  };
+  const KITS = { fist, sword, spear, hammer, bow, staff, fire, water, earth, air };
+  const KNAME = { fist: 'Юмруци', sword: 'Меч', spear: 'Копие', hammer: 'Чук', bow: 'Лък', staff: 'Жезъл', fire: 'Огън', water: 'Вода', earth: 'Земя', air: 'Въздух' };
+  function slashArc(col, r = 2.6) { const m = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.9, r, 26, 1, -1.2, 2.4)), addMat(col)); m.rotation.x = -Math.PI / 2; const h = new THREE.Group(); h.add(m); h.position.copy(P.pos).add(V(0, 1.0, 0)).addScaledVector(fwdOf(P.yaw), 0.25); h.rotation.y = P.yaw - Math.PI / 2; addFx(h, 0.3, (o, u) => { m.material.opacity = 0.85 * (1 - u); m.rotation.z = -0.8 + u * 1.6; o.scale.setScalar(0.8 + u * 0.4); }); }
+
+  // ---- the basic blow of an element: a bolt of its own kind ----
+  const BOLT = {
+    fire: { look: 'fire', speed: 22, size: 0.8, o: { burn: 2 }, end: (p) => boom(p, 'fire', 1, { quiet: true }) },
+    water: { look: 'water', speed: 18, size: 0.8, o: { slow: 2 }, end: (p) => burst(p, LOOK.water, 6, { up: 1.5, life: 0.4 }) },
+    earth: { look: 'earth', speed: 20, size: 1, o: { stun: 0.3, push: 4 }, grav: 4, end: (p) => burst(p, LOOK.earth, 5, { up: 2, life: 0.5, g: 14 }) },
+    air: { look: 'air', speed: 28, size: 1, o: { push: 3 }, pierce: true, end: null },
+  };
+  function basic() {   // the "Удар" of an element slot; false: a weapon's own blow does it
+    const k = kitOf(); if (!isSchool(k)) return false;
+    if (P.act || P.cd > 0 || P.swim || BM.on) return true;
+    K = k; const t = target(18), b = BOLT[k];
+    act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.42, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: b.speed, look: b.look, size: b.size, home: t.e, turn: 4, dmg: base(k), hitO: b.o, pierce: b.pierce, grav: b.grav, onEnd: b.end, src: k }); SFX.play(k === 'air' ? 'wind' : 'throw'); } });
+    P.cd = 0.12; SYS.onCast(); return true;
+  }
+
+  // ---- unlocking: the first choice of each slot opens with practice, the second later (mastery level) ----
+  const NEED = { q: [1, 4], w: [2, 5], e: [3, 6] };
+  const lvl = (k) => SYS.ml(k);
+  const open = (k, slot, i) => TEST || lvl(k) >= NEED[slot][i];
+  function choice(k, slot) { const c = sel()[k]?.[slot] | 0; return open(k, slot, c) ? c : 0; }
+  function skillOf(k, slot) { const kit = KITS[k]; if (!kit) return null; const i = choice(k, slot); return open(k, slot, i) ? kit[slot][i] : null; }
+  function use(slot) {
+    const k = kitOf(); if (!k || P.state !== 'play' || BM.on || BP.on || DR.on || panelOpen() || P.swim) return;
+    const s = skillOf(k, slot); if (!s) { const need = NEED[slot][0]; toast(`${KNAME[k]}: ${slot === 'e' ? 'голямото умение' : 'това умение'} още не е открито`, `упражнявай се: ${KNAME[k].toLowerCase()} ниво ${need}`); SFX.play('no'); return; }
+    const key = k + ':' + slot; if ((cd[key] || 0) > clock) { SFX.play('no'); return; }
+    if (P.act && !P.act.mob) return; if (P.act && P.act.mob && P.act.t < P.act.dur * 0.45) return;   // a blow already swinging finishes its strike first
+    K = k; const t = target(s.tr || 14);
+    if (P.act) { P.act = null; stopUp(0.1); }
+    cd[key] = clock + s.c; s.r(t); if (isSchool(k)) SYS.onCast();
+    if (typeof PETS !== 'undefined') PETS.scare(P.pos, 6);
+    AUTO.manual = clock; renderBtns(true);
+  }
+
+  // ---- buttons: three round ones by "Удар" on a phone, a little bar over the hotbar on a computer ----
+  let lastSig = '', fightT = 0, fightOn = false;
+  function renderBtns(force) {
+    const k = kitOf(), bar = $('skbar');
+    // bare hands on a calm walk: no skill buttons in the way of the thumb that turns the view; a weapon, an element or a shadow nearby brings them
+    if ((fightT -= 1 / 60) <= 0 || force) { fightT = 0.5; fightOn = ADV.foes.some((e) => !e.gone && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < (e.dummy ? 7 : 24)) || Object.values(cd).some((t) => t > clock); }
+    document.body.classList.toggle('haskit', !!k && (k !== 'fist' || fightOn) && !BM.on && !DR.on);
+    if (!bar) return;
+    const sig = k + '|' + ['q', 'w', 'e'].map((s) => { const sk = k && skillOf(k, s); return sk ? sk.n : '-'; }).join('|');
+    if (force || sig !== lastSig) {
+      lastSig = sig;
+      ['q', 'w', 'e'].forEach((s, i) => { const b = bar.querySelector(`[data-k=Sk${i + 1}]`); if (!b) return; const sk = k && skillOf(k, s);
+        b.innerHTML = sk ? `<span>${sk.i}</span><small>${TOUCH ? '' : ['Q', 'R', 'X'][i]}</small>` : `<span>🔒</span><small>${TOUCH ? '' : ['Q', 'R', 'X'][i]}</small>`; b.title = sk ? `${sk.n}: ${sk.d}` : 'още не е открито'; b.classList.toggle('lock', !sk); });
+    }
+    if (k) ['q', 'w', 'e'].forEach((s, i) => { const b = bar.querySelector(`[data-k=Sk${i + 1}]`); if (!b) return; const sk = skillOf(k, s), left = Math.max(0, (cd[k + ':' + s] || 0) - clock), f = sk && left > 0 ? left / sk.c : 0; const v = f > 0 ? Math.ceil(left) : ''; if (b.dataset.cd !== String(v)) { b.dataset.cd = String(v); b.style.setProperty('--cd', (f * 360).toFixed(0) + 'deg'); b.classList.toggle('cool', f > 0); } else if (f > 0) b.style.setProperty('--cd', (f * 360).toFixed(0) + 'deg'); });
+  }
+  {
+    const bar = document.createElement('div'); bar.id = 'skbar';
+    bar.innerHTML = [1, 2, 3].map((i) => `<button class="tb sk s${i}" data-k="Sk${i}"></button>`).join('');
+    document.body.appendChild(bar);
+    bar.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b && !TOUCH) use(['q', 'w', 'e'][+b.dataset.k.slice(2) - 1]); });
+  }
+  // touch: the window-wide touch handler presses any .tb with a data-k, so Sk1-3 arrive in tapped like the other buttons
+
+  // ---- the weapons panel: the skills of every kit she can use, and the choice per slot ----
+  function kitsOwned() {
+    const own = A().owned || [], list = ['fist'];
+    for (const k of ['sword', 'spear', 'hammer', 'bow', 'staff']) if (own.includes(k) || (k === 'sword' && own.includes('crystal'))) list.push(k);
+    for (const [k, s] of Object.entries(SCHOOL)) if (learned.has(s.rune)) list.push(k);
+    return list;
+  }
+  function armsHTML() {
+    const cur = kitOf();
+    return `<li class="hd">Умения: на всяко оръжие и всяка стихия по три, с избор. Отключват се, като се упражняваш.</li>` + kitsOwned().map((k) => {
+      const kit = KITS[k], lv = lvl(k);
+      const slots = ['q', 'w', 'e'].map((s, si) => `<div class="sks"><span class="skk">${TOUCH ? ['1', '2', '3'][si] : ['Q', 'R', 'X'][si]}</span>${kit[s].map((sk, i) => { const ok = open(k, s, i), on = ok && choice(k, s) === i;
+        return `<button class="skc${on ? ' on' : ''}${ok ? '' : ' lock'}" data-skk="${k}" data-sks="${s}" data-ski="${i}" ${ok ? '' : 'disabled'} title="${sk.d}"><span>${ok ? sk.i : '🔒'}</span><b>${sk.n}</b><small>${ok ? sk.d + ` · ${sk.c} с` : `${KNAME[k].toLowerCase()} ниво ${NEED[s][i]}`}</small></button>`; }).join('')}</div>`).join('');
+      return `<li class="kit${cur === k ? ' eq' : ''}"><div class="kh"><b>${isSchool(k) ? SCHOOL[k].icon : ''} ${KNAME[k]}</b><small>ниво ${lv}</small></div>${slots}</li>`;
+    }).join('');
+  }
+  function bindArms(root) {
+    root.querySelectorAll('[data-skk]').forEach((b) => b.onclick = () => { const k = b.dataset.skk, s = b.dataset.sks, i = +b.dataset.ski; if (!open(k, s, i)) return; (sel()[k] = sel()[k] || {})[s] = i; SFX.play('pick'); ADV.renderArms(); renderBtns(true); save(); });
+  }
+
+  // ---- every frame ----
+  function update(dt) {
+    K = kitOf() || K;
+    if (P.state === 'play' && !panelOpen() && !BM.on && !BP.on && !DR.on) {
+      if (tapped.has('KeyQ') || tapped.has('Sk1')) use('q');
+      if (tapped.has('KeyR') || tapped.has('Sk2')) use('w');
+      if (tapped.has('KeyX') || tapped.has('Sk3')) use('e');
+    }
+    for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= clock) { const f = timers[i].fn; timers.splice(i, 1); try { f(); } catch (e) { console.warn(e); } }
+    tickMissiles(dt);
+    if (DASH) {
+      if (clock > DASH.end) DASH = null;
+      else { trail(DASH.look, P.pos.clone().add(V(0, 1, 0)), 1.2); trail(DASH.look, P.pos.clone().add(V(0, 0.4, 0)), 1);
+        if (DASH.dmg) hit(inR(P.pos, DASH.r), DASH.dmg, { ...DASH.hitO, seen: DASH.seen, stop: 0.03 });
+        if (DASH.carry) for (const e of ADV.foes) if (!e.gone && !e.dummy && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 1.8) { const f = fwdOf(P.yaw); e.kb.set(f.x * 9, 0, f.z * 9); DASH.seen.add(e); } }
+    }
+    if (LEAP && !P.air && clock > LEAP.t0 + 0.2) { const l = LEAP; LEAP = null; play('NinjaJump_Land', { once: true, fade: 0.05, restart: true, speed: 1.4 }); l.land(); }
+    if ((P.floatT || 0) > clock && P.air && P.vel.y < -2.2) { P.vel.y = -2.2; if (rnd() < 0.3) trail('air', P.pos.clone().add(V(0, 0.3, 0))); }
+    for (let i = ZONES.length - 1; i >= 0; i--) {
+      const z = ZONES[i]; if (z.until < clock) { ZONES.splice(i, 1); continue; }
+      if (z.follow) z.p.copy(P.pos); z.o.move?.(z, dt);
+      const L = z.o.look;
+      if (L === 'fire' && rnd() < 0.6) burst(z.p.clone().add(V((rnd() - 0.5) * z.r, 0.1, (rnd() - 0.5) * z.r)), LOOK.fire, 1, { up: 1.6, life: 0.5, add: true, size: 0.8, g: -1 });
+      if (L === 'ring') for (let j = 0; j < 3; j++) { const a = rnd() * 6.28; burst(z.p.clone().add(V(Math.cos(a) * z.r, 0.2, Math.sin(a) * z.r)), LOOK.fire, 1, { up: 1.8, life: 0.5, add: true, size: 1, g: -1 }); }
+      if (L === 'rain') for (let j = 0; j < 4; j++) burst(z.p.clone().add(V((rnd() - 0.5) * z.r * 2, 5, (rnd() - 0.5) * z.r * 2)), [0x9fe6ff, 0xffffff], 1, { up: -8, speed: 0.2, life: 0.6, g: 6, add: true, size: 0.5 });
+      if ((z.next -= dt) <= 0) { z.next = z.every; z.o.fn?.(z.p); }
+    }
+    for (let i = WALLS.length - 1; i >= 0; i--) {   // the stone wall rises, holds shadows back, sinks
+      const w = WALLS[i]; w.t += dt; const left = w.until - clock;
+      w.m.scale.y = left < 0.5 ? Math.max(0.01, left / 0.5) : Math.min(1, w.t / 0.25);
+      for (const e of ADV.foes) { if (e.gone || e.dummy) continue; const dx = e.x - w.x, dz = e.z - w.z, d = Math.hypot(dx, dz); if (d < 0.95 && d > 1e-3) { e.x = w.x + dx / d * 0.95; e.z = w.z + dz / d * 0.95; } }
+      if (left <= 0) { scene.remove(w.m); WALLS.splice(i, 1); }
+    }
+    for (const e of ADV.foes) {   // fire, poison and bleeding keep eating
+      if (!(e.burn > 0) || e.gone || e.dummy) continue;
+      e.burn -= dt; if (rnd() < dt * 9) burst(V(e.x + (rnd() - 0.5) * 0.5, e.y + 0.5 * e.sc, e.z + (rnd() - 0.5) * 0.5), e.burnC || LOOK.fire, 1, { up: 1.4, life: 0.5, add: true, size: 0.6, g: -1 });
+      if ((e.burnT = (e.burnT || 0) - dt) <= 0) { e.burnT = 0.5; ADV.damage(e, 0.12, e, 'dot', null); }
+    }
+    if (SH) { if (SH.until < clock) { SH = null; shM.visible = false; } else { shM.position.copy(P.pos).add(V(0, 1, 0)); shM.material.opacity = 0.18 + Math.sin(clock * 6) * 0.04; } }
+    if (buffOn('rage') && rnd() < 0.4) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.6, 0.4 + rnd(), (rnd() - 0.5) * 0.6)), LOOK.rage, 1, { up: 1.2, life: 0.5, add: true, size: 0.6, g: -1 });
+    if (buffOn('armor') && rnd() < 0.3) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.7, 0.3 + rnd(), (rnd() - 0.5) * 0.7)), LOOK.earth, 1, { up: 0.4, life: 0.6, size: 0.6 });
+    renderBtns();
+  }
+  function onLevel(k, l) {   // a level of practice that opens a skill says so
+    const kit = KITS[k]; if (!kit) return '';
+    for (const s of ['q', 'w', 'e']) for (const i of [0, 1]) if (NEED[s][i] === l) { const sk = kit[s][i], si = ['q', 'w', 'e'].indexOf(s); renderBtns(true); return `Ново умение: ${sk.i} ${sk.n} (${TOUCH ? 'кръгъл бутон ' + (si + 1) : ['Q', 'R', 'X'][si]}).${i ? ' Избери го в ⚔️ Оръжия.' : ''}`; }
+    return '';
+  }
+  return { onLevel, update, use, basic, absorb, speedMul, kitOf, armsHTML, bindArms, renderBtns, KITS, SCHOOL, KNAME, thrust: (c, l) => thrust(c, l), buffOn, cd, missiles: MS };
+})();
+
 // ---------------- camera, loop ----------------
 const camTarget = new V3();
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
@@ -7413,7 +8035,7 @@ function loop(now) {
 function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
   for (let i = 0; i < n; i++) { clock += sdt; guard('update', update, sdt); }
-  guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);
+  guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);
   try {
   HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
@@ -7555,7 +8177,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
+window.__cz = { SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1) => { if (!(k in inv)) return false; give(k, n); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
