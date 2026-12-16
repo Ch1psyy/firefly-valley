@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797379364';
+import { icon } from './icons.js?v=1797390001';
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -512,17 +512,19 @@ const ART = (() => {
     x.fillStyle = '#000'; x.fillRect(0, 0, S, S); x.lineCap = x.lineJoin = 'round';
     const line = (pts, w, a) => { x.strokeStyle = `rgba(255,255,255,${a})`; x.lineWidth = Math.max(1.5, w * 2 * k); x.beginPath(); pts.forEach(([px, pz], i) => { const X = (px + WORLD / 2) * k, Z = (pz + WORLD / 2) * k; i ? x.lineTo(X, Z) : x.moveTo(X, Z); }); x.stroke(); };
     x.shadowColor = '#fff'; x.shadowBlur = 5;
-    for (const r of roads) line(r.p, r.w, 1);
+    for (const r of roads) for (const q of r.paint || [r.p]) line(q, r.w, 1);   // a road's pieces: none under its bridges
     for (const e of extra) line(e.p, e.w, 1);
     x.shadowBlur = 0;
     pathData = x.getImageData(0, 0, S, S).data;
     pathTex = new THREE.CanvasTexture(c); pathTex.colorSpace = THREE.NoColorSpace; pathTex.minFilter = THREE.LinearFilter; pathTex.generateMipmaps = false;
+    pathTex.flipY = false;   // canvas rows run with z: unflipped, the ground shows each road where the map does (flipped, every road lay mirrored north-south)
     return pathTex;
   }
   const pathAt = (x, z) => { if (!pathData) return 0; const S = 1024, i = clamp(Math.floor((x + WORLD / 2) / WORLD * S), 0, S - 1), j = clamp(Math.floor((z + WORLD / 2) / WORLD * S), 0, S - 1); return pathData[(i + j * S) * 4] / 255; };
   function groundShader(sh) {
     sh.uniforms.uPath = { value: pathTex }; sh.uniforms.uDet = { value: det }; sh.uniforms.uDirt = { value: dirt }; Object.assign(sh.uniforms, GR);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPath, uDet, uDirt;\n' + MEADOW)
+      .replace('#include <common>', '#include <common>\nuniform vec4 uWF;\n' + WHEATW)   // v24: the wheat field
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 wq = vCWP.xz;
         float pm = texture2D(uPath, (wq + ${(WORLD / 2).toFixed(1)}) / ${WORLD.toFixed(1)}).r;
@@ -534,6 +536,9 @@ const ART = (() => {
         float gp = meadowW(vColor) * smoothstep(0.9, 1.6, vCWP.y) * (1.0 - smoothstep(0.12, 0.3, pm)) * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(wq - uGF.xy)));
         diffuseColor.rgb *= mix(vec3(1.0), mix(TUT_BOT, vec3(1.0), 0.62), gp);   // step 7: down between the leaves the ground is the bottom colour
         diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land * (1.0 - 0.7 * mw));     // a hint of brush left, barely any on the meadow
+        float wwg = wheatW(vColor) * land * (1.0 - smoothstep(150.0, 165.0, length(wq - vec2(200.0, 120.0)))), wrq = wq.y / uWF.w, wnr = step(1.0, uWF.z) * (1.0 - smoothstep(uWF.z * 0.75, uWF.z, length(wq - uWF.xy)));   // v24: wheat land
+        diffuseColor.rgb *= 1.0 + wwg * 0.035 * sin(wq.y * 1.96) * (1.0 - smoothstep(0.3, 1.0, fwidth(wq.y * 1.96)));   // faint broad stripes along the rows, far off too
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.7, 0.55) * (1.0 - 0.12 * (1.0 - smoothstep(0.25, 0.6, fwidth(wrq))) * (0.5 + 0.5 * cos(wrq * 6.2832))), wwg * wnr);   // near her: soil between the stalks, darker between two rows
         float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55) * land;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.78, 0.7), smoothstep(0.12, 0.3, pm) * (1.0 - e) * 0.7 * land);
         vec3 dc = pathTone(wq);   // pink-tan path in the patch's flat tones
@@ -556,21 +561,61 @@ const ART = (() => {
 const WORLD = 1280, WH = WORLD / 2, STEP = 4, SEG = WORLD / STEP, G1 = SEG + 1, SIZE = WORLD;
 const WATER = 0;
 const LAKE = { x: 40, z: -300, rx: 130, rz: 90 };
+// v24: her own plot, 30 x 30 m outside the south-east of the village (cell edges at odd metres); the gate looks at the south street
+const PLOT = { x0: 11, z0: 33, x1: 41, z1: 63, gx: 11, gz: 48 };
+const TOWN_LANES = [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
+  ...[-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14].map((z) => ({ w: 1.4, p: [[-10, z], [14, z]] }))];   // the paved square: no grass comes through
 const SHADOWZ = { x: -420, z: 380, r: 60 };
 const RIVER = [[60, -210], [140, -120], [260, -40], [400, 20], [580, 40]];
+// the roads (v24): smooth curves through control points planned over the ground (gentle grades, hairpins up the mountain, square
+// to the river at the bridge). Each starts at a village gate or on another road and ends at a place; `to` and `from` (default
+// "Селото") are the names its two ends get on the fingerposts. `p` is the curve sampled every ~4 m: painting, roadD, the graph
+const GATES = [[2, -64], [64, 2], [2, 64], [-64, 2]];   // N E S W: the village's own paths end here and the roads begin
 const ROADS = [
-  { w: 3, p: [[0, -12], [8, -120], [20, -205]] },                                         // north road to the lake
-  { w: 2.2, p: [[20, -205], [-80, -260], [-60, -360], [120, -370], [150, -280], [20, -205]] },   // around the lake
-  { w: 2, p: [[120, -370], [80, -420], [40, -470]] },                                    // up the mountain
-  { w: 3, p: [[12, 0], [120, 40], [200, 110], [240, 170]] },                             // east road to the windmill
-  { w: 2.5, p: [[120, 40], [235, -52], [330, -120], [380, -180]] },                      // to the ruins, over the bridge
-  { w: 2, p: [[240, 170], [420, 180], [520, 100], [540, 60]] },                           // the coast path to the lighthouse
-  { w: 3, p: [[-12, 0], [-140, 40], [-300, 150], [-420, 360]] },                          // west road through the meadows
-  { w: 2, p: [[-140, 40], [-250, -120], [-330, -260]] },                                  // into the pine forest
-  { w: 3, p: [[10, 22], [-20, 200], [0, 480]] },                                          // south road to the beach
+  { w: 3, to: 'Езерото', c: [[2, -64], [36, -124], [36, -144], [24, -170], [32, -196], [44, -209]] },   // north road down to the lake pier
+  { w: 2, g: 0.36, to: 'Връх Снежанка', c: [[24, -170], [0, -192], [-44, -192], [-70, -205], [-80, -216], [-108, -272], [-108, -360], [-128, -400], [-128, -436], [-108, -436], [-92, -428], [-52, -428], [0, -404], [20, -404], [36, -412], [48, -412], [58, -414], [67, -422], [66, -436], [50, -440], [32, -438], [16, -444], [-8, -468], [-16, -472], [4, -472], [20, -464], [32, -464], [40, -470]] },   // round the lake's west shore and up the mountain
+  { w: 3, to: 'Вятърната могила', c: [[64, 2], [100, 40], [148, 64], [160, 88], [240, 166]] },   // east road to the windmill hill
+  { w: 2.5, to: 'Руините на вятъра', c: [[148, 64], [280.5, -5], [284.7, -14.7], [295.3, -39.5], [299.5, -49.2], [336, -48], [424, -96], [472, -152], [464, -164], [436, -136], [400, -124], [380, -140], [364, -171]] },   // over the bridge and up round the ruins hill
+  { w: 2, to: 'Източните скали', c: [[240, 166], [256, 176], [428, 176], [440, 168], [480, 76], [492, 68], [528, 66]] },   // on from the windmill to the cliffs
+  { w: 3, to: 'Цветните ливади', c: [[-64, 2], [-118, 30], [-148, 32], [-172, 24], [-188, 32], [-212, 64], [-276, 88], [-284, 136]] },   // west road to the meadows
+  { w: 2.5, to: 'Сенчестите хълмове', c: [[-284, 136], [-376, 312], [-406, 356]] },   // on from the meadows to the shadow hills
+  { w: 2.5, to: 'Боровата гора', c: [[-118, 30], [-116, -4], [-128, -28], [-168, -52], [-190, -84], [-196, -136], [-204, -176], [-220, -208], [-272, -236], [-280, -252], [-300, -264], [-326, -252]] },   // past the fire stone into the pine forest
+  { w: 2, from: 'Боровата гора', to: 'Езерото', c: [[-190, -84], [-168, -112], [-136, -128], [-124, -144], [-124, -158], [-108, -184], [-70, -205]] },   // from the forest road past the light stone to the lake road
+  { w: 3, to: 'Южният плаж', c: [[2, 64], [-16, 104], [-16, 172], [48, 304], [48, 412], [2, 474]] },   // south road to the beach
 ];
-ART.makePaths(ROADS, [{ w: 1.1, p: [[-25, 1], [25, 1]] }, { w: 1.1, p: [[1, -25], [1, 25]] }]);
-for (const r of ROADS) { r.x0 = Math.min(...r.p.map((q) => q[0])) - 30; r.x1 = Math.max(...r.p.map((q) => q[0])) + 30; r.z0 = Math.min(...r.p.map((q) => q[1])) - 30; r.z1 = Math.max(...r.p.map((q) => q[1])) + 30; }
+const PIERS = [{ a: [44, -209], b: [44, -252], w: 2.6 }];   // the north road ends on a pier out into the lake (its tip is 48 m from the middle)
+function crPath(P, ds = 4) {   // a centripetal Catmull-Rom curve through P, a point about every ds metres; every control point is kept exactly
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p1 = P[i], p2 = P[i + 1], p0 = i ? P[i - 1] : [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]], p3 = i + 2 < P.length ? P[i + 2] : [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
+    const tj = (a, b) => Math.max(1e-3, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1]))), t1 = tj(p0, p1), t2 = t1 + tj(p1, p2), t3 = t2 + tj(p2, p3);
+    const n = Math.max(1, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / ds));
+    for (let k = 0; k < n; k++) {
+      const t = t1 + (t2 - t1) * k / n, q = [0, 0];
+      for (let c = 0; c < 2; c++) {
+        const A1 = ((t1 - t) * p0[c] + t * p1[c]) / t1, A2 = ((t2 - t) * p1[c] + (t - t1) * p2[c]) / (t2 - t1), A3 = ((t3 - t) * p2[c] + (t - t2) * p3[c]) / (t3 - t2);
+        q[c] = ((t2 - t) * ((t2 - t) * A1 + t * A2) / t2 + (t - t1) * ((t3 - t) * A2 + (t - t1) * A3) / (t3 - t1)) / (t2 - t1);
+      }
+      out.push(q);
+    }
+  }
+  out.push(P[P.length - 1].slice()); return out;
+}
+for (const r of ROADS) {
+  r.p = crPath(r.c); r.from = r.from || 'Селото';
+  // where the curve dips into the river's channel (13.4 m from its middle line) a bridge carries it from bank top to bank top: not painted, not graded
+  r.br = []; r.bs = new Uint8Array(r.p.length); let i0 = -1;
+  for (let i = 0; i < r.p.length; i++) { const wet = polyD(r.p[i][0], r.p[i][1], RIVER) < 13.4; if (wet && i0 < 0) i0 = Math.max(0, i - 1); if (!wet && i0 >= 0) { r.br.push([i0, i]); r.bs.fill(1, i0, i); i0 = -1; } }
+  r.paint = []; let s = 0; for (const [a, b] of r.br) { r.paint.push(r.p.slice(s, a + 1)); s = b; } r.paint.push(r.p.slice(s));
+}
+ART.makePaths(ROADS, TOWN_LANES);   // v24: the village's streets, its square and the lane to her plot
+// every road piece listed in the 16 m cells it passes near (its width + 12 m; a piece in a deep cut also where its wider banks reach): roadD and the grading look only there
+const RG = { S: 16, N: WORLD / 16, cells: new Array((WORLD / 16) ** 2).fill(null) };
+ROADS.forEach((r, ri) => { for (let i = 0; i < r.p.length - 1; i++) {
+  const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], m = r.w + 12, c0 = (v) => clamp(Math.floor((v + WH) / RG.S), 0, RG.N - 1);
+  for (let cz = c0(Math.min(az, bz) - m); cz <= c0(Math.max(az, bz) + m); cz++) for (let cx = c0(Math.min(ax, bx) - m); cx <= c0(Math.max(ax, bx) + m); cx++) (RG.cells[cx + cz * RG.N] ||= []).push(ri * 4096 + i);
+} });
+const GRADE = { on: false, ms: 0 };   // on once each road knows its own smoothed level (heightFn then cuts and fills the ground to it)
 function polyD(x, z, pts) {
   let b = 1e9;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -580,15 +625,40 @@ function polyD(x, z, pts) {
   }
   return b;
 }
-function roadD(x, z) { let b = 99; for (const r of ROADS) { if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue; const d = polyD(x, z, r.p) - r.w; if (d < b) b = d; } return b; }
+function roadD(x, z) {   // metres from the nearest road's edge (negative on it); 99 when no road is within 12 m (sqrt, not hypot: this runs a lot)
+  const L = RG.cells[clamp(Math.floor((x + WH) / RG.S), 0, RG.N - 1) + clamp(Math.floor((z + WH) / RG.S), 0, RG.N - 1) * RG.N]; if (!L) return 99;
+  let b = 99;
+  for (const k of L) {
+    const r = ROADS[k >> 12], i = k & 4095, ax = r.p[i][0], az = r.p[i][1], dx = r.p[i + 1][0] - ax, dz = r.p[i + 1][1] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), ex = x - ax - dx * t, ez = z - az - dz * t, e = b + r.w;
+    if (e > 0 && ex * ex + ez * ez < e * e) b = Math.sqrt(ex * ex + ez * ez) - r.w;
+  }
+  return b;
+}
+function roadGrade(x, z, h) {   // the ground under a road and a few metres beside it moves to the road's own smooth level (a cut of at most 9 m, a bank of 4)
+  const L = RG.cells[clamp(Math.floor((x + WH) / RG.S), 0, RG.N - 1) + clamp(Math.floor((z + WH) / RG.S), 0, RG.N - 1) * RG.N]; if (!L) return h;
+  let s = 0, ws = 0, m = 0;
+  for (const k of L) {
+    const r = ROADS[k >> 12], i = k & 4095; if (!r.ph || r.bs[i]) continue;
+    const ax = r.p[i][0], az = r.p[i][1], dx = r.p[i + 1][0] - ax, dz = r.p[i + 1][1] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), ex = x - ax - dx * t, ez = z - az - dz * t, d2 = ex * ex + ez * ez, wo = r.wb[i] + (r.wb[i + 1] - r.wb[i]) * t;
+    if (d2 >= wo * wo) continue;   // most pieces in a cell are too far to matter
+    const d = Math.sqrt(d2); let g = 1 - sstep(r.w + 0.6, wo, d); if (g <= 0) continue; if (g > m) m = g;
+    g /= 1 + (d / (r.w + 1)) ** 3;   // the nearest road decides: at a hairpin the leg above does not lift the one below
+    s += g * (r.ph[i] + (r.ph[i + 1] - r.ph[i]) * t); ws += g;
+  }
+  if (!ws) return h;
+  return h + clamp(s / ws - h, -9, 4) * m * sstep(8.5, 13, riverD(x, z)) * sstep(60, 68, Math.sqrt(x * x + z * z));   // never in the river's channel, never inside the village (its gates stand at 64 m)
+}
 // the roads as a graph (v22): a mount carries her along them to a place she picks
 const ROADNET = (() => {
   const N = [];
   const node = (x, z) => { for (let i = 0; i < N.length; i++) if (Math.abs(N[i].x - x) < 3 && Math.abs(N[i].z - z) < 3) return i; N.push({ x, z, adj: [] }); return N.length - 1; };
   const link = (a, b) => { if (a === b || N[a].adj.some((q) => q[0] === b)) return; const d = Math.hypot(N[a].x - N[b].x, N[a].z - N[b].z); N[a].adj.push([b, d]); N[b].adj.push([a, d]); };
   const line = (pts) => { let prev = null; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 6)); for (let k = i ? 1 : 0; k <= n; k++) { const id = node(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (prev !== null) link(prev, id); prev = id; } } };
-  line([[-25, 1], [25, 1]]); line([[1, -25], [1, 25]]);   // the two lanes through the village
+  line([[-64, 2], [64, 2]]); line([[2, -64], [2, 64]]); line([[2, PLOT.gz], [PLOT.gx + 2, PLOT.gz]]);   // v24: the two streets through the village, gate to gate, and the lane to her plot
   for (const r of ROADS) line(r.p);
+  for (const pr of PIERS) { const L = Math.hypot(pr.b[0] - pr.a[0], pr.b[1] - pr.a[1]); line([pr.a, [pr.b[0] + (pr.a[0] - pr.b[0]) * 2 / L, pr.b[1] + (pr.a[1] - pr.b[1]) * 2 / L]]); }   // v24: a trip to the lake ends near the pier's tip, still on its boards
   for (const r of ROADS) for (const q of [r.p[0], r.p[r.p.length - 1]]) {   // a road that starts beside a lane joins it
     const a = node(q[0], q[1]); let b = -1, bd = 9; for (let i = 0; i < N.length; i++) { if (i === a) continue; const d = Math.hypot(N[i].x - q[0], N[i].z - q[1]); if (d < bd && !N[a].adj.some((e) => e[0] === i)) { bd = d; b = i; } } if (b >= 0) link(a, b);
   }
@@ -603,11 +673,13 @@ const ROADNET = (() => {
   function route(sx, sz, gx, gz) {   // points from her to the goal: onto the nearest road, along the roads, off at the road nearest the goal
     const [a] = nearest(sx, sz), [b, bd] = nearest(gx, gz);
     const dist = new Float64Array(N.length).fill(Infinity), from = new Int32Array(N.length).fill(-1), done = new Uint8Array(N.length); dist[a] = 0;
-    for (;;) { let u = -1, ud = Infinity; for (let i = 0; i < N.length; i++) if (!done[i] && dist[i] < ud) { ud = dist[i]; u = i; } if (u < 0 || u === b) break; done[u] = 1; for (const [v, w] of N[u].adj) if (ud + w < dist[v]) { dist[v] = ud + w; from[v] = u; } }
+    const hp = [[0, a]], up = (k) => { while (k) { const q = (k - 1) >> 1; if (hp[q][0] <= hp[k][0]) break; [hp[q], hp[k]] = [hp[k], hp[q]]; k = q; } }, down = () => { let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < hp.length && hp[l][0] < hp[m][0]) m = l; if (r < hp.length && hp[r][0] < hp[m][0]) m = r; if (m === k) return; [hp[m], hp[k]] = [hp[k], hp[m]]; k = m; } };
+    while (hp.length) { const [ud, u] = hp[0], last = hp.pop(); if (hp.length) { hp[0] = last; down(); } if (done[u]) continue; if (u === b) break; done[u] = 1; for (const [v, w] of N[u].adj) if (ud + w < dist[v]) { dist[v] = ud + w; from[v] = u; hp.push([dist[v], v]); up(hp.length - 1); } }   // v24: a heap, the network has ~900 points now
     const out = []; for (let k = b; k >= 0; k = from[k]) out.push({ x: N[k].x, z: N[k].z }); out.reverse();
     if (!isFinite(dist[b]) || Math.hypot(sx - gx, sz - gz) < bd + 10) return [{ x: gx, z: gz }];   // no road helps: straight there
     while (out.length > 1 && Math.hypot(out[1].x - sx, out[1].z - sz) < Math.hypot(out[0].x - sx, out[0].z - sz) + 2 && Math.hypot(out[1].x - out[0].x, out[1].z - out[0].z) < 8) out.shift();
-    out.push({ x: gx, z: gz }); return out;
+    if (terrainH(gx, gz) > WATER || bridgeAt(gx, gz) !== null) out.push({ x: gx, z: gz });   // v24: a goal out in the water (the lake's middle): the trip ends where the road does, on the pier
+    return out;
   }
   return { N, route, nearest };
 })();
@@ -617,38 +689,101 @@ function bridgeAt(x, z) {   // the deck height here, or null
   for (const b of BRIDGES) { const dx = x - b.x, dz = z - b.z, a = dx * b.d.x + dz * b.d.z, sd = Math.abs(dx * b.d.z - dz * b.d.x); if (sd < b.w / 2 && a > -b.L / 2 && a < b.L / 2) return b.y(a); }
   return null;
 }
-function makeBridges() {
-  for (const r of ROADS) for (let i = 0; i < r.p.length - 1; i++) {
-    const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], L = Math.hypot(bx - ax, bz - az); let best = null, bd = 4;
-    for (let t = 0; t <= L; t += 0.5) { const x = ax + (bx - ax) * t / L, z = az + (bz - az) * t / L, d = riverD(x, z); if (d < bd) { bd = d; best = { x, z }; } }
-    if (!best || BRIDGES.some((q) => Math.hypot(q.x - best.x, q.z - best.z) < 20)) continue;
-    const d = { x: (bx - ax) / L, z: (bz - az) / L };
-    let e0 = 0, e1 = 0; while (e0 < 40 && terrainH(best.x - d.x * e0, best.z - d.z * e0) < 1.1) e0 += 0.5; while (e1 < 40 && terrainH(best.x + d.x * e1, best.z + d.z * e1) < 1.1) e1 += 0.5;
-    e0 += 1.5; e1 += 1.5;
-    const cx = best.x + d.x * (e1 - e0) / 2, cz = best.z + d.z * (e1 - e0) / 2, BL = e0 + e1;
-    const h0 = terrainH(cx - d.x * BL / 2, cz - d.z * BL / 2), h1 = terrainH(cx + d.x * BL / 2, cz + d.z * BL / 2);
-    const y = (a) => { const t = clamp(a / BL + 0.5, 0, 1); return lerp(h0, h1, t) + 0.15 + 1.1 * Math.sin(Math.PI * t); };
-    const B = { x: cx, z: cz, d, L: BL, w: r.w + 1.2, y }; BRIDGES.push(B);
-    // the planks, the rails and two stone feet
-    const g = new THREE.Group(), wood = toon(0x9a6a3e), dark = toon(0x6e4a2a), stone = toon(0xa9aeb8);
-    const n = Math.ceil(BL / 0.55), yaw = Math.atan2(d.x, d.z), plankG = new THREE.BoxGeometry(B.w, 0.16, 0.5), postG = new THREE.BoxGeometry(0.16, 1.0, 0.16);
-    const planks = new THREE.InstancedMesh(plankG, wood, n), posts = new THREE.InstancedMesh(postG, dark, (Math.ceil(n / 3) + 1) * 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new V3(1, 1, 1);
-    let pi = 0;
+function makeBridges() {   // v24: a bridge for every river crossing (straight, bank top to bank top, the road's own line) and the lake pier
+  const wood = toon(0x9a6a3e), dark = toon(0x6e4a2a), stone = toon(0xa9aeb8), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  const deck = (B) => {   // planks, rail posts and rails, legs down to the bed where the deck stands high, stone feet at a bridge's ends
+    const { x: cx, z: cz, d, L: BL, w, y } = B, yaw = Math.atan2(d.x, d.z), n = Math.ceil(BL / 0.55), g = new THREE.Group(), legs = [];
+    const side = (a, sd, o = 0.1) => [cx + d.x * a + d.z * sd * (w / 2 - o), cz + d.z * a - d.x * sd * (w / 2 - o)];
+    const planks = new THREE.InstancedMesh(new THREE.BoxGeometry(w, 0.16, 0.5), wood, n);
     for (let k = 0; k < n; k++) {
       const a = -BL / 2 + (k + 0.5) * BL / n, y0 = y(a), sl = Math.atan2(y(a + 0.25) - y(a - 0.25), 0.5);
-      q.setFromEuler(new THREE.Euler(-sl, yaw, ((k * 7) % 5 - 2) * 0.01, 'YXZ')); m.compose(new V3(cx + d.x * a, y0 - 0.08, cz + d.z * a), q, sc); planks.setMatrixAt(k, m);
-      if (k % 3 === 0 || k === n - 1) for (const sd of [-1, 1]) { const px = cx + d.x * a + d.z * sd * (B.w / 2 - 0.1), pz = cz + d.z * a - d.x * sd * (B.w / 2 - 0.1); m.compose(new V3(px, y0 + 0.45, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), sc); posts.setMatrixAt(pi++, m); }
+      q.setFromEuler(new THREE.Euler(-sl, yaw, ((k * 7) % 5 - 2) * 0.01, 'YXZ')); m.compose(new V3(cx + d.x * a, y0 - 0.08, cz + d.z * a), q, new V3(1, 1, 1)); planks.setMatrixAt(k, m);
     }
-    posts.count = pi; planks.castShadow = posts.castShadow = true; planks.receiveShadow = true; g.add(planks, posts);
-    for (const sd of [-1, 1]) {   // a hand rail that follows the arch
-      const pts = []; for (let k = 0; k <= 16; k++) { const a = -BL / 2 + BL * k / 16; pts.push(new V3(cx + d.x * a + d.z * sd * (B.w / 2 - 0.1), y(a) + 0.92, cz + d.z * a - d.x * sd * (B.w / 2 - 0.1))); }
+    const np = Math.max(2, Math.round(BL / 1.6));
+    for (let k = 0; k <= np; k++) { const a = -BL / 2 + 0.3 + (BL - 0.6) * k / np; for (const sd of [-1, 1]) { const [px, pz] = side(a, sd); legs.push([px, y(a) - 0.05, y(a) + 0.98, pz, 0.16]); } }
+    for (let a = -BL / 2 + 2.5; a < BL / 2 - 2; a += B.pier ? 3.2 : 4.4) for (const sd of [-1, 1]) {   // trestles: where the deck stands more than a metre over the ground or the bed
+      const [px, pz] = side(a, sd, 0.25), gy = terrainH(px, pz); if (y(a) - gy > 0.9) legs.push([px, gy - 0.6, y(a) - 0.14, pz, 0.26]);
+    }
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), dark, legs.length); q.setFromEuler(new THREE.Euler(0, yaw, 0));
+    legs.forEach(([px, y0, y1, pz, t], i) => { m.compose(new V3(px, (y0 + y1) / 2, pz), q, new V3(t, y1 - y0, t)); posts.setMatrixAt(i, m); });
+    planks.castShadow = posts.castShadow = true; planks.receiveShadow = true; g.add(planks, posts);
+    for (const sd of [-1, 1]) {   // a hand rail on each side that follows the deck
+      const pts = []; for (let k = 0; k <= 16; k++) { const a = -BL / 2 + 0.3 + (BL - 0.6) * k / 16, [px, pz] = side(a, sd); pts.push(new V3(px, y(a) + 0.92, pz)); }
       const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.06, 5), dark); rail.castShadow = true; g.add(rail);
     }
-    for (const sd of [-1, 1]) { const a = sd * (BL / 2 - 0.6), f = new THREE.Mesh(new THREE.BoxGeometry(B.w + 0.4, 1.6, 1.4), stone); f.position.set(cx + d.x * a, y(a) - 0.9, cz + d.z * a); f.rotation.y = yaw; f.castShadow = f.receiveShadow = true; g.add(f); }
+    if (!B.pier) for (const sd of [-1, 1]) { const a = sd * (BL / 2 - 0.9), f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 1.8, 1.8), stone); f.position.set(cx + d.x * a, y(a) - 1.0, cz + d.z * a); f.rotation.y = yaw; f.castShadow = f.receiveShadow = true; g.add(f); }
     scene.add(g);
+  };
+  for (const r of ROADS) for (const [ia, ib] of r.br) {   // the deck runs on 1.2 m into each bank, so its ends meet the road
+    const A = r.p[ia], E = r.p[ib], L0 = Math.hypot(E[0] - A[0], E[1] - A[1]), d = { x: (E[0] - A[0]) / L0, z: (E[1] - A[1]) / L0 };
+    const BL = L0 + 2.4, h0 = terrainH(A[0] - d.x * 1.2, A[1] - d.z * 1.2), h1 = terrainH(E[0] + d.x * 1.2, E[1] + d.z * 1.2), arch = Math.min(1.2, L0 * 0.04);   // its ends rest on the ground at its tips
+    const y = (a) => { const t = clamp(a / BL + 0.5, 0, 1); return lerp(h0, h1, t) + 0.1 + arch * Math.sin(Math.PI * t); };
+    const B = { x: (A[0] + E[0]) / 2, z: (A[1] + E[1]) / 2, d, L: BL, w: Math.min(1.4 * r.w + 0.7, 4.6), y }; BRIDGES.push(B); deck(B);
   }
+  for (const pr of PIERS) {   // on the bank the boards lie on the ground, over the water they stand level a metre up
+    const L0 = Math.hypot(pr.b[0] - pr.a[0], pr.b[1] - pr.a[1]), d = { x: (pr.b[0] - pr.a[0]) / L0, z: (pr.b[1] - pr.a[1]) / L0 }, cx = (pr.a[0] + pr.b[0]) / 2, cz = (pr.a[1] + pr.b[1]) / 2;
+    const B = { x: cx, z: cz, d, L: L0, w: pr.w, pier: true, y: (a) => Math.max(WATER + 1.0, terrainH(cx + d.x * a, cz + d.z * a) + 0.1) }; BRIDGES.push(B); deck(B);
+  }
+  makeSigns();
 }
-const riverD = (x, z) => (x < 30 || z < -240 || z > 80) ? 99 : polyD(x, z, RIVER);
+// fingerposts (v24): at every gate and junction a post with a board for each way, the name of the place that road leads to on it
+const SIGNS = [];
+function makeSigns() {
+  const real = ROADS.filter((r) => !r.stub), J = [];
+  const idx = (r, q) => { let b = -1, bd = 1.5; r.p.forEach((p, i) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < bd) { bd = d; b = i; } }); return b; };
+  const way = (r, i, s) => { const k = clamp(i + s * 3, 0, r.p.length - 1), dx = r.p[k][0] - r.p[i][0], dz = r.p[k][1] - r.p[i][1], L = Math.hypot(dx, dz) || 1; return [dx / L, dz / L]; };
+  const add = (j, dir, names) => { let b = j.b.find((o) => o.dir[0] * dir[0] + o.dir[1] * dir[1] > 0.9); if (!b) j.b.push(b = { dir, names: [] }); for (const n of names) if (!b.names.includes(n) && b.names.length < 3) b.names.push(n); };
+  const branches = (r) => real.filter((o) => o !== r && idx(r, o.c[0]) > 0).map((o) => o.to);   // from a gate: the roads that leave this one further on
+  for (const r of real) for (const end of [0, 1]) {
+    const q = end ? r.c[r.c.length - 1] : r.c[0], gate = GATES.find((g) => Math.hypot(g[0] - q[0], g[1] - q[1]) < 1.5), hosts = real.filter((o) => o !== r && idx(o, q) >= 0);
+    if (!gate && !hosts.length) continue;   // a road's own end at its place
+    let j = J.find((k) => Math.hypot(k.x - q[0], k.z - q[1]) < 1.5); if (!j) J.push(j = { x: q[0], z: q[1], b: [], w: 0 });
+    j.w = Math.max(j.w, r.w); add(j, way(r, end ? r.p.length - 1 : 0, end ? -1 : 1), end ? [r.from] : gate ? [r.to, ...branches(r)] : [r.to]);
+    if (gate) { const L = Math.hypot(q[0], q[1]); add(j, [-q[0] / L, -q[1] / L], ['Площада']); }
+    for (const o of hosts) { const i = idx(o, q); j.w = Math.max(j.w, o.w); if (i < o.p.length - 1) add(j, way(o, i, 1), [o.to]); if (i > 0) add(j, way(o, i, -1), [o.from]); }
+  }
+  // one atlas: a row of wood with the name for each place; the arrow shape is the board's own outline
+  const names = [...new Set(J.flatMap((j) => j.b.flatMap((b) => b.names)))], CW = 512, CHh = 104, cv = document.createElement('canvas'); cv.width = CW; cv.height = CHh * names.length;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const x = cv.getContext('2d'), F = (s) => `900 ${s}px Nunito, 'Arial Rounded MT Bold', system-ui, sans-serif`;
+  names.forEach((n, i) => { const y0 = i * CHh; x.fillStyle = '#9a6a3e'; x.fillRect(0, y0, CW, CHh); x.fillStyle = 'rgba(60,34,14,0.2)'; for (let k = 0; k < 4; k++) x.fillRect(0, y0 + 12 + k * 22 + (k * 7) % 5, CW, 3);
+    x.fillStyle = 'rgba(50,28,12,0.6)'; x.fillRect(0, y0, CW, 6); x.fillRect(0, y0 + CHh - 6, CW, 6); });
+  // the names come a few seconds in, one board a frame: canvas text is the slow part (80+ ms at once at start-up), plain wood is not
+  const letter = () => {
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.fillStyle = '#fff1d2';
+    const lines = names.map((n) => { const w = n.split(' '); let b = [n]; for (let k = 1; k < w.length; k++) { const p = [w.slice(0, k).join(' '), w.slice(k).join(' ')]; if (b.length < 2 || Math.max(...p.map((t) => t.length)) < Math.max(...b.map((t) => t.length))) b = p; } return b; });   // two words, two lines: the letters can be bigger
+    x.font = F(44); const fs = Math.min(44, Math.floor(44 * 370 / Math.max(...lines.flat().map((t) => x.measureText(t).width)))); x.font = F(fs);   // one size for all: each new size costs the phone its own glyphs
+    let i = 0; const one = () => { if (i >= names.length) { tex.needsUpdate = true; return; } const L = lines[i], cy = i * CHh + CHh / 2 + 3; L.forEach((t, j) => { const ty = cy + (j - (L.length - 1) / 2) * fs * 0.9; x.lineWidth = 10; x.strokeStyle = 'rgba(46,24,8,0.9)'; x.strokeText(t, CW / 2, ty); x.lineWidth = 3.5; x.strokeStyle = '#fff1d2'; x.strokeText(t, CW / 2, ty); x.fillText(t, CW / 2, ty); }); i++; requestAnimationFrame(one); };   // light letters, dark edge, a light stroke for thick letters whatever weight the font gives: they still read when the board is small
+    one();
+  };
+  setTimeout(() => (document.fonts ? document.fonts.ready : Promise.resolve()).then(letter), 2500);
+  const BLn = 2.5, TIP = 0.32, BH = BLn * CHh / CW, pos = [], nor = [], uv = [], posts = [];
+  for (const j of J) {
+    const ang = j.b.map((b) => Math.atan2(b.dir[1], b.dir[0])).sort((a, b) => a - b); let gap = -1, mid = 0;
+    ang.forEach((a, i) => { const nx = i + 1 < ang.length ? ang[i + 1] : ang[0] + Math.PI * 2; if (nx - a > gap) { gap = nx - a; mid = a + (nx - a) / 2; } });
+    const px = j.x + Math.cos(mid) * (j.w + 1.6), pz = j.z + Math.sin(mid) * (j.w + 1.6), gy = terrainH(px, pz), boards = j.b.flatMap((b) => b.names.map((n) => [b.dir, n]));
+    const top = 1.3 + boards.length * 0.56, pg = new THREE.BoxGeometry(0.16, top + 0.5, 0.16); pg.translate(px, gy + (top + 0.5) / 2 - 0.3, pz); posts.push(pg);
+    SIGNS.push({ x: px, z: pz, names: boards.map((b) => b[1]) });
+    boards.forEach(([dir, n], k) => {
+      const X = [dir[0], 0, dir[1]], Z = [-dir[1], 0, dir[0]], y = gy + top - 0.32 - k * 0.56, row = names.indexOf(n), v1 = 1 - row * CHh / cv.height, v0 = 1 - (row + 1) * CHh / cv.height;
+      const P = [[0.1, -BH / 2], [0.1 + BLn - TIP, -BH / 2], [0.1 + BLn, 0], [0.1 + BLn - TIP, BH / 2], [0.1, BH / 2]];
+      for (const s of [1, -1]) {   // the front, then the back: both read left to right
+        const tri = s > 0 ? [0, 1, 2, 0, 2, 4, 2, 3, 4] : [0, 2, 1, 0, 4, 2, 2, 4, 3];
+        for (const t of tri) { const [lx, ly] = P[t], u = (lx - 0.1) / BLn; pos.push(px + X[0] * lx + Z[0] * 0.03 * s, y + ly, pz + X[2] * lx + Z[2] * 0.03 * s); nor.push(Z[0] * s, 0, Z[2] * s); uv.push(s > 0 ? u : 1 - u, v0 + (ly / BH + 0.5) * (v1 - v0)); }
+      }
+    });
+  }
+  if (!pos.length) return;
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const boardM = new THREE.Mesh(bg, clouds(new THREE.MeshToonMaterial({ map: tex, gradientMap: grad }))), postM = new THREE.Mesh(mergeGeometries(posts), toon(0x6e4a2a));
+  boardM.castShadow = postM.castShadow = true; boardM.receiveShadow = postM.receiveShadow = true; boardM.name = 'signs'; scene.add(boardM, postM);
+}
+function roadMap(cx, S) {   // on the map: the bridges and the pier, which stand where the water colour would hide the road
+  const k = S / WORLD; cx.save(); cx.lineCap = 'butt'; cx.strokeStyle = '#8a5a34';
+  for (const b of BRIDGES) { cx.lineWidth = Math.max(2.5, b.w * k * 1.4); cx.beginPath(); cx.moveTo((b.x - b.d.x * b.L / 2 + WH) * k, (b.z - b.d.z * b.L / 2 + WH) * k); cx.lineTo((b.x + b.d.x * b.L / 2 + WH) * k, (b.z + b.d.z * b.L / 2 + WH) * k); cx.stroke(); }
+  cx.restore();
+}
+const riverD = (x, z) => (x < 14 || z < -256 || z > 86) ? 99 : polyD(x, z, RIVER);   // the cut-off lies past the 45 m the banks reach: no step in the ground at its edge
 function heightFn(x, z) {
   const n1 = fbm(x * 0.0025 + 3.1, z * 0.0025 - 7.3), n2 = fbm(x * 0.004 - 11, z * 0.004 + 5), n3 = fbm(x * 0.016 + 3.1, z * 0.016 - 7.3);
   let h = 7 + (n1 - 0.5) * 34 + Math.max(0, n2 - 0.5) * 70 + (n3 - 0.5) * 7;
@@ -665,11 +800,32 @@ function heightFn(x, z) {
   const dr = riverD(x, z);
   if (dr < 45) { h = lerp(h, Math.min(h, 2.4 + dr * 0.22), 1 - sstep(16, 44, dr)); h = lerp(h, -1.6, 1 - sstep(5, 13, dr)); }   // the river, its banks low
   h = lerp(h, 2.0, 1 - sstep(70, 112, Math.hypot(x, z)));                               // the village meadow stays flat: old saves keep their houses level
+  h = lerp(h, 2.0, 1 - sstep(3, 14, Math.max(PLOT.x0 - x, x - PLOT.x1, PLOT.z0 - z, z - PLOT.z1)));   // v24: her plot is level ground
+  if (GRADE.on) h = roadGrade(x, z, h);   // v24: the roads cut and fill their way, gently
   // the coast: a rounded square, wobbly, no coast under the mountains of the north
   const sx = Math.abs(x) / 560, sz = Math.abs(z) / 560, rc = Math.pow(sx ** 4 + sz ** 4, 0.25) * 560 + (fbm(x * 0.006 + 20, z * 0.006 - 4) - 0.5) * 90;
   const north = sstep(-360, -440, z) * (1 - sstep(420, 520, Math.abs(x))), cliff = sstep(430, 490, x) * sstep(-340, -290, z) * (1 - sstep(390, 440, z)), wdt = lerp(48, 9, cliff);
   h = lerp(h, -8, sstep(555 - wdt, 562, rc) * (1 - north));
   return h;
+}
+{ // v24: each road's own level: the ground along it smoothed over about 40 m each way, then held to a gentle grade (a mountain
+  // road may climb more). A road that starts or ends on another starts at that road's level; one at a gate starts on the ground.
+  // Where the level leaves the ground by more than 2.5 m the cut or bank beside it is spread wider, so it stays a slope and not a wall
+  const t0 = performance.now();
+  ROADS.forEach((r, ri) => { if (r.stub) return;
+    const n = r.p.length, raw = r.p.map(([x, z]) => heightFn(x, z)), ph = r.ph = new Float32Array(n), span = (f) => { for (const [a, b] of r.br) for (let i = a + 1; i < b; i++) f[i] = lerp(f[a], f[b], (i - a) / (b - a)); };
+    span(raw);
+    for (let i = 0; i < n; i++) { let s = 0, ws = 0; for (let k = -10; k <= 10; k++) { const w = 11 - Math.abs(k); s += raw[clamp(i + k, 0, n - 1)] * w; ws += w; } ph[i] = Math.max(s / ws, 1.5); }
+    const pin = (q) => { for (const o of ROADS.slice(0, ri)) { if (!o.ph) continue; const k = o.p.findIndex((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5); if (k >= 0) return o.ph[k]; } return null; };
+    ph[0] = pin(r.c[0]) ?? raw[0]; ph[n - 1] = pin(r.c[r.c.length - 1]) ?? raw[n - 1];
+    const G = r.g || 0.25, lim = (i, j) => { const d = Math.hypot(r.p[i][0] - r.p[j][0], r.p[i][1] - r.p[j][1]) * G; ph[i] = clamp(ph[i], ph[j] - d, ph[j] + d); };
+    for (let pass = 0; pass < 2; pass++) { for (let i = 1; i < n - 1; i++) lim(i, i - 1); for (let i = n - 2; i > 0; i--) lim(i, i + 1); }
+    span(ph);
+    r.wb = new Float32Array(n); for (let i = 0; i < n; i++) r.wb[i] = r.w + 7 + Math.min(11, Math.max(0, Math.abs(ph[i] - raw[i]) - 2.5) * 1.6);
+    for (let i = 0; i < n - 1; i++) { const m = Math.max(r.wb[i], r.wb[i + 1]) + 1; if (m <= r.w + 12) continue; const key = ri * 4096 + i, c0 = (v) => clamp(Math.floor((v + WH) / RG.S), 0, RG.N - 1), [ax, az] = r.p[i], [bx, bz] = r.p[i + 1];
+      for (let cz = c0(Math.min(az, bz) - m); cz <= c0(Math.max(az, bz) + m); cz++) for (let cx = c0(Math.min(ax, bx) - m); cx <= c0(Math.max(ax, bx) + m); cx++) { const L = (RG.cells[cx + cz * RG.N] ||= []); if (!L.includes(key)) L.push(key); } }
+  });
+  GRADE.on = true; GRADE.ms = performance.now() - t0;
 }
 const HG = new Float32Array(G1 * G1); window.__czT = { t0: performance.now() };
 for (let iz = 0; iz < G1; iz++) for (let ix = 0; ix < G1; ix++) HG[ix + iz * G1] = heightFn(ix * STEP - WH, iz * STEP - WH);
@@ -709,13 +865,13 @@ function biomeColor(c, x, z, h, sl, roads) {
   const fo = REG.forest(x, z); if (fo > 0) c.lerp(BC.forest, fo * 0.55);
   const me = REG.meadow(x, z); if (me > 0) { c.lerp(BC.g3, me * 0.35); c.lerp(BC.bloom, me * sstep(0.62, 0.72, fbm(x * 0.05 + 3, z * 0.05 - 8)) * 0.45); }
   const fi = REG.fields(x, z);
-  if (fi > 0 && sl < 0.25) { const px = Math.floor((x - 120) / 40), pz = Math.floor((z - 60) / 25), wheat = (px + pz) & 1, row = Math.abs(((x * 0.7 + z * 0.25) % 2.4 + 2.4) % 2.4 - 1.2) < 0.45; c.lerp(wheat ? BC.wheat : BC.crop, fi * (row ? 0.95 : 0.75)); }
+  if (fi > 0 && sl < 0.25) c.lerp(BC.wheat, 0.92 * sstep(0.3, 0.55, fi + (fbm(x * 0.03 + 4, z * 0.03 - 2) - 0.5) * 0.3));   // v24: one golden wheat field with a wavy edge, no green squares; its rows are drawn by the ground shader
   if (h > 60) c.lerp(BC.rock2, sstep(60, 95, h) * 0.7);
   c.lerp(BC.rock, sstep(0.55, 0.85, sl) * 0.9);
   if (h > 118) c.lerp(BC.snow, sstep(118, 132, h + (n - 0.5) * 16) * (1 - sstep(0.9, 1.3, sl) * 0.6));
   const rd = roads ? roadD(x, z) : 99; if (rd < 2) c.lerp(BC.soil, (1 - sstep(-0.6, 1.6, rd + (n - 0.5) * 0.8)) * 0.92);
   const r = Math.hypot(x, z);
-  if (roads && r < 26) { const path = Math.min(Math.abs(x - 1), Math.abs(z - 1)); c.lerp(BC.soil, (1 - sstep(0.7, 1.4, path + (n - 0.5) * 0.6)) * (1 - sstep(16, 24, r))); }   // dirt paths through the village
+  if (roads && r < 70) { const path = Math.min(Math.abs(x - 2), Math.abs(z - 2), Math.max(Math.abs(x - 2), Math.abs(z - 2)) - 11); c.lerp(BC.soil, (1 - sstep(2.2, 3.4, path + (n - 0.5) * 0.6)) * (1 - sstep(62, 68, r))); }   // v24: the streets and the square of the village
   const shz = REG.shadow(x, z); if (shz > 0) c.lerp(BC.sh, shz * 0.5 * (0.7 + n * 0.6));
   c.lerp(BC.sand, 1 - sstep(0.4, 1.3, h)); c.lerp(BC.deep, 1 - sstep(-2.5, -0.4, h));
   return c;
@@ -1247,12 +1403,18 @@ const GF = (() => {
     for (const p of pieces) { if (p.x < ox - 3 || p.x > ox + sz + 3 || p.z < oz - 3 || p.z > oz + sz + 3) continue;
       if (p.top !== undefined || p.type === 'fire' || p.type === 'lamp' || p.type === 'chimney') cut(p.x - 1.05, p.z - 1.05, p.x + 1.05, p.z + 1.05, 0);
       if (p.ramp) { const ex = p.x + p.out.x * p.ramp.len, ez = p.z + p.out.z * p.ramp.len; cut(Math.min(p.x, ex) - 0.8, Math.min(p.z, ez) - 0.8, Math.max(p.x, ex) + 0.8, Math.max(p.z, ez) + 0.8, 0); } }
+    if (PLOT.x1 > ox && PLOT.x0 < ox + sz && PLOT.z1 > oz && PLOT.z0 < oz + sz) cut(PLOT.x0, PLOT.z0, PLOT.x1, PLOT.z1, 110);   // v24: her plot is a mown meadow, it reads as a place to build
     for (const s of SITES) if (s.stage > 0 && Math.abs(s.x - cx) < sz && Math.abs(s.z - cz) < sz) for (let z = s.z - 7; z <= s.z + 7; z += MR) for (let x = s.x - 7; x <= s.x + 7; x += MR) { const g = siteGround(s, x, z); if (g !== null && g > terrainH(x, z) + 0.05) cut(x - MR, z - MR, x + MR, z + MR, 0); }
     if (Math.abs(RUINS.c.x - cx) < sz && Math.abs(RUINS.c.z - cz) < sz) for (const b of RUINS.boxes) if (b.max.y > terrainH((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2) + 0.05) cut(b.min.x, b.min.z, b.max.x, b.max.z, 0);
     for (const n of near(cx, cz, sz * 0.72)) if (!n.dead && !n.removed && (n.type === 'ground' || n.type === 'treasure' || n.type === 'clay')) { const lo = n.kind === 'twig' || n.kind === 'pebble', r = n.kind === 'twig' ? 0.42 : lo ? 0.3 : 0.25; cut(n.x - r, n.z - r, n.x + r, n.z + r, lo ? 100 : 150); }   // low things get lower grass, never bare ground   // things to pick up sit IN the grass: it is only a little shorter right round them, so they still peek out
     GMT.needsUpdate = true; U.uGM0.value.set(ox, oz, sz); mAt = [cx, cz]; mN = pieces.length; mT = now;
   }
   const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), BX = new THREE.Box3();
+  const greenIn = (x0, z0, x1, z1) => {   // v24: any green land under the tile (a step round it: the colour is interpolated); wheat, sand and rock grow no grass
+    const i0 = clamp(Math.floor((x0 + WH) / STEP), 0, SEG), i1 = clamp(Math.ceil((x1 + WH) / STEP), 0, SEG), j0 = clamp(Math.floor((z0 + WH) / STEP), 0, SEG), j1 = clamp(Math.ceil((z1 + WH) / STEP), 0, SEG);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (i + j * G1) * 3; if (CG[o + 1] - Math.max(CG[o], CG[o + 2]) > 0.015 && CG[o] + CG[o + 1] + CG[o + 2] > 0.05) return true; }
+    return false;
+  };
   function cull(rg, cx, cz) {   // the tiles of this ring that touch the ring and the camera's view
     const ts = rg.sp * rg.mul * TL, r1 = rg.r1 + ts * 0.1, r0 = Math.max(0, rg.r0 - ts * 0.1); let n = 0;
     for (let j = Math.floor((cz - r1) / ts); j <= Math.floor((cz + r1) / ts); j++) for (let i = Math.floor((cx - r1) / ts); i <= Math.floor((cx + r1) / ts); i++) {
@@ -1262,6 +1424,7 @@ const GF = (() => {
       const h0 = terrainH(x0, z0), h1 = terrainH(x1, z0), h2 = terrainH(x0, z1), h3 = terrainH(x1, z1), h4 = terrainH(x0 + ts / 2, z0 + ts / 2);
       const lo = Math.min(h0, h1, h2, h3, h4), hi = Math.max(h0, h1, h2, h3, h4); if (hi < 0.8) continue;   // under water: no grass
       BX.min.set(x0 - 1, lo - 1.5, z0 - 1); BX.max.set(x1 + 1, hi + 2, z1 + 1); if (!FR.intersectsBox(BX)) continue;   // behind her back or off to the side: not drawn
+      if (!greenIn(x0, z0, x1, z1)) continue;   // v24: no green land under it (the wheat field, a beach): no grass to draw
       if (n >= MAXT) break; rg.d[n * 4] = i * TL; rg.d[n * 4 + 1] = j * TL; n++;
     }
     rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * 256;
@@ -1280,6 +1443,198 @@ const GF = (() => {
         else for (const [ccx, ccz] of CGdirty) for (let j = 0; j <= CSEG; j++) for (let i = 0; i <= CSEG; i++) enc(ccx * CSEG + i + (ccz * CSEG + j) * G1);
         CGall = false; CGdirty.length = 0; CGT.needsUpdate = true;
       }
+    } };
+})();
+// ---- v24 the wheat field at Вятърната могила: chunky golden wheat as in her picture, grown on the GPU the way the grass is (GF) ----
+// tiles of 8 x 8 cells in three rings from the eye: full ears near, simpler far, nothing past the last ring (there the yellow ground carries the look);
+// only tiles the camera sees that hold wheat-yellow ground are drawn. The ground colour says where wheat grows: no roads, rock, sand or water.
+const WHEATW = `float wheatW(vec3 c) { return smoothstep(0.0, 0.06, c.r - c.g) * (1.0 - smoothstep(0.22, 0.32, c.b / max(c.r, 0.01))); }`;   // wheat-yellow land: redder than green, little blue
+const wheatW = (r, g, b) => sstep(0, 0.06, r - g) * (1 - sstep(0.22, 0.32, b / Math.max(r, 0.01)));
+ART.GR.uWF = { value: new THREE.Vector4(0, 0, 0, 0.5) };   // the eye, the wheat radius, the row spacing: the ground shader darkens the soil between the stalks
+const WF = (() => {
+  const LV = WEAK ? [0.32, 6, 12, 18] : TOUCH ? [0.27, 8, 16, 26] : [0.25, 10, 20, 32];   // cell (m), ring edges from the eye (m)
+  const S = LV[0], R = LV[3], TL = 8, TN = TL * TL, MAXT = 256, BW = 2.5, FX = 200, FZ = 120;   // FX, FZ: the middle of REG.fields
+  ART.GR.uWF.value.w = 2 * S;
+  // ---- one plant, 1 m tall: a stalk, two broad blades, an ear of plump kernels in pairs that turn a quarter each level; far rings get less ----
+  // wb: x = how much it bends (height squared), y = part (0 stalk, 1-2 blades, 3-4 kernels, 5 the tip kernel), z = along the part
+  const bendX = (y) => 0.03 * y * y;   // the stalk arches a little
+  function build(lod) {
+    const P = [], N = [], B = [], I = [];
+    const v = (p, n, part, t) => { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); B.push(p.y * p.y, part, t); return P.length / 3 - 1; };
+    {   // the stalk
+      const sides = lod < 2 ? 3 : 2, segs = lod ? 1 : 2, b0 = P.length / 3;
+      for (let s = 0; s <= segs; s++) { const y = 0.8 * s / segs, r = lod < 2 ? 0.013 - 0.004 * s / segs : 0.012;
+        for (let k = 0; k < sides; k++) { const a = sides === 2 ? (k ? 1.5708 : -1.5708) : k / sides * 6.2832, c = Math.cos(a), sn = Math.sin(a); v(new V3(bendX(y) + c * r, y, sn * r), sides === 2 ? new V3(1, 0.2, 0).normalize() : new V3(c, 0.15, sn).normalize(), 0, y / 0.8); } }
+      for (let s = 0; s < segs; s++) for (let k = 0; k < (sides === 2 ? 1 : sides); k++) { const a = b0 + s * sides + k, b = b0 + s * sides + (k + 1) % sides, c = a + sides, d = b + sides; I.push(a, d, b, a, c, d); }
+    }
+    const kern = (c, u, L, w, d, part, o) => {   // a plump kernel: a stretched octahedron, blunt at the foot; normals round it like a grain
+      const p1 = o.clone().addScaledVector(u, -o.dot(u)).normalize(), p2 = new V3().crossVectors(p1, u);
+      const top = c.clone().addScaledVector(u, L), bot = c.clone().addScaledVector(u, -L * 0.75), m = c.clone().addScaledVector(u, L * 0.1);
+      const it = v(top, u, part, 1), ib = v(bot, u.clone().negate(), part, 0);
+      const ir = [[p1, w], [p2, d], [p1, -w], [p2, -d]].map(([q, s]) => { const p = m.clone().addScaledVector(q, s); return v(p, p.clone().sub(c).normalize(), part, 0.5); });
+      for (let k = 0; k < 4; k++) { const a = ir[k], b = ir[(k + 1) % 4]; I.push(it, b, a, ib, a, b); }
+    };
+    if (lod === 0) {   // four levels of two kernels, each level turned a quarter, and one on top: chunky from every side
+      for (let k = 0; k < 4; k++) { const y = 0.835 + k * 0.042; for (const s of [0, Math.PI]) { const a = (k % 2) * 1.5708 + s, o = new V3(Math.cos(a), 0, Math.sin(a)), u = new V3(o.x * 0.42, 1, o.z * 0.42).normalize();
+        kern(new V3(bendX(y) + o.x * 0.017, y, o.z * 0.017), u, 0.033, 0.019, 0.023, 3 + (k % 2), o); } }
+      kern(new V3(bendX(1), 0.99, 0), new V3(0.08, 1, 0).normalize(), 0.03, 0.016, 0.018, 5, new V3(0, 0, 1));
+    } else {   // far: the ear is two stacked kernels, then one big one
+      const n = lod === 1 ? 2 : 1;
+      for (let k = 0; k < n; k++) { const y = n === 2 ? 0.86 + k * 0.085 : 0.9; kern(new V3(bendX(y), y, 0), new V3(0, 1, 0), n === 2 ? 0.058 : 0.11, 0.034, 0.034, 3 + k, new V3(Math.cos(k * 0.785), 0, Math.sin(k * 0.785))); }
+    }
+    const blade = (y0, ang, len, wid, part, segs) => {   // a broad leaf off the stalk: out, up a little, down at the tip
+      const o = new V3(Math.cos(ang), 0, Math.sin(ang)), sd = new V3(-o.z, 0, o.x), at = (t) => new V3(bendX(y0), y0, 0).addScaledVector(o, len * t).add(new V3(0, len * (0.75 * t - 0.85 * t * t), 0));
+      const ids = [];
+      for (let s = 0; s <= segs; s++) { const t = s / segs, p = at(t), tg = at(Math.min(1, t + 0.05)).sub(at(Math.max(0, t - 0.05))).normalize(), n = new V3().crossVectors(sd, tg).normalize();
+        if (s === segs) { ids.push([v(p, n, part, t)]); break; }
+        const hw = wid * (s === 0 ? 0.45 : 1 - 0.35 * t) / 2; ids.push([v(p.clone().addScaledVector(sd, -hw), n, part, t), v(p.clone().addScaledVector(sd, hw), n, part, t)]); }
+      for (let s = 0; s < segs; s++) { const [l0, r0] = ids[s], nx = ids[s + 1]; if (nx.length === 1) I.push(l0, r0, nx[0]); else I.push(l0, r0, nx[0], r0, nx[1], nx[0]); }
+    };
+    if (lod === 0) { blade(0.32, 0.4, 0.3, 0.045, 1, 3); blade(0.5, 3.1, 0.26, 0.04, 2, 3); }
+    else if (lod === 1) blade(0.36, 0.4, 0.28, 0.05, 1, 2);
+    return { P, N, B, I };
+  }
+  const geo = (lod) => { const a = build(lod), g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(a.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.N, 3)); g.setAttribute('wb', new THREE.Float32BufferAttribute(a.B, 3)); g.setIndex(a.I); g.instanceCount = 0; return g; };
+  // ripe and green, per part (her picture: golden-orange kernels, pale straw stalks; a few stalks still green)
+  const PAL = { stalk: [0xe2c47a, 0x86b64e], blade: [0xd9b25a, 0x6aa84a], k1: [0xe39a3a, 0x9cc24a], k2: [0xf0bc4e, 0xb5cf56], tip: [0xf3c95e, 0xc2d862], stubble: 0xd8c08a };
+  const pc = (i) => (wbY) => `(${wbY} < 0.5 ? ${ART.v3k(PAL.stalk[i])} : ${wbY} < 2.5 ? ${ART.v3k(PAL.blade[i])} : ${wbY} < 3.5 ? ${ART.v3k(PAL.k1[i])} : ${wbY} < 4.5 ? ${ART.v3k(PAL.k2[i])} : ${ART.v3k(PAL.tip[i])})`;
+  // where a plant may stand and what is there (pieces and things to pick up: GF's mask; stones, trees and reaped patches: this one, R = room, G = growth)
+  const MS = 128, MR = 0.6, wmd = new Uint8Array(MS * MS * 2).fill(255), WMT = new THREE.DataTexture(wmd, MS, MS, THREE.RGFormat); WMT.minFilter = WMT.magFilter = THREE.LinearFilter; WMT.needsUpdate = true;
+  const U = { uHN: GF.U.uHN, uGC: GF.U.uGC, uGM: GF.U.uGM, uGM0: GF.U.uGM0, uPath: { value: null }, uWM: { value: WMT }, uWM0: { value: new THREE.Vector4(0, 0, MS * MR, 0) },
+    uCam: { value: new THREE.Vector4(0, 0, S, R) }, uEdge: { value: new THREE.Vector4(LV[1], LV[2], LV[3], BW) } };
+  const tiles = (mul, ring, r0, r1) => { const d = new Float32Array(MAXT * 4), t = new THREE.DataTexture(d, MAXT, 1, THREE.RGBAFormat, THREE.FloatType);
+    t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { d, t, mul, r0, r1, n: 0, own: { uTiles: { value: t }, uLv: { value: new THREE.Vector4(S, mul, 0, ring) } } }; };
+  const RINGS = [tiles(1, 0, 0, LV[1]), tiles(1, 1, LV[1], LV[2]), tiles(2, 2, LV[2], LV[3])];
+  const HEAD = `uniform float uT; uniform sampler2D uHN, uGC, uGM, uWM, uPath, uTiles; uniform vec4 uLv, uCam, uEdge, uWM0; uniform vec3 uGM0; attribute vec3 wb;
+      ${ART.MEADOW}
+      ${WHEATW}
+      varying vec3 vWC; varying float vWh, vGust;
+      vec4 hash4(ivec2 c) { uvec2 v = uvec2(c + 65536); uvec4 q = uvec4(v.x, v.y, v.x ^ v.y, v.x + v.y) * 1664525u + 1013904223u;
+        q.x += q.y * q.w; q.y += q.z * q.x; q.z += q.x * q.y; q.w += q.y * q.z; q ^= q >> 16u; q.x += q.y * q.w; q.y += q.z * q.x; q.z += q.x * q.y; q.w += q.y * q.z;
+        return vec4(q & uvec4(0xffffu)) / 65535.0; }
+      vec4 triLerp(sampler2D t, ivec2 i, vec2 f) {   // the ground's own triangles, split along the same diagonal as the chunk mesh
+        vec4 A = texelFetch(t, i, 0), B = texelFetch(t, i + ivec2(0, 1), 0), C = texelFetch(t, i + ivec2(1, 1), 0), D = texelFetch(t, i + ivec2(1, 0), 0);
+        return f.x + f.y <= 1.0 ? A + (D - A) * f.x + (B - A) * f.y : C + (B - C) * (1.0 - f.x) + (D - C) * (1.0 - f.y); }
+      vec2 root; vec4 rr, hn; vec3 gc, tn; float dens, pm, dCam, gro; int lvK;
+      void wheatAt() {   // where this plant stands and what the ground there is like
+        int ti = gl_InstanceID / ${TN}, li = gl_InstanceID - ti * ${TN};
+        ivec2 bc = (ivec2(texelFetch(uTiles, ivec2(ti, 0), 0).xy) + ivec2(li % ${TL}, li / ${TL})) * int(uLv.y);   // the same cell at the finest spacing
+        lvK = ((bc.x | bc.y) & 1) == 0 ? 1 : 0;   // every second cell both ways goes on into the far ring
+        rr = hash4(bc + ivec2(31, -57));
+        root = vec2((float(bc.x) + 0.5 * float(bc.y & 1) + 0.04 + rr.x * 0.42) * uLv.x, (floor(float(bc.y) * 0.5) + 0.5 + (rr.y - 0.5) * 0.36) * uLv.x * 2.0);   // sown in rows: two cells to a row
+        vec2 gq = clamp((root + ${WH.toFixed(1)}) / ${STEP.toFixed(1)}, vec2(0.0), vec2(${(SEG - 0.001).toFixed(3)})); ivec2 gi = ivec2(floor(gq));
+        hn = triLerp(uHN, gi, gq - vec2(gi)); gc = triLerp(uGC, gi, gq - vec2(gi)).rgb; gc *= gc;   // colour is stored as its square root
+        tn = normalize(hn.yzw);
+        pm = texture2D(uPath, (root + ${WH.toFixed(1)}) / ${WORLD.toFixed(1)}).r;
+        dens = step(fract(rr.z * 5.37) * 0.85 + 0.1, wheatW(gc))   // the edge of the field thins out
+          * smoothstep(1.0, 1.4, hn.x) * (1.0 - smoothstep(0.3, 0.45, length(tn.xz) / max(tn.y, 0.05))) * (1.0 - smoothstep(0.1, 0.25, pm));   // not under water, on a slope or on a road
+        vec2 mq = (root - uGM0.xy) / uGM0.z; if (mq.x > 0.0 && mq.y > 0.0 && mq.x < 1.0 && mq.y < 1.0) dens *= smoothstep(0.7, 0.95, texture2D(uGM, mq).r);   // her floors, beds, things to pick up
+        gro = 1.0; vec2 wq = (root - uWM0.xy) / uWM0.z; if (wq.x > 0.0 && wq.y > 0.0 && wq.x < 1.0 && wq.y < 1.0) { vec2 m = texture2D(uWM, wq).rg; dens *= step(0.6, m.r); gro = m.g; }
+        dCam = length(root - uCam.xy);
+      }
+      vec2 windAt(float bend, float s) { const vec2 wd = vec2(0.94, 0.33);
+        float gust = sin(dot(root, wd) * 0.16 - uT * 1.6) * 0.5 + 0.5; gust *= gust; vGust = gust;   // golden waves roll across the field
+        vec2 w = (wd * (0.03 + 0.16 * gust) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + root.x * 1.7 + root.y * 1.3) * 0.025) * bend * s;
+        vec2 dp = root - uPl.xz; float pr = (1.0 - smoothstep(0.3, 0.95, length(dp))) * step(abs(hn.x - uPl.y), 1.4);
+        return w + normalize(dp + 1e-4) * pr * 0.5 * sqrt(bend) * s; }   // she parts the wheat as she walks`;
+  const VS = (v) => v.replace('#include <common>', `#include <common>\n${HEAD}`)
+    .replace('#include <beginnormal_vertex>', `
+      wheatAt();
+      int ring = int(uLv.w + 0.5);
+      float eIn = ring == 0 ? -1.0 : ring == 1 ? uEdge.x : uEdge.y, eOut = ring == 0 ? uEdge.x : ring == 1 ? uEdge.y : uEdge.z;
+      dens *= step(eIn, dCam) * (1.0 - step(eOut, dCam));                         // each ring draws only its own
+      float sk = 1.0 - smoothstep(uEdge.z * 0.8, uEdge.z, dCam);                   // past the last ring: sink into the yellow ground
+      if (ring == 1 && lvK == 0) sk *= 1.0 - smoothstep(uEdge.y - uEdge.w, uEdge.y, dCam);   // not in the far ring: gone before it
+      float H = dens * sk * (0.88 + 0.24 * rr.z) * mix(0.13, 1.0, smoothstep(0.02, 0.8, gro));   // 0.9-1.1 m; a reaped patch is stubble, then grows back
+      float earK = smoothstep(0.3, 0.6, gro) * (ring == 2 ? 1.22 : 1.0), bladeK = smoothstep(0.06, 0.35, gro) * (wb.y > 1.5 && wb.y < 2.5 ? step(0.45, fract(rr.z * 9.7)) : 1.0);   // 1-2 blades
+      float yaw = rr.w * 6.2832, cy = cos(yaw), sy = sin(yaw), ta = fract(rr.z * 13.71) * 6.2832, tl = 0.03 + 0.13 * rr.x * rr.x;   // a turn and a lean
+      vec3 objectNormal = vec3(normal.x * cy - normal.z * sy, normal.y, normal.x * sy + normal.z * cy);
+      objectNormal = normalize(mix(tn, objectNormal, wb.y > 2.5 ? 0.65 : 0.4));     // round kernels, the rest close to the ground's light
+      float green = max(1.0 - smoothstep(0.62, 0.95, gro), step(fract(rr.w * 7.13), 0.06) * 0.7);   // regrowth is green; a few stalks never quite ripen
+      vWC = mix(${pc(0)('wb.y')}, ${pc(1)('wb.y')}, green) * (0.9 + 0.2 * fract(rr.z * 11.3)) * vec3(1.0 + (rr.x - 0.5) * 0.1, 1.0, 1.0 - (rr.x - 0.5) * 0.15);
+      if (gro < 0.08) vWC = ${ART.v3k(PAL.stubble)};`)
+    .replace('#include <begin_vertex>', `
+      vec3 p = position;
+      if (wb.y > 2.5) p = vec3(0.019, 0.8, 0.0) + (p - vec3(0.019, 0.8, 0.0)) * earK;   // the ear grows from the top of the stalk
+      else if (wb.y > 0.5) { vec3 a = wb.y < 1.5 ? vec3(0.0031, 0.32, 0.0) : vec3(0.0075, 0.5, 0.0); p = a + (p - a) * bladeK; }
+      p *= H; vWh = p.y / max(H, 0.02);
+      vec3 lp = vec3(p.x * cy - p.z * sy, p.y, p.x * sy + p.z * cy);
+      lp = vec3(lp.x + cos(ta) * lp.y * sin(tl), lp.y * cos(tl), lp.z + sin(ta) * lp.y * sin(tl));
+      vec2 sw = windAt(wb.x, H); lp.xz += sw; lp.y -= length(sw) * 0.3 * sqrt(wb.x);
+      vec3 transformed = vec3(root.x, hn.x - 0.02, root.y) + lp;`);
+  const FS = (sh) => ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying vec3 vWC; varying float vWh, vGust;`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = vWC * mix(0.5, 1.0, smoothstep(0.02, 0.55, vWh)) * (1.0 + 0.1 * vGust * smoothstep(0.5, 1.0, vWh));   // dark down between the stalks, the tops catch the gusts`)
+    .replace('#include <aomap_fragment>', ART.SHADE));
+  const mat = (own) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side: THREE.DoubleSide })), ob = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U, own); sh.uniforms.uPath.value = ART.pathTex(); sh.vertexShader = VS(sh.vertexShader); sh.fragmentShader = FS(sh); };
+    m.customProgramCacheKey = () => 'wheat-field-1'; return m; };
+  RINGS.forEach((rg, i) => { const m = rg.mesh = new THREE.Mesh(geo(i), mat(rg.own)); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.visible = false; m.name = 'wheat' + i; scene.add(m); });
+  // ---- reaped patches: stubble, then green shoots, golden again after about a game day (not saved) ----
+  const CUTS = [], CUT_R = 1.2, CUTT = new Set(['rock', 'runestone', 'tree', 'bush', 'treasure', 'deco', 'clay']);
+  const today = () => W.day + W.t;
+  const grownOf = (c) => clamp((today() - c.t - 0.12) / 0.88, 0, 1);   // a while as stubble, then a day's growth
+  let mAt = null, mT = -9, mDirty = true;
+  function mask(cx, cz, now) {
+    const ox = Math.floor(cx / 4) * 4 - MS * MR / 2, oz = Math.floor(cz / 4) * 4 - MS * MR / 2, sz = MS * MR;
+    wmd.fill(255);
+    const put = (x, z, r, ch, val, soft) => { const i0 = Math.max(0, Math.floor((x - r - ox) / MR)), i1 = Math.min(MS - 1, Math.ceil((x + r - ox) / MR)), j0 = Math.max(0, Math.floor((z - r - oz) / MR)), j1 = Math.min(MS - 1, Math.ceil((z + r - oz) / MR));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(ox + (i + 0.5) * MR - x, oz + (j + 0.5) * MR - z); if (d > r) continue; const o = (i + j * MS) * 2 + ch, q = soft ? lerp(val, 255, sstep(r - soft, r, d)) : val; wmd[o] = Math.min(wmd[o], Math.round(q)); } };
+    if (Math.hypot(cx - FX, cz - FZ) < 220) {
+      for (const n of near(cx, cz, sz * 0.72)) if (!n.removed && CUTT.has(n.type) && !(n.dead && n.type !== 'tree')) put(n.x, n.z, n.type === 'runestone' ? 1.9 : (n.r || 0.5) + 0.35, 0, 0);   // room round stones, trunks, bushes, chests
+      for (const c of CUTS) { const g = grownOf(c); if (g < 1) put(c.x, c.z, CUT_R + 0.3, 1, g * 255, 0.55); }
+    }
+    WMT.needsUpdate = true; U.uWM0.value.set(ox, oz, sz, 0); mAt = [cx, cz]; mT = now; mDirty = false;
+  }
+  // tiles: only those the camera sees and that hold wheat-yellow ground (a step round them too: the colour is interpolated)
+  const wheatIn = (x0, z0, x1, z1) => {
+    const i0 = clamp(Math.floor((x0 + WH) / STEP), 0, SEG), i1 = clamp(Math.ceil((x1 + WH) / STEP), 0, SEG), j0 = clamp(Math.floor((z0 + WH) / STEP), 0, SEG), j1 = clamp(Math.ceil((z1 + WH) / STEP), 0, SEG);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (i + j * G1) * 3; if (wheatW(CG[o], CG[o + 1], CG[o + 2]) > 0.05) return true; }
+    return false;
+  };
+  const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), BX = new THREE.Box3();
+  function cull(rg, cx, cz) {
+    const ts = S * rg.mul * TL, r1 = rg.r1 + ts * 0.1, r0 = Math.max(0, rg.r0 - ts * 0.1); let n = 0;
+    for (let j = Math.floor((cz - r1) / ts); j <= Math.floor((cz + r1) / ts) && n < MAXT; j++) for (let i = Math.floor((cx - r1) / ts); i <= Math.floor((cx + r1) / ts); i++) {
+      const x0 = i * ts, z0 = j * ts, x1 = x0 + ts, z1 = z0 + ts;
+      const nx = clamp(cx, x0, x1) - cx, nz = clamp(cz, z0, z1) - cz; if (nx * nx + nz * nz > r1 * r1) continue;   // outside the ring
+      const fx = Math.max(Math.abs(x0 - cx), Math.abs(x1 - cx)), fz = Math.max(Math.abs(z0 - cz), Math.abs(z1 - cz)); if (fx * fx + fz * fz < r0 * r0) continue;   // all inside the ring before
+      if (Math.hypot(x0 + ts / 2 - FX, z0 + ts / 2 - FZ) > 162 + ts) continue;   // far from the fields (REG.fields ends at 160 m)
+      const h0 = terrainH(x0, z0), h1 = terrainH(x1, z0), h2 = terrainH(x0, z1), h3 = terrainH(x1, z1), h4 = terrainH(x0 + ts / 2, z0 + ts / 2);
+      const lo = Math.min(h0, h1, h2, h3, h4), hi = Math.max(h0, h1, h2, h3, h4); if (hi < 0.9) continue;
+      BX.min.set(x0 - 1, lo - 1, z0 - 1); BX.max.set(x1 + 1, hi + 1.6, z1 + 1); if (!FR.intersectsBox(BX)) continue;
+      if (!wheatIn(x0, z0, x1, z1)) continue;
+      if (n >= MAXT) break; rg.d[n * 4] = i * TL; rg.d[n * 4 + 1] = j * TL; n++;
+    }
+    rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * TN; rg.mesh.visible = n > 0;
+  }
+  let on = false;
+  // ---- the same rules on the CPU: is there standing wheat here (0..1)? for the reap prompt ----
+  const cA = new THREE.Color();
+  function at(x, z) {
+    if (Math.hypot(x - FX, z - FZ) > 162 || terrainH(x, z) < 1.4) return 0;
+    groundColL(cA, x, z); const g = wheatW(cA.r, cA.g, cA.b); if (g < 0.3) return 0;
+    if (ART.pathAt(x, z) > 0.15 || slopeAt(x, z) > 0.32) return 0;
+    for (const c of CUTS) if (grownOf(c) < 0.95 && Math.hypot(x - c.x, z - c.z) < CUT_R + 0.1) return 0;
+    for (const p of pieces) if (Math.abs(x - p.x) < 1.3 && Math.abs(z - p.z) < 1.3) return 0;
+    { const T = GF.U.uGM.value.image, o = GF.U.uGM0.value, u = (x - o.x) / o.z, v = (z - o.y) / o.z;   // the grass mask: sites, floors, things to pick up
+      if (u > 0 && v > 0 && u < 1 && v < 1 && T.data[Math.floor(v * T.height) * T.width + Math.floor(u * T.width)] < 200) return 0; }
+    for (const n of near(x, z, 2.5)) if (!n.removed && (CUTT.has(n.type) || n.type === 'ground') && !(n.dead && n.type !== 'tree') && Math.hypot(n.x - x, n.z - z) < (n.type === 'runestone' ? 1.9 : (n.r || 0.5) + 0.35)) return 0;
+    return g;
+  }
+  function cut(x, z) { CUTS.push({ x, z, t: today() }); while (CUTS.length > 60) CUTS.shift(); for (let i = CUTS.length - 1; i >= 0; i--) if (grownOf(CUTS[i]) >= 1) CUTS.splice(i, 1); mDirty = true; }
+  return { RINGS, CUTS, LV, at, cut, build, PAL, grownOf, U,
+    get tiles() { return RINGS.map((rg) => rg.n); },
+    get tris() { return RINGS.map((rg) => rg.n * TN * rg.mesh.geometry.index.count / 3); },
+    update(now) {
+      const cx = camera.position.x, cz = camera.position.z;
+      if (Math.hypot(cx - FX, cz - FZ) > 162 + R) { if (on) { on = false; for (const rg of RINGS) { rg.n = 0; rg.mesh.geometry.instanceCount = 0; rg.mesh.visible = false; } ART.GR.uWF.value.z = 0; } return; }   // nowhere near the fields: nothing to do
+      on = true;
+      camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+      U.uCam.value.set(cx, cz, S, R); ART.GR.uWF.value.set(cx, cz, R, 2 * S);
+      for (const rg of RINGS) cull(rg, cx, cz);
+      if (mDirty || !mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || now - mT > (CUTS.length ? 2 : 5)) mask(cx, cz, now);
     } };
 })();
 let streamAt = null;
@@ -1594,7 +1949,7 @@ function cropMesh(stage) {
 function setCrop(p) {
   if (p.cropMesh) { p.g.remove(p.cropMesh); p.cropMesh = null; }
   if (!p.crop) return;
-  p.cropMesh = cropMesh(p.crop.stage); p.g.add(p.cropMesh);
+  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : cropMesh(p.crop.stage); p.g.add(p.cropMesh);
   if (p.crop.watered) p.g.children[0].material = toon(0x4e3322); else p.g.children[0].material = SOIL;
 }
 function bedRecap() {   // what is waiting in her garden, in a few words
@@ -1750,6 +2105,9 @@ const SFX = (() => {
     slide: () => { hiss(0.7, { f: 1100, to: 380, q: 0.8, v: 0.16, a: 0.03 }); hiss(0.6, { f: 3500, ft: 'highpass', v: 0.04, a: 0.05 }); },
     heroland: () => { tone(70, 0.6, { v: 0.5, to: 32, a: 0.005 }); hiss(0.5, { f: 320, ft: 'lowpass', v: 0.4 }); hiss(0.08, { f: 2400, q: 1, v: 0.15 }); tone(1046, 0.4, { at: 0.12, v: 0.03, echo: true }); },
     warp: () => { hiss(0.3, { f: 400, to: 3000, q: 4, v: 0.14, a: 0.2 }); tone(660, 0.3, { to: 1320, v: 0.08, echo: true }); },
+    horn: () => { tone(392, 0.45, { type: 'triangle', v: 0.16, a: 0.04, echo: true }); tone(523.25, 0.75, { type: 'triangle', v: 0.14, a: 0.05, at: 0.32, echo: true }); tone(784, 0.6, { v: 0.03, at: 0.34, a: 0.1 }); },   // v24: the call for the mount
+    summon: () => { tone(392, 0.45, { type: 'triangle', v: 0.14, a: 0.04, echo: true }); tone(523.25, 0.6, { type: 'triangle', v: 0.12, a: 0.05, at: 0.32, echo: true }); for (let i = 0; i < 8; i++) tone(pent[i % 8] * 2, 0.25, { at: 0.55 + i * 0.1, v: 0.045, echo: true }); hiss(1.4, { f: 5000, ft: 'highpass', v: 0.035, a: 0.6 }); },
+    dig: () => { hiss(0.1, { f: 900 + Math.random() * 400, q: 0.9, v: 0.13 }); hiss(0.09, { f: 650, q: 0.9, v: 0.1, at: 0.13 }); tone(140, 0.05, { type: 'triangle', v: 0.05, to: 90 }); },
   };
   return {
     play(name, pos, arg) {
@@ -1858,6 +2216,7 @@ function flowerBox(g, x, y, z, w = 1.1) {
 }
 function buildMesh(type, g) {
   if (type === 'pot') { decoPot(g); return; }
+  if (type === 'mill') { decoMill(g); return; }   // v24: Роза's quern
   if (type === 'wb') { decoBench(g); return; } if (type === 'saw') { decoSawhorse(g, 0, 0, 0, 0); return; } if (type === 'furnace') { decoFurnace(g); return; } if (type === 'anvil') { decoAnvil(g, 0, 0, 0, 0); return; } if (type === 'loom') { decoLoom(g); return; }
   if (type === 'floor') { tbox(1.96, 3.4, 1.96, 0, -1.7, 0, M.brick, g); tbox(2, 0.24, 2, 0, 0.08, 0, M.plank, g); }
   else if (type === 'path') {
@@ -2095,6 +2454,16 @@ function fitRoofs() {
   }
 }
 // ---- the craftsfolk lane ----
+function decoMill(g) {   // v24: Роза's quern: two millstones on a stump, a peg to turn the top one, a sack of flour beside it
+  const st = toon(0x9aa1ad), dk = toon(0x767d8a), wd = toon(0x7a5230), sack = toon(0xf1e6cc);
+  const m = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); g.add(o); return o; };
+  m(new THREE.CylinderGeometry(0.42, 0.5, 0.5, 9), wd, 0, 0.25, 0);
+  m(new THREE.CylinderGeometry(0.47, 0.47, 0.16, 14), dk, 0, 0.58, 0); m(new THREE.CylinderGeometry(0.42, 0.45, 0.15, 14), st, 0, 0.735, 0);
+  m(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 8), toon(0xe9dcbc), 0, 0.815, 0);
+  m(new THREE.CylinderGeometry(0.03, 0.035, 0.42, 6), wd, 0.3, 0.99, 0).rotation.z = -0.15;
+  m(new THREE.SphereGeometry(0.3, 10, 8).scale(1, 1.25, 0.9), sack, -0.78, 0.34, 0.2); m(new THREE.CylinderGeometry(0.12, 0.17, 0.14, 8), sack, -0.78, 0.74, 0.2);
+  m(new THREE.ConeGeometry(0.2, 0.12, 10), toon(0xfbf6ea), 0.4, 0.06, 0.45);
+}
 function decoPot(g) {   // v23: a ring of stones, a little fire, a tripod and an iron pot of soup on a chain
   const st = toon(0x9aa1ad), dk = toon(0x767d8a), iron = toon(0x3d4350), log = toon(0x7a5230);
   for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), i % 2 ? st : dk); m.position.set(Math.cos(a) * 0.46, 0.08, Math.sin(a) * 0.46); m.scale.set(1.2, 0.75, 1); m.rotation.y = a; g.add(m); }
@@ -2680,6 +3049,7 @@ const ONE = { twig: 'клонка', pebble: 'камъче', herb: 'билка', 
 const ITEMS = { shard: ['🔮', 'сенчести кристали'], wood: ['🪵', 'дърва'], stone: ['🪨', 'камъни'], berries: ['🫐', 'боровинки'], flowers: ['🌸', 'цветя'], seeds: ['🌱', 'семена'], pumpkin: ['🎃', 'тикви'], clay: ['🟫', 'глина'], glass: ['🔷', 'стъкло'], coal: ['⚫', 'въглен'], ore: ['🔶', 'руда'], fiber: ['🧶', 'влакна'], fluff: ['☁️', 'пух'], plank: ['📏', 'дъски'], ingot: ['🔩', 'слитъци'], cloth: ['🧵', 'плат'], twig: ['🍂', 'клонки'], pebble: ['⚪', 'камъчета'], herb: ['🌿', 'билки'], mushroom: ['🍄', 'гъби'] };
 for (const t of FURN) ITEMS['f_' + t] = ['🪑', PIECES[t].name.toLowerCase()];
 Object.assign(ITEMS, { d_juice: ['🧃', 'горски сок'], d_tea: ['🍵', 'билков чай'], d_roast: ['🎃', 'печена тиква'], d_soup: ['🍲', 'гъбена супа'], d_pie: ['🥧', 'тиквен пай'], d_stew: ['🥘', 'горска яхния'], d_stonesoup: ['🥣', 'супа от камък'] });   // v23: cooked at a pot, eaten from the bag   // v22: a piece of furniture is a thing in the bag
+Object.assign(ITEMS, { wheat: ['🌾', 'жито'], wseed: ['🫘', 'житни семена'], flour: ['🫙', 'брашно'], d_bread: ['🍞', 'хляб'], d_tikvenik: ['🥮', 'тиквеник'] });   // v24: the wheat field, Роза's quern, bread
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
 const KNOWN = new Set(['axe0', 'pick0']);   // recipe ids she knows; the two stone tools are basic knowledge
@@ -2792,11 +3162,14 @@ function hbSync() {   // every owned weapon has a slot, nothing she does not own
     if (e >= 0) HB.slots[e] = { k: 'weapon', id };
   }
   // v23: one "element" slot: its blow and its three skills; tapping it again switches to the next element she knows
-  const els = Object.keys(SCHOOL_RUNE).filter((id) => learned.has(SCHOOL_RUNE[id])); let seenS = false;
+  const els = schoolsKnown(); let seenS = false;
   HB.slots.forEach((s, i) => { if (s && s.k === 'school') { if (seenS || !els.length) HB.slots[i] = null; else { seenS = true; if (!els.includes(s.id)) s.id = els[0]; } } });
   if (els.length && !seenS) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'school', id: els[0] }; }
 }
 const SCHOOL_RUNE = { fire: 'fire', water: 'water', earth: 'earth', air: 'wind' }, SCHOOL_NAME = { fire: 'Огън', water: 'Вода', earth: 'Земя', air: 'Въздух' };
+Object.assign(SCHOOL_RUNE, { life: 'growth', lightning: 'lightning', ice: 'ice', light: 'light', shadow: 'shadow', space: 'space', time: 'time', summon: 'summon', beast: 'beast' }); Object.assign(SCHOOL_NAME, { life: 'Живот', lightning: 'Мълния', ice: 'Лед', light: 'Светлина', shadow: 'Сянка', space: 'Космос', time: 'Време', summon: 'Призоваване', beast: 'Зверове' });   // v24: nine more schools; summoning and the beasts are taught in the world, not found on a rune stone
+const knowsSchool = (id) => !!SCHOOL_RUNE[id] && (learned.has(SCHOOL_RUNE[id]) || (ADV.S.arts || []).includes(id) || (TEST && !RUNES[SCHOOL_RUNE[id]]));
+const schoolsKnown = () => Object.keys(SCHOOL_RUNE).filter(knowsSchool);
 function hbLoad(hb) {   // old saves have no hotbar: they get the default one with the weapon they held
   if (hb && Array.isArray(hb.slots)) {
     HB.slots = Array.from({ length: 9 }, (_, i) => {
@@ -2816,7 +3189,7 @@ function hbLoad(hb) {   // old saves have no hotbar: they get the default one wi
 function hbSelect(i, quiet) {
   if (AIM.on && i !== HB.i) aimOff();
   { const c = HB.slots[i]; if (!quiet && i === HB.i && c && c.k === 'school') {   // v23: the element slot again: the next element she knows
-    const els = Object.keys(SCHOOL_RUNE).filter((id) => learned.has(SCHOOL_RUNE[id])); if (els.length > 1) { c.id = els[(els.indexOf(c.id) + 1) % els.length]; toast(`${ic('r_' + SCHOOL_RUNE[c.id], 26)} ${SCHOOL_NAME[c.id]}`, TOUCH ? 'докосни слота пак за следващата стихия' : 'натисни цифрата пак за следващата стихия'); save(); } } }
+    const els = schoolsKnown(); if (els.length > 1) { c.id = els[(els.indexOf(c.id) + 1) % els.length]; toast(`${ic('r_' + SCHOOL_RUNE[c.id], 26)} ${SCHOOL_NAME[c.id]}`, TOUCH ? 'докосни слота пак за следващата магия' : 'натисни цифрата пак за следващата магия'); save(); } } }
   HB.i = i; const s = HB.slots[i], S = ADV.S;
   if (!s || s.k === 'hand') S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell or element slot leaves what she holds alone, so the staff keeps helping
   SK.renderBtns(true);
@@ -2828,7 +3201,7 @@ function hbRemove(i) {
   HB.slots[i] = null; renderHotbar(); SFX.play('remove'); toast(`${spellIcons(s.runes)} махната`, 'магията вече не е в лентата'); save();
 }
 function hbTick() {   // weapons bought, taken or put away elsewhere show up in the bar
-  const S = ADV.S, sig = S.owned.join() + '|' + ['fire', 'water', 'earth', 'wind'].filter((r) => learned.has(r)).join();   // v23: a new element brings the element slot
+  const S = ADV.S, sig = S.owned.join() + '|' + schoolsKnown().join();   // v23: a new element brings the element slot
   if (sig !== HB.own) { HB.own = sig; hbSync(); renderHotbar(); }
   if (S.eq !== HB.eq) {
     HB.eq = S.eq; const k = HB.slots.findIndex((s) => s && (S.eq ? s.k === 'weapon' && s.id === S.eq : s.k === 'hand')), c = HB.slots[HB.i];
@@ -3041,6 +3414,7 @@ function gatherNode(n) {   // pick it without walking there; returns what it gav
   return null;
 }
 function reap(q, replant) {
+  if (q.crop.kind === 'wheat') { WHEAT.reapBed(q, replant); return 0; }   // v24: a wheat bed gives wheat, not pumpkins
   const n = q.crop.gold ? 2 : 1; q.crop = null; give('pumpkin', n); give('seeds', 1); stats.harvest++;
   if (replant && inv.seeds > 0) { give('seeds', -1); q.crop = { stage: 0, t: 0, watered: true }; }
   setCrop(q); return n;
@@ -3363,6 +3737,23 @@ addEventListener('blur', () => { aimOff(); mouseG = false; keys.clear(); pressed
 const saveLeave = () => { if (P.state === 'play') save(); };
 addEventListener('pagehide', saveLeave);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveLeave(); touchReset(); } SFX.pause(document.visibilityState === 'hidden'); });
+// v24: an app that stays open on the home screen never reloads by itself: when it comes back (and every 15 minutes) ask the site for its newest build
+const UPD = (() => {
+  let busy = false, last = 0, el = null;
+  async function check() {
+    if (VER === 'dev' || busy || !navigator.onLine || Date.now() - last < 60000) return; busy = true; last = Date.now();
+    try { const t = await (await fetch('./?upd=' + Date.now(), { cache: 'no-store' })).text(), m = t.match(/game\.js\?v=(\d+)/); if (m && m[1] !== VER) show(); } catch (e) { } busy = false;
+  }
+  function show() {
+    if (el) return; el = document.createElement('button'); el.id = 'upd'; el.textContent = '✨ Има нова версия · докосни, за да я заредиш';
+    el.style.cssText = 'position:fixed;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);z-index:9999;font:700 14px Nunito,sans-serif;padding:9px 16px;border-radius:18px;border:2px solid #ffe7a0;background:#3b2a6e;color:#fff6d8;box-shadow:0 4px 14px #0006';
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); try { save(); } catch (err) { } location.reload(); };
+    el.addEventListener('touchend', go); el.addEventListener('click', go); document.body.appendChild(el);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  setTimeout(check, 20000); setInterval(check, 15 * 60000);
+  return { check, show };
+})();
 addEventListener('beforeunload', (e) => { if (P.state === 'play' && (keys.has('ControlLeft') || keys.has('ControlRight'))) { save(); e.preventDefault(); e.returnValue = ''; } });   // the browser cannot be stopped from closing on Ctrl+W, only made to ask
 function setTouch(on) {   // one device at a time: the last finger, mouse or key decides which controls and texts she sees
   if (on === TOUCH) return; TOUCH = on; document.body.classList.toggle('touch', on);
@@ -3724,6 +4115,7 @@ function siteCheck(kind, x, z, rot, par) {   // where the floor would sit, and '
   const y = par ? par.y : Math.round(hi * 100) / 100, R = (why) => ({ y, why });   // on the highest ground under it: the plinth hides the slope
   if (Math.max(Math.abs(x), Math.abs(z)) > 590) return R('твърде близо до края на долината');
   if (Math.hypot(x - P.pos.x, z - P.pos.z) > 32) return R('твърде далече е: ела по-близо');
+  { const q = siteRect({ kind, x, z, rot }); if ([[x, z], [q[0], q[1]], [q[2], q[1]], [q[0], q[3]], [q[2], q[3]]].some(([a, b]) => TOWN.why(a, b))) return R(TOWN.WHY); }   // v24: houses go on her plot, not in the village
   if (lo < WATER + 0.15) return R('във водата не може');
   if (par ? lo < y - 1.3 : hi - lo > 1.0) return R('тук е твърде стръмно');
   if (par && hi > y + 0.2) return R('земята тук е по-висока от пода на къщата');
@@ -3900,6 +4292,7 @@ let siteN = 0;
 function confirmSite() {   // the only way a blueprint becomes a site; the place is checked again here, and leaving the mode makes a second press do nothing
   if (!BP.on) return null;
   updateBlueprint(); if (!BP.on) return null;
+  if (!BP.ok && BP.why === TOWN.WHY) { TOWN.toPlot(); return null; }   // v24
   if (!BP.ok) { toast('Тук не може', BP.why); SFX.play('no'); return null; }
   const id = Math.max(siteN, ...SITES.map((s) => s.id | 0)) + 1; siteN = id;
   const s = addSite({ id, kind: BP.kind, x: BP.x, z: BP.z, y: BP.y, rot: BP.r, stage: 0, got: {}, parent: BP.par ? BP.par.id : null, socket: BP.sk });
@@ -4016,6 +4409,7 @@ function setBuild(on) {
   const big = document.querySelector('.tb.big'), bb = document.querySelector('.tb[data-k=KeyB]');
   if (big) big.textContent = on ? 'Сложи' : 'Действие'; if (bb) bb.textContent = on ? 'Готово' : 'Строй';
   cellMark.visible = edgeMark.visible = false;
+  if (on && TOWN.buildWhy(P.pos.x, P.pos.z)) setTimeout(() => BM.on && TOWN.toPlot(true), 1200);   // v24: in the village: show her the way to her plot
   if (on) { renderBuild(); makeGhost(); aimOff(); toast('Строене', TOUCH ? 'докосни мястото: първо се показва, второто докосване слага' : 'посочи и кликни · колелце: какво да строиш'); }
   else if (BM.ghost) { scene.remove(BM.ghost); BM.ghost = null; }
   SFX.play('ui');
@@ -4034,6 +4428,7 @@ function buildTarget() {
 }
 function whyNot(t) {   // '' when the selected piece may stand on the target, else one short line that says why not
   const type = BM.type, P0 = PIECES[type], x = t.i * CELL, z = t.j * CELL;
+  { const e = P0.edge ? edgePos(t.i, t.j, t.r) : null, w = TOWN.buildWhy(e ? e.x : t.free ? t.tx : x, e ? e.z : t.free ? t.tz : z); if (w) return w; }   // v24: in the village only on her own floor
   const blocked = (px, pz, r) => near(px, pz, r, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock')).length > 0;
   if (P0.edge) {
     const e = edgePos(t.i, t.j, t.r);
@@ -4102,7 +4497,8 @@ function updateGhost() {
 function placeAtTarget() {   // target and rules are read again in the call that pays: a repeat in the same frame finds the place taken and charges nothing
   if (!BM.on || BP.on) return false;
   const fu = isFurn(BM.type), t = buildTarget(), cost = fu ? { ['f_' + BM.type]: 1 } : PIECES[BM.type].cost, why = whyNot(t); BM.target = t; BM.aim = null; BM.aimPt = null;
-  if (why || !has(cost)) { BM.ok = false; toast(why ? 'Тук не може' : fu ? `Нямаш ${PIECES[BM.type].name.toLowerCase()}` : 'Не стигат материали', why || (fu ? 'направи го на тезгяха: твоя или на Тошо' : costHTML(cost, 18))); SFX.play('no'); return false; }
+  if (why === TOWN.WHY) { BM.ok = false; TOWN.toPlot(); return false; }   // v24: a friendly no, and the way to her plot
+  if (why || !has(cost)) { BM.ok = false; toast(why ? 'Тук не може' : fu ? `Нямаш ${PIECES[BM.type].name.toLowerCase()}` : 'Не стигат материали', why || (fu ? 'прави се на тезгяха: твоя или на Тошо' : costHTML(cost, 18))); SFX.play('no'); return false; }
   const p = makePiece(BM.type, t.i, t.j, t.r, true); pay(cost); SFX.play('place');
   if (p.type === 'floor' || p.type === 'path') relevel();
   burst(new V3(p.x, p.base + 0.5, p.z), [0xd59a62, 0xffffff], 10, { up: 2, life: 0.6 });
@@ -4111,7 +4507,7 @@ function placeAtTarget() {   // target and rules are read again in the call that
 function removeAtTarget() {   // the selected kind first, then what stands on the cell, the wall on the edge she points at, the roof, and last the floor
   if (!BM.on || BP.on) return;
   const t = buildTarget(), ek = edgePos(t.i, t.j, t.er).key, mine = pieces.filter((q) => q.mine), here = (q) => !q.key && q.i === t.i && q.j === t.j;
-  const p = mine.find((q) => q.type === BM.type && (q.key ? q.key === ek : here(q))) || mine.find((q) => here(q) && LAYER[q.type] === 'obj') || mine.filter((q) => LAYER[q.type] === 'obj' && Math.hypot(q.x - t.tx, q.z - t.tz) < 0.7)[0] || mine.find((q) => q.key === ek)
+  const p = mine.find((q) => q.type === BM.type && (q.key ? q.key === ek : here(q))) || mine.find((q) => here(q) && LAYER[q.type] === 'obj') || mine.filter((q) => LAYER[q.type] === 'obj' && Math.hypot(q.x - t.tx, q.z - t.tz) < 0.7)[0] || mine.find((q) => LAYER[q.type] === 'rug' && (([hx, hz]) => Math.abs(q.x - t.tx) < hx && Math.abs(q.z - t.tz) < hz)(footOf(q.type, q.r))) || mine.find((q) => q.key === ek)
     || mine.find((q) => here(q) && q.type === 'roof') || mine.find((q) => here(q) && LAYER[q.type] === 'ground')
     || mine.filter((q) => q.key && Math.hypot(q.x - t.tx, q.z - t.tz) < 1.1).sort((a, b) => Math.hypot(a.x - t.tx, a.z - t.tz) - Math.hypot(b.x - t.tx, b.z - t.tz))[0];
   if (!p) { toast('Няма какво да махна', 'посочи построено от теб'); SFX.play('no'); return; }
@@ -4148,6 +4544,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
   };
   if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk, DEMO.L && DEMO.a?.o === npc ? 2.5 : 0);   // while Роза teaches, the tree or the bed beside her comes first
   PETS.consider(consider); CRAFT.consider(consider); FOOD.consider(consider); if (!skipLocked) siteConsider(consider);
+  if (!skipLocked) WHEAT.consider(consider);   // v24: reap the wheat field (not in the auto mode: it would reap on and on)
   for (const n of near(P.pos.x, P.pos.z, 3)) {
     if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
     else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) { if (pk || !skipLocked) consider(n, n.x, n.z, 1.4 + n.r, pk ? 'Копай камъка' : 'Копай камъка (трябва кирка)', () => mine(n), pk ? 0 : 1.6); }
@@ -4155,16 +4552,17 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
     else if (n.type === 'bush' && !n.dead) consider(n, n.x, n.z, 1.8, 'Обери боровинките', () => pick(n));
     else if (n.type === 'flower' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.4, 'Откъсни цветето', () => pick(n));
     else if (n.type === 'runestone') consider(n, n.x, n.z, 2.4, learned.has(n.rune) ? `Руна ${RUNES[n.rune].name} (знаеш я)` : 'Докосни светещия камък', () => learn(n));
+    else if (n.type === 'spiritstone') consider(n, n.x, n.z, 2.4, SK.spiritLabel(), () => SK.touchSpirit(n));   // v24
     else if (n.type === 'clay' && !n.dead) consider(n, n.x, n.z, 1.8, 'Събери глината', () => pick(n));
     else if (n.type === 'treasure' && n.found && !n.open) consider(n, n.x, n.z, 1.8, 'Отвори сандъка', () => openChest(n));
   }
   for (const p of pieces) if ((p.type === 'hearth' || p.type === 'cot') && Math.abs(p.x - P.pos.x) < 2.6 && Math.abs(p.z - P.pos.z) < 2.6) {
-    if (p.type === 'hearth') consider(p, p.x, p.z, 2.0, p.lit ? 'Угаси камината' : 'Запали камината', () => { lightFire(p, !p.lit); SFX.play(p.lit ? 'fire' : 'ui'); save(); });
+    if (p.type === 'hearth') consider(p, p.x, p.z, 2.0, p.lit ? 'Угаси камината' : 'Запали камината', () => { lightFire(p, !p.lit); SFX.play(p.lit ? 'fire' : 'ui'); save(); }, p.lit ? 0.6 : 0);   // v24: a lit hearth is for cooking (FOOD); she puts it out from the cooking window
     else if (W.night > 0.5) consider(p, p.x, p.z, 2.2, 'Поспи до сутринта', () => { if (MG.skip) return; if (skipTo(0.26)) { MG.skip.sleep = true; ADV.S.home = [p.x, p.z]; toast('Лека нощ', 'сънят минава бързо'); } });
   }
   for (const p of pieces) if (p.type === 'bed' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4) {
-    if (!p.crop) consider(p, p.x, p.z, 2.3, inv.seeds ? 'Засади семена' : 'Засади (нямаш семена)', () => plant(p));
-    else if (p.crop.stage >= 3) consider(p, p.x, p.z, 2.3, 'Обери тиквите', () => harvest(p));
+    if (!p.crop) consider(p, p.x, p.z, 2.3, WHEAT.plantLabel(), () => plant(p));
+    else if (p.crop.stage >= 3) consider(p, p.x, p.z, 2.3, p.crop.kind === 'wheat' ? 'Ожъни житото' : 'Обери тиквите', () => harvest(p));
     else if (!p.crop.watered) consider(p, p.x, p.z, 2.3, 'Полей', () => water(p));
   }
   return best;
@@ -4216,6 +4614,7 @@ function openChest(n) {
   } });
 }
 function plant(p) {
+  if (WHEAT.seedKind() === 'wheat') return WHEAT.plantBed(p); else if (inv.seeds) ADV.S.seed = 'pumpkin';   // v24: wheat seeds when she chose them or has only those; remember what she sowed last
   if (!inv.seeds) { toast('Нямаш семена', 'бери цветя или сечи дървета'); return; }
   startAct('Farm_PlantSeed', 1.6, { at: 0.55, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); give('seeds', -1); p.crop = { stage: 0, t: 0, watered: false }; setCrop(p); renderQuest(); save(); } });
 }
@@ -4223,6 +4622,7 @@ function water(p) {
   startAct('Farm_Watering', 1.8, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('splash', p); p.crop.watered = true; setCrop(p); if (CRAFT.has('can')) for (const q of pieces) if (q.crop && q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 3) { q.crop.watered = true; setCrop(q); burst(new V3(q.x, q.base + 0.5, q.z), 0x6fd8ff, 8, { up: 1.5, life: 0.6 }); } burst(new V3(p.x, p.base + 0.5, p.z), 0x6fd8ff, 14, { up: 1.5, life: 0.6 }); } });
 }
 function harvest(p) {
+  if (p.crop.kind === 'wheat') return WHEAT.harvestBed(p);   // v24
   startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); SFX.play('discover'); const gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p); give('pumpkin', gold); give('seeds', 1 + (rnd() < 0.5)); stats.harvest++; toast(`+${gold} 🎃`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
 }
 
@@ -4251,7 +4651,7 @@ function updateAuto(dt) {
   }
   if (P.ride) return;
   const t = interactTarget(true);
-  const okT = t && ((t.o.type && AUTO_GATHER.has(t.o.type)) || /^(Обери|Полей)/.test(t.label));
+  const okT = t && ((t.o.type && AUTO_GATHER.has(t.o.type)) || /^(Обери|Полей|Ожъни ж)/.test(t.label));
   if (okT) { if (!P.act && (AUTO.t -= dt) <= 0) { AUTO.t = 0.3; t.fn(); } return; }
   if (P.act) return;
   // walk to the nearest thing worth gathering, within a short stroll
@@ -4270,9 +4670,11 @@ const PERSONA = {
   tailor: { who: 'Деси', role: 'шивачката – мечтателка, обича цветовете и цветята; шие дрехи, които дават сила' },
   carp: { who: 'Тошо', role: 'дърводелецът – спокоен и търпелив, говори малко и мъдро; прави лъкове, жезли и мебели' },
   train: { who: 'Яра', role: 'учителката в Залата – строга, но добра; учи на бой, лък и магия' },
+  bank: { who: 'Бончо', role: 'банкерът – точен, малко стиснат, но добър; пази спестяванията на селото в обкования сандък; скоро ще пази и нейните неща' },   // v24
+  chief: { who: 'Вела', role: 'кметицата – мъдра, грижовна, знае всеки в селото; даде на момичето парцела до южната порта, за да си построи дом там' },
 };
 function destinations() {
-  const L = [{ k: 'square', name: 'Площада', x: 0, z: 2 }, { k: 'rosa', name: 'Къщата на Баба Роза', x: -5, z: -1.8 }];
+  const L = [{ k: 'square', name: 'Площада', x: 2, z: 6.5 }, { k: 'rosa', name: 'Гостилницата на Баба Роза', x: TOWN.ROSA.x, z: TOWN.ROSA.z + 1.4 }, TOWN.plotDest()];   // v24
   for (const [k, sh] of Object.entries(CRAFT.SHOPS)) if (sh.at) L.push({ k, name: sh.title || sh.who, x: sh.at[0], z: sh.at[1] });
   for (const p of ADV.PLACES) if (p.k !== 'village' && (GUIDED() || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
   const st = GUIDED() && nearestNode(wantStone, 2000); if (st) L.push({ k: 'rune', name: 'Светещ камък', x: st.x, z: st.z });
@@ -4503,21 +4905,21 @@ function questLesson(i) {
       return n && { tgt: { x: n.x, z: n.z, name: 'Светещ камък' }, stand: 1.6, anim: 'Chest_Open', dur: 3.2, lead: true,
       go: 'Хайде с мен – ще те заведа до светещ камък.', show: 'Слагаш ръка на камъка ето така… и той ти шепне руната.', turn: 'Твой ред – докосни камъка с ' + KB('десен бутон или F', '„Докосни“') + '.', base: () => learned.size, done: (b) => learned.size > b,
       fx: () => { magicCircle(new V3(n.x, terrainH(n.x, n.z) + 0.05, n.z), 0x9ad8ff, 2.2, 1.2); SFX.play('learn'); } }; },
-    2: () => { const s = spotNear(npc); return { tgt: { ...s, name: 'Леха' }, stand: 0.9, anim: 'Farm_PlantSeed', dur: 3.6, anim2: 'Farm_Watering',
+    2: () => { const s = TOWN.spot('garden'); return { tgt: { ...s, name: 'Леха' }, lead: true, stand: 0.9, anim: 'Farm_PlantSeed', dur: 3.6, anim2: 'Farm_Watering',
       go: 'Ела – ще ти покажа как се прави градина.', show: 'Копаеш дупчица, слагаш семенце… и поливаш. Ето, поникна!', turn: 'Сега ти: влез в ' + KB('строене (B)', '„Строй“') + ', сложи леха и засади семена с ' + KB('десен бутон или F', '„Засади“') + '.', base: () => 0, done: () => QUESTS[2].need(),
       fx: (t, a) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.2, s.z);
         if (t < 1.8) burst(g, [0x8a5a2a, 0x6a4020], 4, { up: 1.2, life: 0.4 }); else { if (!DEMO.sprout) { DEMO.sprout = demoProp(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 6), toon(0x6fcf5a)), s.x, s.z, terrainH(s.x, s.z) + 0.12); DEMO.sprout.scale.setScalar(0.1); } burst(g.setY(g.y + 0.6), 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } } }; },
-    3: () => { const s = spotNear(npc); return { tgt: { ...s, name: 'Лехата' }, stand: 0.9, anim: 'Farm_Watering', dur: 3.2, anim2: 'Farm_Harvest',
+    3: () => { const s = TOWN.spot('garden'); return { tgt: { ...s, name: 'Лехата' }, lead: true, stand: 0.9, anim: 'Farm_Watering', dur: 3.2, anim2: 'Farm_Harvest',
       go: 'Ела, да ти покажа как расте тиква.', show: 'Поливаш всеки ден… и когато узрее, я откъсваш ето така!', turn: 'Сега ти – поливай лехата си, а когато тиквата узрее, обери я.', base: () => inv.pumpkin || 0, done: (b) => (inv.pumpkin || 0) > b,
       fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.6, s.z); if (t < 1.6) { burst(g, 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } else { if (!DEMO.pump) DEMO.pump = demoProp(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), toon(0xff9a3a)), s.x, s.z, terrainH(s.x, s.z) + 0.22); DEMO.pump.position.y += 0.02; burst(g, 0xffc04a, 3, { up: 1.5, life: 0.4 }); } } }; },
     4: () => ({ tgt: { ...spotNear(npc, 2), name: 'Тук' }, stand: 0, anim: 'Spell_Simple_Shoot', dur: 3.4, here: true,
       go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни ' + KB('Z', '„Руна“') + ', нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
       fx: (t, a) => { const f = fwdOf(a.o.yaw), p = new V3(a.x + f.x * 1.6, terrainH(a.x, a.z) + 1.1, a.z + f.z * 1.6); magicCircle(p.clone().setY(p.y - 1.05), t < 1.7 ? 0xff8ad8 : 0x8ad8ff, 1.6, 0.8); burst(p, [0xff8ad8, 0x8ad8ff, 0xfff27a], 6, { up: 1.5, life: 0.6, add: true }); SFX.play(t < 1.7 ? 'charge' : 'discover'); } }),
-    5: () => { const s = spotNear(npc, 3); return { tgt: { ...s, name: 'Тук' }, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
+    5: () => { const s = TOWN.spot('house'); return { tgt: { ...s, name: 'Твоят парцел' }, lead: true, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
       go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни ' + KB('B', '„Строй“') + ' и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
       fx: (t) => { burst(new V3(s.x, terrainH(s.x, s.z) + 0.8, s.z), [0xc98a4a, 0xe8c090], 5, { up: 1.6, life: 0.45 }); SFX.play('place');
         if (!DEMO.wall) { DEMO.wall = demoProp(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.55 })), s.x, s.z); } DEMO.wall.scale.y = Math.min(22, DEMO.wall.scale.y + 4); DEMO.wall.position.y = terrainH(s.x, s.z) + DEMO.wall.scale.y * 0.05; } }; },
-    6: () => { const s = spotNear(npc, 2.5); return { tgt: { ...s, name: 'Тук' }, stand: 1.8, anim: 'Spell_Simple_Shoot', dur: 3,
+    6: () => { const s = TOWN.spot('fire'); return { tgt: { ...s, name: 'Твоят парцел' }, lead: true, stand: 1.8, anim: 'Spell_Simple_Shoot', dur: 3,
       go: 'Ела – ще ти покажа как се пали огън с руна.', show: 'Огнището чака… искра – и пламва!', turn: 'Сега ти – построй огнище и го запали с руна, когато се стъмни.', base: () => 0, done: () => QUESTS[6].need(),
       fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.3, s.z); burst(g, [0xffc04a, 0xff7a2a, 0xffffff], 7, { up: 2.4, life: 0.5, add: true, size: 0.4 }); if (t > 1) SFX.play('fire'); } }; },
     7: () => { const l = questLesson(1); return l; },
@@ -4526,6 +4928,7 @@ function questLesson(i) {
 }
 function drillLesson(k, start) {
   const D = { fist: ['Punch_Jab', 'Punch_Cross'], sword: ['Sword_Regular_A', 'Sword_Regular_B'], bow: ['Spell_Simple_Shoot'], magic: ['Spell_Simple_Shoot'] }[k];
+  if (!D) return null;   // v24: a drill without a demonstration starts at once
   const kind = k === 'bow' ? 'target' : k === 'magic' ? 'crystal' : 'straw';
   const e = ADV.foes.filter((f) => f.dummy === kind && !f.gone).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
   if (!e) return null;
@@ -4655,6 +5058,9 @@ const TUT_STEPS = [
   { title: 'Авто', touch: 'Натисни „🤖 Авто“ – тя сама ще събира и ще се бие. Натисни пак, за да спре.', keys: 'Натисни T – тя сама ще събира и ще се бие. Пак T, за да спре.', start: () => { TUT.a0 = AUTO.on; }, done: () => AUTO.on !== TUT.a0 },
   { title: 'Камера', touch: 'Натисни 👁: през очите ѝ, отзад, отпред. Точката в средата цели.', keys: 'Натисни F5 (или C): през очите ѝ, отзад, отпред. Точката в средата цели.', start: () => { TUT.c0 = CAM.mode; }, done: () => CAM.mode !== TUT.c0 },
 ];
+// v24: in the village she does not build: the step sends her to her plot by the south gate, and the fireflies show the way while she is in the village
+Object.assign(TUT_STEPS.find((q) => q.title === 'Строене'), { touch: 'Твоят парцел е до южната порта: следвай светулките. Там натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“. „Готово“ излиза.',
+  keys: 'Твоят парцел е до южната порта: следвай светулките. Там натисни B, избери с колелцето и кликни на земята. B пак излиза.', target: () => TOWN.why(P.pos.x, P.pos.z) ? TOWN.plotDest() : null });
 function tutAxe(use, bag, cut) {   // the wood step walks her through her first tool
   if (CRAFT.axe()) return GUIDED() ? `Имаш брадва! Светулките водят до дърво. Застани до него и натисни ${cut}.` : `Имаш брадва! Застани до някое дърво и натисни ${cut}.`;
   if (inv.twig >= 3 && inv.pebble >= 2) return `Имаш всичко. Отвори раницата (${bag}) и натисни „Направи“ до каменната брадва.`;
@@ -5193,12 +5599,13 @@ function updateWorld(dt, t) {
 // ---------------- v22: a day in the village: work, a meal at noon, friends by the fire, their own bed at night ----------------
 const LIFE = (() => {
   const hour = () => ((W.t * 24) % 24 + 24) % 24;
-  const SEAT = { smith: 'E1', carp: 'E2', tailor: 'W1', train: 'W2', rosa: 'S' };
-  const PAIR = { smith: 'carp', carp: 'smith', tailor: 'train', train: 'tailor' };
-  const TALK = { smith: [4.0, 2.4], carp: [4.9, 3.0], tailor: [-1.3, -0.4], train: [-0.4, -1.0] };
+  const SEAT = { smith: 'E1', carp: 'E2', tailor: 'W1', train: 'W2', rosa: 'S', bank: 'N1', chief: 'N2' };
+  const PAIR = { smith: 'carp', carp: 'smith', tailor: 'train', train: 'tailor', bank: 'chief', chief: 'bank' };
+  const TALK = { smith: [10.4, 10.2], carp: [11.3, 10.8], tailor: [-6.0, 9.6], train: [-5.1, 10.2], bank: [8.8, -6.4], chief: [9.7, -5.8] };   // v24: by the market, in the square, by the town hall
   const CHAT = {   // the first line is always said by the first of the pair, then they take turns
     'smith|carp': [['Тошо, пак ли ми взе чука?', 'Взех го назаем… само за малко.'], ['Видя ли новата къща на момичето?', 'Видях я. Здрава работа!'], ['Утре паля пещта рано.', 'Тогава аз ще ти нося дърва.'], ['Някой изяде последната питка.', 'Не гледай мен… гледай Яра!']],
     'tailor|train': [['Как мина денят ти, Яра?', 'Сто удара по чувала! А твоят?', 'Сто бода с иглата.'], ['Светулките тази вечер са много.', 'Значи утре ще е хубав ден.'], ['Ушила съм ти нов колан.', 'Ох, благодаря! Червен ли е?', 'Червен, със звездички.'], ['Ще дойдеш ли утре да пробваш роклята?', 'Само ако ти дойдеш на зала!']],
+    'bank|chief': [['Добър вечер, кметице!', 'Добър вечер, Бончо. Как са сметките?', 'Всичко е наред, до последната монета.'], ['Момичето ще си строи къща на парцела.', 'Хубаво! Селото расте.'], ['Утре е пазарен ден.', 'Ще кажа на Роза да сготви повече.']],   // v24
   };
   const FIRE = ['Хубаво пука огънят тази вечер.', 'Кой иска чай от мащерка?', 'Чухте ли совата в гората?', 'На младини и аз танцувах около огъня.', 'Утре пак на работа… а сега — почивка.', 'Звездите тук са по-ярки от всякъде.'];
   const MEAL = ['Мм, топъл хляб с мед!', 'Приятен апетит!', 'Супата на баба Роза е най-хубавата.', 'Една ябълка и пак съм като нова.'];
@@ -5321,7 +5728,7 @@ const LIFE = (() => {
       const mate = CRAFT.V.find((q) => q.k === PAIR[k]); o.atTalk = true; o.speakT = (o.speakT || 0) - dt;
       const want = d < 3 ? Math.atan2(P.pos.x - A.x, P.pos.z - A.z) : mate?.atTalk ? Math.atan2(mate.x - A.x, mate.z - A.z) : Math.atan2(-A.x, 2 - A.z);
       A.face(want, dt, 4); A.play(o.speakT > 0 ? 'Yes' : k === 'smith' || k === 'carp' ? 'Idle_FoldArms_Loop' : 'Idle_Loop');
-      if (k === 'smith' || k === 'tailor') pairChat(o, mate, dt, d);
+      if (k === 'smith' || k === 'tailor' || k === 'bank') pairChat(o, mate, dt, d);
       return true;
     }
     return false;
@@ -5403,10 +5810,12 @@ function save() {
 function loadSave() {
   PK.stop();
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return; }
+  if (!s) TOWN.start(null);   // v24: a new world is born on the new village plan
   if (!s) { if (TEST) { for (const r of Object.keys(RUNES)) learned.add(r); for (const k of Object.keys(inv)) { inv[k] = 99; SEEN.add(k); } CRAFT.testAll(); } return; }   // a fresh test world starts rich; the real game never does
   if (TEST) for (const k of Object.keys(inv)) if (s.inv[k] === undefined) inv[k] = 99;
   Object.assign(inv, s.inv); for (const k of Object.keys(ITEMS)) { inv[k] = Math.max(0, +inv[k] || 0); if (inv[k] > 0) SEEN.add(k); }
   if (Array.isArray(s.known)) s.known.forEach((k) => typeof k === 'string' && KNOWN.add(k)); if (Array.isArray(s.seen)) s.seen.forEach((k) => ITEMS[k] && SEEN.add(k)); s.learned.forEach((r) => learned.add(r)); s.found.forEach((f) => found.add(f)); qi = s.qi; if (QUESTS[qi]) QUESTS[qi].started = s.started;
+  TOWN.migrate(s); TOWN.start(s);   // v24: what of hers stands where the new village is goes to her plot, and she does not wake up inside a wall
   W.t = s.t; W.day = s.day; P.pos.fromArray(s.pos); Object.assign(stats, s.stats || {});
   loadSites(s.sites);
   for (const [type, i, j, r, crop, lit, stone] of s.pieces) { if (!PIECES[type]) continue; const p = makePiece(type, i, j, r, true); if (stone) { p.g.position.y = WATER - 0.02; p.top = WATER + 0.03; p.stone = true; } if (crop) { p.crop = crop; setCrop(p); } if (lit) lightFire(p, true); }
@@ -5414,15 +5823,19 @@ function loadSave() {
   ADV.load(s.adv); if (!s.adv || !s.adv.mode) ADV.S.mode = 'guided'; try { hbLoad(s.hb); } catch (e) { console.warn(e); }
   CRAFT.migrate(); if (TEST) CRAFT.testAll();
   (s.chests || []).forEach((o, k) => { if (o && treasures[k]) { treasures[k].open = treasures[k].found = true; treasures[k].g.visible = true; } });
+  TOWN.afterLoad();
 }
 
 // v22: everybody has a bed at home. bed: centre x, z and yaw (the head lies toward -z turned by yaw); side: where they step up to it; top: the mattress
+// v24: the new village, each in their own house round the square
 const VHOME = {
-  rosa: { bed: [-4.05, -6.25, 0], side: [-5.0, -5.3], quilt: 0xf28fa8, top: 0.62 },
-  smith: { bed: [9.75, 0.15, -Math.PI / 2], side: [9.6, -0.85], quilt: 0xa8452e, top: 0.58 },
-  tailor: { bed: [-6.45, 4.85, 0], side: [-5.45, 4.9], quilt: 0xb38ad6, top: 0.58 },
-  carp: { bed: [8.45, 6.6, 0], side: [7.45, 6.1], quilt: 0x6aa84a, top: 0.58 },
-  train: { bed: [9.6, -8.2, -Math.PI / 2], side: [9.5, -7.05], quilt: 0x3a7ad0, top: 0.58 },
+  rosa: { bed: [-26.0, -9.7, 0], side: [-25.0, -9.2], quilt: 0xf28fa8, top: 0.62 },
+  smith: { bed: [22.3, 14.15, Math.PI / 2], side: [22.3, 13.1], quilt: 0xa8452e, top: 0.58 },
+  tailor: { bed: [-11.7, 20.15, Math.PI / 2], side: [-11.7, 19.1], quilt: 0xb38ad6, top: 0.58 },
+  carp: { bed: [8.3, 20.15, Math.PI / 2], side: [8.3, 19.1], quilt: 0x6aa84a, top: 0.58 },
+  train: { bed: [-26.0, 9.7, Math.PI], side: [-25.0, 9.2], quilt: 0x3a7ad0, top: 0.58 },
+  bank: { bed: [22.35, -10.2, Math.PI / 2], side: [22.35, -9.15], quilt: 0xd8b04a, top: 0.58 },
+  chief: { bed: [8.0, -17.7, 0], side: [9.0, -17.2], quilt: 0x8a5ac8, top: 0.58 },
 };
 const VSEATS = {};   // the places by the fire, filled when the village is built
 function interiors() {   // every house tells you who lives there
@@ -5431,105 +5844,395 @@ function interiors() {   // every house tells you who lives there
     tbox(0.97, 0.1, 1.2, 0, 0.56, 0.32, toon(h.quilt), c); for (let k = 0; k < 3; k++) tbox(0.98, 0.11, 0.07, 0, 0.56, -0.1 + k * 0.4, toon(0xffd36a), c);
     tbox(0.66, 0.15, 0.34, 0, 0.6, -0.68, toon(0xffffff), c); tbox(1.04, 0.74, 0.12, 0, 0.5, -0.99, M.timber, c); tbox(1.04, 0.44, 0.1, 0, 0.36, 0.98, M.timber, c); };
   const cotSolid = (h) => { const [x, z, yaw] = h.bed; for (const s of [-0.48, 0.48]) addNode({ type: 'deco', x: x - Math.sin(yaw) * s, z: z - Math.cos(yaw) * s, y: groundAt(x, z, 99), r: 0.55, solid: true }); };
-  const room = (fill) => { const g = new THREE.Group(); scene.add(g); fill(g, (x, z) => groundAt(x, z, 99)); bakeGroup(g); };
+  const room = (fill) => { const g = new THREE.Group(); scene.add(g); fill(g, (x, z) => groundAt(x, z, 99)); bakeGroup(g); return g; };
   const solidAt = (x, z, r) => addNode({ type: 'deco', x, z, y: groundAt(x, z, 99), r, solid: true });
-  const lampAt = (g, x, z) => { const s = new THREE.Group(); s.position.set(x, groundAt(x, z, 99), z); buildMesh('candle', s); g.add(s); GLOWS.push({ x: x + 0.28, y: s.position.y + 1.3, z }); };   // a standing lamp in a free corner
+  const lampAt = (g, x, z) => { const s = new THREE.Group(); s.position.set(x, groundAt(x, z, 99), z); buildMesh('candle', s); g.add(s); GLOWS.push({ x: x + 0.28, y: s.position.y + 1.3, z }); solidAt(x, z, 0.22); };   // a standing lamp in a free corner
   const rug = (g, x, y, z, rx, rz, c1, c2) => { const a = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.03, 28), toon(c1)); a.scale.set(rx, 1, rz); a.position.set(x, y + 0.02, z); a.receiveShadow = true; g.add(a); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.035, 28), toon(c2)); b.scale.set(rx, 1, rz); b.position.set(x, y + 0.03, z); g.add(b); };
   const jar = (g, x, y, z, c) => { cyl(0.11, 0.13, 0.26, x, y + 0.13, z, toon(c), g, 10); cyl(0.07, 0.07, 0.06, x, y + 0.29, z, M.timber, g, 8); };
-  // Баба Роза: a quilted bed, a little table with stools, a rug and jam jars on a shelf
-  room((g, Y) => {
-    const bx = -4.05, bz = -6.25, y = Y(bx, bz);
-    tbox(1.0, 0.35, 1.9, bx, y + 0.3, bz, M.timber, g); tbox(0.95, 0.14, 1.85, bx, y + 0.52, bz, toon(0xfff4e6), g);
-    tbox(0.98, 0.1, 1.25, bx, y + 0.6, bz + 0.3, toon(0xf28fa8), g); for (let k = 0; k < 3; k++) tbox(0.99, 0.11, 0.08, bx, y + 0.6, bz - 0.1 + k * 0.4, toon(0xffd36a), g);
-    tbox(0.7, 0.16, 0.36, bx, y + 0.64, bz - 0.7, toon(0xffffff), g); tbox(1.04, 0.7, 0.12, bx, y + 0.5, bz - 0.98, M.timber, g);
-    rug(g, -5.1, Y(-5.1, -4.6), -4.6, 1.2, 0.85, 0xe86a7a, 0xffd2a6);
-    decoTable(g, -6.05, Y(-6.05, -5.9), -5.9, Math.PI / 2, null);
-    for (const [x, z] of [[-6.05, -4.9], [-5.3, -5.9]]) cyl(0.2, 0.2, 0.45, x, Y(x, z) + 0.22, z, M.plank, g, 10);
-    jar(g, -6.2, Y(-6.05, -5.9) + 0.9, -6.0, 0xe85a6a); jar(g, -5.9, Y(-6.05, -5.9) + 0.9, -5.7, 0xffb347);
-    tbox(1.3, 0.08, 0.3, -5.3, Y(-5.3, -6.8) + 1.5, -6.78, M.timber, g); for (let k = 0; k < 4; k++) jar(g, -5.8 + k * 0.32, Y(-5.3, -6.8) + 1.54, -6.78, [0x9a5ad8, 0xe85a6a, 0x7ac46a, 0xffb347][k]);
-    { const y = Y(-6.05, -5.9) + 0.9; lantern(g, -6.05, y + 0.13, -5.4, 0.55); halo(g, -6.05, y + 0.13, -5.4, 0.8); GLOWS.push({ x: -6.05, y: y + 0.4, z: -5.4 }); }   // a lantern on her table
+  const stool = (g, Y, x, z) => cyl(0.2, 0.2, 0.45, x, Y(x, z) + 0.22, z, M.plank, g, 10);
+  const COAL = new THREE.MeshBasicMaterial({ color: 0xff7a2a });
+  const hearth = (g, Y, x, z, back) => { const y = Y(x, z); tbox(1.3, 0.9, 1.1, x, y + 0.45, z, M.brick, g); tbox(1.0, 0.12, 0.8, x, y + 0.93, z, COAL, g); tbox(1.4, 1.6, 0.5, x, y + 1.7, z + back * 0.35, M.brick, g);
+    halo(g, x, y + 1.05, z, 1.5); GLOWS.push({ x, y: y + 1.4, z: z - back * 0.7, fire: true }); solidAt(x, z, 0.9); };   // the coals glow and drive the firelight
+  const R = TOWN.rooms;
+  // Баба Роза's cottage: her quilted bed, a little table with a stool, jam jars, a lantern
+  R.rosa = room((g, Y) => {
+    cot(g, Y, VHOME.rosa); rug(g, -24.8, Y(-24.8, -8.4), -8.4, 1.0, 0.7, 0xe86a7a, 0xffd2a6);
+    decoTable(g, -23.9, Y(-23.9, -10.0), -10.0, Math.PI / 2, null); stool(g, Y, -24.75, -9.7);
+    const ty = Y(-23.9, -10.0) + 0.9; jar(g, -23.85, ty, -10.45, 0xe85a6a); jar(g, -23.75, ty, -10.1, 0xffb347);
+    tbox(1.3, 0.08, 0.3, -25.0, Y(-25, -10.6) + 1.5, -10.6, M.timber, g); for (let k = 0; k < 4; k++) jar(g, -25.5 + k * 0.32, Y(-25, -10.6) + 1.54, -10.6, [0x9a5ad8, 0xe85a6a, 0x7ac46a, 0xffb347][k]);
+    lantern(g, -23.9, ty + 0.13, -9.55, 0.55); halo(g, -23.9, ty + 0.13, -9.55, 0.8); GLOWS.push({ x: -23.9, y: ty + 0.4, z: -9.55 });
   });
-  solidAt(-4.05, -6.25, 0.9); solidAt(-6.05, -5.9, 0.6);
+  solidAt(-23.9, -10.0, 0.6);
+  // the inn: a hearth with the soup pot, two tables with stools, barrels and a shelf of jars
+  R.inn = room((g, Y) => {
+    hearth(g, Y, -9.4, -18.2, -1); cyl(0.32, 0.26, 0.4, -9.4, Y(-9.4, -18.2) + 1.18, -18.2, M.iron, g, 12);
+    for (const [tx, tz] of [[-9.6, -15.4], [-14.4, -16.6]]) { decoTable(g, tx, Y(tx, tz), tz, 0, null); for (const [sx, sz] of [[-0.45, -0.75], [0.45, -0.75], [-0.45, 0.75], [0.45, 0.75]]) stool(g, Y, tx + sx, tz + sz);
+      const y = Y(tx, tz) + 0.9; for (const [bx, c] of [[-0.35, 0xf4efe0], [0.3, 0xe8c56a]]) cyl(0.13, 0.09, 0.1, tx + bx, y + 0.05, tz, toon(c), g, 10); solidAt(tx, tz, 0.65); }   // bowls on the tables
+    decoBarrel(g, -16.2, Y(-16.2, -14.0), -14.0, 0.85); decoBarrel(g, -16.2, Y(-16.2, -18.2), -18.2, 0.85); decoBarrel(g, -15.3, Y(-15.3, -18.3), -18.3, 0.8);
+    tbox(2.2, 0.08, 0.3, -12.6, Y(-12.6, -18.6) + 1.5, -18.6, M.timber, g); for (let k = 0; k < 6; k++) jar(g, -13.5 + k * 0.36, Y(-12.6, -18.6) + 1.54, -18.6, [0x9a5ad8, 0xe85a6a, 0x7ac46a, 0xffb347, 0xe85a6a, 0x7ac46a][k]);
+    { const y = Y(-9.6, -15.4) + 0.9; lantern(g, -9.6, y + 0.13, -15.4, 0.55); halo(g, -9.6, y + 0.13, -15.4, 0.8); }
+  });
+  for (const [x, z] of [[-16.2, -14.0], [-16.2, -18.2], [-15.3, -18.3]]) solidAt(x, z, 0.4);
+  // Кметицата Вела: her desk with papers, a bookcase, a bed and a rug
+  R.chief = room((g, Y) => {
+    cot(g, Y, VHOME.chief); rug(g, 10.0, Y(10, -15.8), -15.8, 1.3, 0.9, 0x8a5ac8, 0xffe9a6);
+    decoTable(g, 11.6, Y(11.6, -17.9), -17.9, 0, null); stool(g, Y, 10.5, -17.4);
+    const dy = Y(11.6, -17.9) + 0.9; tbox(0.42, 0.02, 0.3, 11.25, dy + 0.01, -17.8, toon(0xfff8ec), g); tbox(0.3, 0.02, 0.4, 11.8, dy + 0.02, -17.95, toon(0xf4ead6), g); jar(g, 12.1, dy, -18.1, 0x3a4a8a);   // papers and an inkpot
+    const by = Y(12.45, -15.2); tbox(0.06, 1.9, 1.6, 12.68, by + 0.95, -15.2, M.timber, g); for (const s of [-1, 1]) tbox(0.4, 1.9, 0.06, 12.48, by + 0.95, -15.2 + s * 0.78, M.timber, g);   // a bookcase on the east wall
+    for (let s = 0; s < 3; s++) { tbox(0.4, 0.05, 1.56, 12.48, by + 0.12 + s * 0.6, -15.2, M.timber, g); for (let k = 0; k < 6; k++) tbox(0.26, 0.38 - (k % 3) * 0.04, 0.16, 12.5, by + 0.34 + s * 0.6 - (k % 3) * 0.02, -15.8 + k * 0.24, toon([0xc0503a, 0x3a6ac0, 0x6aa84a, 0xe8c56a][(k + s) % 4]), g); }
+    lampAt(g, 7.7, -13.8);
+  });
+  solidAt(11.6, -17.9, 0.65); solidAt(12.45, -15.6, 0.4); solidAt(12.45, -14.8, 0.4);
+  // Бончо's bank: a counter with money bags, the big iron-bound chest, his bed in the back
+  R.bank = room((g, Y) => {
+    cot(g, Y, VHOME.bank); decoTable(g, 25.4, Y(25.4, -8.9), -8.9, 0, null);
+    const cy = Y(25.4, -8.9) + 0.9; for (const [x, z] of [[24.95, -8.8], [25.25, -9.05]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), toon(0xc9a24a)); m.scale.y = 1.2; m.position.set(x, cy + 0.14, z); g.add(m); }
+    for (let k = 0; k < 4; k++) cyl(0.07, 0.07, 0.025, 25.85, cy + 0.02 + k * 0.026, -8.85, toon(0xffd24a), g, 10);   // a stack of coins
+    const vx = 26.45, vz = -9.6, vy = Y(vx, vz); tbox(0.6, 0.7, 1.0, vx, vy + 0.35, vz, M.plank, g); tbox(0.64, 0.12, 1.04, vx, vy + 0.76, vz, M.timber, g);   // the vault on the east wall: one day it keeps her things
+    for (const s of [-0.35, 0, 0.35]) tbox(0.63, 0.76, 0.06, vx, vy + 0.38, vz + s, M.iron, g); tbox(0.04, 0.16, 0.14, vx - 0.32, vy + 0.55, vz, toon(0xffd24a), g);
+    rug(g, 23.6, Y(23.6, -8.3), -8.3, 0.9, 0.6, 0xd8b04a, 0xfff1a6); lampAt(g, 21.6, -7.6);
+  });
+  solidAt(25.4, -8.9, 0.6); solidAt(26.45, -9.6, 0.5);
   // Мирко: a brick hearth with glowing coals
-  room((g, Y) => {
-    const x = 10.2, z = -2.2, y = Y(x, z);
-    tbox(1.3, 0.9, 1.1, x, y + 0.45, z, M.brick, g); tbox(1.0, 0.12, 0.8, x, y + 0.93, z, new THREE.MeshBasicMaterial({ color: 0xff7a2a }), g);
-    tbox(1.4, 1.6, 0.5, x, y + 1.7, z - 0.35, M.brick, g); decoBarrel(g, 8.0, Y(8, -2.4), -2.4, 0.8); decoCrate(g, 8.0, Y(8.0, -1.5), -1.5, 0.8, 0.3); cot(g, Y, VHOME.smith);
-    rug(g, 8.9, Y(8.9, -0.6), -0.6, 0.9, 0.7, 0x8a5a3a, 0xc9874a);
-    halo(g, x, y + 1.05, z, 1.5); GLOWS.push({ x, y: y + 1.4, z: z + 0.7, fire: true });   // the coals glow and drive the firelight
+  R.smith = room((g, Y) => {
+    hearth(g, Y, 26.0, 14.0, 1); cot(g, Y, VHOME.smith);
+    decoBarrel(g, 23.9, Y(23.9, 14.3), 14.3, 0.8); decoCrate(g, 21.8, Y(21.8, 11.8), 11.8, 0.8, 0.3);
+    rug(g, 24.2, Y(24.2, 12.8), 12.8, 0.9, 0.7, 0x8a5a3a, 0xc9874a);
   });
-  solidAt(10.2, -2.2, 0.9); solidAt(8.0, -2.4, 0.5);
-  // Деси: a dress form, a fabric table and a cosy rug
-  room((g, Y) => {
-    decoDressForm(g, -5.6, Y(-5.6, 6.45), 6.45, 0xffa6c8); decoDressForm(g, -4.75, Y(-4.75, 6.5), 6.5, 0x8fd0f0); cot(g, Y, VHOME.tailor);
-    decoTable(g, -3.9, Y(-3.9, 5.9), 5.9, Math.PI / 2, 'cloth');
-    rug(g, -5.0, Y(-5.0, 4.6), 4.6, 1.1, 0.8, 0xb38ad6, 0xfff1a6);
-    lampAt(g, -6.55, 6.6);
+  solidAt(23.9, 14.3, 0.4); solidAt(21.8, 11.8, 0.4);
+  // Тошо: a workbench with a vice, a stack of planks
+  R.carp = room((g, Y) => {
+    decoTable(g, 11.9, Y(11.9, 19.6), 19.6, Math.PI / 2, null); tbox(0.2, 0.12, 0.5, 11.9, Y(11.9, 19.6) + 0.95, 19.1, M.iron, g);
+    for (let k = 0; k < 5; k++) tbox(1.2, 0.1, 0.3, 8.4, Y(8.4, 17.8) + 0.05 + k * 0.11, 17.8 + (k % 2) * 0.04, M.plank, g);
+    cot(g, Y, VHOME.carp); rug(g, 10.4, Y(10.4, 19.6), 19.6, 0.9, 0.6, 0x86c86a, 0xfff4e6); lampAt(g, 12.4, 17.6);
   });
-  solidAt(-5.6, 6.45, 0.4); solidAt(-4.75, 6.5, 0.4); solidAt(-3.9, 5.9, 0.6);
-  // Тошо: a workbench, a stack of planks and a sawhorse
-  room((g, Y) => {
-    decoTable(g, 4.4, Y(4.4, 8.2), 8.2, 0, null); tbox(0.5, 0.12, 0.2, 4.1, Y(4.4, 8.2) + 0.95, 8.2, M.iron, g);
-    for (let k = 0; k < 5; k++) tbox(1.6, 0.1, 0.32, 7.6, Y(7.6, 8.3) + 0.05 + k * 0.11, 8.3 + (k % 2) * 0.05, M.plank, g);
-    decoSawhorse(g, 6.9, Y(6.9, 7.65), 7.65, 0.3); cot(g, Y, VHOME.carp); rug(g, 5.6, Y(5.6, 6.6), 6.6, 0.9, 0.6, 0x86c86a, 0xfff4e6);
-    lampAt(g, 3.6, 5.7);
+  solidAt(11.9, 19.6, 0.6); solidAt(8.4, 17.8, 0.6);
+  // Деси: dress forms, a fabric table and a cosy rug
+  R.tailor = room((g, Y) => {
+    decoDressForm(g, -8.0, Y(-8.0, 20.2), 20.2, 0xffa6c8); decoDressForm(g, -8.9, Y(-8.9, 20.3), 20.3, 0x8fd0f0); cot(g, Y, VHOME.tailor);
+    decoTable(g, -7.9, Y(-7.9, 18.4), 18.4, Math.PI / 2, 'cloth');
+    rug(g, -10.0, Y(-10.0, 19.0), 19.0, 1.1, 0.8, 0xb38ad6, 0xfff1a6); lampAt(g, -12.4, 17.6);
   });
-  solidAt(-6.55, 6.6, 0.22); solidAt(3.6, 5.7, 0.22);
-  solidAt(4.4, 8.2, 0.7); solidAt(7.6, 8.3, 0.8);
-  // Яра: her own little house at last: a bed, a sword rack, a chest and a blue rug
-  room((g, Y) => {
-    cot(g, Y, VHOME.train); rug(g, 8.6, Y(8.6, -6.4), -6.4, 0.85, 0.55, 0x5fa8e8, 0xfff1a6);
-    decoCrate(g, 10.4, Y(10.4, -5.9), -5.9, 0.7, 0.2);
-    tbox(0.1, 1.1, 1.1, 7.3, Y(7.3, -7.0) + 0.75, -7.0, M.timber, g); for (const k of [-0.3, 0.05, 0.4]) { tbox(0.06, 0.85, 0.07, 7.42, Y(7.42, -7.0 + k) + 0.72, -7.0 + k, M.iron, g); tbox(0.08, 0.06, 0.22, 7.42, Y(7.42, -7.0 + k) + 0.32, -7.0 + k, M.timber, g); }
-    lampAt(g, 7.7, -8.5);
+  solidAt(-8.0, 20.2, 0.4); solidAt(-8.9, 20.3, 0.4); solidAt(-7.9, 18.4, 0.6);
+  // Яра: a bed, a sword rack, a chest and a blue rug
+  R.train = room((g, Y) => {
+    cot(g, Y, VHOME.train); rug(g, -24.6, Y(-24.6, 8.6), 8.6, 0.85, 0.55, 0x5fa8e8, 0xfff1a6);
+    decoCrate(g, -23.9, Y(-23.9, 10.2), 10.2, 0.7, 0.2);
+    tbox(0.1, 1.1, 1.1, -23.38, Y(-23.38, 8.6) + 0.75, 8.6, M.timber, g); for (const k of [-0.3, 0.05, 0.4]) { tbox(0.06, 0.85, 0.07, -23.5, Y(-23.5, 8.6 + k) + 0.72, 8.6 + k, M.iron, g); tbox(0.08, 0.06, 0.22, -23.5, Y(-23.5, 8.6 + k) + 0.32, 8.6 + k, M.timber, g); }
+    lampAt(g, -26.4, 7.6);
   });
-  solidAt(10.4, -5.9, 0.4); solidAt(7.7, -8.5, 0.22);
-  for (const h of [VHOME.smith, VHOME.tailor, VHOME.carp, VHOME.train]) cotSolid(h);
-  // by the fire: two log benches and Роза's stump. At noon the village eats here, in the evening it talks
+  solidAt(-23.9, 10.2, 0.35);
+  for (const k of Object.keys(VHOME)) cotSolid(VHOME[k]);
+  // by the fire in front of the inn: three log benches and Роза's stump. At noon the village eats here, in the evening it talks
+  const F = TOWN.FIRE;
   room((g, Y) => {
     const bench = (cx, cz, yaw, ids) => { const t = new THREE.Group(); t.position.set(cx, Y(cx, cz), cz); t.rotation.y = yaw; g.add(t);
       for (const s of [-0.62, 0.62]) cyl(0.17, 0.2, 0.36, s, 0.18, 0, M.timber, t, 9);
       tbox(1.8, 0.1, 0.46, 0, 0.41, 0, M.plank, t); tbox(1.8, 0.05, 0.07, 0, 0.47, 0.2, M.timber, t);
       ids.forEach((id, i) => { const lx = i ? 0.45 : -0.45, c = Math.cos(yaw), s = Math.sin(yaw), x = cx + c * lx, z = cz - s * lx;
         VSEATS[id] = { x, z, y: Y(cx, cz) + 0.46, yaw, fx: x + s * 0.75, fz: z + c * 0.75 }; }); };
-    bench(-2.72, 2.7, Math.PI / 2, ['W1', 'W2']); bench(2.4, 2.4, -Math.PI / 2, ['E1', 'E2']);   // the west one has its back against Деси's wall: no narrow gap to get stuck in
-    { const x = -1.45, z = 4.4, yaw = Math.atan2(-x, 2 - z); cyl(0.26, 0.3, 0.42, x, Y(x, z) + 0.21, z, M.timber, g, 12); cyl(0.235, 0.235, 0.02, x, Y(x, z) + 0.425, z, M.plank, g, 12);
+    bench(F.x - 2.7, F.z + 0.2, Math.PI / 2, ['W1', 'W2']); bench(F.x + 2.6, F.z + 0.2, -Math.PI / 2, ['E1', 'E2']); bench(F.x, F.z - 2.6, 0, ['N1', 'N2']);
+    { const x = F.x - 1.2, z = F.z + 2.4, yaw = Math.atan2(F.x - x, F.z - z); cyl(0.26, 0.3, 0.42, x, Y(x, z) + 0.21, z, M.timber, g, 12); cyl(0.235, 0.235, 0.02, x, Y(x, z) + 0.425, z, M.plank, g, 12);
       VSEATS.S = { x, z, y: Y(x, z) + 0.43, yaw, fx: x + Math.sin(yaw) * 0.7, fz: z + Math.cos(yaw) * 0.7 }; }
   });
-  for (const [x, z] of [[-2.72, 2.25], [-2.72, 3.15], [2.4, 1.95], [2.4, 2.85], [-1.45, 4.4]]) solidAt(x, z, 0.3);
+  for (const [x, z] of [[F.x - 2.7, F.z - 0.25], [F.x - 2.7, F.z + 0.65], [F.x + 2.6, F.z - 0.25], [F.x + 2.6, F.z + 0.65], [F.x - 0.45, F.z - 2.6], [F.x + 0.45, F.z - 2.6], [F.x - 1.2, F.z + 2.4]]) solidAt(x, z, 0.3);
 }
-// ---------------- village ----------------
-function buildVillage() {
-  // Баба Роза's cottage: 2 x 2 cells, door facing the square
-  for (const [i, j] of [[-3, -2], [-2, -2], [-3, -3], [-2, -3]]) makePiece('floor', i, j, 0, false);
-  makePiece('door', -3, -2, 0, false); makePiece('window', -2, -2, 0, false);
-  makePiece('wall', -3, -3, 2, false); makePiece('window', -2, -3, 2, false);
-  makePiece('wall', -3, -2, 3, false); makePiece('wall', -3, -3, 3, false); makePiece('window', -2, -2, 1, false); makePiece('wall', -2, -3, 1, false);
-  for (const [i, j] of [[-3, -2], [-2, -2], [-3, -3], [-2, -3]]) makePiece('roof', i, j, 1, false);
-  // her garden and fire
-  const b1 = makePiece('bed', 1, -3, 0, false), b2 = makePiece('bed', 2, -3, 0, false);
-  b1.crop = { stage: 3, t: 0, watered: true }; b2.crop = { stage: 2, t: 0, watered: false }; setCrop(b1); setCrop(b2);
-  for (const [i, j, r] of [[1, -3, 2], [2, -3, 2], [2, -3, 1], [1, -3, 3]]) makePiece('fence', i, j, r, false);
-  const f = makePiece('fire', 0, 1, 0, false); lightFire(f, true);
-  makePiece('lamp', -4, -1, 0, false); makePiece('lamp', -1, -1, 0, false);
-  for (const [i, j] of [[0, 0], [0, -1], [-1, 0], [1, 0], [0, 2], [0, 3]]) makePiece('path', i, j, 0, false);
-  npc.pos.set(-4.6, groundAt(-4.6, -2.6, 9), -1.7); npc.home = 0.4; npc.homePos = npc.pos.clone();
-  // the craftsfolk lane
-  const cottage = (i0, j0, w, d, door, rr) => {
+// ---------------- the village (v24) ----------------
+// A paved square round a fountain, four streets to the gates, a house for each villager with a board over the door,
+// workshops in the yards of their masters, and outside the south-east her own plot: the one place in the valley kept for her home.
+const TOWN = (() => {
+  const C = { x: 2, z: 2 };   // the middle of the square: the fountain
+  // the houses in cells: i0, j0, size w x d, door [i, j, side], roof direction, the board over the door
+  const B = {
+    inn: { i0: -8, j0: -9, w: 5, d: 3, door: [-6, -7, 0], rr: 0, sign: ['🍲 Гостилница', 'при Баба Роза'], sp: [-9.4, -11.6] },   // sp: the signboard by the door
+    rosa: { i0: -13, j0: -5, w: 2, d: 2, door: [-12, -4, 0], rr: 1, sign: ['🏡 Баба Роза', 'тук живее'], sp: [-21.4, -5.4] },
+    chief: { i0: 4, j0: -9, w: 3, d: 3, door: [5, -7, 0], rr: 1, sign: ['🔔 Кметство', 'кметицата Вела'], sp: [12.8, -11.6] },
+    bank: { i0: 11, j0: -5, w: 3, d: 2, door: [12, -4, 0], rr: 0, sign: ['💰 Банка', 'при Бончо'], sp: [26.3, -5.4] },
+    smith: { i0: 11, j0: 6, w: 3, d: 2, door: [12, 6, 2], rr: 0, sign: ['🔨 Ковачница', 'Мирко'], sp: [26.4, 9.8] },
+    carp: { i0: 4, j0: 9, w: 3, d: 2, door: [5, 9, 2], rr: 0, sign: ['🪚 Дърводелна', 'Тошо'], sp: [12.4, 15.6] },
+    tailor: { i0: -6, j0: 9, w: 3, d: 2, door: [-5, 9, 2], rr: 0, sign: ['🧵 Шивачница', 'Деси'], sp: [-7.6, 15.6] },
+    train: { i0: -13, j0: 4, w: 2, d: 2, door: [-12, 4, 2], rr: 0, sign: ['🏡 Яра', 'учителката'], sp: [-21.8, 5.6] },
+  };
+  const FIRE = { x: -6, z: -6 }, ROSA = { x: -13.9, z: -10.2 }, HALL = { x: -26, z: 21 };   // HALL: Яра's training yard, SYS builds it there
+  const rect = (b, m = 0) => [b.i0 * 2 - 1 - m, b.j0 * 2 - 1 - m, (b.i0 + b.w) * 2 - 1 + m, (b.j0 + b.d) * 2 - 1 + m];
+  const inR = (x, z, r) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
+  // what the village keeps clear: the houses, the square, the streets, the yards
+  const HARD = [...Object.values(B).map((b) => rect(b, 0.6)), [-11, -11, 15, 15], [-1.4, -66, 5.4, 66], [-66, -1.4, 66, 5.4], [18.5, 5.5, 29, 11], [13, 16.5, 20.5, 24], [-18.5, 15.5, -13, 25], [-32, 15.5, -20, 26.5], [-22, -12, -18, -6]];
+  const inTown = (x, z) => (x > -40 && x < 44 && z > -40 && z < 32) || (Math.abs(x - 2) < 5 && Math.abs(z) < 68) || (Math.abs(z - 2) < 5 && Math.abs(x) < 68);
+  const onPlot = (x, z, m = 0) => x > PLOT.x0 - m && x < PLOT.x1 + m && z > PLOT.z0 - m && z < PLOT.z1 + m;
+  const lane = (x, z) => (Math.abs(x - 2) < 3.4 && Math.abs(z) < 66) || (Math.abs(z - 2) < 3.4 && Math.abs(x) < 66);   // the walking line of a street: nothing stands on it
+  const WHY = 'в селото не се строи: твоят парцел е до южната порта';
+  const safe = (x, z) => inTown(x, z) || onPlot(x, z, 8);   // no shadows come into the village or onto her plot at night
+  const why = (x, z) => inTown(x, z) && !onPlot(x, z) ? WHY : '';
+  const plotDest = () => ({ k: 'plot', name: '🏡 Моят парцел', x: PLOT.gx + 3, z: PLOT.gz });
+  const ownHere = (x, z) => pieces.some((p) => p.mine && p.type === 'floor' && Math.abs(p.x - x) <= 1.05 && Math.abs(p.z - z) <= 1.05) || siteFloorAt(x, z) !== null;   // her own house kept in the village
+  const buildWhy = (x, z) => why(x, z) && !ownHere(x, z) ? WHY : '';
+  function toPlot(soft) {   // a friendly no: the fireflies take her to her plot
+    GUIDE.pin = plotDest(); if (!soft) SFX.play('no');
+    if (BM.on) toast('🏡 Следвай светулките');   // in build mode the line under it already says why: one line, no overlap
+    else toast('🏡 Тук е селото', 'строиш на своя парцел до южната порта: следвай светулките');
+  }
+  function spot(kind) {   // where Роза shows the garden, the house and the fire: on her plot, away from what she has built there
+    const L = { garden: [[16, 42], [16, 54], [24, 40]], house: [[22, 48], [30, 46], [30, 56]], fire: [[16, 52], [18, 58], [26, 58]] }[kind] || [[20, 48]];
+    for (const [x, z] of L) if (!pieces.some((p) => p.mine && Math.hypot(p.x - x, p.z - z) < 3) && !SITES.some((s) => Math.hypot(s.x - x, s.z - z) < 6)) return { x, z };
+    return { x: L[0][0], z: L[0][1] };
+  }
+  const rooms = {}, BAT = [], msgs = [];
+  // ---- building it ----
+  function clear() {   // no tree, rock or bush grows in a house, on the square, the streets, the yards or her plot
+    const R = [...HARD, [-12.5, -12.5, 16.5, 16.5], [PLOT.x0 - 1.5, PLOT.z0 - 1.5, PLOT.x1 + 1.5, PLOT.z1 + 1.5], [5, PLOT.gz - 2.5, PLOT.x0, PLOT.gz + 2.5], ...Object.values(B).map((b) => rect(b, 2.2))];
+    for (const r of R) {
+      const cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2, rad = Math.hypot(r[2] - r[0], r[3] - r[1]) / 2 + 1.5;
+      for (const n of near(cx, cz, rad, (n) => !n.removed && n.x > r[0] - 1.2 && n.x < r[2] + 1.2 && n.z > r[1] - 1.2 && n.z < r[3] + 1.2)) {
+        if (n.type === 'tree' || n.type === 'rock') { n.dead = true; n.fall = 0; n.removed = true; n.respawn = 0; unindex(n); if (n.type === 'tree') { setTree(n); hide(stumps, n.i); } else setRock(n); continue; }
+        if (n.type === 'flower') { n.dead = true; setFlower(n); } else if (n.type === 'bush') { n.dead = true; hide(bushM, n.i); hide(berriesM, n.i); } else continue;
+        n.removed = true; n.respawn = 0; unindex(n);
+      }
+    }
+  }
+  function cottage(b) {   // floors, a wall on every outer edge (a window on every other one), the door, the roof
+    const { i0, j0, w, d, door, rr } = b;
     for (let i = i0; i < i0 + w; i++) for (let j = j0; j < j0 + d; j++) makePiece('floor', i, j, 0, false);
     const edges = [];
     for (let i = i0; i < i0 + w; i++) edges.push([i, j0, 2], [i, j0 + d - 1, 0]);
     for (let j = j0; j < j0 + d; j++) edges.push([i0, j, 3], [i0 + w - 1, j, 1]);
     for (const [i, j, r] of edges) makePiece(i === door[0] && j === door[1] && r === door[2] ? 'door' : (i + j + r) % 2 ? 'window' : 'wall', i, j, r, false);
     for (let i = i0; i < i0 + w; i++) for (let j = j0; j < j0 + d; j++) makePiece('roof', i, j, rr, false);
-  };
-  cottage(4, -1, 2, 2, [4, 0, 3], 0);     // Мирко's smithy
-  cottage(-3, 2, 2, 2, [-2, 2, 2], 1);    // Деси's tailor shop
-  cottage(2, 3, 3, 2, [3, 3, 2], 1);      // Тошо's carpentry
-  cottage(4, -4, 2, 2, [4, -3, 0], 0);    // v22: Яра's little house (she had nowhere to sleep)
-  makePiece('path', 4, -2, 0, false);
-  for (const [i, j] of [[2, 0], [3, 0], [-3, -1], [-2, -1], [-2, 0], [-2, 1], [1, 2], [2, 2], [3, 2], [0, -2]]) makePiece('path', i, j, 0, false);
-  buildLane();
+  }
+  const BOARDS = [];   // [title, line, x, y, z, yaw, w, h]
+  function boards() {   // every board of the village in one texture and one mesh: a single draw call for all the signs
+    const N = BOARDS.length, RH = 128, cv = document.createElement('canvas'); cv.width = 512; cv.height = RH * N; const x = cv.getContext('2d');
+    BOARDS.forEach(([t1, t2], k) => { const y = k * RH;
+      x.fillStyle = '#e8c27a'; x.fillRect(0, y, 512, RH); x.fillStyle = '#5b3a22'; x.fillRect(8, y + 8, 496, RH - 16);   // a dark board in a light frame: light letters read from afar
+      x.fillStyle = 'rgba(0,0,0,.18)'; for (let q = 1; q < 4; q++) x.fillRect(10, y + q * 30, 492, 3);
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.strokeStyle = '#2a170c';
+      x.font = '900 60px sans-serif'; x.lineWidth = 8; x.strokeText(t1, 256, y + 47, 480); x.fillStyle = '#fff3d0'; x.fillText(t1, 256, y + 47, 480);
+      x.font = 'bold 36px sans-serif'; x.lineWidth = 6; x.strokeText(t2, 256, y + 99, 480); x.fillStyle = '#ffd98a'; x.fillText(t2, 256, y + 99, 480); });
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const geos = [];
+    BOARDS.forEach(([, , bx, by, bz, yaw, w, h], k) => { for (const back of [0, 1]) {   // a front and a back, each readable from its own side
+      const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setY(q, 1 - (k + 1 - uv.getY(q)) / N);
+      g.rotateY(yaw + back * Math.PI); g.translate(bx, by, bz); geos.push(g); } });
+    const m = new THREE.Mesh(mergeGeometries(geos), tm(tex, 0xffffff, { emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35 })); m.name = 'boards'; m.receiveShadow = true; scene.add(m);   // a little light of their own: readable in the shade and at dusk
+  }
+  function build() {
+    const Y = (x, z) => terrainH(x, z), solid = (x, z, r) => addNode({ type: 'deco', x, z, y: Y(x, z), r, solid: true });
+    const grp = () => { const g = new THREE.Group(); scene.add(g); return g; }, G = [];
+    const at = (g, x, z, yaw = 0) => { const t = new THREE.Group(); t.position.set(x, Y(x, z), z); t.rotation.y = yaw; g.add(t); return t; };
+    const piece = (g, type, x, z, yaw, r = 0.4) => { buildMesh(type, at(g, x, z, yaw)); if (r) solid(x, z, r); };
+    const face = (x, z) => Math.atan2(C.x - x, C.z - z);   // turned to the fountain
+    const halos = (g, x, z, yaw) => halo(g, x + Math.cos(yaw) * 0.52, Y(x, z) + 1.8, z - Math.sin(yaw) * 0.52, 1.1);
+    // the square: flagstones, a stone kerb, the fountain in the middle
+    { const PAVE = clouds(tm(TX.brick, 0xf0e4cc, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), geo = new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), uv = geo.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 10, uv.getY(k) * 10);
+      const m = new THREE.Mesh(geo, PAVE); m.position.set(C.x, Y(C.x, C.z) + 0.03, C.z); m.receiveShadow = true; m.name = 'square'; scene.add(m); }
+    const pl = grp(); G.push(pl);
+    for (const [x, z, w, d] of [[C.x, C.z - 13, 26.4, 0.3], [C.x, C.z + 13, 26.4, 0.3], [C.x - 13, C.z, 0.3, 26.4], [C.x + 13, C.z, 0.3, 26.4]]) tbox(w, 0.12, d, x, Y(x, z) + 0.04, z, M.brick, pl).castShadow = false;
+    { const x = C.x, z = C.z, y = Y(x, z), st = toon(0xc3c6cf), dk = toon(0x9aa0ae), wt = toon(0x5fb8e0, { emissive: 0x1a4a66, emissiveIntensity: 0.3 });
+      for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283, m = tbox(0.95, 0.55, 0.42, x + Math.cos(a) * 2.05, y + 0.28, z + Math.sin(a) * 2.05, k % 2 ? st : dk, pl); m.rotation.y = -a - Math.PI / 2; }
+      cyl(1.9, 1.9, 0.05, x, y + 0.42, z, wt, pl, 28).castShadow = false;
+      cyl(0.42, 0.55, 1.3, x, y + 0.65, z, st, pl, 12); cyl(0.95, 0.42, 0.3, x, y + 1.42, z, st, pl, 16); cyl(0.84, 0.84, 0.04, x, y + 1.56, z, wt, pl, 16).castShadow = false;
+      cyl(0.15, 0.2, 0.55, x, y + 1.82, z, st, pl, 8); const top = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), dk); top.position.set(x, y + 2.15, z); pl.add(top);
+      const jet = new THREE.MeshBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.55, depthWrite: false });
+      for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283, j = cyl(0.035, 0.05, 1.2, x + Math.cos(a) * 1.18, y + 1.0, z + Math.sin(a) * 1.18, jet, pl, 5); j.castShadow = false; j.rotation.set(Math.sin(a) * 0.32, 0, -Math.cos(a) * 0.32); }   // water spilling from the bowl
+      solid(x, z, 2.45); fountain.x = x; fountain.z = z; fountain.y = y; }
+    // lamps at the corners of the square and along the streets; benches and flower boxes; nothing on the walking lines
+    for (const [x, z] of [[-10.3, -10.3], [14.3, -10.3], [-10.3, 14.3], [14.3, 14.3]]) { const yaw = face(x, z) - Math.PI / 2; piece(pl, 'lamp', x, z, yaw, 0.25); halos(pl, x, z, yaw); }
+    for (const [x, z] of [[9.4, -3.4], [-5.4, 7.4]]) piece(pl, 'bench', x, z, face(x, z), 0); for (const [x, z] of [[9.4, -3.4], [-5.4, 7.4]]) { const a = face(x, z); for (const s of [-0.6, 0.6]) solid(x + Math.cos(a) * s, z - Math.sin(a) * s, 0.35); }
+    for (const [x, z, yaw] of [[-2.6, -12.3, 0], [6.6, -12.3, 0], [-2.6, 16.3, 0], [6.6, 16.3, 0], [-12.3, -2.6, Math.PI / 2], [-12.3, 6.6, Math.PI / 2], [16.3, -2.6, Math.PI / 2], [16.3, 6.6, Math.PI / 2]]) piece(pl, 'planter', x, z, yaw, 0.45);
+    // the market corner: three stalls, crates and barrels, its board; the village well stands here too (FOOD builds it)
+    decoStall(pl, 13.4, Y(13.4, 8.6), 8.6, -Math.PI / 2, 0); decoStall(pl, 13.4, Y(13.4, 12.2), 12.2, -Math.PI / 2, 1); decoStall(pl, 7.9, Y(7.9, 13.7), 13.7, Math.PI, 0);
+    for (const [x, z] of [[13.4, 8.1], [13.4, 9.1], [13.4, 11.7], [13.4, 12.7], [7.4, 13.7], [8.4, 13.7]]) solid(x, z, 0.6);
+    decoCrate(pl, 12.9, Y(12.9, 14.2), 14.2, 0.8, 0.4); decoCrate(pl, 14.2, Y(14.2, 14.4), 14.4, 0.6, 1.1); decoBarrel(pl, 14.6, Y(14.6, 10.4), 10.4, 0.9); solid(12.9, 14.2, 0.45); solid(14.2, 14.4, 0.35); solid(14.6, 10.4, 0.42);
+    const post = (g, x, z, yaw, t1, t2, w = 2.5) => { const c = Math.cos(yaw), s = Math.sin(yaw), y = Y(x, z), h = w / 4;   // a board hung from a crossbar on two posts, at her eye level
+      for (const k of [-w / 2 - 0.05, w / 2 + 0.05]) { tbox(0.14, 2.6, 0.14, x + c * k, y + 1.3, z - s * k, M.timber, g); solid(x + c * k, z - s * k, 0.2); }
+      tbox(w + 0.5, 0.12, 0.16, x, y + 2.52, z, M.timber, g).rotation.y = yaw;
+      for (const k of [-w / 2 + 0.25, w / 2 - 0.25]) tbox(0.03, 0.26, 0.03, x + c * k, y + 2.33, z - s * k, M.iron, g);
+      BOARDS.push([t1, t2, x, y + 2.2 - h / 2, z, yaw, w, h]); };
+    post(pl, 7.4, 11.4, face(7.4, 11.4), '🍎 Пазар', 'плодове, платове, сечива');
+    // the inn: the cooking pot by its door (CRAFT puts the pot there), barrels; Роза's garden and fence beside her cottage
+    const inn = grp(); G.push(inn);
+    decoBarrel(inn, -13.7, Y(-13.7, -12.45), -12.45, 0.8); decoBarrel(inn, -7.7, Y(-7.7, -12.45), -12.45, 0.75); solid(-13.7, -12.45, 0.38); solid(-7.7, -12.45, 0.36);
+    piece(inn, 'planter', -25.4, -6.4, 0, 0.45); piece(inn, 'planter', 21.9, -6.4, 0, 0.45);   // flowers by Роза's door and the bank's
+    // Мирко's yard: the forge (her furnace station), the anvil, barrels
+    const sy = grp(); G.push(sy);
+    decoForge(sy, 20.4, Y(20.4, 8.0), 8.0, 0); solid(20.0, 8.0, 0.6); solid(20.8, 8.0, 0.6);
+    decoAnvil(sy, 22.3, Y(22.3, 7.6), 7.6, 0.2); solid(22.3, 7.6, 0.35);
+    decoBarrel(sy, 19.0, Y(19.0, 9.9), 9.9); solid(19.0, 9.9, 0.42); decoCrate(sy, 28.3, Y(28.3, 8.0), 8.0, 0.8, 0.3); solid(28.3, 8.0, 0.4);   // the quench barrel by the forge
+    // Тошо's yard: the sawhorse (the saw station), a wagon, a barrel; his bench comes from CRAFT
+    const cy = grp(); G.push(cy);
+    decoSawhorse(cy, 15.6, Y(15.6, 18.2), 18.2, Math.PI / 2); solid(15.6, 17.7, 0.35); solid(15.6, 18.7, 0.35);
+    decoWagon(cy, 19.2, Y(19.2, 22.0), 22.0, 1.3); solid(19.0, 21.2, 0.75); solid(19.4, 22.8, 0.75); decoBarrel(cy, 14.2, Y(14.2, 22.6), 22.6, 0.85); solid(14.2, 22.6, 0.4);
+    // Деси's yard: her fabric table, a dress form, the clothesline; her loom comes from CRAFT
+    const ty = grp(); G.push(ty);
+    decoTable(ty, -15.6, Y(-15.6, 18.0), 18.0, Math.PI / 2, 'cloth'); solid(-15.6, 17.5, 0.45); solid(-15.6, 18.5, 0.45);
+    decoDressForm(ty, -16.9, Y(-16.9, 16.4), 16.4, 0xff8fb8); solid(-16.9, 16.4, 0.3); decoClothesline(ty, -16.0, Y(-16.0, 24.0), 24.0, 0, 3.2);
+    // the town hall: a flag by Вела's door
+    { const x = 14.6, z = -12.6, y = Y(x, z); cyl(0.07, 0.09, 4.6, x, y + 2.3, z, M.timber, inn, 8); const f = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75), toon(0xd84a4a, { side: THREE.DoubleSide })); f.position.set(x + 0.62, y + 4.1, z); inn.add(f);
+      tbox(1.2, 0.2, 0.012, x + 0.62, y + 4.1, z, toon(0xffd36a), inn).castShadow = false; solid(x, z, 0.2); }
+    // street lamps, each over the street
+    const st = grp(); G.push(st);
+    for (const [x, z, yaw] of [[-1.9, -22, 0], [5.9, -38, Math.PI], [-1.9, -54, 0], [5.9, 26, Math.PI], [-1.9, 42, 0], [5.9, 57, Math.PI], [32, -1.9, -Math.PI / 2], [46, 5.9, Math.PI / 2], [57, -1.9, -Math.PI / 2], [-32, 5.9, Math.PI / 2], [-46, -1.9, -Math.PI / 2], [-57, 5.9, Math.PI / 2]]) piece(st, 'lamp', x, z, yaw, 0.25);
+    // the four gates: an arch over each street with a lantern, 3 m inside the gate point (the roads' fingerpost stands just outside it)
+    for (const [x, z, along] of [[2, -61, 1], [2, 61, 1], [-61, 2, 0], [61, 2, 0]]) { const g = grp(); G.push(g); const y = Y(x, z), ax = along ? 1 : 0, az = along ? 0 : 1;
+      for (const s of [-3.7, 3.7]) { tbox(0.32, 3.8, 0.32, x + ax * s, y + 1.9, z + az * s, M.timber, g); solid(x + ax * s, z + az * s, 0.3); }
+      tbox(along ? 8.2 : 0.34, 0.3, along ? 0.34 : 8.2, x, y + 3.75, z, M.timber, g); tbox(along ? 7.6 : 0.2, 0.18, along ? 0.2 : 7.6, x, y + 3.45, z, M.timber, g);
+      lantern(g, x, y + 3.1, z, 0.9); halo(g, x, y + 3.1, z, 1.2); }
+    // her plot: low stones round it, tall stakes at the corners, a little gate towards the street with its board
+    const pg = grp(); G.push(pg);
+    { const stone = toon(0xaab0bc), geo = new THREE.DodecahedronGeometry(0.26, 0), { x0, z0, x1, z1, gx, gz } = PLOT;
+      const mark = (x, z) => { if (x === gx && Math.abs(z - gz) < 2.2) return; const m = new THREE.Mesh(geo, stone); m.scale.set(1.1, 0.7, 1); m.position.set(x, Y(x, z) + 0.12, z); m.rotation.y = x * 1.7 + z; m.castShadow = true; pg.add(m); };
+      for (let t = 0; t <= 30; t += 3) { mark(x0 + t, z0); mark(x0 + t, z1); if (t > 0 && t < 30) { mark(x0, z0 + t); mark(x1, z0 + t); } }
+      for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { tbox(0.14, 1.3, 0.14, x, Y(x, z) + 0.65, z, M.timber, pg); tbox(0.18, 0.12, 0.18, x, Y(x, z) + 1.18, z, toon(0xff8fb8), pg); }
+      const y = Y(gx, gz); for (const s of [-1.7, 1.7]) { tbox(0.2, 3.2, 0.2, gx, y + 1.6, gz + s, M.timber, pg); solid(gx, gz + s, 0.22); }
+      tbox(0.24, 0.2, 3.8, gx, y + 3.15, gz, M.timber, pg); for (const s of [-0.75, 0.75]) tbox(0.03, 0.26, 0.03, gx - 0.05, y + 2.95, gz + s, M.iron, pg);
+      BOARDS.push(['🏡 Твоят парцел', 'тук строиш своя дом', gx - 0.06, y + 2.55, gz, -Math.PI / 2, 2.0, 0.56]);
+      for (const s of [-1, 1]) { const f = new THREE.Group(); f.position.set(gx - 0.35, y, gz + s * 2.6); pg.add(f); flowerBox(f, 0, 0.12, 0, 1.0); } }
+    // the training hall has a board on the street side too
+    post(st, -19.4, 13.2, face(-19.4, 13.2), '🥋 Залата на Яра', 'бой, лък и магия');
+    // a signboard by every door, turned to the street
+    for (const b of Object.values(B)) { const n = [[0, 1], [1, 0], [0, -1], [-1, 0]][b.door[2]]; post(inn, b.sp[0], b.sp[1], Math.atan2(n[0], n[1]), b.sign[0], b.sign[1]); }
+    // chimneys over the hearths (cut away with their house)
+    const ch = new THREE.Group(); scene.add(ch);
+    for (const [x, z, h] of [[-9.4, -19.45, 6.2], [26.0, 15.45, 5.6], [-27.45, -8.6, 5.0], [13.45, -17.0, 5.4]]) decoChimney(ch, x, Y(x, z), z, h);
+    for (const c of chimneys) if (c.g.parent === ch) bakeGroup(c.g);
+    boards();
+    for (const g of G) { g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); bakeGroup(g); }
+  }
+  const fountain = { x: C.x, z: C.z, y: 2 };
+  // ---- the far village: a house nobody is near is drawn as one mesh per material, the same shapes; near her it opens up again ----
+  function collect(o, bk) {
+    if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.dress || !o.geometry?.attributes?.position) return;
+    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const n of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(n)) geo.deleteAttribute(n);
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    geo.clearGroups(); geo.applyMatrix4(o.matrixWorld);
+    const k = o.material.uuid + '|' + o.castShadow; if (!bk.has(k)) bk.set(k, { mat: o.material, shadow: o.castShadow, geos: [] }); bk.get(k).geos.push(geo);
+  }
+  function batch() {
+    if (roofDirty) fitRoofs();
+    for (const [k, b] of Object.entries(B)) {
+      const key = `${b.i0},${b.j0}`, h = houses.find((q) => q.cells.has(key)); if (!h) continue;
+      const parts = pieces.filter((p) => !p.mine && p.house === h), hg = new THREE.Group(); scene.add(hg);
+      for (const p of parts) { hg.add(p.g); if (p.steps) hg.add(p.steps); }
+      for (const c of h.chim) hg.add(c);
+      if (rooms[k]) hg.add(rooms[k]);
+      hg.updateMatrixWorld(true);
+      const bk = new Map(); for (const p of parts) p.g.traverse((o) => collect(o, bk)); for (const c of h.chim) c.traverse((o) => collect(o, bk));
+      const far = new THREE.Group(); far.visible = false; scene.add(far);
+      for (const q of bk.values()) { const geo = mergeGeometries(q.geos, false); if (!geo) continue; const m = new THREE.Mesh(geo, q.mat); m.castShadow = q.shadow; m.receiveShadow = true; far.add(m); }
+      BAT.push({ k, key, hg, far, box: h.box.clone(), near: true });
+    }
+  }
+  let tk = 0; const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SPH = new THREE.Sphere();
+  function update(dt) {
+    if (!BAT.done) { BAT.done = true; batch(); }
+    if (msgs.length && P.state === 'play') { const [a, b] = msgs.shift(); toast(a, b, 6); }
+    if ((tk -= dt) > 0) return; tk = 0.12;
+    const cx = camera.position.x, cz = camera.position.z, px = P.pos.x, pz = P.pos.z;
+    for (const b of BAT) {
+      const d = (x, z) => Math.hypot(Math.max(b.box.min.x - x, 0, x - b.box.max.x), Math.max(b.box.min.z - z, 0, z - b.box.max.z));
+      const near = d(cx, cz) < 9 || d(px, pz) < 8 || !!houses.find((q) => q.cells.has(b.key))?.open;
+      if (near !== b.near) { b.near = near; b.hg.visible = near; b.far.visible = !near; }
+    }
+  }
+  function cull() {   // the villagers' bodies are never frustum-culled (they walk about), so one behind the camera costs as much as one in view: draw only those she could see
+    FR.setFromProjectionMatrix(PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const cx = camera.position.x, cz = camera.position.z, far = TOUCH ? 50 : 72;   // on the phone a villager 50 m off is a few pixels tall
+    for (const o of CRAFT.V.concat(npc.g ? [npc] : [])) { const g = o.g; if (!g.visible) continue; const q = g.position, d = Math.hypot(q.x - cx, q.z - cz); SPH.center.set(q.x, q.y + 0.9, q.z); SPH.radius = 3.5;
+      if (d > far || (d > 5 && !FR.intersectsSphere(SPH))) { g.visible = false; if (g.userData.ink) g.userData.ink.visible = false; } }
+  }
+  // ---- old saves: her things that stand where the new village is now go to her plot, in the same order; nothing is lost ----
+  function migrate(s) {
+    if (!s || (s.adv && s.adv.townV >= 24)) return;
+    const items = [], cellsOf = (x0, z0, x1, z1) => { const o = []; for (let i = Math.floor((x0 - 1) / 2) + 1; i <= Math.ceil((x1 + 1) / 2) - 1; i++) for (let j = Math.floor((z0 - 1) / 2) + 1; j <= Math.ceil((z1 + 1) / 2) - 1; j++) o.push([i, j]); return o; };
+    (Array.isArray(s.pieces) ? s.pieces : []).forEach((a) => { if (!Array.isArray(a) || !PIECES[a[0]]) return; const [type, i, j, r] = a;
+      if (PIECES[type].edge) { const e = edgePos(i, j, r); items.push({ a, type, x: e.x, z: e.z, cells: [[i, j], [e.i2, e.j2]] }); }
+      else items.push({ a, type, x: i * CELL, z: j * CELL, cells: [[Math.round(i), Math.round(j)]] }); });
+    (Array.isArray(s.sites) ? s.sites : []).forEach((o) => { if (!o || !KIT[o.kind] || ![o.x, o.z].every(Number.isFinite)) return; const q = siteRect({ kind: o.kind, x: o.x, z: o.z, rot: ((o.rot | 0) % 4 + 4) % 4 });
+      items.push({ o, x: o.x, z: o.z, cells: cellsOf(q[0], q[1], q[2], q[3]) }); });
+    const key = (c) => c[0] + ',' + c[1], mov = new Set(items.filter((it) => why(it.x, it.z)));
+    for (let grow = true; grow;) { grow = false; const near8 = new Set(); for (const it of mov) for (const [i, j] of it.cells) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near8.add((i + a) + ',' + (j + b));   // what touches a thing that moves goes with it
+      for (const it of items) if (!mov.has(it) && it.cells.some((c) => near8.has(key(c)))) { mov.add(it); grow = true; }
+      for (const it of items) if (!mov.has(it) && it.o && it.o.parent != null && [...mov].some((m) => m.o && m.o.id === it.o.parent)) { mov.add(it); grow = true; } }
+    if (!mov.size) return;
+    // groups that touch each other move as one
+    const L = [...mov], par = L.map((_, k) => k), root = (k) => par[k] === k ? k : (par[k] = root(par[k]));
+    const own = new Map(); L.forEach((it, k) => it.cells.forEach((c) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = (c[0] + a) + ',' + (c[1] + b); if (own.has(q)) par[root(k)] = root(own.get(q)); } own.set(key(c), k); }));
+    const groups = new Map(); L.forEach((it, k) => { const r = root(k); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(it); });
+    // the plot in cells, without what of hers already stands there and the way in by the gate
+    const I0 = (PLOT.x0 + 1) / 2, I1 = (PLOT.x1 - 1) / 2, J0 = (PLOT.z0 + 1) / 2, J1 = (PLOT.z1 - 1) / 2, busy = new Set();
+    for (const it of items) if (!mov.has(it)) for (const c of it.cells) busy.add(key(c));
+    for (let j = PLOT.gz / 2 - 1; j <= PLOT.gz / 2 + 1; j++) for (let i = I0; i <= I0 + 1; i++) busy.add(i + ',' + j);   // the way in by the gate stays open
+    const fit = (cells, di, dj, gap) => cells.every(([i, j]) => { const a = i + di, b = j + dj; if (a < I0 || a > I1 || b < J0 || b > J1) return false; for (let x = -gap; x <= gap; x++) for (let y = -gap; y <= gap; y++) if (busy.has((a + x) + ',' + (b + y))) return false; return true; });
+    const place = (cells) => { const i0 = Math.min(...cells.map((c) => c[0])), i1 = Math.max(...cells.map((c) => c[0])), j0 = Math.min(...cells.map((c) => c[1])), j1 = Math.max(...cells.map((c) => c[1]));
+      const ci = Math.round((I0 + I1 - i0 - i1) / 2), cj = Math.round((J0 + J1 - j0 - j1) / 2), opts = [];
+      for (let di = I0 - i0; di <= I1 - i1; di++) for (let dj = J0 - j0; dj <= J1 - j1; dj++) opts.push([di, dj]);
+      opts.sort((p, q) => Math.hypot(p[0] - ci, p[1] - cj) - Math.hypot(q[0] - ci, q[1] - cj));
+      for (const gap of [1, 0]) for (const [di, dj] of opts) if (fit(cells, di, dj, gap)) return [di, dj];
+      return null; };
+    const moveBy = (list, di, dj) => {
+      for (const it of list) {
+        for (const c of it.cells) busy.add((c[0] + di) + ',' + (c[1] + dj));
+        if (it.a) { const [type, i, j] = it.a; if (STATIONS_T.includes(type) && s.adv && s.adv.q) { const o = `p:${type}:${(i * CELL).toFixed(2)},${(j * CELL).toFixed(2)}`, n = `p:${type}:${((i + di) * CELL).toFixed(2)},${((j + dj) * CELL).toFixed(2)}`; if (s.adv.q[o]) { s.adv.q[n] = s.adv.q[o]; delete s.adv.q[o]; } }
+          it.a[1] = i + di; it.a[2] = j + dj; }
+        else { it.o.x += di * CELL; it.o.z += dj * CELL; }
+      }
+      for (const it of list) if (it.o) { const p = it.o.parent != null && list.find((q) => q.o && q.o.id === it.o.parent); if (p) continue; const K = KIT[it.o.kind], sx = { x: it.o.x, z: it.o.z, rot: ((it.o.rot | 0) % 4 + 4) % 4 }; let hi = -1e9;
+        for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) { const [wx, wz] = sW(sx, a * K.hx, b * K.hz); hi = Math.max(hi, terrainH(wx, wz)); } it.o.y = Math.round(hi * 100) / 100; }
+      for (const it of list) if (it.o && it.o.parent != null) { const p = list.find((q) => q.o && q.o.id === it.o.parent); if (p) it.o.y = p.o.y; }
+      const h = s.adv && s.adv.home; if (Array.isArray(h) && list.some((it) => it.a && it.a[0] === 'cot' && Math.hypot(it.x - h[0], it.z - h[1]) < 2.5)) { h[0] += di * CELL; h[1] += dj * CELL; }
+      if (Array.isArray(s.pos) && list.some((it) => Math.hypot(it.x - s.pos[0], it.z - s.pos[2]) < 3)) { s.pos[0] += di * CELL; s.pos[2] += dj * CELL; s.pos[1] = 9; }
+    };
+    let moved = 0, kept = 0, gone = 0; const back = {}, refund = (cost, m = 1) => { for (const [k, n] of Object.entries(cost || {})) if (ITEMS[k]) back[k] = (back[k] || 0) + n * m; };
+    const all = [].concat(...groups.values()), whole = place([].concat(...all.map((it) => it.cells)));
+    if (whole) { moveBy(all, whole[0], whole[1]); moved = all.length; }
+    else for (const g of [...groups.values()].sort((a, b) => b.length - a.length)) {
+      const off = place([].concat(...g.map((it) => it.cells)));
+      if (off) { moveBy(g, off[0], off[1]); moved += g.length; continue; }
+      if (!g.some((it) => HARD.some((r) => inR(it.x, it.z, r)) || Math.hypot(it.x - C.x, it.z - C.z) < 3)) { kept += g.length; continue; }   // out of the way: it stays, still hers
+      for (const it of g) {   // in a house or on the square: taken down, everything back in her bag
+        if (it.a) { const [type, , , , , , stone] = it.a; if (isFurn(type)) back['f_' + type] = (back['f_' + type] || 0) + 1; else if (!stone) refund(PIECES[type].cost); if (STATIONS_T.includes(type)) gone_st.push({ type, x: it.a[1] * CELL, z: it.a[2] * CELL }); s.pieces.splice(s.pieces.indexOf(it.a), 1); }
+        else { const K = KIT[it.o.kind]; for (let st = 0; st < Math.min(5, it.o.stage | 0); st++) refund(K.cost[st]); refund(it.o.got); s.sites.splice(s.sites.indexOf(it.o), 1); }
+        gone++;
+      }
+    }
+    for (const [k, n] of Object.entries(back)) give(k, n);
+    msgs.push(['🏡 Селото е подредено наново', [moved && `${moved} твои неща са вече на парцела ти до южната порта`, kept && `${kept} остават на мястото си`, gone && `${gone} не се побраха на парцела: прибрани са, материалите са в раницата ти`].filter(Boolean).join(' · ')]);
+    if (moved) GUIDE.pin = plotDest();
+    TOWN.report = { moved, kept, gone, back };
+  }
+  const gone_st = [];
+  function afterLoad() { for (const p of gone_st) CRAFT.stationGone(p); gone_st.length = 0; ADV.S.townV = 24; }   // what a removed workshop held comes back, and the save knows the new village
+  function start(s) {   // a new world, or a save from before the new village: where she stands must not be inside a house or the fountain
+    if (!s) { ADV.S.townV = 24;   // a new world: she wakes on the square by the fire, Роза in front of her, as close as in the old village
+      const x = -8.6, z = 0.6, dx = ROSA.x - x, dz = ROSA.z - z; P.pos.set(x, terrainH(x, z) + 0.1, z); P.yaw = Math.atan2(dx, dz); camYaw = Math.atan2(-dx, -dz); return; }
+    const p = s.pos; if (!Array.isArray(p) || (s.adv && s.adv.townV >= 24)) return;
+    if (Object.values(B).some((b) => inR(p[0], p[2], rect(b, 0.8))) || Math.hypot(p[0] - C.x, p[2] - C.z) < 3) { p[0] = C.x; p[1] = 9; p[2] = C.z + 7; }
+  }
+  // ---- the two new villagers ----
+  const bankRows = () => '<li class="hd">Бончо пази спестяванията на селото в големия обкован сандък. „Скоро ще можеш да оставяш тук нещата си на сигурно място, мила. Сандъкът вече те чака.“</li>'
+    + '<li><span class="ic">🧰</span><div><b>Сейф в банката</b><small>място за твоите неща: идва скоро</small></div><em>скоро</em></li>';
+  const chiefRows = () => '<li class="hd">Кметицата Вела: „Добре дошла в селото, мила! Тук всеки има своето място, и ти също: парцелът до южната порта е твой. Там си строиш дом, градина и каквото пожелаеш.“</li>'
+    + '<li><span class="ic">🏡</span><div><b>Твоят парцел</b><small>30 на 30 метра, до южната порта</small></div><button class="btn" data-plot="1">📍 Покажи ми</button></li>'
+    + '<li class="hd">„Скоро ще имам и задачи за теб. Ела пак!“</li>';
+  function bindChief(el) { el.querySelectorAll('[data-plot]').forEach((b) => b.onclick = () => { CRAFT.openShop(null); GUIDE.pin = plotDest(); say('Следвай светулките до южната порта. Парцелът е твой, мила!', 'Вела', CRAFT.V.find((v) => v.k === 'chief')?.g.position); }); }
+  function drawMap(cx, T, q) {   // her plot on the map: a dashed square with its name
+    const [a, b] = T(PLOT.x0, PLOT.z0), [c, d] = T(PLOT.x1, PLOT.z1); cx.save(); cx.setLineDash([4, 3]); cx.strokeStyle = '#ffe07a'; cx.lineWidth = 2; cx.strokeRect(a, b, c - a, d - b); cx.restore();
+    if (q > 2) { cx.font = `${Math.min(14, q * 3) | 0}px sans-serif`; cx.fillStyle = '#ffe07a'; cx.fillText('🏡', (a + c) / 2, (b + d) / 2); }
+  }
+  return { C, B, FIRE, ROSA, HALL, HARD, rooms, fountain, inTown, onPlot, lane, safe, why, buildWhy, WHY, toPlot, plotDest, spot, clear, cottage, build, update, migrate, afterLoad, start, cull, bankRows, chiefRows, bindChief, drawMap, report: null, get far() { return BAT.map((b) => ({ k: b.k, near: b.near })); } };
+})();
+function buildVillage() {   // v24: the new plan: houses round the square, the garden by Роза's cottage, the fire by the inn
+  TOWN.clear();
+  for (const b of Object.values(TOWN.B)) TOWN.cottage(b);
+  const b1 = makePiece('bed', -10, -5, 0, false), b2 = makePiece('bed', -10, -4, 0, false);
+  b1.crop = { stage: 3, t: 0, watered: true }; b2.crop = { stage: 2, t: 0, watered: false }; setCrop(b1); setCrop(b2);
+  for (const [i, j, r] of [[-10, -5, 2], [-10, -5, 1], [-10, -4, 1], [-10, -5, 3], [-10, -4, 3]]) makePiece('fence', i, j, r, false);
+  const f = makePiece('fire', TOWN.FIRE.x / CELL, TOWN.FIRE.z / CELL, 0, false); lightFire(f, true);
+  npc.pos.set(TOWN.ROSA.x, groundAt(TOWN.ROSA.x, TOWN.ROSA.z, 9), TOWN.ROSA.z); npc.home = 0.4; npc.homePos = npc.pos.clone();
+  TOWN.build();
   interiors();
 }
 
@@ -5826,10 +6529,11 @@ const ADV = (() => {
     bow: { name: 'Лък', icon: '🏹', cost: { wood: 5, flowers: 2 }, dmg: 1.2, range: 24, col: 0xffe08a, desc: 'стреля надалеч' },
     staff: { name: 'Жезъл на светулките', icon: '🪄', cost: { wood: 3, glass: 1, shard: 3 }, dmg: 0.9, range: 20, col: 0xb6f0ff, desc: 'магиите стават по-силни, пуска светулка' },
     crystal: { name: 'Кристален меч', icon: '⚔️', cost: { stone: 3, glass: 1, shard: 5 }, dmg: 2.6, range: 2.9, col: 0xc59bff, desc: 'най-силният удар' },
+    dagger: { name: 'Кинжали', icon: '🔪', cost: { wood: 2, stone: 4 }, dmg: 0.7, range: 2.2, col: 0xe8eef6, desc: 'два бързи кинжала: удряш често и отскачаш' },   // v24
   };
   const FIST = { name: 'Юмруци', icon: '👊', dmg: 0.8, range: 2.0, col: 0xffe6c4 };
   const PLACES = [
-    { k: 'village', name: 'Селото', x: 0, z: 0, r: 14 },
+    { k: 'village', name: 'Селото', x: 2, z: 2, r: 30 },   // v24: the bigger village
     { k: 'lake', name: 'Езерото', x: LAKE.x, z: LAKE.z, r: 60 },
     { k: 'peak', name: 'Връх Снежанка', x: 40, z: -470, r: 14 },
     { k: 'beach', name: 'Южният плаж', x: 0, z: 500, r: 30 },
@@ -5910,6 +6614,15 @@ const ADV = (() => {
       const h = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.8, 7), m(0x8a5a32)); h.position.y = 0.22; g.add(h);
       const hd = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.36), m(0x9aa1ad)); hd.position.y = 0.64; g.add(hd);
       for (const z of [-0.12, 0.12]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.185, 0.035), m(0x5a5f6b)); b.position.set(0, 0.64, z); g.add(b); }
+    } else if (k === 'dagger') {   // v24: two short blades, one in each fist; the left one rides along as the twin
+      const one = () => { const d = new THREE.Group(), bm = m(0xd9dee6);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.26, 0.05), bm); bl.position.y = 0.22; d.add(bl);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.08, 4).scale(0.45, 1, 1).rotateY(Math.PI / 4), bm); tip.position.y = 0.39; d.add(tip);
+        const gd = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.13), m(0x6a6c78)); gd.position.y = 0.085; d.add(gd);
+        const hd = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.16, 7), m(0x5a3a22)); d.add(hd);
+        const pm = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), m(0x6a6c78)); pm.position.y = -0.09; d.add(pm);
+        d.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return d; };
+      g.add(one()); g.userData.twin = one();
     } else if (k === 'bow') {
       return HANDS.makeBow(m);
     } else {   // the staff: held a third of the way up
@@ -5923,13 +6636,16 @@ const ADV = (() => {
   function updateHeld() {
     if (!handBone) return;
     const want = P.act?.tool ? 'T:' + P.act.tool : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
+    if (heldK !== want && held?.userData.twin) held.userData.twin.parent?.remove(held.userData.twin);   // v24: the left dagger goes with the right
     if (heldK !== want) { if (held) held.parent?.remove(held); held = want ? makeHeld(want) : null; heldK = want; if (held) HANDS.mount(held, want === 'bow' ? 'l' : 'r'); }
+    if (held?.userData.twin && !held.userData.twin.parent) HANDS.mount(held.userData.twin, 'l');
     if (held) held.visible = !P.swim;
+    if (held?.userData.twin) held.userData.twin.visible = held.visible;
     document.body.classList.toggle('armed', !!S.eq);
   }
   function handsWant() {   // which hand closes, and how
     const a = P.act, punch = a && /Punch|Melee_Hook/.test(a.name), k = heldK;
-    return { r: a?.bow ? 'pinch' : punch || (k && k !== 'bow') ? 'fist' : null, l: punch || k === 'bow' ? 'fist' : null };
+    return { r: a?.bow ? 'pinch' : punch || (k && k !== 'bow') ? 'fist' : null, l: punch || k === 'bow' || k === 'dagger' ? 'fist' : null };
   }
 
   // ---- shadows ----
@@ -5948,6 +6664,7 @@ const ADV = (() => {
   function damage(e, n, from, kind, src) {
     if (e.hp <= 0 && !e.dummy) return;
     if (src) n *= SYS.dmgMul(src);
+    if (kind !== 'dot') n = SK.onDeal(e, n, src);   // v24: aged shadows break easier; the first blow out of hiding lands hard
     if (e.sleep > 0) { e.sleep = 0; if (e.big) n *= 2; }   // a hit wakes it; a sleeping giant takes it twice as hard
     if (e.frozen > 0 && n > 0.05) { e.frozen = 0; n *= 1.5; burst(new V3(e.x, e.y + 0.6 * e.sc, e.z), [0xffffff, 0x8ff5ea], 8, { up: 2, speed: 4, life: 0.5, size: 0.7 }); }   // frozen things are brittle
     if (e.dummy) {   // training targets: they wobble and flash, never break, never hit back
@@ -5989,10 +6706,10 @@ const ADV = (() => {
     spawnT -= dt;
     if (spawnT <= 0) {
       spawnT = 2.2;
-      const alive = foes.filter((e) => !e.gone && !e.dummy).length, want = nearZone ? 5 : night && villageR > 22 ? 3 : 0;
+      const alive = foes.filter((e) => !e.gone && !e.dummy).length, want = nearZone ? 5 : night && villageR > 22 && !TOWN.safe(px, pz) ? 3 : 0;
       if (alive < want) for (let tries = 0; tries < 8; tries++) {
         const a = rnd() * 6.283, r = 15 + rnd() * 10, x = nearZone ? SHADOWZ.x + Math.cos(a) * rnd() * SHADOWZ.r : px + Math.cos(a) * r, z = nearZone ? SHADOWZ.z + Math.sin(a) * rnd() * SHADOWZ.r : pz + Math.sin(a) * r;
-        if (Math.hypot(x - px, z - pz) < 10 || Math.hypot(x, z) < 26 || terrainH(x, z) < 0.6) continue;
+        if (Math.hypot(x - px, z - pz) < 10 || Math.hypot(x, z) < 26 || TOWN.safe(x, z) || terrainH(x, z) < 0.6) continue;
         const big = nearZone && !foes.some((f) => f.big && !f.gone) && S.big < 1 + Math.floor(S.kills / 12) && rnd() < 0.35;
         spawnFoe(x, z, big); break;
       }
@@ -6016,6 +6733,7 @@ const ADV = (() => {
         if (chase) { vx = (px - e.x) / dP * sp; vz = (pz - e.z) / dP * sp; }
         else { e.wander += (rnd() - 0.5) * dt * 2; vx = Math.cos(e.wander) * sp * 0.35; vz = Math.sin(e.wander) * sp * 0.35; }
       }
+      { const o = SK.foeAI(e, dt, dP, sp); if (o) { vx = o[0]; vz = o[1]; } }   // v24: fear, calm, her veil and a golem's taunt steer it
       e.kb.multiplyScalar(Math.pow(0.02, dt));
       let nx = e.x + (vx + e.kb.x) * dt, nz = e.z + (vz + e.kb.z) * dt;
       if (terrainH(nx, nz) < 0.4 || (!e.tut && Math.hypot(nx, nz) < 20)) { nx = e.x; nz = e.z; e.wander += Math.PI; }
@@ -6081,6 +6799,7 @@ const ADV = (() => {
       const [an, dur, at, sp] = fist ? (combo === 1 ? ['Punch_Cross', 0.62, 0.42, 1.6] : fin ? ['Melee_Hook', 0.55, 0.36, 1.8] : ['Punch_Jab', 0.5, 0.42, 1.7])
         : spear ? (fin ? ['Sword_Attack', 0.8, 0.42, 1.7] : combo === 1 ? ['Punch_Cross', 0.5, 0.42, 1.5] : ['Punch_Jab', 0.45, 0.42, 1.5])
         : ham ? (fin ? ['Sword_Attack', 1.0, 0.5, 1.3] : combo === 1 ? ['Sword_Regular_B', 0.62, 0.55, 0.85] : ['Sword_Regular_A', 0.58, 0.55, 0.8])
+        : k === 'dagger' ? (fin ? ['Sword_Regular_A', 0.4, 0.45, 1.3] : combo === 1 ? ['Punch_Cross', 0.34, 0.4, 2.4] : ['Punch_Jab', 0.3, 0.4, 2.5])   // v24: quick jabs left and right, a slash to end
         : fin ? ['Sword_Attack', 0.85, 0.42, 1.8] : combo === 1 ? ['Sword_Regular_B', 0.5, 0.5, 1.05] : ['Sword_Regular_A', 0.45, 0.5, 1.0];
       const reachB = P.ride ? 1.2 : 0;
       startAct(an, dur, { at, speed: sp, face, atk: true, mob: true, lock: tgt, hit: () => {
@@ -6233,6 +6952,7 @@ const ADV = (() => {
       const o = (i + j * MAPN) * 4; img.data[o] = c.r * 255; img.data[o + 1] = c.g * 255; img.data[o + 2] = c.b * 255; img.data[o + 3] = 255;
     }
     x.putImageData(img, 0, 0);
+    roadMap(x, MAPN);   // v24: bridges and the pier over the water
   }
   const stones = []; for (const a of cells.values()) for (const n of a) if (n.type === 'runestone') stones.push(n);
   const w2m = (x, z, s) => [(x / MAPW + 0.5) * s, (z / MAPW + 0.5) * s];
@@ -6243,10 +6963,11 @@ const ADV = (() => {
     const icon = (x, z, ch, sz) => { const [a, b] = T(x, z); cx.font = `${sz}px sans-serif`; cx.fillText(ch, a, b); };
     // houses
     for (const p of pieces) if (p.type === 'roof') { const [a, b] = T(p.x ?? p.i * CELL, p.z ?? p.j * CELL); cx.fillStyle = p.mine ? '#ff9a5c' : '#d9643a'; const q = CELL / MAPW * s * zoom; cx.fillRect(a - q / 2, b - q / 2, q, q); }
+    TOWN.drawMap(cx, T, CELL / MAPW * s * zoom);   // v24: her plot
     for (const n of stones) { if (learned.has(n.rune)) dot(n.x, n.z, '#' + new THREE.Color(RUNES[n.rune].col).getHexString(), 4 * Math.min(zoom, 2)); else if (GUIDED() || S.seenSt.includes(n.rune)) icon(n.x, n.z, '❔', 9 * Math.min(zoom, 1.6)); }
     for (const t of treasures) if (t.found) icon(t.x, t.z, '💰', 9 * Math.min(zoom, 1.6));
     icon(npc.pos.x, npc.pos.z, '👵', 11 * Math.min(zoom, 1.4));
-    if (typeof PETS !== 'undefined') for (const [k, c] of Object.entries(PETS.C)) { if (PETS.riding() && c === PETS.mountC()) continue; if (!S.pets?.[k] && !GUIDED() && !S.seenPet.includes(k)) continue; icon(c.x, c.z, S.pets?.[k] ? c.K.icon : '🐾', 10 * Math.min(zoom, 1.4)); }
+    if (typeof PETS !== 'undefined') for (const [k, c] of Object.entries(PETS.C)) { if ((PETS.riding() && c === PETS.mountC()) || c.gone) continue; if (!S.pets?.[k] && !GUIDED() && !S.seenPet.includes(k)) continue; icon(c.x, c.z, S.pets?.[k] ? c.K.icon : '🐾', 10 * Math.min(zoom, 1.4)); }
     const m = MISSIONS.find((q) => !isDone(q) && q.where?.()); if (m) { const pl = m.where(); const [a, b] = T(pl.x, pl.z); const pulse = 1 + Math.sin(performance.now() / 250) * 0.25; cx.strokeStyle = '#ffd54a'; cx.lineWidth = 2.5; cx.beginPath(); cx.arc(a, b, 7 * pulse * Math.min(zoom, 1.5), 0, 7); cx.stroke(); }
     if (zoom >= 1.5) for (const e of foes) if (!e.gone && !e.dummy) dot(e.x, e.z, '#7a3cff', e.big ? 4.5 : 2.6);
     // her arrow
@@ -6328,11 +7049,11 @@ const PETS = (() => {
       vars: [[0xf08a4c, 0xf6dfbd, 0xffe27a, 'огнена'], [0xb9c3d6, 0xf4f6ff, 0x9fe6ff, 'сребърна'], [0x6a58b0, 0xd9ccff, 0xb18cff, 'нощна']] },
     moss: { what: 'мъхесто топче', icon: '🌿', food: { flowers: 2 }, mount: false, len: 0.5, h: 0.45, speed: 6.5, follow: 2.2, scale: 1.15, shy: 0.6,
       names: ['Мъхчо', 'Детелинка', 'Кокиче', 'Пъпчо', 'Росица', 'Боровинка'], gift: ['fiber', 3],
-      hint: 'Мъхестите топчета са любопитни. Стой мирно и ще дойдат сами да те подушат.', perk: 'откъдето мине, никнат цветя; крие се зад теб от сенките',
+      hint: 'Мъхестите топчета са любопитни. Стой мирно и ще дойдат сами да те подушат.', perk: 'полива лехите ти и те лекува; откъдето мине, никнат цветя',
       vars: [[0x86c86a, 0x5c9d55, 0xffa6c8, 'зелено'], [0xf2a8c8, 0xd07aa5, 0xfff1a6, 'цъфнало'], [0xe8c35a, 0xc0952f, 0xffffff, 'златно']] },
     deer: { what: 'облачен елен', icon: '🦌', food: { pumpkin: 1, berries: 3 }, mount: true, len: 2.1, h: 1.5, speed: 6, follow: 5, saddle: 1.86, scale: 1.45, shy: 1.4,
       names: ['Облачко', 'Пухчо', 'Зорница', 'Снежко', 'Мечтан'], gift: ['fluff', 3],
-      hint: 'Облачните елени пасат на големите поляни. Много са плашливи: никакво тичане наблизо.', perk: 'можеш да го яздиш, носи те по пътеките',
+      hint: 'Облачните елени пасат на големите поляни. Много са плашливи: никакво тичане наблизо.', perk: 'носи те по пътищата и до знака на картата; усеща сенките',
       vars: [[0xf1ecff, 0xd9ccff, 0, 'облачен'], [0xd9c4ff, 0xb89cff, 0, 'люляков'], [0xffe6b8, 0xffc27a, 0, 'зорен']] },
   };
   // where the wild ones live: id, species, home, colouring
@@ -6448,7 +7169,7 @@ const PETS = (() => {
   const tamed = (id) => !!S.pets[id];
   const nameOf = (id) => S.pets[id]?.name || C[id].K.names[0];
   const mountC = () => (S.mount && C[S.mount]) || null;
-  const following = (id) => tamed(id) && (id === S.pet || (id === S.mount && !ride && S.mountOut !== false));
+  const following = (id) => tamed(id) && id === S.pet;   // v24: the mount no longer trails her: it waits where she got off (stay)
   let ride = false;
   const riding = () => ride;
   let fixed = false;
@@ -6458,6 +7179,8 @@ const PETS = (() => {
     if (S.mount === undefined) S.mount = S.pets.deer ? 'deer' : null;
     if (S.mountOut === undefined) S.mountOut = true;
     for (const c of Object.values(C)) c.trust = S.trust[c.id] || 0;
+    if (S.mountGone === undefined) S.mountGone = S.mountOut === false;   // v24: an old "sent home" mount is simply away in the woods until she calls it
+    placeMount();
   }
 
   function blocked(x, z, y, rad = 0.9) {
@@ -6486,25 +7209,51 @@ const PETS = (() => {
     return false;
   }
   function isPath(x, z) {
-    if (Math.hypot(x, z) < 23 && Math.min(Math.abs(x - 1), Math.abs(z - 1)) < 1.1) return true;
+    if (TOWN.lane(x, z) || (Math.abs(x - TOWN.C.x) < 13 && Math.abs(z - TOWN.C.z) < 13)) return true;   // v24: the streets and the square of the village
     if (roadD(x, z) < 0.4) return true;   // v22: the roads of the valley, not only the paths she lays
     for (const p of pieces) if (p.type === 'path' && Math.abs(p.x - x) < 1.05 && Math.abs(p.z - z) < 1.05) return true;
     return false;
   }
   let autoT = 0, autoOn = false, lastDry = null;
   const TRIP = { r: null, name: '' };
-  function travel(d) {   // the mount takes her there along the roads
-    if (!ride) return false;
-    TRIP.r = ROADNET.route(P.pos.x, P.pos.z, d.x, d.z); TRIP.name = d.name; TRIP.stuck = 0; TRIP.nav = {}; document.body.classList.add('trip');
-    toast(`🧭 Към ${d.name}`, 'по пътищата, само · пипни джойстика, за да поемеш юздите'); SFX.play('quest'); return true;
+  const deep = (x, z) => bridgeAt(x, z) === null && terrainH(x, z) < WATER - 0.8;   // swimming deep: a mount does not go there
+  const pinDest = () => GUIDE.pin && { k: 'pin', name: GUIDE.pin.name || 'Отбелязаното място', x: GUIDE.pin.x, z: GUIDE.pin.z };
+  function shore(gx, gz, sx, sz) {   // v24: a place in the water (the lake, a pin on a pond): the dry ground nearest it on her side
+    if (bridgeAt(gx, gz) !== null || terrainH(gx, gz) > WATER + 0.2) return [gx, gz];
+    const L = Math.hypot(gx - sx, gz - sz) || 1;
+    for (let k = 1.5; k <= L; k += 1.5) { const x = gx + (sx - gx) * k / L, z = gz + (sz - gz) * k / L; if (bridgeAt(x, z) !== null || terrainH(x, z) > WATER + 0.5) return [x, z]; }
+    return [sx, sz];
   }
-  function endTrip(msg, arrived) { if (!TRIP.r) return; TRIP.r = null; P.autoRun = false; P.autoDir = null; document.body.classList.remove('trip'); if (msg) toast(arrived ? '📍 ' + msg : '🐴 ' + msg, ''); if (arrived) SFX.play('discover'); }
-  function tripMenu() {   // the places she can ride to, as chips
-    const el = $('chat'); if (!el || !ride) return; el.innerHTML = ''; el.classList.add('on'); document.body.classList.add('chatting'); CHAT.id = 'trip'; CHAT.pos = P.pos.clone(); CHAT.t = 30;
-    const chip = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = (e) => { e.stopPropagation(); fn(); }; el.appendChild(b); };
+  function travel(d) {   // the mount takes her there along the roads
+    if (!ride || !d) return false;
+    const [gx, gz] = shore(d.x, d.z, P.pos.x, P.pos.z);
+    const raw = ROADNET.route(P.pos.x, P.pos.z, gx, gz), r = []; let px = P.pos.x, pz = P.pos.z;
+    for (const q of raw) {   // v24: short legs (the path finder stays cheap on a phone), and none in deep water: a point in a lake moves to its shore
+      const L = Math.hypot(q.x - px, q.z - pz), n = Math.max(1, Math.ceil(L / 12));
+      for (let k = 1; k <= n; k++) { const x = px + (q.x - px) * k / n, z = pz + (q.z - pz) * k / n, w = deep(x, z) ? dryNear(x, z) : [x, z]; if (w) r.push({ x: w[0], z: w[1] }); }
+      px = q.x; pz = q.z;
+    }
+    if (!r.length || Math.hypot(r[r.length - 1].x - gx, r[r.length - 1].z - gz) > 0.5) r.push({ x: gx, z: gz });
+    TRIP.r = r;
+    TRIP.name = d.name; TRIP.pin = d.k === 'pin'; TRIP.stuck = 0; TRIP.lost = 0; TRIP.left = TRIP.r.length; TRIP.dmin = 1e9; TRIP.nav = {}; document.body.classList.add('trip');
+    toast(`🧭 Към ${TRIP.pin ? 'знака' : d.name}`, `по пътищата, сам · ${Math.round(Math.hypot(gx - P.pos.x, gz - P.pos.z))} м · ${TOUCH ? 'пипни джойстика' : 'натисни W A S D'}, за да поемеш юздите`); SFX.play('quest'); return true;
+  }
+  function endTrip(msg, arrived) { if (!TRIP.r) return; TRIP.r = null; TRIP.pin = false; P.autoRun = false; P.autoDir = null; document.body.classList.remove('trip'); if (msg) toast(arrived ? '📍 ' + msg : '🐴 ' + msg, ''); if (arrived) SFX.play('discover'); }
+  function tripMenu() {   // the places she can ride to, as chips; a pin on the map comes first
+    const el = $('chat'); if (!el || !ride) return; el.innerHTML = ''; el.classList.add('on'); document.body.classList.add('chatting'); CHAT.id = 'trip'; CHAT.pos = null; CHAT.t = 30;   // v24: no "walked away" close: at a gallop she leaves 6 m behind in half a second
+    if (PL.on) document.exitPointerLock();   // the chips need a cursor
+    const chip = (txt, fn, cls) => { const b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.onclick = (e) => { e.stopPropagation(); fn(); }; el.appendChild(b); };
+    const pd = pinDest(); if (pd) chip(`📍 Към знака · ${Math.round(Math.hypot(pd.x - P.pos.x, pd.z - P.pos.z))} м`, () => { closeChat(); travel(pd); }, 'go');
     for (const d of destinations()) chip(`📍 ${d.name}`, () => { closeChat(); travel(d); });
     if (TRIP.r) chip('✋ Спри', () => { closeChat(); endTrip('Спряхте.'); });
     chip('✕', closeChat);
+  }
+  function dryNear(x, z) { for (let rr = 3; rr <= 30; rr += 3) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, qx = x + Math.sin(a) * rr, qz = z + Math.cos(a) * rr; if (!deep(qx, qz) && terrainH(qx, qz) > WATER + 0.3) return [qx, qz]; } return null; }
+  function dryHeading(a) {   // v24: round a lake or a deep river, never into it (a narrow stream is leapt at a gallop)
+    if (P.swim || deep(P.pos.x, P.pos.z)) return a;
+    const ok = (b) => { const sx = Math.sin(b), sz = Math.cos(b); return !deep(P.pos.x + sx * 2.2, P.pos.z + sz * 2.2) || !deep(P.pos.x + sx * 4.6, P.pos.z + sz * 4.6); };
+    for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3]) if (ok(a + off)) return a + off;
+    return a;
   }
   function pathAssist(dt) {
     P.autoDir = null;
@@ -6519,12 +7268,17 @@ const PETS = (() => {
     }
     const moving = Math.hypot(P.vel.x, P.vel.z) > 2, inp = moveInput();
     if (TRIP.r) {   // travelling to a place she picked: along the roads, by itself; any steering of hers takes the reins back
-      if (inp.lengthSq() > 0.01 || P.joy) { endTrip('Пое юздите.'); autoT = 0.8; autoOn = false; return; }
+      AUTO.manual = clock;   // v24: the auto mode does not pull the reins toward a shadow while the mount travels
+      if (moveInputRaw().lengthSq() > 0.01 || P.joy) { endTrip('Пое юздите.'); autoT = 0.8; autoOn = false; return; }   // her own keys only: the auto mode's walk once ended every trip near a shadow
       const r = TRIP.r; while (r.length > 1 && Math.hypot(r[0].x - P.pos.x, r[0].z - P.pos.z) < 4.5) r.shift();
       const g = r[0], d = Math.hypot(g.x - P.pos.x, g.z - P.pos.z);
-      if (r.length === 1 && d < 3.5) { endTrip(`Пристигнахте: ${TRIP.name}`, true); return; }
-      TRIP.nav = TRIP.nav || {}; const h = NAV.walk(TRIP.nav, P.pos, g, 8, dt);   // round houses, forges and fences on the way to the next point of the road
-      const a = h ?? Math.atan2(g.x - P.pos.x, g.z - P.pos.z); P.autoDir = new V3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.7); P.autoRun = (r.length > 2 || d > 14) && roadD(P.pos.x, P.pos.z) < 6;
+      if (r.length === 1 && d < (TRIP.pin ? 2.2 : 3.5)) { if (TRIP.pin) GUIDE.pin = null; endTrip(TRIP.pin ? 'Пристигнахте при знака' : `Пристигнахте: ${TRIP.name}`, true); return; }
+      if (r.length < TRIP.left || d < TRIP.dmin - 1) { TRIP.left = r.length; TRIP.dmin = d; TRIP.lost = 0; } else if ((TRIP.lost += dt) > 14) { endTrip(`${nameOf(S.mount)} не намира път оттук. Поеми юздите.`); return; }
+      TRIP.nav = TRIP.nav || {}; TRIP.navT = (TRIP.navT || 0) - dt;
+      if (TRIP.navT <= 0) { TRIP.navT = 0.5; TRIP.navOn = !(TRIP.navOff > clock) && (boxesNear(P.pos.x, P.pos.z, 22).length > 0 || ruinBoxes(P.pos.x, P.pos.z, 22).length > 0); }   // v24: the path finder only where there are walls; in open country trees slide by
+      let h = null; if (TRIP.navOn) { const t0 = performance.now(); h = NAV.walk(TRIP.nav, P.pos, g, 8, dt); if (performance.now() - t0 > 20) TRIP.navOff = clock + 3; }   // round houses, forges and fences; a slow plan (a phone, a goal over the river) rests it a moment
+      const a = dryHeading(h ?? Math.atan2(g.x - P.pos.x, g.z - P.pos.z)); P.autoDir = new V3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.7); P.autoRun = (r.length > 2 || d > 14) && roadD(P.pos.x, P.pos.z) < 6;
+      if (r.length === 1 && d < 4) P.autoRun = false;
       TRIP.stuck = Math.hypot(P.vel.x, P.vel.z) < 1 && !P.air ? (TRIP.stuck || 0) + dt : 0;
       if (TRIP.stuck > 2.5) { P.vel.y = 8.5; P.air = true; TRIP.stuck = 0; }   // a hop over what stands in the way
       return;
@@ -6582,7 +7336,7 @@ const PETS = (() => {
     const sp = Math.hypot(c.vel.x, c.vel.z);
     c.stuck = wantSpeed > 0.5 && d > 1 && sp < 0.2 ? (c.stuck || 0) + dt : 0;
     if (sp > 0.1) c.yaw += angDiff(Math.atan2(c.vel.x, c.vel.z), c.yaw) * Math.min(1, 8 * dt);
-    const ax = c.x + c.vel.x * 0.35, az = c.z + c.vel.z * 0.35, here = terrainH(c.x, c.z), ahead = terrainH(ax, az);
+    const ax = c.x + c.vel.x * 0.35, az = c.z + c.vel.z * 0.35, here = gy(c.x, c.z), ahead = gy(ax, az);   // v24: a bridge deck counts as ground, or the gully under it stops a mount at the bridge end
     if (!c.air && here - ahead > 5.5) { c.vel.x = c.vel.z = 0; }            // looks down: too deep, stop
     else if (!c.air && here - ahead > 1.2 && sp > 1) { c.air = true; c.vy = 4.5; }   // a small drop: leap
     c.x += c.vel.x * dt; c.z += c.vel.z * dt;
@@ -6592,7 +7346,7 @@ const PETS = (() => {
     return Math.hypot(c.vel.x, c.vel.z);
   }
   const face = (c, x, z, dt, k = 3) => { c.yaw += angDiff(Math.atan2(x - c.x, z - c.z), c.yaw) * Math.min(1, k * dt); };
-  const tameMul = () => 1 + (SYS.ml('tame') - 1) * 0.12;
+  const tameMul = () => (1 + (SYS.ml('tame') - 1) * 0.12) * SK.calmMul();   // v24: the beasts' calming spell makes trust come faster
   function drawTrust(c) {
     const v = Math.round(c.trust / 5); if (v === c.tshown) return; c.tshown = v;
     const x = c.tcv.getContext('2d'); x.clearRect(0, 0, 160, 40);
@@ -6654,14 +7408,16 @@ const PETS = (() => {
     let threat = null, td = 7;
     for (const e of ADV.foes) { if (e.gone || e.dummy) continue; const de = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); if (de < td) { td = de; threat = e; } }
     let sp = 0;
+    let js = -1;
     if (threat && c.kind === 'fox') {   // the fox goes for the shadow
-      c.biteT -= dt; sp = moveCreature(c, dt, threat.x, threat.z, K.speed);
+      c.bite = 0.6; c.biteT -= dt; sp = moveCreature(c, dt, threat.x, threat.z, K.speed);
       if (Math.hypot(threat.x - c.x, threat.z - c.z) < 1.1 && c.biteT <= 0) { c.biteT = 0.9; ADV.damage(threat, 0.6 * (1 + (S.pets[c.id].bond || 0) * 0.1), new V3(c.x, c.y, c.z), 'pet'); c.air = true; c.vy = 3; }
     } else if (threat) {   // the others hide behind you, away from it
-      const ax = P.pos.x - threat.x, az = P.pos.z - threat.z, L = Math.hypot(ax, az) || 1;
+      c.hide = 0.6; const ax = P.pos.x - threat.x, az = P.pos.z - threat.z, L = Math.hypot(ax, az) || 1;
       sp = moveCreature(c, dt, P.pos.x + ax / L * 1.6, P.pos.z + az / L * 1.6, K.speed);
       if (rnd() < dt * 4) c.yaw += (rnd() - 0.5) * 0.2;
-    } else {
+    } else if (c.job && (js = c.kind === 'fox' ? foxJob(c, dt) : c.kind === 'moss' ? mossJob(c, dt) : -1) >= 0) sp = js;   // v24: busy with a job for her
+    else {
       const want = d > K.follow + 6 ? K.speed : d > K.follow + 1.5 ? K.speed * 0.6 : d > K.follow ? 1.8 : 0;
       const behind = new V3(P.pos.x, 0, P.pos.z).addScaledVector(fwdOf(P.yaw), -K.follow * 0.35).addScaledVector(fwdOf(P.yaw + Math.PI / 2), (c.id === S.pet ? 1 : -1) * Math.max(1.6, K.follow * 0.6));   // beside her, not between her and the camera
       if (want > 0) { sp = moveCreature(c, dt, behind.x, behind.z, want); c.idle = 0; }
@@ -6673,7 +7429,8 @@ const PETS = (() => {
       }
     }
     c.sitK = lerp(c.sitK || 0, sp < 0.3 && Math.hypot(P.vel.x, P.vel.z) < 0.3 && !c.sniff ? 1 : 0, Math.min(1, 2 * dt));
-    if (c.kind === 'fox') { c.sniffT -= dt; if (c.sniffT < 0) { c.sniffT = 6; const t = treasures.find((q) => !q.found && Math.hypot(q.x - c.x, q.z - c.z) < 28); if (t) { c.sniff = 1.5; const dir = new V3(t.x - c.x, 0, t.z - c.z).normalize(); for (let i = 1; i < 6; i++) burst(new V3(c.x + dir.x * i * 1.2, c.y + 0.3, c.z + dir.z * i * 1.2), 0xffe27a, 2, { up: 0.6, life: 1, add: true }); toast(`${K.icon} ${nameOf(c.id)} надушва нещо`, 'светлинките сочат натам'); } } }
+    c.bite = (c.bite || 0) - dt; c.hide = (c.hide || 0) - dt;
+    jobs(c, dt, !!threat);   // v24: the fox hunts chests and brings small finds, the moss ball waters and heals
     if (c.kind === 'moss' && sp > 1) { c.flowerT = (c.flowerT || 0) - dt; if (c.flowerT < 0) { c.flowerT = 1.2; burst(new V3(c.x, c.y + 0.1, c.z), [0xffa6c8, 0xfff1a6, 0xb8a6ff][Math.floor(rnd() * 3)], 3, { up: 0.8, life: 0.9 }); if (rnd() < 0.12) give('flowers', 1); } }
     return sp;
   }
@@ -6685,24 +7442,332 @@ const PETS = (() => {
     c.sleep = d < 2 && W.night > 0.6; return sp;
   }
 
+  // ---------------- v24: jobs. Each friend does something she can see ----------------
+  const nearFoe = (x, z, r) => { let b = null, bd = r; for (const e of ADV.foes) { if (e.gone || e.dummy) continue; const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; b = e; } } return b; };
+  const huntSkip = new Map();   // a chest she walked away from is left alone for a while
+  let fetchCd = 40, mossT = -99;
+  // glowing paw prints the fox leaves on the way to a chest: one instanced mesh, one draw call
+  const PAWN = 36, pawX = new Float32Array(PAWN), pawY = new Float32Array(PAWN), pawZ = new Float32Array(PAWN), pawR = new Float32Array(PAWN), pawL = new Float32Array(PAWN), pd = new THREE.Object3D();
+  const pawTex = canvasTex(64, 64, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.ellipse(32, 42, 14, 12, 0, 0, 7); x.fill(); for (const [a, b] of [[14, 24], [26, 13], [38, 13], [50, 24]]) { x.beginPath(); x.ellipse(a, b, 6, 7.5, 0, 0, 7); x.fill(); } });
+  const paws = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.44, 0.44).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: pawTex, color: 0xffc83a, transparent: true, alphaTest: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), PAWN);
+  paws.frustumCulled = false; paws.renderOrder = 2; pd.scale.setScalar(0); pd.updateMatrix(); for (let i = 0; i < PAWN; i++) paws.setMatrixAt(i, pd.matrix); scene.add(paws); paws.visible = false;   // no draw call while there are no prints
+  let pawI = 0, pawAny = false;
+  function dropPaw(x, z, yaw, side) {
+    x += Math.cos(yaw) * side * 0.09; z -= Math.sin(yaw) * side * 0.09;
+    if (bridgeAt(x, z) === null && terrainH(x, z) < WATER + 0.05) return;
+    pawI = (pawI + 1) % PAWN; pawX[pawI] = x; pawZ[pawI] = z; pawY[pawI] = gy(x, z) + (bridgeAt(x, z) === null ? 0.42 : 0.06); pawR[pawI] = yaw + Math.PI; pawL[pawI] = 12; pawAny = paws.visible = true;   // magic prints float at the tips of the grass, where she can see them
+    burst(new V3(x, pawY[pawI] + 0.1, z), 0xffe27a, 1, { up: 0.5, speed: 0.2, life: 1.6, g: 0, add: true });
+  }
+  function tickPaws(dt) {
+    if (!pawAny) { paws.visible = false; return; } pawAny = false;
+    for (let i = 0; i < PAWN; i++) {
+      if (pawL[i] <= 0) continue; pawL[i] -= dt; pawAny = true;
+      pd.position.set(pawX[i], pawY[i], pawZ[i]); pd.rotation.set(0, pawR[i], 0); pd.scale.setScalar(clamp(pawL[i] / 2, 0, 1) * (1 + Math.sin(clock * 5 + i) * 0.06)); pd.updateMatrix(); paws.setMatrixAt(i, pd.matrix);
+    }
+    paws.instanceMatrix.needsUpdate = true;
+  }
+  function digFx(c, t, dt) {   // paws in the dirt: clods fly, a scratchy sound
+    c.digT = 0.25; c.sniff = 0.3; t.tick = (t.tick || 0) - dt;
+    if (t.tick <= 0) { t.tick = 0.12; const f = fwdOf(c.yaw); burst(new V3(c.x + f.x * 0.45, c.y + 0.15, c.z + f.z * 0.45), [0x8a6a4a, 0xb8946a, 0x6b5238], 3, { up: 2.4, speed: 1.6, life: 0.6, g: 12, size: 0.6 }); }
+    t.snd = (t.snd || 0) - dt; if (t.snd <= 0) { t.snd = 0.4; SFX.play('dig', c); }
+  }
+  function digPose(c) { const k = performance.now() / 55; if (c.legs[0]) { c.legs[0].rotation.x = -0.6 + Math.sin(k) * 0.7; c.legs[1].rotation.x = -0.6 + Math.sin(k + Math.PI) * 0.7; } if (c.tail) c.tail.rotation.y = Math.sin(k * 0.5) * 0.6; }
+  function startHunt(c, t) {
+    c.job = { k: 'hunt', t, barkT: 0, pawD: 0, side: 1, d0: Math.hypot(t.x - P.pos.x, t.z - P.pos.z) }; c.goal = null;
+    const a = Math.atan2(t.x - P.pos.x, t.z - P.pos.z);
+    toast(`${c.K.icon} ${nameOf(c.id)} надуши нещо! Следвай я 🐾`, `${compass(a)} · ${Math.round(c.job.d0)} м`, 1.6); SFX.play('discover');
+    c.sniff = 1.2; c.air = true; c.vy = 3; arrowTo(new V3(c.x, c.y, c.z), Math.atan2(t.x - c.x, t.z - c.z));
+  }
+  function hunt(id) {   // „🐾 Търси съкровище“: the fox sniffs the air; a chest within reach is followed, else it says so plainly
+    const c = C[id]; if (!c || !tamed(id) || c.kind !== 'fox') return;
+    if (S.pet !== id) { S.pet = id; if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) > 20 && !popBehind(c)) { c.x = P.pos.x; c.z = P.pos.z; } renderPets(); }
+    c.sniff = 1.6; SFX.play('babble', c); if (c.job?.k === 'hunt' || c.job?.k === 'dig') { toast(`${c.K.icon} ${nameOf(id)} вече е по следа`, `${Math.round(Math.hypot(c.job.t.x - P.pos.x, c.job.t.z - P.pos.z))} м · следвай стъпките 🐾`); return; }
+    const left = treasures.filter((q) => !q.found);
+    if (!left.length) { toast(`${c.K.icon} ${nameOf(id)} души наоколо…`, 'всички съкровища в долината вече са намерени!'); return; }
+    let t = null, bd = 1e9; for (const q of left) { const d = Math.hypot(q.x - P.pos.x, q.z - P.pos.z); if (d < bd) { bd = d; t = q; } }
+    if (bd < 230) { huntSkip.delete(t); startHunt(c, t); return; }
+    toast(`${c.K.icon} Наблизо няма съкровище`, `${nameOf(id)} души най-близкото далеч ${compass(Math.atan2(t.x - P.pos.x, t.z - P.pos.z))}, на ~${Math.round(bd / 10) * 10} м. Иди натам и пак я питай.`, 2.2);
+    if (fetchCd <= 0 || rnd() < 0.5) startFetch(c, true);
+  }
+  const FINDS_FOX = [['pebble', 2], ['herb', 1], ['mushroom', 1], ['seeds', 2], ['twig', 2], ['berries', 2], ['flowers', 1]];
+  function startFetch(c, said) {   // a small find: it trots off, digs, and brings it to her
+    for (let k = 0; k < 8; k++) {
+      const a = rnd() * 6.28, r = 5 + rnd() * 3, x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r;
+      if (blocked(x, z, gy(x, z), c.rad) || Math.abs(gy(x, z) - P.pos.y) > 1.5) continue;
+      c.job = { k: 'fetch', ph: 'go', x, z, time: 1.1, item: FINDS_FOX[Math.floor(rnd() * FINDS_FOX.length)] }; fetchCd = 60;
+      if (said) toast(`${c.K.icon} …но ${nameOf(c.id)} надушва нещо дребно`, 'ей сега ще ти го донесе'); return true;
+    }
+    return false;
+  }
+  function foxJob(c, dt) {   // the speed it moves at, or -1 when the job is over
+    const j = c.job, K = c.K, dp = Math.hypot(P.pos.x - c.x, P.pos.z - c.z);
+    if (j.k === 'hunt' || j.k === 'dig') {
+      const t = j.t, dc = Math.hypot(t.x - c.x, t.z - c.z), dpt = Math.hypot(t.x - P.pos.x, t.z - P.pos.z);
+      if (t.found) { c.job = null; return -1; }
+      if (dpt > Math.max(90, j.d0 + 50)) { huntSkip.set(t, clock + 90); c.job = null; toast(`${K.icon} ${nameOf(c.id)} изгуби дирята`, 'отдалечи се твърде много · „🐾 Търси съкровище“, за да опита пак'); return -1; }
+      if (j.k === 'dig') {   // at the spot: it digs; she gets to watch
+        digFx(c, j, dt); face(c, t.x, t.z, dt, 6); j.time -= dt;
+        if (j.time <= 0) {
+          t.g.visible = true; t.found = true; c.job = null; c.happy = 3; c.air = true; c.vy = 3.5; hearts(c, 8);
+          glint(new V3(t.x, t.y + 1, t.z), 0xffe9a0, 3, 0.9); burst(new V3(t.x, t.y + 0.6, t.z), [0xffd24a, 0xffffff], 22, { up: 3, speed: 3, life: 1, add: true }); SFX.play('discover');
+          const p = S.pets[c.id]; p.bond = Math.min(10, (p.bond || 0) + 1);
+          toast(`${K.icon} ${nameOf(c.id)} изрови сандък!`, 'отвори го с ' + KB('десен бутон или F', '„Отвори“'), 1.6); save();
+        }
+        return moveCreature(c, dt, c.x, c.z, 0);
+      }
+      if (dc < 1.5) {   // there: it waits for her before it digs
+        if (dp < 9) { c.job = { k: 'dig', t, d0: j.d0, time: 1.8 }; SFX.play('babble', c); return 0; }
+        face(c, P.pos.x, P.pos.z, dt, 4); bark(c, j, dt); return moveCreature(c, dt, c.x, c.z, 0);
+      }
+      const ahead = dc < dpt;   // nearer the chest than she is
+      if (!ahead && dp > 24 && !onScreen(c.x, c.y, c.z)) { popBehind(c); return 0; }
+      if (ahead && dp > 10) {   // she fell behind: it stops, looks back and calls
+        c.state = 'alert'; face(c, P.pos.x, P.pos.z, dt, 4); bark(c, j, dt); return moveCreature(c, dt, c.x, c.z, 0);
+      }
+      c.state = 'tame';
+      const want = !ahead ? K.speed : dp < 4 ? K.speed * 0.85 : dp < 7 ? 5 : 3.4, sp = moveCreature(c, dt, t.x, t.z, want);
+      j.pawD += sp * dt; if (j.pawD > 0.55) { j.pawD = 0; j.side = -j.side; dropPaw(c.x, c.z, c.yaw, j.side); }
+      return sp;
+    }
+    if (j.k === 'fetch') {
+      if (dp > 30) { c.job = null; return -1; }
+      if (j.ph === 'go') { if (Math.hypot(j.x - c.x, j.z - c.z) > 0.7 && !(c.stuck > 1)) return moveCreature(c, dt, j.x, j.z, K.speed * 0.7); j.ph = 'dig'; }
+      if (j.ph === 'dig') { digFx(c, j, dt); j.time -= dt; if (j.time <= 0) { j.ph = 'back'; c.air = true; c.vy = 2.5; } return moveCreature(c, dt, c.x, c.z, 0); }
+      if (dp > 1.6) return moveCreature(c, dt, P.pos.x, P.pos.z, dp > 5 ? K.speed * 0.8 : 3);
+      const [k, n0] = j.item, n = 1 + Math.floor(rnd() * n0); c.job = null; give(k, n); hearts(c, 5); c.happy = 2; SFX.play('pick');
+      toast(`${c.K.icon} ${nameOf(c.id)} ти донесе +${n} ${ITEMS[k][0]}`, ITEMS[k][1]); return 0;
+    }
+    c.job = null; return -1;
+  }
+  function bark(c, j, dt) { j.barkT -= dt; if (j.barkT <= 0) { j.barkT = 2.2; c.air = true; c.vy = 2.6; SFX.play('babble', c); glint(new V3(c.x, c.y + 0.95, c.z), 0xffe27a, 1.2, 0.5); } }
+  function mossJob(c, dt) {
+    const j = c.job, K = c.K, dp = Math.hypot(P.pos.x - c.x, P.pos.z - c.z);
+    if (dp > 22) { c.job = null; return -1; }
+    if (j.k === 'water') {   // her dry bed: it hops over and rains on it
+      const p = j.p; if (!p.crop || p.crop.watered || !pieces.includes(p)) { c.job = null; return -1; }
+      const d = Math.hypot(p.x - c.x, p.z - c.z);
+      if (!j.on && d > 1.6 && !(d < 2.6 && c.stuck > 0.4)) return moveCreature(c, dt, p.x, p.z, K.speed * 0.7);
+      if (!j.on) { j.on = true; c.air = true; c.vy = 3; magicCircle(new V3(p.x, p.base + 0.25, p.z), 0x6fd8ff, 1.9, 1.5); }   // a blue ring on the bed: she sees which one
+      j.time -= dt; c.happy = 1; face(c, p.x, p.z, dt, 5); j.tick = (j.tick || 0) - dt;
+      if (j.tick <= 0) { j.tick = 0.07; burst(new V3(p.x + (rnd() - 0.5) * 1.4, p.base + 1.6, p.z + (rnd() - 0.5) * 1.4), [0x4fc3ff, 0xbfefff], 3, { up: -0.5, speed: 0.3, life: 0.55, g: 7, size: 0.9, add: true }); }
+      if (j.time <= 0) {
+        p.crop.watered = true; setCrop(p); SFX.play('splash', p); burst(new V3(p.x, p.base + 0.4, p.z), 0x6fd8ff, 10, { up: 1.2, life: 0.6 }); glint(new V3(p.x, p.base + 0.9, p.z), 0x9fe8ff, 1.6, 0.6); c.job = null;
+        if (clock - mossT > 60) { mossT = clock; toast(`${K.icon} ${nameOf(c.id)} поля лехата ти`, '💧 тиквата ще расте по-бързо'); }
+        save();
+      }
+      return moveCreature(c, dt, c.x, c.z, 0);
+    }
+    if (j.k === 'heal') {   // it hops to her and gives back a heart: green light from it to her
+      if (dp > 1.5 && !(dp < 2.6 && c.stuck > 0.4)) return moveCreature(c, dt, P.pos.x, P.pos.z, K.speed * 0.8);
+      const A = ADV.S; c.job = null; c.air = true; c.vy = 3.4; c.happy = 2.5;
+      if (A.hp >= A.max) return 0;
+      A.hp = Math.min(A.max, A.hp + 1); ADV.renderHearts();
+      for (let i = 0; i <= 5; i++) { const u = i / 5; burst(new V3(lerp(c.x, P.pos.x, u), lerp(c.y + 0.6, P.pos.y + 1.2, u) + Math.sin(u * Math.PI) * 0.6, lerp(c.z, P.pos.z, u)), [0x7ee06a, 0xd8ffc8], 2, { up: 0.6, speed: 0.4, life: 0.5 + u * 0.4, g: 0, add: true }); }
+      magicCircle(new V3(P.pos.x, P.pos.y, P.pos.z), 0x7ee06a, 1.8, 1.1); burst(P.pos.clone().add(new V3(0, 1.2, 0)), [0x7ee06a, 0xffffff, 0xff8fb0], 12, { up: 1.6, speed: 1.2, life: 0.9, g: -1, add: true }); SFX.play('growth');
+      toast(`${K.icon} ${nameOf(c.id)} те излекува`, `+1 ❤️ · ${A.hp}/${A.max}`); return 0;
+    }
+    c.job = null; return -1;
+  }
+  function jobs(c, dt, threat) {   // what starts a job: a chest she nears, a dry bed, a hurt heart
+    if (c.kind === 'fox') {
+      fetchCd -= dt; c.huntT = (c.huntT ?? 3) - dt;
+      if (c.job || threat || c.huntT > 0) return; c.huntT = 4;
+      let t = null, bd = 50; for (const q of treasures) { if (q.found || (huntSkip.get(q) || 0) > clock) continue; const d = Math.hypot(q.x - P.pos.x, q.z - P.pos.z); if (d < bd) { bd = d; t = q; } }
+      if (t) { startHunt(c, t); return; }
+      if (fetchCd <= 0 && !ride && rnd() < 0.1) startFetch(c, false);   // now and then a small find, unasked
+    } else if (c.kind === 'moss') {
+      const A = ADV.S; c.healT = (c.healT ?? 30) - dt;
+      if (nearFoe(P.pos.x, P.pos.z, 14)) { c.fight = 2; if (A.hp < A.max) c.hurtInFight = true; } else if (c.fight > 0 && (c.fight -= dt) <= 0 && c.hurtInFight) { c.hurtInFight = false; if (A.hp < A.max && !c.job) { c.job = { k: 'heal' }; c.healT = 30; } }   // after a fight
+      if (c.job || threat) return;
+      if (A.hp < A.max && c.healT <= 0 && !(c.fight > 0)) { c.job = { k: 'heal' }; c.healT = 35; return; }   // slowly, while she is hurt
+      c.bedT = (c.bedT ?? 1) - dt; if (c.bedT > 0) return; c.bedT = 2;
+      let b = null, bd = 14; for (const p of pieces) { if (p.type !== 'bed' || !p.mine || !p.crop || p.crop.watered || p.crop.stage >= 3) continue; const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (d < bd) { bd = d; b = p; } }
+      if (b) c.job = { k: 'water', p: b, time: 1.3 };
+    }
+  }
+
+  // ---------------- v24: the mount stays where she got off, comes at the horn, goes home to the woods past MFAR ----------------
+  const MFAR = 70;
+  function gy(x, z) { const b = bridgeAt(x, z), t = terrainH(x, z); return b !== null && b > t ? b : t; }   // a bridge deck, or the ground
+  function hide(c) { if (c.gone) return; c.gone = true; c.come = false; c.fade = 0; scene.remove(c.root); }
+  function unhide(c, x, z) { c.gone = false; c.fade = 0; c.x = x; c.z = z; c.y = gy(x, z); c.vel.set(0, 0, 0); c.root.scale.setScalar(c.K.scale || 1); c.root.position.set(c.x, c.y, c.z); scene.add(c.root); }
+  function deckSnap(c) {   // on a bridge it stands in the middle of the deck, along it: never against the rail or over the water
+    if (bridgeAt(c.x, c.z) === null) return;
+    const span = (a, max) => { const sx = Math.sin(a), sz = Math.cos(a); let lo = 0, hi = 0; while (lo > -max && bridgeAt(c.x + sx * (lo - 0.2), c.z + sz * (lo - 0.2)) !== null) lo -= 0.2; while (hi < max && bridgeAt(c.x + sx * (hi + 0.2), c.z + sz * (hi + 0.2)) !== null) hi += 0.2; return [lo, hi]; };
+    let along = 0, bw = -1; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 24, [lo, hi] = span(a, 40); if (hi - lo > bw) { bw = hi - lo; along = a; } }   // the longest line across the deck runs along the bridge
+    const [lo, hi] = span(along + Math.PI / 2, 8), m = (lo + hi) / 2, cx = Math.sin(along + Math.PI / 2), cz = Math.cos(along + Math.PI / 2);
+    c.x += cx * m; c.z += cz * m; c.y = gy(c.x, c.z);
+    c.yaw = Math.abs(angDiff(along, c.yaw)) < Math.PI / 2 ? along : along + Math.PI;
+  }
+  function besideHer(rad, r = 3) {   // a free spot at her side, in front of the lens where she sees it
+    const f = camera.getWorldDirection(new V3()), base = Math.atan2(f.x, f.z);
+    for (const a of [0.55, -0.55, 0.9, -0.9, 0.3, -0.3, 1.3, -1.3, 1.9, -1.9, Math.PI]) for (const rr of [r, r * 0.75, r * 1.4]) {
+      const x = P.pos.x + Math.sin(base + a) * rr, z = P.pos.z + Math.cos(base + a) * rr, y = gy(x, z);
+      if (Math.abs(y - P.pos.y) < 1.2 && !blocked(x, z, y, rad)) return [x, z];
+    }
+    return null;
+  }
+  function keepSpot(c) { c.spot = [c.x, c.z]; S.mountAt = [+c.x.toFixed(1), +c.z.toFixed(1)]; }
+  function placeMount(c = mountC()) {   // on load: where she left it; an old save (it used to trail her) puts it beside her
+    if (!c) return;
+    const a = S.mountAt;
+    if (Array.isArray(a) && a.length === 2 && a.every(Number.isFinite)) { c.x = a[0]; c.z = a[1]; }
+    else { const s = besideHer(c.rad); c.x = s ? s[0] : P.pos.x + 2.5; c.z = s ? s[1] : P.pos.z; }
+    if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 1.5) { const s = besideHer(c.rad, 2.6); if (s) { c.x = s[0]; c.z = s[1]; } }   // she was saved in the saddle: it stands beside her
+    c.y = gy(c.x, c.z); c.vel.set(0, 0, 0); deckSnap(c); keepSpot(c);
+    if (S.mountGone || Math.hypot(c.x - P.pos.x, c.z - P.pos.z) > MFAR) { S.mountGone = true; hide(c); }
+  }
+  function warn(c, dt, x, z, r) {   // the deer's job: it smells shadows before she sees them
+    c.warnT = (c.warnT || 0) - dt; if (c.warnT > 0) return;
+    const e = nearFoe(x, z, r); if (!e) { c.warnT = 0.5; return; }
+    c.warnT = 25; c.alertT = 2.5; glint(new V3(c.x, c.y + 2.6, c.z), 0xffe27a, 1.6, 0.6); SFX.play('ui');
+    toast(`${c.K.icon} ${nameOf(c.id)} усети сянка`, `${compass(Math.atan2(e.x - P.pos.x, e.z - P.pos.z))} · ${Math.round(Math.hypot(e.x - P.pos.x, e.z - P.pos.z))} м`);
+  }
+  function wetLine(x0, z0, x1, z1) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 1.5); for (let i = 1; i < n; i++) if (deep(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return true; return false; }   // deep water on the straight way
+  function stay(c, dt) {   // the mount, when she is not on it: it waits where she got off
+    const K = c.K; c.tsp.visible = false;
+    if (c.summonT > 0) {   // called from the woods: sparkles beside her, then it stands there
+      c.summonT -= dt; const [x, z] = c.sumAt, y = gy(x, z);
+      if (rnd() < dt * 30) burst(new V3(x + (rnd() - 0.5) * 2, y + 0.2 + rnd() * 1.6, z + (rnd() - 0.5) * 2), [0xf1ecff, 0xd9ccff, 0xfff1a6], 1, { up: 1.2, speed: 0.4, life: 0.8, g: 0, add: true });
+      if (c.summonT <= 0) {
+        unhide(c, x, z); c.grow = 0.02; c.root.scale.setScalar(0.02); c.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); deckSnap(c); keepSpot(c); S.mountGone = false; S.mountOut = true; c.sleep = false;
+        burst(new V3(x, y + 1, z), [0xffffff, 0xd9ccff, 0xff8fb8], 18, { up: 2, speed: 3, life: 0.9, add: true }); glint(new V3(x, y + 1.4, z), 0xffffff, 3, 0.6); SFX.play('learn');
+        toast(`${K.icon} ${nameOf(c.id)} е тук`, KB('V или F: яхни го', 'натисни „Яхни“ или го докосни')); save();
+      }
+      return 0;
+    }
+    if (c.gone) return 0;
+    if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 3); c.root.scale.setScalar((K.scale || 1) * smooth(c.grow)); }
+    const d = Math.hypot(P.pos.x - c.x, P.pos.z - c.z);
+    if (c.fade > 0) {   // too far from her: it shrinks into a puff of sparkles and is gone
+      c.fade -= dt * 1.6; c.root.scale.setScalar((K.scale || 1) * Math.max(0.02, c.fade));
+      if (rnd() < dt * 24) burst(new V3(c.x, c.y + 1, c.z), [0xf1ecff, 0xd9ccff], 2, { up: 1.5, life: 0.7, add: true });
+      if (c.fade <= 0) { hide(c); S.mountGone = true; S.mountOut = false; toast(`${K.icon} ${nameOf(c.id)} се прибра в гората`, TOUCH ? 'натисни „📯 Повикай“, когато ти потрябва' : 'H: повикай го, когато ти потрябва'); save(); }
+      return 0;
+    }
+    if (d > MFAR) { c.fade = 1; c.come = false; return 0; }
+    c.state = c.alertT > 0 ? 'alert' : 'tame'; c.sleep = false;
+    let sp = 0; const px = c.x, pz = c.z, py = c.y, onDeck = bridgeAt(c.x, c.z) !== null;
+    if (c.come) {   // the horn: it runs to her along a real path, round houses and the river
+      if (d < 2.8) { c.come = false; c.vel.set(0, 0, 0); deckSnap(c); keepSpot(c); SFX.play('babble', c); toast(`${K.icon} ${nameOf(c.id)} е до теб`, KB('V или F: яхни го', 'натисни „Яхни“ или го докосни')); }
+      else {
+        c.nav = c.nav || {}; c.navT = (c.navT || 0) - dt;
+        if (c.navT <= 0) {
+          c.navT = 0.5; c.navOn = d < 45 && !(c.navOff > clock) && (boxesNear(c.x, c.z, 20).length > 0 || boxesNear(P.pos.x, P.pos.z, 12).length > 0 || ruinBoxes(c.x, c.z, 20).length > 0);   // round houses where there are any; open country is whiskers
+          if (!wetLine(c.x, c.z, P.pos.x, P.pos.z)) c.wetR = null; else if (!c.wetR) c.wetR = ROADNET.route(c.x, c.z, P.pos.x, P.pos.z).filter((q, i, r) => i === r.length - 1 || !deep(q.x, q.z));   // the river between them: it takes the road and its bridge
+        }
+        let tx = null; if (c.wetR) { while (c.wetR.length > 1 && Math.hypot(c.wetR[0].x - c.x, c.wetR[0].z - c.z) < 2.2) c.wetR.shift(); tx = c.wetR[0]; if (c.wetR.length === 1 && Math.hypot(tx.x - c.x, tx.z - c.z) < 2.2) c.wetR = tx = null; }
+        let h = null; if (c.navOn && !tx) { const t0 = performance.now(); h = NAV.walk(c.nav, c, P.pos, 7, dt); if (performance.now() - t0 > 20) c.navOff = clock + 3; }
+        const a = tx ? Math.atan2(tx.x - c.x, tx.z - c.z) : h ?? Math.atan2(P.pos.x - c.x, P.pos.z - c.z), L = Math.min(3, tx ? Math.hypot(tx.x - c.x, tx.z - c.z) : d);
+        sp = moveCreature(c, dt, c.x + Math.sin(a) * L, c.z + Math.cos(a) * L, d > 8 ? K.speed * 1.25 : K.speed * 0.6);
+        if (c.stuck > 2.5) { c.stuck = 0; c.nav = {}; if (!onScreen(c.x, c.y, c.z) && popBehind(c)) c.y = gy(c.x, c.z); }
+      }
+    } else if (d < 5) { sp = moveCreature(c, dt, c.x, c.z, 0); if (!onDeck) face(c, P.pos.x, P.pos.z, dt, 2); c.goal = null; }   // she is close: it looks at her and waits (on a deck it keeps along the rails)
+    else {   // grazing round the spot she left it at; never off a bridge deck
+      const [sx, sz] = c.spot || [c.x, c.z]; c.stT -= dt;
+      if (!onDeck && (!c.goal || c.stT < 0)) { const a = rnd() * 6.28, r = rnd() * 2.5, x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r; c.goal = !blocked(x, z, gy(x, z), c.rad) && Math.abs(gy(x, z) - c.y) < 0.7 ? [x, z] : null; c.stT = 4 + rnd() * 6; c.graze = rnd() < 0.6; }
+      if (c.goal && Math.hypot(c.goal[0] - c.x, c.goal[1] - c.z) > 0.5) sp = moveCreature(c, dt, c.goal[0], c.goal[1], K.speed * 0.15);
+      else { sp = moveCreature(c, dt, c.x, c.z, 0); if (c.graze) c.sniff = 0.3; }
+      c.sleep = W.night > 0.78 && d > 8;
+    }
+    if (onDeck && bridgeAt(c.x, c.z) === null && Math.abs(gy(c.x, c.z) - py) > 0.8) { c.x = px; c.z = pz; c.y = py; c.vel.set(0, 0, 0); }   // a step off the side of a deck is a fall into the river: not taken
+    warn(c, dt, c.x, c.z, 16);
+    return sp;
+  }
+  function callMount() {   // the horn: near, it comes running along a path; gone to the woods, it is summoned beside her
+    const c = mountC();
+    if (!c) { toast('🦌 Още нямаш животно за яздене', 'облачните елени пасат на големите поляни'); SFX.play('no'); return; }
+    if (ride || c.summonT > 0) return;
+    const d = Math.hypot(c.x - P.pos.x, c.z - P.pos.z);
+    if (c.gone || c.fade > 0 || d > MFAR) { summon(c); return; }
+    if (d < 3.5) { toggleRide(true); return; }
+    c.come = true; c.nav = {}; c.sleep = false; c.goal = null; SFX.play('horn');
+    toast(`📯 ${nameOf(c.id)} идва`, `${Math.round(d)} м · ще застане до теб`);
+  }
+  function summon(c) {
+    const s = besideHer(c.rad, 3.2); if (!s) { toast(`${c.K.icon} Тук няма място за ${nameOf(c.id)}`, 'излез на открито и опитай пак'); SFX.play('no'); return; }
+    hide(c); c.summonT = 1.5; c.sumAt = s; const at = new V3(s[0], gy(s[0], s[1]), s[1]); magicCircle(at, 0xd9ccff, 3.4, 1.9); pillar(at, 0xd9ccff, 4, 0.9, 1.7); SFX.play('summon');
+    toast(`📯 Викаш ${nameOf(c.id)}…`, 'идва от гората');
+  }
+  { const b = document.createElement('button'); b.dataset.k = 'KeyH'; b.className = 'tb cl'; b.innerHTML = '<span>📯</span><span>Повикай</span>'; ($('touchui') || document.body).appendChild(b); }   // the horn on the phone: shown where „Яхни“ is, when the mount is not beside her
+  {   // a tap on the mount itself (phone): near, she climbs on; farther, it is called over
+    const rc = new THREE.Raycaster(), ndc = new THREE.Vector2(); let t0 = null;
+    addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; t0 = e.touches.length === 1 && !t.target.closest?.('.tb, .hs, .panel, #chat, #draw, #tut, button') ? [t.identifier, t.clientX, t.clientY, performance.now()] : null; }, { passive: true });
+    addEventListener('touchmove', (e) => { if (t0) for (const t of e.changedTouches) if (t.identifier === t0[0] && Math.hypot(t.clientX - t0[1], t.clientY - t0[2]) > 12) t0 = null; }, { passive: true });
+    addEventListener('touchend', (e) => { if (!t0) return; const s = t0, t = [...e.changedTouches].find((q) => q.identifier === s[0]); t0 = null; if (t && performance.now() - s[3] < 400) tapMount(t.clientX, t.clientY); }, { passive: true });
+    var tapMount = (x, y) => {
+      const c = mountC(); if (!c || ride || c.gone || c.fade > 0 || P.state !== 'play' || BM.on || BP.on || panelOpen()) return false;
+      ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); rc.setFromCamera(ndc, camera);
+      let hit = c.root.visible && rc.intersectObject(c.root, true).length > 0;
+      if (!hit) { const v = new V3(c.x, c.y + 1.1, c.z).project(camera); hit = v.z < 1 && Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y) < 40; }
+      if (!hit) return false;
+      if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 3.6) toggleRide(true); else callMount();
+      return true;
+    };
+  }
+  function statusOf(id) {   // one short line: what it is doing right now
+    const c = C[id], j = c.job, dp = Math.round(Math.hypot(c.x - P.pos.x, c.z - P.pos.z)); let s;
+    if (c.K.mount && S.mount === id) {
+      if (ride) s = TRIP.r ? `носи те ${TRIP.pin ? 'към знака' : 'към ' + TRIP.name} · ${Math.round(Math.hypot(TRIP.r[TRIP.r.length - 1].x - P.pos.x, TRIP.r[TRIP.r.length - 1].z - P.pos.z))} м` : 'носи те';
+      else if (c.summonT > 0) s = 'идва от гората…';
+      else if (c.gone) s = 'в гората · повикай го с 📯';
+      else if (c.come) s = `тича към теб · ${dp} м`;
+      else if (c.alertT > 0) s = `усети сянка · ${dp} м`;
+      else s = `${c.sleep ? 'спи' : dp < 6 ? 'чака те' : 'пасе, където го остави'} · ${dp} м`;
+    } else if (!following(id)) s = W.night > 0.6 ? 'спи у дома' : 'почива у дома';
+    else if (j?.k === 'hunt') s = `следва дира · ${Math.round(Math.hypot(j.t.x - P.pos.x, j.t.z - P.pos.z))} м`;
+    else if (j?.k === 'dig') s = 'рови за съкровище!';
+    else if (j?.k === 'fetch') s = j.ph === 'back' ? 'носи ти нещо' : 'търси нещо дребно за теб';
+    else if (j?.k === 'water') s = 'полива лехата ти';
+    else if (j?.k === 'heal') s = 'идва да те излекува';
+    else if (c.bite > 0) s = 'хапе сенките';
+    else if (c.hide > 0) s = 'крие се зад теб';
+    else s = c.kind === 'fox' ? 'върви с теб · души за съкровища' : c.kind === 'moss' ? 'върви с теб · пази лехите и сърцата ти' : 'върви с теб';
+    return `${nameOf(id)}: ${s}`;
+  }
+  function petMenu(c) {   // petting the fox also offers what it can do
+    const el = $('chat'); if (!el) return; el.innerHTML = ''; el.classList.add('on'); document.body.classList.add('chatting'); CHAT.id = 'pet'; CHAT.pos = P.pos.clone(); CHAT.t = 12;
+    if (PL.on) document.exitPointerLock();
+    const chip = (txt, fn, cls) => { const b = document.createElement('button'); b.textContent = txt; if (cls) b.className = cls; b.onclick = (e) => { e.stopPropagation(); fn(); }; el.appendChild(b); };
+    chip('🐾 Търси съкровище', () => { closeChat(); hunt(c.id); }, 'go');
+    if (c.job) chip('✋ Стига', () => { closeChat(); c.job = null; toast(`${c.K.icon} ${nameOf(c.id)} се връща при теб`, ''); });
+    chip('✕', closeChat);
+  }
+  let stT = 0, lastMc = null;
   function update(dt) {
     if (P.state === 'load') return;
     if (!fixed) normalize();
     const mc = mountC();
     for (const c of Object.values(C)) {
       c.happy = (c.happy || 0) - dt;
+      c.alertT = (c.alertT || 0) - dt;
       if (ride && c === mc) {   // she is on its back: it goes where she goes
-        c.x = P.pos.x; c.z = P.pos.z; c.y = P.pos.y; c.vel.copy(P.vel).setY(0); c.yaw = P.yaw; c.sleep = false; c.sitK = 0; c.tsp.visible = false;
-        animate(c, dt, Math.hypot(P.vel.x, P.vel.z)); continue;
+        c.x = P.pos.x; c.z = P.pos.z; c.y = P.pos.y; c.vel.copy(P.vel).setY(0); c.yaw = P.yaw; c.sleep = false; c.sitK = 0; c.tsp.visible = false; c.state = c.alertT > 0 ? 'alert' : 'tame';
+        warn(c, dt, P.pos.x, P.pos.z, 22); animate(c, dt, Math.hypot(P.vel.x, P.vel.z)); continue;
       }
-      const sp = !tamed(c.id) ? wild(c, dt) : following(c.id) ? follow(c, dt) : rest(c, dt);
+      let sp;
+      if (c === mc) sp = stay(c, dt);   // v24: the mount waits where she left it
+      else { if (c.gone) unhide(c, c.home[0], c.home[1]); sp = !tamed(c.id) ? wild(c, dt) : following(c.id) ? follow(c, dt) : rest(c, dt); }   // a mount she swapped for another walks home again
+      if (c.gone) continue;
       animate(c, dt, sp);
+      if (c.digT > 0) { c.digT -= dt; digPose(c); }
     }
-    pathAssist(dt);
-    const near = !!mc && (ride || Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 3.5);
-    document.body.classList.toggle('canride', near); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
+    pathAssist(dt); tickPaws(dt);
+    if (mc && !mc.gone && (!S.mountAt || Math.hypot(S.mountAt[0] - mc.x, S.mountAt[1] - mc.z) > 1.5)) S.mountAt = [+mc.x.toFixed(1), +mc.z.toFixed(1)];   // saved: where it waits
+    const near = !!mc && !mc.gone && !(mc.fade > 0) && !(mc.summonT > 0) && Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 3.5;
+    const see = ride || (near && mc.root.visible && onScreen(mc.x, mc.y, mc.z));   // v24: „Яхни“ only for a mount she can see beside her; otherwise the horn
+    document.body.classList.toggle('canride', see); document.body.classList.toggle('cancall', !!mc && !see); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
     { const ab = document.querySelector('.tb.au'); if (ab && ab.dataset.r !== String(ride)) { ab.dataset.r = String(ride); ab.textContent = ride ? '🧭 Накъде' : '🤖 Авто'; } }
-    if (tapped.has('KeyV') && near && !PK.on()) toggleRide();
+    if (tapped.has('KeyV') && !PK.on()) { if (ride || near) toggleRide(); else if (mc) callMount(); }
+    if (tapped.has('KeyH') && !PK.on()) callMount();
+    if (GUIDE.pin !== TRIP.seen) {   // v24: a pin set on the map while she rides: the mount sets off for it as soon as the map is closed
+      TRIP.seen = GUIDE.pin;
+      if (TRIP.r && TRIP.pin) { const g = TRIP.r[TRIP.r.length - 1]; if (GUIDE.pin) TRIP.go = true; else if (Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < 5) endTrip('Пристигнахте при знака', true); else endTrip('Знакът е махнат.'); }   // the guide clears a pin she reaches
+      else if (ride && GUIDE.pin) TRIP.go = true;
+    }
+    if (TRIP.go && (!ride || !GUIDE.pin)) TRIP.go = false;
+    if (TRIP.go && !document.querySelector('.dlg.on')) { TRIP.go = false; if (CHAT.id === 'trip') closeChat(); travel(pinDest()); }
+    if ($('pets').classList.contains('on') && (stT -= dt) <= 0) { stT = 0.4; $('plist').querySelectorAll('[data-s]').forEach((e) => { const t = statusOf(e.dataset.s); if (e.textContent !== t) e.textContent = t; }); }
     if (ride && !P.swim && !P.air && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.6)) lastDry = [P.pos.x, P.pos.z];
     if (ride && (P.swim || BM.on)) toggleRide(false);
     if (ride) { S.rode = (S.rode || 0) + Math.hypot(P.vel.x, P.vel.z) * dt; }
@@ -6711,24 +7776,38 @@ const PETS = (() => {
   function toggleRide(on = !ride) {
     const c = mountC(); if (!c) return;
     if (on === ride) return;
+    if (on && (c.gone || c.summonT > 0 || c.fade > 0)) return;
     PK.stop();
+    if (on && blocked(c.x, c.z, c.y, 0.4) && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.4)) { c.x = P.pos.x; c.z = P.pos.z; c.y = P.pos.y; }   // v24: a mount standing badly (over water, in a wall) is ridden from where she stands, never into the river
     ride = on; P.ride = on;
-    if (on) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 }); toast(`${c.K.icon} ${nameOf(c.id)}`, TOUCH ? 'натисни „🧭 Накъде“ и избери място: носи те сам по пътищата' : 'T: избери място и те носи сам по пътищата'); }
+    if (on) {
+      c.come = false; c.grow = 1; c.root.scale.setScalar(c.K.scale || 1);
+      P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 });
+      const pd = pinDest();
+      if (pd && Math.hypot(pd.x - P.pos.x, pd.z - P.pos.z) > 12) { toast(`${c.K.icon} ${nameOf(c.id)}`, 'имаш знак на картата: избери „📍 Към знака“ и те носи сам'); TRIP.seen = GUIDE.pin; tripMenu(); }   // v24: the pin is the obvious first choice
+      else toast(`${c.K.icon} ${nameOf(c.id)}`, TOUCH ? 'натисни „🧭 Накъде“ и избери място: носи те сам по пътищата' : 'T: избери място и те носи сам по пътищата');
+    }
     else {
-      c.saddle.visible = false; autoOn = false; endTrip();
-      if (lastDry && (P.swim || blocked(P.pos.x, P.pos.z, P.pos.y, 0.4))) { c.x = lastDry[0]; c.z = lastDry[1]; c.y = terrainH(c.x, c.z); } else { c.x = P.pos.x; c.z = P.pos.z; }
+      c.saddle.visible = false; autoOn = false; endTrip(); if (CHAT.id === 'trip') closeChat();
+      if (lastDry && (P.swim || blocked(P.pos.x, P.pos.z, P.pos.y, 0.4))) { c.x = lastDry[0]; c.z = lastDry[1]; } else { c.x = P.pos.x; c.z = P.pos.z; }
+      c.y = gy(c.x, c.z); c.vel.set(0, 0, 0); deckSnap(c); keepSpot(c); c.goal = null; c.come = false; S.mountGone = false;   // v24: a bridge deck, not the river bed under it; and it stays right here
       let off = null;
-      for (const a of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const s = new V3(Math.cos(P.yaw + a), 0, -Math.sin(P.yaw + a)).multiplyScalar(1.4); if (!blocked(P.pos.x + s.x, P.pos.z + s.z, P.pos.y, 0.4)) { off = s; break; } }
-      if (off) P.pos.add(off); P.vel.set(0, 3, 0); P.air = true; S.mountOut = true;
+      for (const a of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const s = new V3(Math.cos(c.yaw + a), 0, -Math.sin(c.yaw + a)).multiplyScalar(1.4); if (!blocked(c.x + s.x, c.z + s.z, c.y, 0.4)) { off = s; break; } }
+      if (!P.swim) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); if (off) P.pos.add(off); P.vel.set(0, 3, 0); P.air = true; } S.mountOut = true;
+      S.dism = (S.dism || 0) + 1;
+      toast(`${c.K.icon} ${nameOf(c.id)} ще те чака тук`, S.dism <= 4 ? (TOUCH ? '„📯 Повикай“ го отдалеч · отидеш ли твърде далеч, се прибира в гората' : 'H: повикай го отдалеч · отидеш ли твърде далеч, се прибира в гората') : '', S.pets[c.id]?.brushed !== W.day ? 1.4 : 0);
+      if (S.pets[c.id] && S.pets[c.id].brushed !== W.day) brush(c);   // after the first ride of the day she brushes it
     }
     save();
   }
   function call(id) {   // whistle: it comes running, popping in behind you if it is far away
-    const c = C[id]; SFX.play('babble'); toast(`${c.K.icon} ${nameOf(id)} идва`, '');
-    if (c.K.mount) { if (ride) toggleRide(false); S.mount = id; S.mountOut = true; } else S.pet = id;
+    const c = C[id];
+    if (c.K.mount) { if (S.mount !== id) { if (ride) toggleRide(false); S.mount = id; keepSpot(c); S.mountGone = false; S.mountOut = true; } callMount(); renderPets(); save(); return; }   // v24: the horn; another deer comes and the old one walks home
+    SFX.play('babble'); toast(`${c.K.icon} ${nameOf(id)} идва`, ''); S.pet = id;
     if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) > 20 && !onScreen(c.x, c.y, c.z)) popBehind(c);
     renderPets(); save();
   }
+  const kindName = (c) => c.K.what.startsWith(c.K.vars[c.v][3]) ? c.K.what : `${c.K.vars[c.v][3]} ${c.K.what}`;   // „облачен елен“, not „облачен облачен елен“
   function hearts(c, n = 8) { burst(new V3(c.x, c.y + c.K.h * (c.K.scale || 1) + 0.3, c.z), 0xff8fb8, n, { up: 1.4, life: 0.9, add: true }); }
   function feed(c) {
     const K = c.K;
@@ -6744,10 +7823,10 @@ const PETS = (() => {
   function tame(c) {
     const K = c.K, used = Object.values(S.pets).map((p) => p.name), name = K.names.find((n) => !used.includes(n)) || `${K.names[0]} ${Object.keys(S.pets).length + 1}`;
     S.pets[c.id] = { t: Date.now(), kind: c.kind, name, bond: 0 }; delete S.trust[c.id]; c.tsp.visible = false;
-    if (K.mount && !S.mount) { S.mount = c.id; S.mountOut = true; } else if (!K.mount && !S.pet) S.pet = c.id;
+    if (K.mount && !S.mount) { S.mount = c.id; S.mountOut = true; S.mountGone = false; keepSpot(c); } else if (!K.mount && !S.pet) S.pet = c.id;   // v24: a new mount waits where she tamed it
     const p = new V3(c.x, c.y + K.h, c.z);
     burst(p, 0xff8fb8, 22, { up: 2, speed: 3, life: 1, add: true }); magicCircle(new V3(c.x, c.y, c.z), 0xff8fb8, K.mount ? 3 : 1.6, 1.4);
-    SFX.play('learn'); SYS.msg(`Опитоми ${K.vars[c.v][3]} ${K.what}!`, `Казва се ${name} · ${K.perk}`); SYS.gain(15); SYS.mast('tame', 10);
+    SFX.play('learn'); SYS.msg(`Опитоми ${kindName(c)}!`, `Казва се ${name} · ${K.perk}`); SYS.gain(15); SYS.mast('tame', 10);
     ADV.checkMissions(); renderPets(); save();
   }
   function brush(c) {
@@ -6763,9 +7842,9 @@ const PETS = (() => {
       const K = c.K, r = K.mount ? 3.6 : 2.9;
       if (!tamed(c.id)) { add(c, c.x, c.z, r, has(K.food) || c.trust < 50 ? `${K.icon} Нахрани (${costText(K.food)}) · 💗${Math.round(c.trust)}%` : `${K.icon} Погали · 💗${Math.round(c.trust)}%`, () => feed(c)); continue; }
       const p = S.pets[c.id], nm = p.name;
-      if (p.brushed !== W.day) add(c, c.x, c.z, r, `${K.icon} Среши ${nm} (+${ITEMS[K.gift[0]][0]})`, () => brush(c));
-      else if (K.mount) add(c, c.x, c.z, r, `Яхни ${nm}`, () => { if (ride && S.mount !== c.id) toggleRide(false); S.mount = c.id; S.mountOut = true; toggleRide(true); });
-      else add(c, c.x, c.z, 1.8, `Погали ${nm}`, () => { hearts(c, 6); SFX.play('babble'); c.air = true; c.vy = 3; c.happy = 2; });
+      if (K.mount) { if (!c.gone && !(c.fade > 0) && !(c.summonT > 0) && c.root.visible && onScreen(c.x, c.y, c.z)) add(c, c.x, c.z, r, `Яхни ${nm}`, () => { if (S.mount !== c.id) { if (ride) toggleRide(false); S.mount = c.id; S.mountOut = true; S.mountGone = false; keepSpot(c); } toggleRide(true); }); }   // v24: a tap on it and she is up; brushing comes after the ride
+      else if (p.brushed !== W.day) add(c, c.x, c.z, r, `${K.icon} Среши ${nm} (+${ITEMS[K.gift[0]][0]})`, () => brush(c));
+      else add(c, c.x, c.z, 1.8, `Погали ${nm}`, () => { hearts(c, 6); SFX.play('babble'); c.air = true; c.vy = 3; c.happy = 2; if (c.kind === 'fox' && following(c.id)) petMenu(c); });
     }
   }
   function scare(p, r) { for (const c of Object.values(C)) if (!tamed(c.id) && Math.hypot(c.x - p.x, c.z - p.z) < r) c.scare = 2.5; }
@@ -6773,8 +7852,10 @@ const PETS = (() => {
   function renderPets() {
     const mine = Object.keys(S.pets).filter((id) => C[id]);
     let h = mine.map((id) => {
-      const c = C[id], K = c.K, p = S.pets[id], on = K.mount ? S.mount === id && S.mountOut !== false : S.pet === id;
-      return `<li class="${on ? 'eq' : ''}"><span class="ic">${K.icon}</span><div><b>${p.name} <button class="ren" data-r="${id}">✏️</button></b><small>${K.vars[c.v][3]} ${K.what} · ${K.perk}<br>приятелство ${'💗'.repeat(Math.ceil((p.bond || 0) / 2)) || '—'} ${p.brushed === W.day ? '· сресан днес' : '· може да се среши'}</small></div><button class="btn ${on ? 'alt' : ''}" data-c="${id}">${on ? (K.mount ? 'Прибери' : 'Почивка') : 'Повикай'}</button></li>`;
+      const c = C[id], K = c.K, p = S.pets[id], on = K.mount ? S.mount === id && !S.mountGone : S.pet === id;
+      const bt = K.mount ? `<button class="btn" data-m="${id}">📯 Повикай</button>${on ? `<button class="btn alt" data-c="${id}">Прибери</button>` : ''}`   // v24: what each one can be asked, and what it is doing now
+        : `${c.kind === 'fox' ? `<button class="btn" data-h="${id}">🐾 Търси съкровище</button>` : ''}<button class="btn ${on ? 'alt' : ''}" data-c="${id}">${on ? 'Почивка' : 'Повикай'}</button>`;
+      return `<li class="${on ? 'eq' : ''}"><span class="ic">${K.icon}</span><div><b>${p.name} <button class="ren" data-r="${id}">✏️</button></b><small class="pst" data-s="${id}">${statusOf(id)}</small><small>${kindName(c)} · ${K.perk}<br>приятелство ${'💗'.repeat(Math.ceil((p.bond || 0) / 2)) || '—'} ${p.brushed === W.day ? '· сресан днес' : '· може да се среши'}</small></div><span class="pbt">${bt}</span></li>`;
     }).join('');
     for (const [k, K] of Object.entries(KINDS)) {
       const all = SPAWN.filter((s) => s[1] === k).length, got = mine.filter((id) => C[id].kind === k).length;
@@ -6782,15 +7863,17 @@ const PETS = (() => {
     }
     $('plist').innerHTML = `<li class="tip"><small>Как се опитомява: върви бавно, спри до животното, нахрани го и стой мирно. 💗 над главата му е доверието. Тичане, удари и магия наблизо го плашат.</small></li>` + h;
     $('plist').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
-      const id = b.dataset.c, K = C[id].K, on = K.mount ? S.mount === id && S.mountOut !== false : S.pet === id;
-      if (on) { if (K.mount) { if (ride) toggleRide(false); S.mountOut = false; } else S.pet = null; SFX.play('ui'); renderPets(); save(); } else call(id);
+      const id = b.dataset.c, K = C[id].K, on = K.mount ? S.mount === id && !S.mountGone : S.pet === id;
+      if (on) { if (K.mount) { if (ride) toggleRide(false); const c = C[id]; if (!c.gone) c.fade = 1; } else { S.pet = null; C[id].job = null; } SFX.play('ui'); renderPets(); save(); } else call(id);   // v24: sent away, the mount fades to the woods
     });
+    $('plist').querySelectorAll('[data-m]').forEach((b) => b.onclick = () => { openPets(false); call(b.dataset.m); });
+    $('plist').querySelectorAll('[data-h]').forEach((b) => b.onclick = () => { openPets(false); hunt(b.dataset.h); });
     $('plist').querySelectorAll('[data-r]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.r, n = prompt('Ново име:', S.pets[id].name); if (n && n.trim()) { S.pets[id].name = n.trim().slice(0, 16); renderPets(); save(); } });
   }
   function openPets(on) { $('pets').classList.toggle('on', on); if (on) { closeOthers('pets'); renderPets(); SFX.play('ui'); } }
   $('bpet').onclick = () => openPets(!$('pets').classList.contains('on')); $('petclose').onclick = () => openPets(false);
   const adopt = (id) => { const c = C[id]; if (c && !tamed(id)) { c.trust = 100; tame(c); } };
-  return { C, KINDS, update, consider, riding, toggleRide, travel, tripMenu, endTrip, TRIP, adopt, call, openPets, scare, lull, mountC, tamed, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
+  return { C, KINDS, update, consider, riding, toggleRide, travel, tripMenu, endTrip, TRIP, adopt, call, openPets, scare, lull, mountC, tamed, callMount, hunt, statusOf, tapMount: (x, y) => tapMount(x, y), dbg: { GUIDE, treasures, MFAR, deckSnap, startFetch, paws }, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
 })();
 
 
@@ -6825,9 +7908,18 @@ const CRAFT = (() => {
       look: ['0.2,0.42,0.72', '0.12,0.14,0.22', '0.85,0.62,0.48', '0.95,0.85,0.4'], hair: 0x1c1a24, bun: true, scarf: 0x5fd4ff,
       say: ['Всеки ден малко — и ставаш непобедима!', 'Удряй с цялото тяло, не само с ръката!', 'Магията слуша спокойното сърце.'] },
   };
+  // v24: the new village: each master works in the yard by their own house; two new villagers, the banker and the mayor
+  for (const [k, at, work] of [['smith', [22.3, 8.5], [22.3, 7.6]], ['tailor', [-14.5, 18.0], [-15.6, 18.0]], ['carp', [14.3, 18.2], [15.6, 18.2]], ['train', [TOWN.HALL.x + 2.9, TOWN.HALL.z - 2.1], [TOWN.HALL.x - 0.2, TOWN.HALL.z + 0.6]]]) Object.assign(SHOPS[k], { at, work });
+  SHOPS.bank = { who: 'Бончо', role: 'банкерът', icon: '💰', title: 'Банката', at: [25.3, -10.1], work: [25.4, -8.9], anim: 'Idle_Loop', speed: 0.6,
+    look: ['0.3,0.32,0.45', '0.15,0.15,0.2', '0.9,0.72,0.6', '0.85,0.7,0.3'], hair: 0x9a9aa0, beard: 0x9a9aa0,
+    say: ['Монета по монета — и става съкровище.', 'Сандъкът е здрав, ключът е у мен.', 'Добре дошла в банката, мила!'] };
+  SHOPS.chief = { who: 'Вела', role: 'кметицата', icon: '🔔', title: 'Кметството', at: [11.6, -16.75], work: [11.6, -17.9], anim: 'Idle_Loop', speed: 0.6,
+    look: ['0.62,0.2,0.3', '0.3,0.12,0.18', '0.92,0.76,0.64', '0.95,0.85,0.4'], hair: 0xe8e4ec, bun: true, scarf: 0xffd36a,
+    say: ['Добре дошла в селото, мила!', 'Всеки в селото си има място. И ти.', 'Парцелът до южната порта е твой.'] };
   const TIER = [0, 1, 1.4, 1.9, 2.5], SPEC = [0, 0, 3, 6, 9];
   const QN = ['Нормално', 'Добро', 'Отлично', 'Шедьовър'], QM = [1, 1.1, 1.25, 1.5], QC = ['#d6dae4', '#86f08a', '#6fc2ff', '#ffbf4a'];
   const WSHOP = { sword: 'smith', spear: 'smith', hammer: 'smith', crystal: 'smith', bow: 'carp', staff: 'carp' };
+  WSHOP.dagger = 'smith';   // v24: Мирко forges the daggers too
   const SPECK = { smith: 'smith', carp: 'carp', tailor: 'tailor' };
   const REFINE = { smith: [['ingot', { ore: 2, wood: 2 }]], carp: [['plank', { wood: 3 }]], tailor: [['cloth', { fiber: 3 }], ['cloth', { fluff: 2 }]] };
   const gearOf = (k) => S.gear[k] || { t: 1, q: 0 };
@@ -6908,7 +8000,7 @@ const CRAFT = (() => {
   for (const [k, t] of Object.entries(TOOLS)) RECIPES['t_' + k] = { by: t.shop, kind: 'tool', key: k, icon: 'tool_' + k, name: t.name, desc: t.desc, cost: t.cost };
   for (const [k, c] of Object.entries(CLOTHES)) RECIPES['c_' + k] = { by: 'tailor', kind: 'cloth', key: k, icon: 'c_' + k, name: c.name, desc: c.desc, cost: c.cost };
   // v22: furniture is made at a workbench; Тошо teaches it in three lessons; each master teaches her to build his workshop at home
-  for (const t of FURN) RECIPES['f_' + t] = { by: 'carp', kind: 'furn', key: t, icon: 'b_' + t, name: PIECES[t].name, desc: 'слагаш го където искаш: в къщата или на двора', cost: PIECES[t].cost, quiet: true };
+  for (const t of FURN) RECIPES['f_' + t] = { by: 'carp', kind: 'furn', key: t, icon: 'b_' + t, name: PIECES[t].name, desc: 'мебел: слага се където поискаш, в къщата или на двора', cost: PIECES[t].cost, quiet: true };
   const BUNDLE = { fl_yard: ['Мебели за двора', 'barrel', ['barrel', 'crate', 'bench', 'planter']], fl_home: ['Мебели за дома', 'cot', ['cot', 'table', 'dresser', 'rug', 'hearth', 'candle']], fl_market: ['Сергия и комин', 'stall', ['stall']] };
   for (const [id, [name, ico, list]] of Object.entries(BUNDLE)) RECIPES[id] = { by: 'carp', kind: 'lesson', icon: 'b_' + ico, name, desc: list.map((t) => PIECES[t].name.toLowerCase()).join(', ') + (id === 'fl_market' ? ' и комин' : '') + ': правиш ги на тезгяха', teaches: list.map((t) => 'f_' + t) };
   const STK = {   // the workshops: who keeps one in the village, what craft it trains, how she works at it
@@ -6919,7 +8011,8 @@ const CRAFT = (() => {
     loom: { name: 'Стан', icon: '🧵', spec: 'tailor', who: 'tailor', anim: 'Farm_Harvest', speed: 0.7, fx: [0xffb3d1, 0xfff1f6], what: 'тъче плат сам; шиеш дрехи' },
     pot: { name: 'Котле', icon: '🍲', spec: 'cook', who: 'rosa', anim: 'Interact', speed: 0.8, fx: [0xffc68a, 0xffffff], what: 'сок, чай, супи, пай и яхния' },
   };
-  for (const [k, K] of Object.entries(STK)) RECIPES['s_' + k] = { by: K.who, kind: 'lesson', icon: 'b_' + k, name: `Свой ${K.name.toLowerCase()}`, desc: `строиш си го у дома от „Строй“ → Работилници: ${K.what}`, build: k };
+  const SG = { saw: 'n', furnace: 'f', anvil: 'f', pot: 'n' }, gw = (k, m, f, n) => SG[k] === 'f' ? f : SG[k] === 'n' ? n : m;   // v24: магаре and котле are neuter, пещ and наковалня feminine: свое, своя, твое, заета…
+  for (const [k, K] of Object.entries(STK)) RECIPES['s_' + k] = { by: K.who, kind: 'lesson', icon: 'b_' + k, name: `${gw(k, 'Свой', 'Своя', 'Свое')} ${K.name.toLowerCase()}`, desc: `строиш си ${gw(k, 'го', 'я', 'го')} у дома от „Строй“ → Работилници: ${K.what}`, build: k };
   const axe = () => ownedT('axe') ? 'axe' : ownedT('axe0') ? 'axe0' : null, pick = () => ownedT('pick') ? 'pick' : ownedT('pick0') ? 'pick0' : null;   // the best one she owns; she takes it out by herself
   const tinfo = (k) => TOOLS[k] || BASIC[k], tkey = (k) => TOOLS[k] ? 'tool_' + k : k;
   const owns = (r) => r.kind === 'tool' ? ownedT(r.key) : r.kind === 'weapon' ? ADV.S.owned.includes(r.key) : r.kind === 'cloth' ? S.clothes.includes(r.key) : false;
@@ -6930,6 +8023,7 @@ const CRAFT = (() => {
     for (const [old, id] of Object.entries(SETS)) if (ownedT(old) || KNOWN.has('t_' + old)) { KNOWN.add(id); for (const f of RECIPES[id].teaches) KNOWN.add(f); }
     for (const [id, r] of Object.entries(RECIPES)) if (r.kind === 'lesson' && r.teaches && KNOWN.has(id)) for (const f of r.teaches) KNOWN.add(f);
     for (const k of [...KNOWN]) if (!RECIPES[k]) KNOWN.delete(k);
+    if (S.wk) { for (const [k, n] of Object.entries(S.wk)) if (k in inv) give(k, +n || 0); delete S.wk; toast('Работата спря', 'материалите са в раницата'); }   // v24: the page closed mid-work
   }
   function testAll() { for (const k of ['axe0', 'pick0', ...Object.keys(TOOLS)]) if (!ownedT(k)) S.tools.push(k); for (const id of Object.keys(RECIPES)) KNOWN.add(id); }
   // what each thing is for and where it comes from; the second speaks only of what she has already found out
@@ -6950,14 +8044,24 @@ const CRAFT = (() => {
     cloth: () => KNOWN.has('cloth') || KNOWN.has('cloth2') ? 'Деси го тъче от 3 влакна или 2 пуха' : 'Деси шивачката го тъче, научи рецептата при нея',
   };
   const src = (k) => (typeof SRC[k] === 'function' ? SRC[k]() : SRC[k]) || '';
+  Object.assign(USE, { wheat: 'На мелницата при Баба Роза става брашно', wseed: 'Сееш ги в леха и расте жито', flour: 'За хляб и тиквеник на котлето', d_bread: 'Яде се: засища, по-силен удар', d_tikvenik: 'Яде се: връща сърце, сърцата се пълнят по-бързо' });   // v24
+  Object.assign(SRC, { wheat: 'жънеш го в нивите край Вятърната могила или в своя леха', wseed: 'падат понякога, докато жънеш, и от твоите лехи с жито', flour: () => KNOWN.has('flour') ? 'мелницата до котлето на Баба Роза: 2 жито за брашно' : 'Баба Роза те учи да мелиш, на мелницата до котлето ѝ', d_bread: 'на котлето: 2 брашно и 1 дърво', d_tikvenik: 'на котлето: 2 брашно и 1 тиква' });
   const srcLines = (cost) => Object.keys(cost).filter((k) => inv[k] < cost[k]).map((k) => `<small class="src">${ITEMS[k][1]}: ${src(k)}</small>`).join('');
+  // v24: since v22 she refines and cooks herself; the bag said „Тошо ги реже“ and had no answer for a dish
+  Object.assign(SRC, { pumpkin: 'растат в леха от семена, поливай я',
+    plank: () => KNOWN.has('plank') ? 'режеш ги на магарето за рязане: 3 дърва за дъска' : 'научи при Тошо дърводелеца как се режат',
+    ingot: () => KNOWN.has('ingot') ? 'топиш ги в пещта: 2 руда и 2 дърва за слитък' : 'научи при Мирко ковача как се топят',
+    cloth: () => KNOWN.has('cloth') || KNOWN.has('cloth2') ? 'тъчеш го на стана от 3 влакна или 2 пуха' : 'научи при Деси шивачката как се тъче' });
+  for (const k of Object.keys(DISHES)) SRC[k] = SRC[k] || 'готвиш на котлето при Баба Роза или у дома';
+  Object.assign(USE, { ore: 'Топиш я в пещта на слитъци', fiber: 'Тъчеш плат от тях на стана', fluff: 'Тъчеш плат от него на стана; и за пухкав шал' });
   function learnRecipe(id) {
     const r = RECIPES[id], pr = TEACH[id]; if (!r || KNOWN.has(id)) return;
     if (pr && !has(pr)) { SFX.play('no'); return; }
     if (pr) pay(pr); KNOWN.add(id); for (const f of r.teaches || []) KNOWN.add(f); SFX.play('learn'); magicCircle(P.pos, 0x9ad8ff, 2, 1.2);
-    toast(`${ic(r.icon, 26)} Нова рецепта: ${r.name}`, r.hand ? 'правиш я сама от раницата' : r.build ? 'построй си го: „Строй“ → Работилници' : `правиш ${r.teaches ? 'ги' : 'я'} сама: ${STK[stOf(r)]?.name.toLowerCase() || 'работилницата'}`);
+    toast(`${ic(r.icon, 26)} Нова рецепта: ${r.name}`, r.hand ? 'правиш я сама от раницата' : r.build ? `построй си ${gw(r.build, 'го', 'я', 'го')}: „Строй“ → Работилници` : `правиш ${r.teaches ? 'ги' : 'я'} сама: ${STK[stOf(r)]?.name.toLowerCase() || 'работилницата'}`);
     if (BM.on) renderBuild();
-    const v = V.find((q) => q.k === r.by); if (v) { v.talkT = 3; say(`Гледай внимателно… ето така се прави ${r.name.toLowerCase()}. Запомни ли? Вече е в книжката ти.`, v.sh.who, v.g.position); } else if (r.by === 'rosa') say(`Ето така се прави ${r.name.toLowerCase()}, мила. Записах ти го в раницата.`);
+    const what = `${r.teaches ? 'се правят' : 'се прави'} ${r.build ? STK[r.build].name.toLowerCase() : r.name.toLowerCase()}`;   // v24: „се правят мебели“, „се прави пещ“
+    const v = V.find((q) => q.k === r.by); if (v) { v.talkT = 3; say(`Гледай внимателно… ето така ${what}. Запомни ли? Вече е в книжката ти.`, v.sh.who, v.g.position); } else if (r.by === 'rosa') say(`Ето така ${what}, мила. Записах ти го в раницата.`);
     renderShop(); save();
     const bs = [...$('slist').querySelectorAll('button:not([disabled])')]; bs.forEach((b) => b.disabled = true); setTimeout(() => bs.forEach((b) => b.disabled = false), 450);   // the second click of a double click must not buy what just appeared under it
   }
@@ -6986,7 +8090,7 @@ const CRAFT = (() => {
     $('bageq').innerHTML = (S.tools.filter(tinfo).map((k) => slot('t:' + k, ic(tkey(k), 30), '', tinfo(k).name)).join('')
       + A.owned.filter((k) => ADV.WEAP[k]).map((k) => slot('w:' + k, ic('w_' + k, 30), A.eq === k ? '✓' : '', ADV.WEAP[k].name, A.eq === k ? ' on' : '')).join('')
       + S.clothes.filter((k) => CLOTHES[k]).map((k) => slot('c:' + k, ic('c_' + k, 30), S.wear === k ? '✓' : '', CLOTHES[k].name, S.wear === k ? ' on' : '')).join('')) || '<p class="empty">Още нямаш сечива. Първото е каменната брадва: виж рецептите.</p>';
-    const more = Object.keys(TEACHER).filter((by) => by !== 'self').map((by) => [by, Object.entries(RECIPES).filter(([id, r]) => r.by === by && !KNOWN.has(id)).length]).filter(([, n]) => n);
+    const more = Object.keys(TEACHER).filter((by) => by !== 'self').map((by) => [by, Object.entries(RECIPES).filter(([id, r]) => r.by === by && !KNOWN.has(id) && !r.quiet).length]).filter(([, n]) => n);
     $('bagrec').innerHTML = Object.keys(TEACHER).map((by) => { const list = known.filter(([, r]) => r.by === by); return list.length ? `<li class="hd">${by === 'self' ? 'Сама (знаеш ги отначало)' : 'Научено от ' + TEACHER[by]}</li>` + list.map(([id, r]) => recRow(id, r)).join('') : ''; }).join('')
       + (more.length ? `<li class="hint">Още рецепти се учат при майсторите: ${more.map(([by, n]) => `${TEACHER[by]} (${n})`).join(', ')}. Иди при тях и натисни „Научи“.</li>` : '');
     renderDetail();
@@ -7023,18 +8127,23 @@ const CRAFT = (() => {
   function bindLessons() { $('slist').querySelectorAll('[data-learn]').forEach((b) => b.onclick = () => learnRecipe(b.dataset.learn)); }
   function renderRosa() {   // Баба Роза teaches what is cooked by hand
     $('shopt').textContent = 'Кухнята на Баба Роза';
-    $('slist').innerHTML = '<li class="hd">Баба Роза учи как се готви. Готвиш на котлето до нейната къща или на своя камина у дома, после ядеш от раницата.</li>' + Object.entries(RECIPES).filter(([, r]) => r.by === 'rosa' && r.kind !== 'lesson').map(([id, r]) => KNOWN.has(id)
-      ? `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${r.desc}</small>${reqBox(r.cost)}</div><em>🍲 на котлето</em></li>` : lessonRow(id, r)).join('')
+    $('slist').innerHTML = '<li class="hd">Баба Роза учи как се готви. Готвиш на котлето пред гостилницата или на своя камина у дома, после ядеш от раницата.</li>' + Object.entries(RECIPES).filter(([, r]) => r.by === 'rosa' && r.kind !== 'lesson').map(([id, r]) => KNOWN.has(id)
+      ? `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${r.desc}</small>${reqBox(r.cost)}</div><em>${r.kind === 'item' ? '🪨 на мелницата' : '🍲 на котлето'}</em></li>` : lessonRow(id, r)).join('')
       + Object.entries(RECIPES).filter(([id, r]) => r.by === 'rosa' && r.kind === 'lesson' && !KNOWN.has(id)).map(([id, r]) => lessonRow(id, r)).join('');
     bindLessons(); $('slist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => { make(b.dataset.mk); renderShop(); });
+    { const q = STN.find((x) => x.id === 'v:pot'); if (q) { $('slist').firstElementChild.insertAdjacentHTML('afterend', `<li><span class="ic">${ic('b_pot', 30)}</span><div><b>Котлето на Баба Роза</b><small>до къщата ѝ: там готвиш</small></div><button class="btn" data-go="v:pot">📍 Покажи</button></li>`);   // v24: the pot stands off her path; the masters show theirs, so does she
+      $('slist').querySelector('[data-go]').onclick = () => { openShop(null); GUIDE.pin = { k: q.id, name: 'Котлето на Баба Роза', x: q.x, z: q.z }; say(`Котлето ми е ей там, мила. Застани до него и натисни ${KB('F', '„Действие“')}.`); }; } }
   }
   function renderShop() {
     if (shopK === 'rosa') return renderRosa();
     const sh = SHOPS[shopK]; if (!sh) return;
     $('shopt').textContent = `${sh.icon} ${sh.title}`;
     if (shopK === 'train') { $('slist').innerHTML = SYS.trainRows(); SYS.bindTrain($('slist')); return; }
+    if (shopK === 'bank') { $('slist').innerHTML = TOWN.bankRows(); return; }   // v24: the banker and the mayor
+    if (shopK === 'chief') { $('slist').innerHTML = TOWN.chiefRows(); TOWN.bindChief($('slist')); return; }
     const sk = SPECK[shopK], lv = SYS.ml(sk), SPN = { smith: '🔨 Ковачество', carp: '🪚 Дърводелство', tailor: '🧵 Шивачество' }[shopK];
-    let h = `<li class="hd">${sh.who} учи, а ти работиш сама: на ${sh.who === 'Деси' ? 'нейния' : 'неговия'} ${STN.filter((q) => q.who === shopK).map((q) => STK[q.kind].name.toLowerCase()).join(' и ')} или на свой у дома. ${SPN} ур. ${lv}: по-бърза работа и по-хубаво качество.</li>`;
+    const own = STN.filter((q) => q.who === shopK), pl = own.length > 1, her = sh.who === 'Деси', k0 = own[0]?.kind;   // v24: „неговите пещ и наковалня“, not „неговия пещ“
+    let h = `<li class="hd">${sh.who} учи, а ти работиш сама: на ${pl ? (her ? 'нейните' : 'неговите') : gw(k0, her ? 'нейния' : 'неговия', her ? 'нейната' : 'неговата', her ? 'нейното' : 'неговото')} ${own.map((q) => STK[q.kind].name.toLowerCase()).join(' и ')} или на ${pl ? 'свои' : gw(k0, 'свой', 'своя', 'свое')} у дома. ${SPN} ур. ${lv}: по-бърза работа и по-хубаво качество.</li>`;
     h += STN.filter((q) => q.who === shopK).map((q) => { const K = STK[q.kind], qq = S.q[q.id]; settle(q);
       return `<li><span class="ic">${ic('b_' + q.kind, 30)}</span><div><b>${K.name}</b><small>${K.what}${qq && (qq.n || qq.done) ? ` · ${qq.done ? `готови: ${qq.done}` : `работи: ${qq.n}`}` : ''}</small></div><button class="btn" data-go="${q.id}">📍 Покажи</button></li>`; }).join('');
     const les = Object.entries(RECIPES).filter(([id, r]) => r.by === shopK && !KNOWN.has(id) && !r.quiet);
@@ -7042,28 +8151,30 @@ const CRAFT = (() => {
     const kn = Object.entries(RECIPES).filter(([id, r]) => r.by === shopK && KNOWN.has(id) && r.kind !== 'lesson');
     if (kn.length) h += `<li class="hd">Знаеш: ${kn.map(([, r]) => r.name).join(' · ')}</li>`;
     $('slist').innerHTML = h; bindLessons();
-    $('slist').querySelectorAll('[data-go]').forEach((b) => b.onclick = () => { const q = STN.find((x) => x.id === b.dataset.go); if (!q) return; openShop(null); GUIDE.pin = { k: q.id, name: STK[q.kind].name, x: q.x, z: q.z }; say(`Ей там е ${STK[q.kind].name.toLowerCase()}. Застани до него и натисни ${KB('F', '„Действие“')}.`, sh.who, V.find((v) => v.k === shopK)?.g.position); });
+    $('slist').querySelectorAll('[data-go]').forEach((b) => b.onclick = () => { const q = STN.find((x) => x.id === b.dataset.go); if (!q) return; openShop(null); GUIDE.pin = { k: q.id, name: STK[q.kind].name, x: q.x, z: q.z }; say(`Ей там е ${STK[q.kind].name.toLowerCase()}. Застани до ${gw(q.kind, 'него', 'нея', 'него')} и натисни ${KB('F', '„Действие“')}.`, sh.who, V.find((v) => v.k === shopK)?.g.position); });
   }
   // ---- v22 workshops: she works the bench herself; what is refined runs on by itself, even while she is away ----
   const STN = [];   // the village workshops; hers are the workshop pieces she built
   const QT = { plank: 4, ingot: 6, cloth: 5, cloth2: 5 };   // seconds a piece takes on its own
   const QREC = { saw: ['plank'], furnace: ['ingot'], loom: ['cloth', 'cloth2'] };
+  QT.flour = 5; QREC.mill = ['flour'];   // v24: Роза's quern grinds wheat by itself
   S.q = S.q || {};
   const tMul = (k) => Math.max(0.5, 1 - 0.05 * (SYS.ml(STK[k].spec) - 1));
   const ownStations = () => pieces.filter((p) => p.mine && STATIONS_T.includes(p.type)).map((p) => ({ kind: p.type, x: p.x, z: p.z, id: `p:${p.type}:${p.x.toFixed(2)},${p.z.toFixed(2)}`, own: true, p }));
   const allStations = () => STN.concat(ownStations());
   function villageStations() {   // Тошо's sawhorse, Мирко's forge and anvil stand in the lane already; Тошо gets a bench, Деси a loom
-    STN.push({ kind: 'saw', x: 1.6, z: 7.0, id: 'v:saw', who: 'carp' }, { kind: 'furnace', x: 9.0, z: 1.75, id: 'v:furnace', who: 'smith' }, { kind: 'anvil', x: 7.0, z: 2.45, id: 'v:anvil', who: 'smith' });
+    STN.push({ kind: 'saw', x: 15.6, z: 18.2, id: 'v:saw', who: 'carp' }, { kind: 'furnace', x: 20.4, z: 8.0, id: 'v:furnace', who: 'smith' }, { kind: 'anvil', x: 22.3, z: 7.6, id: 'v:anvil', who: 'smith' });   // v24: in the masters' yards
     const free = (x, z) => !near(x, z, 1.5, (n) => n.solid).length && !boxesNear(x, z, 1.4).some((b) => x > b.min.x - 1.1 && x < b.max.x + 1.1 && z > b.min.z - 1.1 && z < b.max.z + 1.1)
-      && !pieces.some((q) => Math.abs(q.x - x) < 1.6 && Math.abs(q.z - z) < 1.6) && Math.abs(x - 1) > 2 && Math.abs(z - 1) > 2 && terrainH(x, z) > WATER + 0.5;
+      && !pieces.some((q) => Math.abs(q.x - x) < 1.6 && Math.abs(q.z - z) < 1.6) && !TOWN.lane(x, z) && terrainH(x, z) > WATER + 0.5;
     const spot = (x, z) => { for (let k = 0; k < 60; k++) { const a = k * 2.39, d = k * 0.25, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (free(px, pz)) return [px, pz]; } return [x, z]; };
     const put = (kind, who, x0, z0, yaw) => { const [x, z] = spot(x0, z0), g = new THREE.Group(); buildMesh(kind, g); g.position.set(x, terrainH(x, z), z); g.rotation.y = yaw; g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(g);
       addNode({ type: 'deco', x, z, y: terrainH(x, z), r: 0.75, solid: true }); STN.push({ kind, x, z, id: 'v:' + kind, who }); };
-    put('wb', 'carp', -1.2, 8.2, Math.PI / 2); put('loom', 'tailor', -9.0, 1.4, 0); put('pot', 'rosa', -6.8, 0.6, 0);
+    put('wb', 'carp', 15.9, 21.3, -Math.PI / 2); put('loom', 'tailor', -15.8, 21.0, Math.PI / 2); put('pot', 'rosa', -15.2, -11.4, 0);
+    put('mill', 'rosa', -17.2, -11.6, 0.5);   // v24: a quern beside Роза's pot, out in the open
   }
   villageStations();
   const stOf = (r) => !r ? null : r.kind === 'furn' || (r.kind === 'lesson' && r.teaches) ? 'wb' : r.kind === 'cloth' ? 'loom' : r.kind === 'food' ? 'pot' : r.kind === 'weapon' ? (WSHOP[r.key] === 'smith' ? 'anvil' : 'wb')
-    : r.kind === 'tool' && !r.hand ? (TOOLS[r.key]?.shop === 'smith' ? 'anvil' : 'wb') : r.kind === 'item' ? ({ plank: 'saw', ingot: 'furnace', cloth: 'loom' })[r.key] : r.build || null;
+    : r.kind === 'tool' && !r.hand ? (TOOLS[r.key]?.shop === 'smith' ? 'anvil' : 'wb') : r.kind === 'item' ? ({ plank: 'saw', ingot: 'furnace', cloth: 'loom', flour: 'mill' })[r.key] : r.build || null;
   function settle(st, q = S.q[st.id]) {   // what the workshop finished while she was busy or away
     if (!q || !q.n || !q.t0) return;
     const T = QT[q.id] * tMul(st.kind) * 1000, k = Math.min(q.n, Math.floor((Date.now() - q.t0) / T));
@@ -7071,7 +8182,7 @@ const CRAFT = (() => {
   }
   function enqueue(st, id, n) {
     const r = RECIPES[id]; let q = S.q[st.id]; settle(st, q);
-    if (q && q.id !== id && (q.n || q.done)) { toast(`${STK[st.kind].name}: зает`, q.n ? 'първо да довърши започнатото' : 'първо вземи готовото'); SFX.play('no'); return; }
+    if (q && q.id !== id && (q.n || q.done)) { toast(`${STK[st.kind].name}: ${gw(st.kind, 'зает', 'заета', 'заето')}`, q.n ? 'първо да довърши започнатото' : 'първо вземи готовото'); SFX.play('no'); return; }
     if (n === 'all') { n = 0; while (n < 99 && has(Object.fromEntries(Object.entries(r.cost).map(([k, v]) => [k, v * (n + 1)])))) n++; }
     const c = Object.fromEntries(Object.entries(r.cost).map(([k, v]) => [k, v * n]));
     if (!n || !has(c) || !KNOWN.has(id)) { SFX.play('no'); return; }
@@ -7092,27 +8203,29 @@ const CRAFT = (() => {
   const WK = { cur: null, fxT: 0 };
   const workT = (k, r, up) => Math.round((r.kind === 'food' ? 4.5 : r.kind === 'furn' ? 4 : r.kind === 'weapon' || up ? 5 : 3.5) * tMul(k) * 10) / 10;
   let STC = null;   // the workshop whose window is open
+  const itG = (nm) => /[ая]$/.test(nm.split(' на ')[0].split(' ').pop()) ? 'я' : 'го';   // v24: „имаш я“ for брадва, кирка, лейка, рокля; „го“ for седло, шал
   function openStation(st) { STC = st; shopK = 'st'; $('shop').classList.add('on'); closeOthers('shop'); SFX.play('ui'); renderStation(); }
   function renderStation() {
     const st = STC; if (!st || shopK !== 'st') return; const K = STK[st.kind], lv = SYS.ml(K.spec);
-    $('shopt').textContent = `${K.icon} ${K.name}${st.own ? ' (твой)' : ` на ${SHOPS[st.who]?.who || TEACHER[st.who]}`}`;
-    let h = `<li class="hd">${({ carp: '🪚 Дърводелство', smith: '🔨 Ковачество', tailor: '🧵 Шивачество', cook: '🍲 Готварство' })[K.spec]} ур. ${lv} · ${K.spec === 'cook' ? 'докато ври, натискай ' + KB('F', '„Действие“') + ' когато точката е в златото: така става повече' : 'колкото повече работиш, толкова по-бързо и по-хубаво'}</li>`;
+    $('shopt').textContent = st.hearth ? '🔥 Камина (твоя)' : `${K.icon} ${K.name}${st.own ? ` (${gw(st.kind, 'твой', 'твоя', 'твое')})` : ` на ${SHOPS[st.who]?.who || TEACHER[st.who]}`}`;
+    let h = `<li class="hd">${({ carp: '🪚 Дърводелство', smith: '🔨 Ковачество', tailor: '🧵 Шивачество', cook: '🍲 Готварство' })[K.spec]} ур. ${lv} · ${K.spec === 'cook' && st.kind !== 'mill' ? 'докато ври, натискай ' + KB('F', '„Действие“') + ' когато точката е в златото: така става повече' : 'колкото повече работиш, толкова по-бързо и по-хубаво'}</li>`;
+    if (st.hearth) h += `<li><span class="ic">${ic('b_hearth', 30)}</span><div><b>Камината гори</b><small>готвиш на нея; угаси я, когато не ти трябва</small></div><button class="btn alt" data-off="1">Угаси</button></li>`;   // v24: the action button cooks at a lit hearth, so putting it out lives here
     const qr = QREC[st.kind] || [];
     if (qr.length) {
       const q = S.q[st.id]; settle(st, q);
       if (q && (q.n || q.done)) { const r = RECIPES[q.id], T = QT[q.id] * tMul(st.kind), left = q.n ? Math.max(0, Math.ceil(T - (Date.now() - q.t0) / 1000)) : 0;
-        h += `<li class="${q.done ? 'eq' : ''}"><span class="ic">${ic(r.key, 30)}</span><div><b>${q.done ? `Готови: ${q.done} ${ITEMS[r.key][1]}` : 'Работи…'}</b><small id="stq">${q.n ? `още ${q.n} · следващата след ${left} с` : 'всичко е готово'}</small></div>${q.done ? '<button class="btn" data-take="1">Вземи</button>' : ''}</li>`; }
+        h += `<li class="${q.done ? 'eq' : ''}"><span class="ic">${ic(r.key, 30)}</span><div><b>${q.done ? `Готово: ${ITEMS[r.key][1]} ×${q.done}` : 'Работи…'}</b><small id="stq">${q.n ? `още ${q.n} · следващата след ${left} с` : 'всичко е готово'}</small></div>${q.done ? '<button class="btn" data-take="1">Вземи</button>' : ''}</li>`; }
       STC.sig = q ? `${q.n}|${q.done}` : '';
       h += `<li class="hd">Сложи да работи само (докато вършиш друго)</li>` + qr.map((id) => { const r = RECIPES[id];
         if (!KNOWN.has(id)) return `<li class="lock"><span class="ic">${ic('unknown', 30)}</span><div><b>${r.name}</b><small>научи при ${TEACHER[r.by]}</small></div></li>`;
-        return `<li><span class="ic">${ic(r.key, 30)}</span><div><b>${r.name}</b><small>${Math.round(QT[id] * tMul(st.kind))} с всяко</small>${reqBox(r.cost)}</div><button class="btn" data-q="${id}" data-n="1" ${has(r.cost) ? '' : 'disabled'}>+1</button><button class="btn" data-q="${id}" data-n="5">+5</button><button class="btn" data-q="${id}" data-n="all">Всичко</button></li>`; }).join('');
+        return `<li><span class="ic">${ic(r.key, 30)}</span><div><b>${r.name}</b><small>${Math.round(QT[id] * tMul(st.kind))} с всяко</small>${reqBox(r.cost)}</div><button class="btn" data-q="${id}" data-n="1" ${has(r.cost) ? '' : 'disabled'}>+1</button><button class="btn" data-q="${id}" data-n="5" ${has(Object.fromEntries(Object.entries(r.cost).map(([k, v]) => [k, v * 5]))) ? '' : 'disabled'}>+5</button><button class="btn" data-q="${id}" data-n="all" ${has(r.cost) ? '' : 'disabled'}>Всичко</button></li>`; }).join('');   // v24: +5 and Всичко grey out like +1 when she has too little, instead of a silent „no“
     }
     const cr = Object.entries(RECIPES).filter(([, r]) => stOf(r) === st.kind && r.kind !== 'item' && r.kind !== 'lesson');
     if (cr.length) h += `<li class="hd">${st.kind === 'pot' ? 'Сготви' : 'Изработи сама'}</li>` + cr.map(([id, r]) => {
       if (!KNOWN.has(id)) return `<li class="lock"><span class="ic">${ic('unknown', 30)}</span><div><b>${r.name}</b><small>научи при ${TEACHER[r.by]}</small></div></li>`;
       if (r.kind === 'weapon' && ADV.S.owned.includes(r.key)) { const gg = gearOf(r.key), nt = gg.t + 1, uc = nt <= 4 ? upCost(r.key, nt) : null, can = uc && lv >= SPEC[nt];
         return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name} · T${gg.t} ${qTag(gg.q)}</b><small>сила ×${gearMul(r.key).toFixed(2)}${uc ? (can ? '' : ` · T${nt} иска ур. ${SPEC[nt]}`) : ' · най-високо ниво'}</small>${uc ? reqBox(uc) : ''}</div>${uc ? `<button class="btn" data-up="${id}" ${can && has(uc) ? '' : 'disabled'}>T${nt} · ${workT(st.kind, r, true)} с</button>` : ''}</li>`; }
-      if (owns(r)) return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>имаш го</small></div></li>`;
+      if (owns(r)) return `<li class="eq"><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>имаш ${itG(r.name)}</small></div></li>`;
       return `<li><span class="ic">${ic(r.icon, 30)}</span><div><b>${r.name}</b><small>${emoIc(r.desc, 14)}${r.kind === 'furn' ? ` · имаш ${inv['f_' + r.key]}` : r.kind === 'food' && inv[r.key] ? ` · имаш ${inv[r.key]}` : ''}</small>${reqBox(r.cost)}</div><button class="btn" data-mk="${id}" ${has(r.cost) ? '' : 'disabled'}>${r.kind === 'food' ? 'Сготви' : 'Изработи'} · ${workT(st.kind, r)} с</button></li>`;
     }).join('');
     $('slist').innerHTML = h;
@@ -7120,6 +8233,7 @@ const CRAFT = (() => {
     $('slist').querySelectorAll('[data-take]').forEach((b) => b.onclick = () => collect(st));
     $('slist').querySelectorAll('[data-mk]').forEach((b) => b.onclick = () => startWork(st, b.dataset.mk, false));
     $('slist').querySelectorAll('[data-up]').forEach((b) => b.onclick = () => startWork(st, b.dataset.up, true));
+    $('slist').querySelectorAll('[data-off]').forEach((b) => b.onclick = () => { if (st.hearth) lightFire(st.hearth, false); SFX.play('ui'); save(); openShop(null); });
   }
   function startWork(st, id, up) {   // she stands at the workshop and makes it with her own hands
     const r = RECIPES[id], K = STK[st.kind]; if (!r || !KNOWN.has(id) || P.act || WK.cur) { SFX.play('no'); return; }
@@ -7127,20 +8241,20 @@ const CRAFT = (() => {
     if (up) { const nt = gearOf(r.key).t + 1; if (nt > 4 || SYS.ml(K.spec) < SPEC[nt]) { SFX.play('no'); return; } cost = upCost(r.key, nt); }
     else if (owns(r)) { SFX.play('no'); return; }
     if (!has(cost)) { SFX.play('no'); return; }
-    pay(cost); openShop(null);
+    pay(cost); S.wk = cost; openShop(null);   // v24: what she put in goes into the save too, so a reload mid-work gives it back
     const T = workT(st.kind, r, up); P.yaw = faceTo(st.x, st.z);
     startAct(K.anim, T, { loop: true, speed: K.speed, end: () => finishWork() }); P.act.work = true;
     WK.cur = { st, id, up, cost, T, t: 0, cook: r.kind === 'food' ? { hits: 0, tries: 0, u: 0, dir: 1, z: 0.35 + rnd() * 0.4 } : null }; const bar = $('workbar'); if (bar) { bar.classList.add('on'); bar.classList.toggle('cook', !!WK.cur.cook); bar.querySelector('span').textContent = `${K.icon} ${r.name}…`; if (WK.cur.cook) cookDraw(); }
   }
   function finishWork() {
-    const w = WK.cur; if (!w) return; WK.cur = null; $('workbar')?.classList.remove('on');
+    const w = WK.cur; if (!w) return; WK.cur = null; delete S.wk; $('workbar')?.classList.remove('on');
     const r = RECIPES[w.id], K = STK[w.st.kind], sk = K.spec, k = r.key; let name = r.name, sub = emoIc(r.desc, 18);
     if (w.up) { const w0 = ADV.WEAP[k], nt = gearOf(k).t + 1, q = Math.max(rollQ(sk), gearOf(k).q || 0); S.gear[k] = { t: nt, q }; ADV.S.eq = k; name = `${w0.name} T${nt} · ${QN[q]}`; sub = `сила ×${gearMul(k).toFixed(2)}`; if (q >= 2) SYS.msg(`${w0.icon} ${QN[q]} изработка!`, `${w0.name} T${nt}`); }
-    else if (r.kind === 'furn') { give('f_' + k, 1); sub = `в раницата е: сложи го от „Строй“ (имаш ${inv['f_' + k]})`; }
+    else if (r.kind === 'furn') { give('f_' + k, 1); sub = `в раницата е, слага се от „Строй“ (имаш ${inv['f_' + k]})`; }
     else if (r.kind === 'tool') S.tools.push(k);
     else if (r.kind === 'weapon') { ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; name = `${r.name} · ${QN[q]}`; hbTick(); }
     else if (r.kind === 'cloth') { S.clothes.push(k); S.wear = k; dress(); }
-    else if (r.kind === 'food') { const c = w.cook || { hits: 0 }, n = (k === 'd_juice' || k === 'd_roast' ? 2 : 1) + (c.hits >= 3 ? 1 : 0); give(k, n); name = `${r.name} ×${n}`; sub = `${'⭐'.repeat(c.hits)}${c.hits ? ' ' : ''}${c.hits >= 3 ? 'съвършено! една порция отгоре · ' : ''}в раницата е: ${TOUCH ? 'отвори 🎒' : 'отвори раницата (E)'} и я изяж`; }
+    else if (r.kind === 'food') { const c = w.cook || { hits: 0 }, n = (k === 'd_juice' || k === 'd_roast' ? 2 : 1) + (c.hits >= 3 ? 1 : 0); give(k, n); name = `${r.name} ×${n}`; sub = `${'⭐'.repeat(c.hits)}${c.hits ? ' ' : ''}${c.hits >= 3 ? 'съвършено! една порция отгоре · ' : ''}в раницата е: ${TOUCH ? 'отвори 🎒' : 'отвори раницата (E)'}, за да ${FOOD.how(k) === 'Изпий' ? 'пийнеш' : 'хапнеш'}`; }
     SYS.mast(sk, w.up ? 8 : 6); SYS.gain(3); SFX.play('learn'); magicCircle(P.pos, 0xffd36a, 2, 1.2);
     burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.2, w.st.z), [0xffd36a, 0xffffff], 14, { up: 2, life: 0.8 });
     toast(`${ic(r.icon, 26)} ${name}`, sub); ADV.checkMissions(); renderInv(); renderQuest(); if (BM.on) renderBuild(); save();
@@ -7154,7 +8268,7 @@ const CRAFT = (() => {
   function tickStations(dt) {
     if (WK.cur) {
       const w = WK.cur;
-      if (!P.act || !P.act.work) { for (const [k, n] of Object.entries(w.cost)) give(k, n); WK.cur = null; $('workbar')?.classList.remove('on'); toast('Работата спря', 'материалите са в раницата'); return; }
+      if (!P.act || !P.act.work) { for (const [k, n] of Object.entries(w.cost)) give(k, n); WK.cur = null; delete S.wk; $('workbar')?.classList.remove('on'); toast('Работата спря', 'материалите са в раницата'); return; }
       w.t += dt; const bar = $('workbar'); if (bar) bar.querySelector('i').style.width = `${Math.min(100, w.t / w.T * 100)}%`;
       if (w.cook) {   // v23: the stirring game: a dot runs along the pot's bar; F (or the action button) while it is in the gold
         const c = w.cook; c.u += dt * c.dir * 1.25; if (c.u > 1) { c.u = 2 - c.u; c.dir = -1; } if (c.u < 0) { c.u = -c.u; c.dir = 1; }
@@ -7204,6 +8318,8 @@ const SYS = (() => {
   const sys = () => { if (!S.sys) S.sys = fresh(); return S.sys; };
   const MAST = { fist: ['👊', 'Юмруци'], sword: ['🗡️', 'Меч'], spear: ['🔱', 'Копие'], hammer: ['🔨', 'Чук'], bow: ['🏹', 'Лък'], staff: ['🪄', 'Жезъл'], fire: ['🔥', 'Огън'], water: ['💧', 'Вода'], earth: ['🪨', 'Земя'], air: ['🌪️', 'Въздух'], cook: ['🍲', 'Готварство'], magic: ['✨', 'Магия'], chop: ['🪓', 'Дърварство'], mine: ['⛏️', 'Копаене'], tame: ['🐾', 'Опитомяване'], smith: ['🔨', 'Ковачество'], carp: ['🪚', 'Дърводелство'], tailor: ['🧵', 'Шивачество'] };
   const MDESC = { spear: '+6% удар с копие', hammer: '+6% удар с чук', fire: '+6% огнени умения', water: '+6% водни умения', earth: '+6% земни умения', air: '+6% въздушни умения', cook: 'по-бързо готвене', fist: '+6% удар с ръце', sword: '+6% удар с меч', bow: '+6% стрели', staff: '+6% жезъл', magic: '+6% магии', chop: '+6% шанс за още дърва', mine: '+6% шанс за още камък и руда', tame: '+12% доверие', smith: 'по-високи нива и по-добро качество', carp: 'по-високи нива и по-добро качество', tailor: 'по-високи нива и по-добро качество' };
+  Object.assign(MAST, { dagger: ['🔪', 'Кинжали'], life: ['🌿', 'Живот'], lightning: ['⚡', 'Мълния'], ice: ['❄️', 'Лед'], light: ['☀️', 'Светлина'], shadow: ['🌙', 'Сянка'], space: ['🌌', 'Космос'], time: ['⏳', 'Време'], summon: ['👻', 'Призоваване'], beast: ['🐾', 'Зверове'] });   // v24
+  Object.assign(MDESC, { dagger: '+6% удар с кинжали', life: '+6% умения на живота', lightning: '+6% мълнии', ice: '+6% ледени умения', light: '+6% светли умения', shadow: '+6% сенчести умения', space: '+6% умения на космоса', time: '+6% умения на времето', summon: '+6% по-силни духове', beast: '+6% умения на зверовете' });
   const STATS = { str: ['💪', 'Сила', 'юмруци и меч'], agi: ['🏃', 'Ловкост', 'лък и бързина'], int: ['🔮', 'Интелект', 'магия и жезъл'], vit: ['❤️', 'Издръжливост', '+1 сърце на 2 точки'] };
   const TITLES = [[1, 'Новачка'], [3, 'Чирак'], [6, 'Пазителка'], [10, 'Ловец на сенки'], [15, 'Майсторка на руните'], [22, 'Светулкова кралица']];
   const need = (l) => 20 + l * 15, mneed = (l) => 8 + l * 6;
@@ -7225,7 +8341,7 @@ const SYS = (() => {
   }
   const statMul = (v) => 1 + (sys().st[v] - 5) * 0.07;
   const mMul = (k) => 1 + (ml(k) - 1) * 0.06;
-  function dmgMul(src) { const st = src === 'fist' || src === 'sword' || src === 'spear' || src === 'hammer' ? 'str' : src === 'bow' ? 'agi' : 'int'; return statMul(st) * mMul(src); }
+  function dmgMul(src) { const st = src === 'fist' || src === 'sword' || src === 'spear' || src === 'hammer' ? 'str' : src === 'bow' || src === 'dagger' ? 'agi' : 'int'; return statMul(st) * mMul(src); }
   const speedMul = () => 1 + Math.min(0.25, (sys().st.agi - 5) * 0.015);
   // ---- floating damage numbers ----
   const nums = [];
@@ -7256,7 +8372,7 @@ const SYS = (() => {
   }
   function onCast() { const d = daily(); d.cast++; mast('magic', 0.5); checkDaily(); renderStatus(); }
   // ---- the training hall, south of the square ----
-  const HALL = { x: -2, z: 14 };
+  const HALL = TOWN.HALL;   // v24: the training yard behind Яра's house, west of the square
   function buildHall() {
     const g = new THREE.Group(); scene.add(g);
     const Y = (x, z) => terrainH(x, z), cy = Y(HALL.x, HALL.z);
@@ -7265,7 +8381,7 @@ const SYS = (() => {
       for (let i = 0; i < p.count; i++) p.setY(i, Y(HALL.x + p.getX(i), HALL.z + p.getZ(i)) + 0.05);
       geo.computeVertexNormals(); const m = new THREE.Mesh(geo, toon(0xe8d3a2)); m.position.set(HALL.x, 0, HALL.z); m.receiveShadow = true; g.add(m); }
     // the pavilion: thick posts, stone floor, blue slate roof
-    const pv = new THREE.Group(); pv.position.set(HALL.x, Y(HALL.x, 10.6), 10.6); g.add(pv);
+    const pv = new THREE.Group(); pv.position.set(HALL.x, Y(HALL.x, HALL.z - 3.4), HALL.z - 3.4); g.add(pv);
     tbox(5.2, 0.4, 3.0, 0, 0.0, 0, M.brick, pv); tbox(5.0, 0.08, 2.8, 0, 0.22, 0, M.plank, pv);
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(0.3, 3.0, 0.3, a * 2.3, 1.7, b * 1.2, M.timber, pv);
     for (const b of [-1, 1]) tbox(5.0, 0.26, 0.3, 0, 3.2, b * 1.2, M.timber, pv);
@@ -7280,13 +8396,13 @@ const SYS = (() => {
     // rope fence around the yard, open towards the village
     for (let k = 0; k < 22; k++) {
       const a = k / 22 * 6.283; if (Math.abs(Math.sin(a)) > 0.93 && Math.cos(a) < 0.5 && Math.sin(a) < 0) continue;
-      const x = HALL.x + Math.cos(a) * 5.4, z = HALL.z + 0.3 + Math.sin(a) * 4.6; if (z < 11.6) continue;
+      const x = HALL.x + Math.cos(a) * 5.4, z = HALL.z + 0.3 + Math.sin(a) * 4.6; if (z < HALL.z - 2.4) continue;
       tbox(0.16, 1.0, 0.16, x, Y(x, z) + 0.5, z, M.timber, g);
-      const a2 = (k + 1) / 22 * 6.283, x2 = HALL.x + Math.cos(a2) * 5.4, z2 = HALL.z + 0.3 + Math.sin(a2) * 4.6; if (z2 < 11.6) continue;
+      const a2 = (k + 1) / 22 * 6.283, x2 = HALL.x + Math.cos(a2) * 5.4, z2 = HALL.z + 0.3 + Math.sin(a2) * 4.6; if (z2 < HALL.z - 2.4) continue;
       const r = cyl(0.025, 0.025, Math.hypot(x2 - x, z2 - z), (x + x2) / 2, (Y(x, z) + Y(x2, z2)) / 2 + 0.85, (z + z2) / 2, M.rope, g, 4); r.rotation.z = Math.PI / 2; r.rotation.y = -Math.atan2(z2 - z, x2 - x);
     }
     // straw dummies
-    for (const [x, z] of [[-5.2, 14.2], [-3.4, 15.8], [-1.0, 16.2]]) {
+    for (const [x, z] of [[HALL.x - 3.2, HALL.z + 0.2], [HALL.x - 1.4, HALL.z + 1.8], [HALL.x + 1.0, HALL.z + 2.2]]) {
       const d = new THREE.Group(); cyl(0.07, 0.08, 1.7, 0, 0.85, 0, M.timber, d, 8);
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.75, 12), new THREE.MeshToonMaterial({ color: 0xe8c86a, gradientMap: grad, emissive: 0x000000 })); body.position.y = 1.05; body.castShadow = true; d.add(body);
       for (const y of [0.8, 1.3]) cyl(0.31, 0.31, 0.05, 0, y, 0, M.rope, d, 12);
@@ -7296,19 +8412,19 @@ const SYS = (() => {
     }
     // archery targets at the far end
     const ringT = canvasTex(128, 128, (x) => { const c = ['#ffffff', '#e94b4b', '#ffffff', '#e94b4b', '#ffd24a']; for (let i = 0; i < 5; i++) { x.fillStyle = c[i]; x.beginPath(); x.arc(64, 64, 62 - i * 12, 0, 7); x.fill(); } });
-    for (const [x, z] of [[1.4, 17.2], [-0.4, 17.9]]) {
+    for (const [x, z] of [[HALL.x + 3.4, HALL.z + 3.2], [HALL.x + 1.6, HALL.z + 3.9]]) {
       const t = new THREE.Group(); for (const s of [-1, 1]) { const l = tbox(0.08, 1.6, 0.08, s * 0.4, 0.75, 0.1, M.timber, t); l.rotation.z = s * 0.2; }
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.12, 24), [new THREE.MeshToonMaterial({ color: 0xcfae78, gradientMap: grad, emissive: 0 }), new THREE.MeshToonMaterial({ map: ringT, gradientMap: grad, emissive: 0 }), new THREE.MeshToonMaterial({ color: 0xcfae78, gradientMap: grad })]);
-      disc.rotation.x = Math.PI / 2; disc.position.y = 1.15; disc.castShadow = true; t.add(disc); t.rotation.y = Math.atan2(HALL.x - x, 11 - z);
+      disc.rotation.x = Math.PI / 2; disc.position.y = 1.15; disc.castShadow = true; t.add(disc); t.rotation.y = Math.atan2(HALL.x - x, HALL.z - 3 - z);
       g.add(t); ADV.addDummy('target', x, z, t, disc, 1.15);
     }
     // the magic crystal
-    { const x = -5.8, z = 16.6, c = new THREE.Group(); tbox(0.9, 0.5, 0.9, 0, 0.25, 0, M.brick, c); cyl(0.3, 0.38, 0.5, 0, 0.7, 0, M.brick, c, 8);
+    { const x = HALL.x - 3.8, z = HALL.z + 2.6, c = new THREE.Group(); tbox(0.9, 0.5, 0.9, 0, 0.25, 0, M.brick, c); cyl(0.3, 0.38, 0.5, 0, 0.7, 0, M.brick, c, 8);
       const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshToonMaterial({ color: 0x9a7cff, gradientMap: grad, emissive: 0x5a3cff, emissiveIntensity: 0.6 })); cr.scale.y = 1.6; cr.position.y = 1.7; c.add(cr);
       const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xb18cff, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.setScalar(2); gl.position.y = 1.7; c.add(gl);
       g.add(c); const e = ADV.addDummy('crystal', x, z, c, cr, 1.7); e.baseE = 0x5a3cff; e.baseEI = 0.6; }
     g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
-    for (const [x, z, r] of [[HALL.x - 2.3, 9.4, 0.25], [HALL.x + 2.3, 9.4, 0.25], [HALL.x - 2.3, 11.8, 0.25], [HALL.x + 2.3, 11.8, 0.25]]) addNode({ type: 'deco', x, z, y: terrainH(x, z), r, solid: true });
+    for (const [x, z, r] of [[HALL.x - 2.3, HALL.z - 4.6, 0.25], [HALL.x + 2.3, HALL.z - 4.6, 0.25], [HALL.x - 2.3, HALL.z - 2.2, 0.25], [HALL.x + 2.3, HALL.z - 2.2, 0.25]]) addNode({ type: 'deco', x, z, y: terrainH(x, z), r, solid: true });
   }
   buildHall();
   // ---- drills with Yara ----
@@ -7318,11 +8434,13 @@ const SYS = (() => {
     bow: { icon: '🏹', name: 'Стрелба', text: '6 попадения в мишените за 50 сек', need: 6, time: 50, src: ['bow', 'staff'], dummy: 'target', st: 'agi', req: () => ['bow', 'staff'].includes(S.eq), reqT: 'вземи лък или жезъл (⚔)' },
     magic: { icon: '✨', name: 'Магия', text: '4 магии в кристала за 75 сек', need: 4, time: 75, src: ['magic'], dummy: 'crystal', st: 'int' },
   };
+  DRILLS.beast = { icon: '🐾', name: 'Зовът на звяра', get text() { return '12 бързи удара с ръце по чучелата за 35 сек' + ((S.arts || []).includes('beast') ? '' : ' · Яра ще те научи на магията на зверовете'); }, need: 12, time: 35, src: ['fist', 'beast'], dummy: 'straw', st: 'agi' };   // v24: the beasts' magic is taught, not found
   let drill = null;
   function startDrill(k) {
     if (drill) { toast(`${DRILLS[drill.k].icon} Вече тренираш`, 'довърши тази тренировка'); return; }
     const D = DRILLS[k]; if (D.req && !D.req()) { toast(`${D.icon} Първо ${D.reqT}`, ''); SFX.play('no'); return; }
     if (k === 'fist' && ADV.S.eq) { ADV.S.eq = null; toast('👊 Оръжието е прибрано', 'тренираш с ръце'); }
+    if (k === 'beast') { if (ADV.S.eq) toast('👊 Оръжието е прибрано', 'тренираш с ръце'); ADV.S.eq = null; const h = HB.slots.findIndex((s) => s && s.k === 'hand'); if (h >= 0 && h !== HB.i) hbSelect(h, true); }   // v24
     const go = () => { drill = { k, n: 0, t: D.time }; msg(`Тренировка: ${D.name}`, D.text); renderDrill(); };
     CRAFT.openShop(null);
     if (!DEMO.seen.has('d' + k) && startLesson(drillLesson(k, go), 'd' + k)) return;
@@ -7336,6 +8454,7 @@ const SYS = (() => {
     if (first) { s.st[D.st]++; apply(); }
     daily().drill++; gain(first ? 25 : 8); mast(D.src[0], first ? 10 : 4); checkDaily();
     msg('Тренировката е успешна!', first ? `+1 ${STATS[D.st][1]} · +25 опит` : '+8 опит (точката за днес вече е взета)'); save();
+    if (k === 'beast') SK.learnArt('beast');   // v24: Яра keeps her word
   }
   function renderDrill() { if (!drill) return; const D = DRILLS[drill.k]; const h = $('drillhud'); h.classList.add('on'); h.innerHTML = `${D.icon} <b>${drill.n}/${D.need}</b> · ${Math.ceil(drill.t)} с`; }
   function trainRows() {
@@ -7533,12 +8652,13 @@ const FOOD = (() => {
   function consider(add) {
     const w = waterNear(); if (w) add({ water: true }, w.x, w.z, 3.6, '💧 Пий вода', () => drink(w), 0.6);
     if (WELL && Math.hypot(WELL.x - P.pos.x, WELL.z - P.pos.z) < 2.6) add(WELL, WELL.x, WELL.z, 2.4, '💧 Пий от кладенеца', () => drink(V(WELL.x, WELL.y + 0.6, WELL.z)));
-    for (const p of pieces) if (p.type === 'hearth' && p.lit && Math.abs(p.x - P.pos.x) < 2.6 && Math.abs(p.z - P.pos.z) < 2.6) add({ hearth: p }, p.x, p.z, 2.1, '🍲 Готви на камината', () => CRAFT.openStation({ kind: 'pot', x: p.x, z: p.z, id: `p:hearth:${p.x.toFixed(2)},${p.z.toFixed(2)}`, own: true }), 0.3);
+    { const f = TOWN.fountain; if (Math.hypot(f.x - P.pos.x, f.z - P.pos.z) < 3.8) add(f, f.x, f.z, 3.6, '💧 Пий от чешмата', () => drink(V(f.x, f.y + 0.9, f.z))); }   // v24: the fountain on the square
+    for (const p of pieces) if (p.type === 'hearth' && p.lit && Math.abs(p.x - P.pos.x) < 2.6 && Math.abs(p.z - P.pos.z) < 2.6) add({ hearth: p }, p.x, p.z, 2.1, '🍲 Готви на камината', () => CRAFT.openStation({ kind: 'pot', x: p.x, z: p.z, id: `p:hearth:${p.x.toFixed(2)},${p.z.toFixed(2)}`, own: true, hearth: p }), 0.3);
   }
   function buildWell() {   // a stone well with a little roof in the village, where there is room
     const free = (x, z) => !near(x, z, 1.6, (n) => n.solid).length && !boxesNear(x, z, 1.6).some((b) => x > b.min.x - 1.2 && x < b.max.x + 1.2 && z > b.min.z - 1.2 && z < b.max.z + 1.2)
-      && !pieces.some((q) => Math.abs(q.x - x) < 1.8 && Math.abs(q.z - z) < 1.8) && Math.abs(x - 1) > 1.8 && Math.abs(z - 1) > 1.8 && terrainH(x, z) > WATER + 0.5 && Math.hypot(x, z - 2) > 4.5;
-    let at = null; for (const [x0, z0] of [[4.5, -4.5], [-6.5, -4.2], [5.2, 9.5], [-4.5, 9.5]]) { for (let k = 0; k < 50 && !at; k++) { const a = k * 2.39, d = k * 0.22, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d; if (free(x, z)) at = [x, z]; } if (at) break; }
+      && !pieces.some((q) => Math.abs(q.x - x) < 1.8 && Math.abs(q.z - z) < 1.8) && !TOWN.lane(x, z) && terrainH(x, z) > WATER + 0.5 && Math.hypot(x - TOWN.C.x, z - TOWN.C.z) > 4.5;   // v24: not on a street, not by the fountain
+    let at = null; for (const [x0, z0] of [[9.0, 8.8], [9.0, -5.5], [-5.0, 9.5]]) { for (let k = 0; k < 50 && !at; k++) { const a = k * 2.39, d = k * 0.22, x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d; if (free(x, z)) at = [x, z]; } if (at) break; }
     if (!at) return;
     const [x, z] = at, y = terrainH(x, z), g = new THREE.Group(); g.position.set(x, y, z);
     const st = toon(0x9aa1ad), dk = toon(0x767d8a), wd = toon(0x8a5a30), rf = toon(0x3f6db0);
@@ -7580,9 +8700,113 @@ const FOOD = (() => {
   return { DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL };
 })();
 
+// ---------------- v24 wheat: reaping the field at Вятърната могила, Роза's quern, bread, wheat in her own beds ----------------
+const WHEAT = (() => {
+  const A = () => ADV.S;
+  // ---- the field: the big button reaps the patch in front of her; stubble stays and grows back in about a day ----
+  function spot() {   // the first standing wheat right in front of her
+    const fw = fwdOf(P.yaw);
+    for (const d of [0.9, 1.5]) { const x = P.pos.x + fw.x * d, z = P.pos.z + fw.z * d; if (WF.at(x, z) > 0.5) return [x, z]; }
+    return null;
+  }
+  const SPOT = { type: 'wheat' };
+  function consider(add) {
+    if (P.ride || P.swim || REG.fields(P.pos.x, P.pos.z) < 0.15) return;
+    const s = spot(); if (s) add(SPOT, s[0], s[1], 1.7, 'Ожъни 🌾', () => reapField(s), 0.4);   // a flower or a twig right there still comes first
+  }
+  function reapField([x, z]) {
+    startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(x, z), hit: () => {
+      if (WF.at(x, z) < 0.3) return;
+      WF.cut(x, z); SFX.play('pick');
+      const n = 2 + (rnd() < 0.5 ? 1 : 0), s = rnd() < 0.35 ? 1 : 0, first = !A().reaped;
+      A().reaped = (A().reaped || 0) + 1; give('wheat', n); if (s) give('wseed', s);
+      burst(new V3(x, terrainH(x, z) + 0.8, z), [0xf2c44e, 0xe2c47a, 0xfff1c0], 12, { up: 1.6, life: 0.8 });
+      toast(`${ic('wheat', 26)} +${n} жито${s ? ` · ${ic('wseed', 22)} +1 житно семе` : ''}`, first ? 'Баба Роза ще те научи да мелиш брашно' : s ? 'семето можеш да посееш в леха' : '');
+      renderQuest(); save();
+    } });
+  }
+  // ---- her beds: which seed goes in (the one she used last; a switch when she has both) ----
+  const both = () => inv.seeds > 0 && inv.wseed > 0;
+  const seedKind = () => both() ? (A().seed === 'wheat' ? 'wheat' : 'pumpkin') : inv.wseed > 0 && !inv.seeds ? 'wheat' : 'pumpkin';
+  const plantLabel = () => !inv.seeds && !inv.wseed ? 'Засади (нямаш семена)' : !inv.wseed ? 'Засади семена' : seedKind() === 'wheat' ? 'Засади жито' : 'Засади тиква';
+  function toggle() { if (!both()) return; A().seed = seedKind() === 'wheat' ? 'pumpkin' : 'wheat'; SFX.play('ui'); sig = ''; save(); }
+  function plantBed(p) {   // wheat seeds into a bed: the same growing as the pumpkins
+    startAct('Farm_PlantSeed', 1.6, { at: 0.55, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); give('wseed', -1); A().seed = 'wheat'; p.crop = { stage: 0, t: 0, watered: false, kind: 'wheat' }; setCrop(p); renderQuest(); save(); } });
+  }
+  function bedGive(q, gold) { const n = (2 + (rnd() < 0.5 ? 1 : 0)) * gold, s = 1 + (rnd() < 0.5 ? 1 : 0); give('wheat', n); give('wseed', s); return [n, s]; }
+  function harvestBed(p) {
+    startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); SFX.play('discover'); const gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p);
+      const [n, s] = bedGive(p, gold); stats.harvest++; toast(`${ic('wheat', 26)} +${n} жито · ${ic('wseed', 22)} +${s}`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
+  }
+  function reapBed(q, replant) {   // the magic harvest: wheat stays wheat, sown again with wheat seeds
+    const gold = q.crop.gold ? 2 : 1; q.crop = null; bedGive(q, gold); stats.harvest++;
+    if (replant && inv.wseed > 0) { give('wseed', -1); q.crop = { stage: 0, t: 0, watered: true, kind: 'wheat' }; }
+    setCrop(q);
+  }
+  // ---- what grows in a bed, as in her picture: grain on the soil, broad sprouts, green ears, golden ears ----
+  const BED = [];
+  function bedMesh(stage) {
+    if (!BED[stage]) {
+      const src = WF.build(0), pos = [], nor = [], col = [], idx = [], c = new THREE.Color(), PAL = WF.PAL;
+      const tint = (part, ripe) => c.setHex(part < 0.5 ? PAL.stalk[ripe ? 0 : 1] : part < 2.5 ? PAL.blade[ripe ? 0 : 1] : part < 3.5 ? PAL.k1[ripe ? 0 : 1] : part < 4.5 ? PAL.k2[ripe ? 0 : 1] : PAL.tip[ripe ? 0 : 1]);
+      const r = mulberry(4242 + stage), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new V3(), nm = new THREE.Matrix3();
+      const add = (P, N, B, I, keep, mat, ripe) => { const o = pos.length / 3, map = new Map();
+        nm.getNormalMatrix(mat);
+        for (let i = 0; i < P.length / 3; i++) { if (!keep(B[i * 3 + 1])) continue; map.set(i, pos.length / 3);
+          v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(mat); pos.push(v.x, v.y, v.z); v.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+          tint(B[i * 3 + 1], ripe); const k = 0.55 + 0.45 * Math.min(1, P[i * 3 + 1] / 0.5); col.push(c.r * k, c.g * k, c.b * k); }
+        for (let i = 0; i < I.length; i += 3) if (map.has(I[i]) && map.has(I[i + 1]) && map.has(I[i + 2])) idx.push(map.get(I[i]), map.get(I[i + 1]), map.get(I[i + 2]));
+        return o; };
+      const grain = (x, z, a) => { const o = pos.length / 3, ca = Math.cos(a), sa = Math.sin(a), L = 0.05, Wd = 0.03; c.setHex(PAL.k2[0]);   // a plump kernel on its side
+        for (const [px, py, pz] of [[L, 0, 0], [-L * 0.8, 0, 0], [0, Wd, 0], [0, -Wd * 0.4, 0], [0, 0, Wd], [0, 0, -Wd]]) { pos.push(x + px * ca - pz * sa, 0.185 + py, z + px * sa + pz * ca); v.set(px * ca - pz * sa, py + 0.01, px * sa + pz * ca).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+        for (const [a1, b1, c1] of [[0, 2, 4], [0, 5, 2], [0, 3, 5], [0, 4, 3], [1, 4, 2], [1, 2, 5], [1, 5, 3], [1, 3, 4]]) idx.push(o + a1, o + b1, o + c1); };
+      const sprout = (x, z, a0, h) => { c.setHex(PAL.blade[1]);
+        for (let k = 0; k < 3; k++) { const a = a0 + k * 2.1, o = new V3(Math.cos(a), 0, Math.sin(a)), sd = new V3(-o.z, 0, o.x), len = (0.2 + r() * 0.08) * h, b0 = pos.length / 3, n = new V3(0, 0.6, 0).addScaledVector(o, -1).normalize();
+          for (let s = 0; s <= 3; s++) { const t = s / 3, p = new V3(x, 0.16, z).addScaledVector(o, len * 0.55 * t).add(new V3(0, len * (1.15 * t - 0.45 * t * t), 0)), hw = s === 3 ? 0 : 0.034 * (s ? 1 - 0.3 * t : 0.5), kk = 0.7 + 0.3 * t;
+            for (const sg of [-1, 1]) { const q2 = p.clone().addScaledVector(sd, sg * hw); pos.push(q2.x, q2.y, q2.z); nor.push(n.x, n.y, n.z); col.push(c.r * kk, c.g * kk, c.b * kk); } }
+          for (let s = 0; s < 3; s++) { const i0 = b0 + s * 2; idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); } } };
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {   // four rows of four, a little uneven
+        const x = -0.6 + i * 0.4 + (r() - 0.5) * 0.12 + (j % 2) * 0.08, z = -0.6 + j * 0.4 + (r() - 0.5) * 0.1, yaw = r() * 6.28, h = 0.85 + r() * 0.25;
+        q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.16, yaw, (r() - 0.5) * 0.16));
+        if (stage === 0) { for (let k = 0; k < 3; k++) grain(x + (r() - 0.5) * 0.16, z + (r() - 0.5) * 0.16, r() * 6.28); continue; }   // sown grain lying on the soil
+        if (stage === 1) { sprout(x, z, r() * 6.28, h); continue; }   // three broad leaves straight from the soil
+        else { m.compose(new V3(x, 0.16, z), q, new V3(1.45, 1, 1.45).multiplyScalar(stage === 2 ? 0.72 * h : 0.92 * h)); add(src.P, src.N, src.B, src.I, () => true, m, stage === 3); }   // a little stouter than in the field: seen up close in a bed
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+      BED[stage] = g;
+    }
+    const g = new THREE.Group(), me = new THREE.Mesh(BED[stage], BEDM || (BEDM = toon(0xffffff, { vertexColors: true, side: THREE.DoubleSide }))); me.castShadow = stage >= 2; g.add(me); return g;
+  }
+  let BEDM = null;
+  // ---- the seed switch beside an empty bed, when she has both kinds (tap, click or H) ----
+  const tg = document.createElement('button'); tg.id = 'seedtg'; document.body.appendChild(tg);
+  tg.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); toggle(); }, { passive: false });   // the game's own touch handler must not take it for a look drag
+  tg.addEventListener('mousedown', (e) => e.preventDefault()); tg.addEventListener('click', toggle);
+  addEventListener('keydown', (e) => { if (e.code === 'KeyN' && !e.repeat && tg.classList.contains('on') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') toggle(); });
+  let sig = '', bedT = 0, bedNear = false;
+  function tick(dt) {
+    if ((bedT -= dt) <= 0) { bedT = 0.2; bedNear = P.state === 'play' && !P.ride && pieces.some((p) => p.type === 'bed' && !p.crop && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4);
+      if (TOUCH && sig) { const r = $('hint').getBoundingClientRect(); tg.style.top = r.height ? `${Math.round(r.bottom + 6)}px` : ''; } }   // on the phone the hint moves (tutorial, building): sit just under it
+    const show = bedNear && both() && !P.act, k = seedKind(), s = show ? k : '';
+    if (s === sig) return; sig = s; tg.classList.toggle('on', show);
+    if (show) tg.innerHTML = `<span class="${k === 'wheat' ? 'sel' : ''}">${ic('wseed', 20)} жито</span><i>⇄</i><span class="${k === 'pumpkin' ? 'sel' : ''}">${ic('seeds', 20)} тиква</span>${TOUCH ? '' : '<small>N</small>'}`;
+  }
+  // ---- Роза's quern beside her pot: wheat into flour, by itself; bread and тиквеник on the pot ----
+  CRAFT.STK.mill = { name: 'Мелница', icon: '🪨', spec: 'cook', who: 'rosa', anim: 'Interact', speed: 0.8, fx: [0xf4ead2, 0xffffff], what: 'мели жито на брашно, сама' };
+  Object.assign(FOOD.DISH, {
+    d_bread: { eat: [50, 0], buff: ['str', 180], how: 'Изяж', d: 'засища добре; удряш с 20% по-силно 3 минути' },
+    d_tikvenik: { eat: [55, 5], heal: 1, buff: ['regen', 240], how: 'Изяж', d: 'сладък, с тиква: връща сърце; сърцата се пълнят по-бързо 4 минути' },
+  });
+  const R = CRAFT.RECIPES;
+  R.flour = { by: 'rosa', kind: 'item', key: 'flour', icon: 'flour', name: 'Брашно', desc: 'жито, смляно на мелницата до котлето на Баба Роза', cost: { wheat: 2 } };
+  for (const [k, cost] of Object.entries({ d_bread: { flour: 2, wood: 1 }, d_tikvenik: { flour: 2, pumpkin: 1 } })) R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
+  CRAFT.TEACH.d_tikvenik = { pumpkin: 1 };
+  return { consider, reapField, plantLabel, seedKind, toggle, plantBed, harvestBed, reapBed, bedMesh, tick, both };
+})();
 // ---------------- v23 skills: every weapon and every element has its blow and three skills, each slot with choices ----------------
 // The idea of three skill slots per weapon with options that open by practice is from the big online RPGs she plays; every skill here is our own.
 // slot q (first), w (second), e (the big one): on a phone the three round buttons by "Удар"; on a computer the keys Q, R and X.
+let SK_V24 = null;   // v24: what the new schools add to SK (filled inside it)
 const SK = (() => {
   const V = (x = 0, y = 0, z = 0) => new V3(x, y, z);
   const A = () => ADV.S;
@@ -7640,6 +8864,7 @@ const SK = (() => {
     if (o.pull) { const p = o.pull; e.kb.set(p.x - e.x, 0, p.z - e.z).multiplyScalar(e.big ? 1.3 : 2.6); e.vy = 2.5; }
     if (o.push) { const d = V(e.x - from.x, 0, e.z - from.z); if (d.lengthSq() < 1e-4) d.copy(fwdOf(P.yaw)); d.normalize(); e.kb.copy(d).multiplyScalar(o.push * (e.big ? 0.45 : 1)); }
     if (o.up) e.vy = o.up * (e.big ? 0.4 : 1);
+    if (o.fear) e.fearT = clock + o.fear * half; if (o.calm) e.calmT = clock + o.calm * half; if (o.weak) e.weakT = clock + o.weak; if (o.sleep) e.sleep = Math.max(e.sleep || 0, o.sleep * half);   // v24
   }
   function hit(test, dmg, o = {}) {
     let n = 0; const from = o.from || P.pos;
@@ -7663,6 +8888,13 @@ const SK = (() => {
     else if (look === 'earth') { spikes(p, 5, r * 0.45, 1.2); SFX.play('mine', p); }
     else if (look === 'water' || look === 'ice') { magicCircle(p, c[0], r * 1.1, 0.6); SFX.play('splash', p); }
     else if (look === 'air') { tornado(p, c[0], 2.2, 0.6); SFX.play('wind', p); }
+    else if (look === 'leaf') { magicCircle(p, c[0], r, 0.7); SFX.play('growth', p); }   // v24 looks
+    else if (look === 'volt') { bolt(p.clone().add(V((rnd() - 0.5) * 2, 9, (rnd() - 0.5) * 2)), p, c[0], 0.25, 0.18, { fork: 1 }); SFX.play('thunder', p); }
+    else if (look === 'holy') { rays(p.clone().add(V(0, 0.8, 0)), 0xffffff, r * 2, 0.2); SFX.play('light', p); }
+    else if (look === 'dusk') { shadePool(p, r * 0.8, 0.9); SFX.play('shadow', p); }
+    else if (look === 'star') { voidDisc(p, r * 0.6, 0.6, c[0]); glint(p.clone().add(V(0, 1, 0)), 0xffffff, r, 0.4); SFX.play('space', p); }
+    else if (look === 'clock') { clockDisc(p, c[0], r, 0.8, 1); SFX.play('time', p); }
+    else if (look === 'spirit') { magicCircle(p, c[0], r, 0.6); glint(p.clone().add(V(0, 1, 0)), c[1], r * 0.8, 0.4); SFX.play('warp', p); }
     else SFX.play('hit', p);
     if (!o.quiet) shake(Math.min(0.5, 0.1 + r * 0.06), p);
   }
@@ -7676,6 +8908,12 @@ const SK = (() => {
     pillarRock: new THREE.BoxGeometry(1.1, 1.7, 0.75).translate(0, 0.85, 0),
   };
   const glowS = (col, s) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(s); return m; };
+  // v24: nine more schools and the daggers: their colours, strength and shapes
+  Object.assign(SCHOOL, { life: { rune: 'growth', name: 'Живот', icon: '🌿', col: 0x7ee06a }, lightning: { rune: 'lightning', name: 'Мълния', icon: '⚡', col: 0xffe53b }, ice: { rune: 'ice', name: 'Лед', icon: '❄️', col: 0x8ff5ea }, light: { rune: 'light', name: 'Светлина', icon: '☀️', col: 0xfff2b8 }, shadow: { rune: 'shadow', name: 'Сянка', icon: '🌙', col: 0xa070ff }, space: { rune: 'space', name: 'Космос', icon: '🌌', col: 0x8f7bff }, time: { rune: 'time', name: 'Време', icon: '⏳', col: 0xff7fbf }, summon: { rune: 'summon', name: 'Призоваване', icon: '👻', col: 0x7ff0ff }, beast: { rune: 'beast', name: 'Зверове', icon: '🐾', col: 0xffb347 } });
+  Object.assign(LOOK, { leaf: [0x7ee06a, 0xeaffb0], volt: [0xffe53b, 0xbfe4ff], holy: [0xfff2b0, 0xffffff], dusk: [0x9a5cff, 0x3a1a70], star: [0x8f7bff, 0xdfe0ff], clock: [0xff7fbf, 0xffd6ec], spirit: [0x7ff0ff, 0xd8fffb], claw: [0xffb347, 0xfff0c0], charm: [0xff8fc8, 0xffe0f0], knife: [0xe8eef6, 0xffffff] });
+  Object.assign(KDMG, { dagger: 0.75, life: 0.85, lightning: 1.05, ice: 1, light: 1, shadow: 1, space: 1, time: 0.9, summon: 0.8, beast: 1 });
+  Object.assign(GEO, { leaf: new THREE.SphereGeometry(0.16, 8, 6).scale(1, 0.25, 2), knife: new THREE.BoxGeometry(0.02, 0.05, 0.32).translate(0, 0, 0.08), knifeH: new THREE.CylinderGeometry(0.018, 0.018, 0.12, 5).rotateX(Math.PI / 2).translate(0, 0, -0.14),
+    iceBlock: new THREE.BoxGeometry(1.1, 1.6, 0.6).translate(0, 0.8, 0), ring: new THREE.TorusGeometry(0.95, 0.07, 8, 32), disc: new THREE.CircleGeometry(0.9, 28), rod: new THREE.CylinderGeometry(0.05, 0.07, 2.4, 6).translate(0, 1.2, 0) });
   function lookMesh(look, size = 1) {
     const g = new THREE.Group(), c = LOOK[look] || LOOK.light;
     if (look === 'earth') { const m = new THREE.Mesh(size > 1.4 ? GEO.boulder : GEO.rock, toon(0x9d8a72)); m.castShadow = true; g.add(m); g.userData.spin = 7; }
@@ -7684,6 +8922,10 @@ const SK = (() => {
     else if (look === 'air') { const m = new THREE.Mesh(GEO.crescent, new THREE.MeshBasicMaterial({ color: 0xf2fbff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(size * 1.3); g.add(m); g.userData.face = true; }
     else if (look === 'arrow' || look === 'poison') { const mm = (c) => new THREE.MeshBasicMaterial({ color: c }); g.add(new THREE.Mesh(GEO.shaft, mm(0xd9b98a)), new THREE.Mesh(GEO.tip, mm(look === 'poison' ? 0x6cd04a : 0x8a8f9a)), new THREE.Mesh(GEO.fletch, mm(0xe8e2f4))); if (look === 'poison') g.add(glowS(0x8be04a, 0.4)); g.userData.face = true; }
     else if (look === 'javelin') { const mm = (c) => new THREE.MeshBasicMaterial({ color: c }); g.add(new THREE.Mesh(GEO.spear, mm(0xb9834a)), new THREE.Mesh(GEO.spearTip, mm(0xc9d2de))); g.userData.face = true; }
+    else if (look === 'knife') { const mm = (c) => new THREE.MeshBasicMaterial({ color: c }); g.add(new THREE.Mesh(GEO.knife, mm(0xdfe6ef)), new THREE.Mesh(GEO.knifeH, mm(0x5a3a22))); g.userData.face = true; }   // v24 looks
+    else if (look === 'leaf') { const m = new THREE.Mesh(GEO.leaf, new THREE.MeshBasicMaterial({ color: 0x8ee06a })); m.scale.setScalar(size * 1.3); g.add(m, glowS(c[0], 0.7 * size)); g.userData.spin = 9; }
+    else if (look === 'dusk') { const m = new THREE.Mesh(GEO.orb, new THREE.MeshBasicMaterial({ color: 0x1a0b33 })); m.scale.setScalar(size * 1.2); g.add(m, glowS(c[0], 1.3 * size)); }
+    else if (look === 'claw') { const m = new THREE.Mesh(GEO.crescent, new THREE.MeshBasicMaterial({ color: c[0], transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(size * 1.1); g.add(m); g.userData.face = true; }
     else { g.add(glowS(c[0], 1.1 * size), glowS(c[1], 0.5 * size)); }
     if (look === 'fire') g.add(glowS(0xff4a1a, 1.6 * size));
     return g;
@@ -7749,7 +8991,12 @@ const SK = (() => {
       const e = ADV.foes.find((q) => !q.gone && Math.hypot(q.x - from.x, q.z - from.z) < 1.5); if (e) { K = 'sword'; ADV.damage(e, base('sword') * 1.5, P.pos, 'skill', 'sword'); status(e, { stun: 1.2 }, P.pos); }
       toast('Блок!', 'и контраудар'); return n * 0.15; }
     if (buffOn('armor')) n *= 0.4;
+    if (SH && SH.frost && SH.until > clock && from?.kb) status(from, { freeze: 1.5 }, P.pos);   // v24: ice armour bites back
     if (SH && SH.until > clock) { const k = Math.min(SH.hp, n); SH.hp -= k; n -= k; burst(P.pos.clone().add(V(0, 1, 0)), LOOK[SH.look], 8, { up: 1, speed: 2.5, life: 0.4, add: true }); if (SH.hp <= 0.01) { SH = null; shM.visible = false; SFX.play('pop'); } }
+    if (n > 0 && buffOn('ward') && Math.ceil(n) >= A().hp) {   // v24: "Второ дихание": the blow that would floor her lets her stand again instead
+      buffs.ward = 0; A().hp = Math.min(A().max, Math.max(A().hp, 3)); ADV.renderHearts(); P.invT = clock + 1.2;
+      pillar(P.pos, 0x9ef07a, 6, 0.9, 1.2); burst(P.pos.clone().add(V(0, 1.2, 0)), [0x7ee06a, 0xffffff], 24, { up: 2, speed: 3, life: 1, add: true }); toast('🕊️ Второ дихание!', 'ставаш отново'); SFX.play('learn'); return 0;
+    }
     return n;
   }
   const speedMul = () => (buffOn('haste') ? 1.35 : 1) * FOOD.speedMul();
@@ -7879,6 +9126,302 @@ const SK = (() => {
   const KNAME = { fist: 'Юмруци', sword: 'Меч', spear: 'Копие', hammer: 'Чук', bow: 'Лък', staff: 'Жезъл', fire: 'Огън', water: 'Вода', earth: 'Земя', air: 'Въздух' };
   function slashArc(col, r = 2.6) { const m = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.9, r, 26, 1, -1.2, 2.4)), addMat(col)); m.rotation.x = -Math.PI / 2; const h = new THREE.Group(); h.add(m); h.position.copy(P.pos).add(V(0, 1.0, 0)).addScaledVector(fwdOf(P.yaw), 0.25); h.rotation.y = P.yaw - Math.PI / 2; addFx(h, 0.3, (o, u) => { m.material.opacity = 0.85 * (1 - u); m.rotation.z = -0.8 + u * 1.6; o.scale.setScalar(0.8 + u * 0.4); }); }
 
+  // ==== v24: daggers and nine more schools: life, lightning, ice, light, shadow, space, time, summoning, beasts ====
+  const hk = (k) => (test, m, o = {}) => hit(test, base(k) * m, { src: k, ...o });   // a hit that keeps its kit even if she switches before it lands
+  const hD = hk('dagger'), hLf = hk('life'), hL = hk('lightning'), hI = hk('ice'), hLt = hk('light'), hSh = hk('shadow'), hSp = hk('space'), hT = hk('time'), hSu = hk('summon'), hB = hk('beast');
+  const foesNear = (p, r, skip) => ADV.foes.filter((e) => !e.gone && !ADV.wrongDummy(e) && !(skip && skip.has(e)) && Math.hypot(e.x - p.x, e.z - p.z) < r);
+  const closest = (p, r, skip) => { let b = null, bd = r; for (const e of foesNear(p, r, skip)) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < bd) { bd = d; b = e; } } return b; };
+  function affect(test, o) { let n = 0; for (const e of ADV.foes) if (!e.gone && !e.dummy && test(e)) { status(e, o, P.pos); n++; } return n; }   // a spell that only changes how they move: no blow, no push
+  const ground = (p) => { p.y = groundY(p.x, p.z); return p; };
+  const ahead = (d, yaw = P.yaw) => ground(P.pos.clone().addScaledVector(fwdOf(yaw), d));
+  const calmS = (s) => { s.calm = true; return s; };
+  const closeIn = (t, look = 'knife') => { if (t.e && !t.e.gone && t.d > 2.3 && t.d < 9) dash(t.yaw, Math.min(6, t.d - 1.5), 0.15, { look }); };   // a short blade first needs to be close   // a gentle spell: the animals around do not run from it
+  function blinkTo(b, col = 0x8f7bff) {   // she is somewhere else at once; never onto deep water, never out of the saddle
+    if (P.ride) { toast('Не и на седлото', 'слез първо'); SFX.play('no'); return false; }
+    const y = groundAt(b.x, b.z, P.pos.y + 3); if (y < WATER - 0.05) { SFX.play('no'); return false; }
+    for (const q of [P.pos.clone(), V(b.x, y, b.z)]) { magicCircle(q, col, 1.8, 0.6); burst(q.clone().add(V(0, 1, 0)), [col, 0xffffff], 12, { up: 1, speed: 3, life: 0.5, add: true }); }
+    P.pos.set(b.x, y, b.z); P.vel.set(0, 0, 0); P.invT = Math.max(P.invT, clock + 0.35); SFX.play('warp'); return true;
+  }
+
+  const kDagger = {
+    q: [S('Удар в гръб', '🗡️', 7, 'появяваш се зад сянката и удряш тройно', (t) => {
+          const e = t.e; if (e && t.d < 9) { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z) || 1, k = (0.8 + 0.45 * e.sc) / d; blinkTo(V(e.x + (e.x - P.pos.x) * k, 0, e.z + (e.z - P.pos.z) * k), 0x9a5cff); } else dash(t.yaw, 4, 0.18, { look: 'dusk' });
+          const f = e ? faceTo(e.x, e.z) : t.yaw; P.yaw = f;
+          act({ ...t, yaw: f }, 'Punch_Cross', 0.34, { speed: 2.4, at: 0.42, hit: () => { slashArc(LOOK.blood[0], 2.2); hD(inCone(P.pos, P.yaw, 2.4, 0.7), 3, { stun: 0.6, burn: 2, burnC: LOOK.blood, stop: 0.12, shake: 0.25 }); SFX.play('throw'); } }); }, 9),
+        S('Отровни остриета', '☠️', 6, 'два бързи разреза: отровата яде сянката 5 с', (t) => closeIn(t) || act(t, 'Punch_Jab', 0.24, { speed: 2.6, at: 0.5, hits: 2, hit: () => { slashArc(LOOK.poison[0], 2.2); hD(inCone(P.pos, P.yaw, 2.4, 0.8), 0.8, { burn: 5, burnC: LOOK.poison, slow: 2, stop: 0.04 }); } }))],
+    w: [S('Отскок', '💨', 4, 'претъркаляш се настрани, нищо не те докосва', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw + Math.PI / 2; act(t, 'Roll', 0.45, { speed: 1.8, lock: null, face: y }); dash(y, 5, 0.32, { inv: true, look: 'knife' }); buff('haste', 1.5); }),
+        S('Стъпка в сянката', '🌑', 7, 'минаваш през сенките като дим и ги режеш', (t) => { dash(t.yaw, 7, 0.22, { inv: true, look: 'dusk', dmg: base('dagger') * 1.1, hitO: { slow: 1.5, src: 'dagger' }, r: 1.4 }); shadePool(P.pos, 1.2, 0.8); streak(chest(t.yaw, 0).setY(P.pos.y + 1), t.yaw, 7, 0x9a5cff); SFX.play('shadow'); })],
+    e: [S('Вихрушка от остриета', '🌪️', 14, 'осем светкавични удара, последният помита всички', (t) => closeIn(t) || act(t, 'Punch_Jab', 0.17, { speed: 3.2, at: 0.5, hits: 8, hit: () => { const last = P.act && P.act.n >= 8; slashArc(LOOK.steel[0], 2.3); if (last) ringSlash(LOOK.steel[0], 2.8); hD(last ? inR(P.pos, 2.8) : inCone(P.pos, P.yaw, 2.4, 0.9), last ? 1.4 : 0.5, { push: last ? 7 : 0.8, stop: 0.02 }); } })),
+        S('Ветрило от ножове', '🔪', 12, 'седем ножа във ветрило; всеки кара сянката да кърви', (t) => act(t, 'OverhandThrow', 0.5, { speed: 2.2, at: 0.4, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); d0.y = clamp(d0.y, -0.2, 0.2); for (let i = -3; i <= 3; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.17), speed: 30, look: 'knife', dmg: base('dagger'), hitO: { burn: 2, burnC: LOOK.blood }, life: 0.8, src: 'dagger', trail: false }); SFX.play('throw'); } }), 12)],
+  };
+
+  const kLife = {
+    q: [S('Бодли', '🌵', 5, 'трънлива лоза пълзи напред, боде и спъва', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.4, hit: () => { const f = fwdOf(P.yaw), o = P.pos.clone(), seen = new Set(); for (let i = 1; i <= 6; i++) later(i * 0.06, () => { const p = ground(o.clone().addScaledVector(f, i * 1.2)); pillar(p, 0x6cc04a, 1.3, 0.22, 0.45); burst(p.clone().add(V(0, 0.3, 0)), LOOK.leaf, 4, { up: 2.4, speed: 1.4, life: 0.5, size: 0.8 }); hLf(inR(p, 1.1), 1.1, { root: 1.6, seen, stop: 0.02 }); }); SFX.play('vine'); } })),
+        S('Целебен допир', '💚', 10, 'връща две сърца', (t) => act(t, 'Spell_Simple_Enter', 0.55, { speed: 1, at: 0.6, lock: null, hit: () => { heal(2); magicCircle(P.pos, 0x7ee06a, 2.6, 1.2); pillar(P.pos, 0x9ef07a, 3, 0.5, 0.8); } }))],
+    w: [S('Кръг на живота', '🌿', 14, 'кръг, в който се лекуваш, а сенките затъват (6 с)', () => { const p = P.pos.clone(); let n = 0; magicCircle(p, 0x7ee06a, 7, 6); zone(p, 3.5, 6, { every: 0.5, look: 'bloom', fn: (q) => { if (++n % 6 === 0 && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 3.5) heal(1); affect(inR(q, 3.5), { slow: 0.7, slowK: 0.35 }); } }); SFX.play('growth'); }),
+        S('Пречистване', '✨', 10, 'вълна от чиста светлина: лекува те и изгаря сенките', () => { P.invT = Math.max(P.invT, clock + 1.5); heal(1); dome(P.pos, 0xd8ffb0, 3.6, 0.8); hLf(inR(P.pos, 3.8), 1.4, { push: 6, stop: 0.06 }); SFX.play('light'); })],
+    e: [S('Второ дихание', '🕊️', 20, 'ако паднеш в следващите 12 с, ставаш с 3 сърца', () => { buff('ward', 12, 'leaf'); pillar(P.pos, 0x9ef07a, 5, 0.7, 1); SFX.play('learn'); }),
+        S('Трънлив плет', '🌹', 16, 'пръстен от тръни: удря и приковава всичко около теб', () => { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, p = ground(P.pos.clone().add(V(Math.cos(a) * 3, 0, Math.sin(a) * 3))); later(i * 0.02, () => { pillar(p, 0x6cc04a, 1.8, 0.25, 0.7); burst(p.clone().add(V(0, 0.4, 0)), [0x6cc04a, 0xff7aa8], 4, { up: 2.5, life: 0.6, size: 0.9 }); }); } shockRing(P.pos, 0x7ee06a, 4.5, 0.6); hLf(inR(P.pos, 4.2), 2.4, { root: 2.8, stop: 0.1, shake: 0.3 }); zone(P.pos, 3.6, 3, { every: 0.5, look: 'bloom', fn: (q) => hLf(inR(q, 3.6), 0.25, { dot: true, quiet: true }) }); SFX.play('vine'); })],
+  };
+
+  function chain(from, e0, m, n) {   // a bolt jumps from shadow to shadow, a little weaker each time
+    const seen = new Set(); let cur = e0, a = from;
+    for (let i = 0; i < n && cur; i++) { const b = ADV.foeAim(cur), c = cur; bolt(a, b, 0xffe53b, 0.32, 0.12, { fork: 1 }); hL((q) => q === c, m, { stun: 0.35, seen, quiet: i > 0, stop: 0.04 }); a = b; m *= 0.8; cur = closest(b, 6, seen); }
+  }
+  const kVolt = {
+    q: [S('Верижна мълния', '⚡', 5, 'скача от сянка на сянка', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(P.yaw, 0.6); if (t.e && !t.e.gone) chain(a, t.e, 1.4, 4); else { bolt(a, t.p.clone().setY(t.p.y + 0.2), 0xffe53b, 0.3, 0.12); hL(inR(t.p, 1.3), 1.2, { stun: 0.4 }); } flash(a, 0xffe53b, 14); SFX.play('thunder'); } })),
+        S('Гръм', '🌩️', 7, 'мълния от небето точно в целта', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone(); skyBolt(p, 0xffe53b, 1.1); later(0.1, () => hL(inR(p, 2.2), 2.2, { stun: 1, stop: 0.1, shake: 0.3 })); } }), 16)],
+    w: [S('Статично поле', '🔋', 12, 'около теб пукат искри 6 с и жилят най-близката сянка', () => { zone(P.pos, 4.5, 6, { every: 0.55, look: 'volt', follow: true, fn: (p) => { const e = closest(p, 4.8); if (!e) return; bolt(chest(P.yaw, 0), ADV.foeAim(e), 0xffe53b, 0.22, 0.09, { fork: 0 }); hL((q) => q === e, 0.6, { stun: 0.3, quiet: true }); SFX.play('zip'); } }); magicCircle(P.pos, 0xffe53b, 4, 1); SFX.play('thunder'); }),
+        S('Светкавичен скок', '💫', 7, 'ставаш мълния и прелиташ напред през сенките', (t) => { const a = chest(); dash(t.yaw, 8, 0.18, { inv: true, look: 'volt', dmg: base('lightning') * 1.2, hitO: { stun: 0.5, src: 'lightning' }, r: 1.4 }); later(0.19, () => bolt(a, chest(), 0xffe53b, 0.3, 0.14, { fork: 0 })); SFX.play('zip'); })],
+    e: [S('Кълбо мълния', '🟡', 16, 'бавно кълбо, което жили всичко по пътя и избухва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const a = chest(); let z = 0; missile({ from: a, dir: dirTo(a, aimAt(t)).setY(0).normalize(), speed: 6, look: 'volt', size: 2.4, pierce: true, r: 0.8, life: 2.6, noGround: true, src: 'lightning', tick: (s, dt) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z) + 1.1; if ((z -= dt) <= 0) { z = 0.3; const e = closest(s.m.position, 4); if (e) { bolt(s.m.position.clone(), ADV.foeAim(e), 0xffe53b, 0.2, 0.1, { fork: 0 }); hL((q) => q === e, 0.55, { stun: 0.25, quiet: true }); } } }, onEnd: (p) => { boom(p, 'volt', 3); hL(inR(p, 3), 1.8, { stun: 1, push: 6, stop: 0.1, shake: 0.35 }); } }); SFX.play('charge'); } })),
+        S('Гръмоотвод', '🗼', 18, 'забиваш прът в целта: пет мълнии удрят около него', (t) => act(t, 'OverhandThrow', 0.6, { speed: 1.6, at: 0.4, hit: () => { const c = ground(t.p.clone()), rod = new THREE.Mesh(GEO.rod, new THREE.MeshBasicMaterial({ color: 0xd8c27a })); rod.material.userData.temp = true; rod.position.copy(c); addFx(rod, 2.4, (o, u) => { o.scale.y = Math.max(0.01, u < 0.1 ? u / 0.1 : u > 0.9 ? (1 - u) / 0.1 : 1); }); for (let i = 0; i < 5; i++) { const p = i ? ground(c.clone().add(V((rnd() - 0.5) * 4, 0, (rnd() - 0.5) * 4))) : c; skyBolt(p, 0xffe53b, 1, 0.3 + i * 0.35); later(0.4 + i * 0.35, () => hL(inR(p, 2.2), 1.4, { stun: 0.6, stop: 0.04 })); } SFX.play('throw'); } }), 16)],
+  };
+
+  const ICEM = new THREE.MeshToonMaterial({ color: 0xbff2ff, emissive: 0x4aa8d8, emissiveIntensity: 0.35, gradientMap: grad, transparent: true, opacity: 0.85 });
+  function iceWall(yaw, at) {   // three blocks of ice across her front; they stand with the stone walls and melt the same way
+    const f = fwdOf(yaw), side = V(f.z, 0, -f.x), c = P.pos.clone().addScaledVector(f, at);
+    for (let i = -1; i <= 1; i++) {
+      const x = c.x + side.x * i * 1.15, z = c.z + side.z * i * 1.15, y = groundY(x, z) - 0.05;
+      const m = new THREE.Mesh(GEO.iceBlock, ICEM); m.castShadow = true; m.position.set(x, y, z); m.rotation.set(0, yaw + (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.12); m.scale.y = 0.01; scene.add(m);
+      WALLS.push({ m, x, z, until: clock + 6, t: 0 }); burst(V(x, y + 0.4, z), LOOK.ice, 6, { up: 3, speed: 2, life: 0.6, size: 0.9 });
+    }
+    affect(inLine(P.pos, yaw, at + 1.2, 1.8), { freeze: 1.2 }); SFX.play('ice');
+  }
+  const kIce = {
+    q: [S('Ледено копие', '🧊', 5, 'остра висулка, която замразява', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'ice', size: 2, home: t.e, turn: 5, dmg: base('ice') * 1.6, hitO: { freeze: 1.6 }, src: 'ice', onEnd: (p) => burst(p, LOOK.ice, 8, { up: 2, life: 0.5 }) }); SFX.play('ice'); } })),
+        S('Ледени късове', '❄️', 6, 'ветрило от лед, което забавя', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -3; i <= 3; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.14), speed: 24, look: 'ice', size: 0.9, dmg: base('ice') * 0.6, hitO: { slow: 2.5, slowK: 0.4 }, life: 0.9, src: 'ice' }); SFX.play('ice'); } }))],
+    w: [S('Ледена стена', '🧱', 12, 'ледени блокове пред теб за 6 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.4, hit: () => iceWall(P.yaw, 2.6) })),
+        S('Ледена броня', '🛡️', 14, 'лед поема 3 удара и замразява онзи, който те удари', () => { shield(3, 8, 'ice'); SH.frost = true; crystals(P.pos, 5, 1.1, 0.9); SFX.play('ice'); })],
+    e: [S('Дълбок студ', '🥶', 18, 'всичко около теб замръзва', () => { crystals(P.pos, 9, 3, 2.4); for (const e of foesNear(P.pos, 6)) crystals(V(e.x, 0, e.z), 4, 0.6, 2); shockRing(P.pos, 0x8ff5ea, 6, 0.7); hI(inR(P.pos, 6), 1.8, { freeze: 2.8, stop: 0.12, shake: 0.35 }); SFX.play('ice'); }),
+        S('Виелица', '🌨️', 18, 'снежна буря над сенките за 6 с', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const c = t.p.clone(); let n = 0; magicCircle(c, 0x8ff5ea, 9, 6); zone(c, 4.5, 6, { every: 0.5, look: 'snow', fn: (p) => hI(inR(p, 4.5), 0.3, { slow: 1, slowK: 0.3, freeze: ++n % 4 === 0 ? 0.8 : 0, dot: true, quiet: true }) }); SFX.play('wind'); } }), 16)],
+  };
+
+  const kLight = {
+    q: [S('Ослепяващ блясък', '🌟', 6, 'ослепява всички пред теб', () => { const a = chest(P.yaw, 0.6); rays(a, 0xfff2b0, 7, 0.25); flash(a, 0xfff2b0, 30); hLt(inCone(P.pos, P.yaw, 7, 0.8), 0.9, { blind: 3.5, stop: 0.05 }); SFX.play('light'); }),
+        S('Слънчев лъч', '☀️', 7, 'задържаш лъч, който гори всичко по линията', (t) => act(t, 'Spell_Simple_Shoot', 1.2, { speed: 0.42, at: 0.95, tick: (dt, a) => { a.k = (a.k || 0) - dt; if (a.k <= 0) { a.k = 0.2; beamLine(chest(P.yaw, 0.4), P.yaw, 11, 0xfff2b0, 0.28); hLt(inLine(P.pos, P.yaw, 11, 0.7), 0.42, { blind: 1, quiet: true }); } } }))],
+    w: [S('Свещен щит', '🛡️', 14, 'светъл щит поема 4 удара', () => { shield(4, 7, 'holy'); glint(P.pos.clone().add(V(0, 1.2, 0)), 0xffffff, 2.4, 0.5); }),
+        S('Ореол', '😇', 12, 'светлината отблъсква сенките и те лекува', () => { heal(1); glint(P.pos.clone().add(V(0, 2.1, 0)), 0xfff2b0, 2, 0.7); shockRing(P.pos, 0xfff2b0, 4.5, 0.5); hLt(inR(P.pos, 4), 0.8, { push: 10, blind: 2, stop: 0.06 }); SFX.play('light'); })],
+    e: [S('Слънчево изригване', '🔆', 18, 'стълб от светлина изгаря сянката', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = ground(t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone()); beam(p, 0xfff2b0, 14, 2, 1.2); later(0.25, () => { rays(p.clone().setY(p.y + 1), 0xffffff, 8, 0.25); flash(p, 0xfff2b0, 36); hLt(inR(p, 3.2), 3.4, { blind: 3, stop: 0.14, shake: 0.4 }); SFX.play('light', p); }); } }), 16),
+        S('Въртящи се лъчи', '🌞', 16, 'четири лъча се въртят около теб 3 с', () => { let a0 = P.yaw; zone(P.pos, 7, 3, { every: 0.2, look: 'none', follow: true, fn: () => { a0 += 0.5; for (let i = 0; i < 4; i++) { const y = a0 + i * Math.PI / 2; beamLine(chest(y, 0.3), y, 7, 0xfff2b0, 0.22); hLt(inLine(P.pos, y, 7, 0.6), 0.6, { blind: 1, quiet: true }); } } }); SFX.play('light'); })],
+  };
+
+  const kShadow = {
+    q: [S('Сенчест болт', '🌑', 5, 'тъмна стрела, която забавя', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 20, look: 'dusk', size: 1.3, home: t.e, turn: 4, dmg: base('shadow') * 1.7, hitO: { slow: 2.5, slowK: 0.35 }, src: 'shadow', onEnd: (p) => boom(p, 'dusk', 1.4, { quiet: true }) }); SFX.play('shadow'); } })),
+        S('Страх', '😱', 9, 'сенките наоколо бягат от теб 4 с', () => { shadePool(P.pos, 4, 1); shockRing(P.pos, 0xa070ff, 6.5, 0.6); affect(inR(P.pos, 6.5), { fear: 4 }); hSh(inR(P.pos, 6.5), 0.3, { quiet: true }); SFX.play('shadow'); })],
+    w: [S('Невидимост', '👻', 14, 'изчезваш за 6 с: сенките те губят, а първият ти удар е двоен и половина', () => { buff('veil', 6); shadePool(P.pos, 1.6, 0.9); burst(P.pos.clone().add(V(0, 1, 0)), LOOK.dusk, 16, { up: 1, speed: 2, life: 0.8, add: true }); SFX.play('shadow'); toast('👻 Невидима си', 'сенките те губят от поглед'); }),
+        S('Пипала от мрак', '🦑', 11, 'тъмни пипала държат сенките в целта', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); shadePool(p, 3, 2.8); for (let i = 0; i < 6; i++) later(i * 0.05, () => { const a = rnd() * 6.28, r = 1.8 * rnd(); pillar(ground(p.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r))), 0x6a3cff, 1.6, 0.18, 0.9); }); hSh(inR(p, 3), 0.8, { root: 3, stop: 0.05 }); zone(p, 3, 2.5, { every: 0.5, look: 'dusk', fn: (q) => hSh(inR(q, 3), 0.2, { dot: true, quiet: true }) }); SFX.play('shadow'); } }), 16)],
+    e: [S('Кошмар', '💤', 18, 'приспива сенките около целта; малките отлитат с мир', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.p.clone(); shadePool(p, 4, 2); for (let i = 0; i < 10; i++) burst(p.clone().add(V((rnd() - 0.5) * 6, 0.8 + rnd(), (rnd() - 0.5) * 6)), [0xd9c8ff, 0xa070ff], 1, { up: 0.6, speed: 0.4, life: 1.2, g: -0.3, add: true, size: 1 }); affect(inR(p, 4.2), { sleep: 7 }); SFX.play('shadow'); } }), 16),
+        S('Жътва на души', '💜', 18, 'изсмуква сили от сенките наоколо и те лекува', () => { const fs = foesNear(P.pos, 6); for (const e of fs) bolt(ADV.foeAim(e), chest(P.yaw, 0), 0xa070ff, 0.4, 0.1, { fork: 0 }); hSh(inR(P.pos, 6), 1.6, { stop: 0.08 }); const n = fs.filter((e) => !e.dummy).length; if (n) heal(Math.min(2, n)); shadePool(P.pos, 3, 1); SFX.play('shadow'); })],
+  };
+
+  let PORT = null;   // two doors in space: walk into one, step out of the other
+  function portalAt(p, yaw) {
+    const g = new THREE.Group(), rm = new THREE.MeshBasicMaterial({ color: 0xb6a8ff, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }), dm = new THREE.MeshBasicMaterial({ color: 0x2a1a60, map: starsTex, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+    const r = new THREE.Mesh(GEO.ring, rm), d = new THREE.Mesh(GEO.disc, dm); r.position.y = d.position.y = 1.1; g.add(r, d);
+    g.position.copy(p); g.rotation.y = yaw; g.scale.setScalar(0.01); g.userData.mats = [rm, dm]; scene.add(g); magicCircle(p, 0x8f7bff, 2.4, 0.8); return g;
+  }
+  function endPortals() { if (!PORT) return; for (const g of [PORT.a, PORT.b]) { scene.remove(g); g.userData.mats.forEach((m) => m.dispose()); burst(g.position.clone().add(V(0, 1.1, 0)), LOOK.star, 10, { up: 1, speed: 2.5, life: 0.5, add: true }); } PORT = null; }
+  const kSpace = {
+    q: [S('Скок в пространството', '🌀', 5, 'мигваш до 9 м напред', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw; if (blinkTo(ahead(t.e && Math.abs(angDiff(t.yaw, y)) < 0.3 ? clamp(t.d - 1.5, 2, 9) : 9, y))) { P.yaw = y; voidDisc(P.pos, 1.2, 0.5); } }),
+        S('Гравитация', '🧲', 8, 'дърпа сенките в една точка и ги смачква', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); voidDisc(p, 3, 1.2); hSp(inR(p, 6), 0.6, { pull: p, slow: 1.5, stop: 0.03 }); later(0.6, () => { shockRing(p, 0x8f7bff, 2.4, 0.4); hSp(inR(p, 2.2), 1.2, { stun: 0.8, stop: 0.08 }); }); SFX.play('space'); } }), 16)],
+    w: [S('Портали', '🚪', 14, 'две врати за 10 с: влез в едната, излез от другата', (t) => { endPortals(); const a = ahead(2.4, t.yaw), b = t.d > 6 ? ground(t.p.clone()) : ahead(11, t.yaw); PORT = { a: portalAt(a, t.yaw), b: portalAt(b, t.yaw + Math.PI), until: clock + 10, t0: clock, lock: null }; SFX.play('space'); toast('🚪 Портали', 'влез в едната врата и ще излезеш от другата'); }, 16),
+        S('Отблъскване', '💥', 9, 'вълна, която разхвърля всичко около теб', () => { voidDisc(P.pos, 2.2, 0.5, 0xb6a8ff); shockRing(P.pos, 0x8f7bff, 5.5, 0.5); hSp(inR(P.pos, 5), 1, { push: 13, up: 4, stop: 0.08 }); SFX.play('space'); })],
+    e: [S('Разлом', '🕳️', 18, 'дупка в света всмуква сенките и избухва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.p.clone(); voidDisc(p, 4, 2.2); zone(p, 5, 2, { every: 0.25, look: 'none', fn: (q) => hSp(inR(q, 5.5), 0.12, { pull: q, quiet: true, dot: true }) }); later(2, () => { boom(p, 'star', 3.6); hSp(inR(p, 3.6), 3, { stun: 1, push: 8, stop: 0.15, shake: 0.45 }); }); SFX.play('space'); } }), 16),
+        S('Падаща звезда', '🌠', 16, 'звезда пада от небето върху целта', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone(); magicCircle(p, 0x8f7bff, 7, 1.2); starfall(p, 0x9f8cff, 1, (to) => { boom(to, 'star', 4); hSp(inR(to, 4), 3.6, { stun: 1.2, push: 9, stop: 0.16, shake: 0.5 }); }); } }), 16)],
+  };
+
+  const PAST = []; let pastT = 0;   // where she was and how she was, ten times a second, three seconds back
+  function rewind() {
+    const p = PAST[0]; if (!p) { SFX.play('no'); return false; }
+    if (P.ride) { toast('Не и на седлото', 'слез първо'); SFX.play('no'); return false; }
+    clockDisc(P.pos, 0xff7fbf, 2.2, 0.9, -3); burst(P.pos.clone().add(V(0, 1, 0)), LOOK.clock, 14, { up: 1, speed: 2.5, life: 0.6, add: true });
+    const from = chest(); P.pos.set(p[0], p[1], p[2]); P.vel.set(0, 0, 0); P.invT = Math.max(P.invT, clock + 0.6);
+    const S0 = A(); if (p[3] > S0.hp) { S0.hp = Math.min(S0.max, p[3]); ADV.renderHearts(); burst(P.pos.clone().add(V(0, 1.2, 0)), [0xff8fb0, 0xffffff], 10, { up: 1.4, life: 0.8, add: true }); }
+    clockDisc(P.pos, 0xff7fbf, 2.6, 1.1, -3); bolt(from, chest(), 0xffd6ec, 0.3, 0.08, { fork: 0, jag: 0.3 }); SFX.play('time'); PAST.length = 0; return true;
+  }
+  const kTime = {
+    q: [S('Забавяне', '🐌', 7, 'часовник на земята забавя сенките 5 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); clockDisc(p, 0xff7fbf, 4, 5, 0.4); zone(p, 4, 5, { every: 0.3, look: 'clock', fn: (q) => affect(inR(q, 4), { slow: 0.5, slowK: 0.2 }) }); hT(inR(p, 4), 0.6, { stop: 0.03 }); SFX.play('time'); } }), 16),
+        S('Ускорение', '⏩', 12, 'по-бърза си 6 с', () => { buff('haste', 6, 'clock'); clockDisc(P.pos, 0xff7fbf, 2, 0.8, 3); SFX.play('time'); })],
+    w: [S('Връщане назад', '⏪', 14, 'връщаш се там, където беше преди 3 с, със сърцата от тогава', () => { rewind(); }),
+        S('Застинало време', '⏸️', 16, 'всичко около теб спира за 2.5 с', () => { clockDisc(P.pos, 0xff7fbf, 7, 2.5, 0); shockRing(P.pos, 0xffd6ec, 7, 0.6); affect(inR(P.pos, 7), { stun: 2.5 }); hT(inR(P.pos, 7), 0.4, { quiet: true, dot: true }); if (typeof PETS !== 'undefined') PETS.lull?.(P.pos, 8, 3); SFX.play('time'); })],
+    e: [S('Пясъчен часовник', '⌛', 18, 'в кръга сенките почти спират и вехнат, а ти си по-бърза (6 с)', () => { const p = P.pos.clone(); clockDisc(p, 0xff7fbf, 5, 6, 0.3); zone(p, 5, 6, { every: 0.5, look: 'clock', fn: (q) => { affect(inR(q, 5), { slow: 0.7, slowK: 0.12 }); hT(inR(q, 5), 0.25, { dot: true, quiet: true }); if (Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 5) buffs.haste = Math.max(buffs.haste || 0, clock + 0.6); } }); SFX.play('time'); }),
+        S('Състаряване', '🍂', 16, 'сенките в целта остаряват: 8 с са по-бавни и поемат с 30% повече', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); clockDisc(p, 0xd8b08a, 3.4, 1.4, -2); burst(p.clone().add(V(0, 1, 0)), [0xd8b08a, 0x8a7a6a], 16, { up: 1.2, speed: 2, life: 1.2, g: -0.5, grow: 1.5, size: 1.1 }); hT(inR(p, 3.4), 1.2, { weak: 8, slow: 8, slowK: 0.6, stop: 0.06 }); zone(p, 30, 8, { every: 1, look: 'none', fn: () => { for (const e of ADV.foes) if (!e.gone && e.weakT > clock) hT((q) => q === e, 0.25, { dot: true, quiet: true }); } }); SFX.play('time'); } }), 16)],
+  };
+
+  // ---- helpers she calls up: spirit wolves, a stone golem, wisps, a charmed shadow; none of them is a foe ----
+  const ALLIES = []; let ALLY_HIT = false;
+  const AG = { body: new THREE.SphereGeometry(0.3, 10, 8).scale(1, 0.85, 1.75), head: new THREE.SphereGeometry(0.19, 10, 8).scale(1, 0.95, 1.2), snout: new THREE.ConeGeometry(0.09, 0.26, 6).rotateX(Math.PI / 2), ear: new THREE.ConeGeometry(0.06, 0.17, 4), antler: new THREE.ConeGeometry(0.03, 0.42, 4),
+    leg: new THREE.CylinderGeometry(0.05, 0.035, 0.42, 5).translate(0, -0.21, 0), tail: new THREE.ConeGeometry(0.08, 0.5, 6).translate(0, 0.25, 0),
+    gBody: new THREE.DodecahedronGeometry(0.62, 0), gHead: new THREE.DodecahedronGeometry(0.3, 0), gArm: new THREE.BoxGeometry(0.3, 0.85, 0.3).translate(0, -0.42, 0), gLeg: new THREE.BoxGeometry(0.34, 0.6, 0.34).translate(0, -0.3, 0), eye: new THREE.SphereGeometry(0.055, 6, 5) };
+  const EYEM = new THREE.MeshBasicMaterial({ color: 0x7ff0ff });
+  const BAKED = {};   // the still parts of a beast or the golem in one mesh each: fewer draw calls on her phone
+  const put = (geo, x, y, z, rx = 0, rz = 0) => geo.clone().rotateX(rx).rotateZ(rz).translate(x, y, z);
+  function baked(k) {
+    if (BAKED[k]) return BAKED[k];
+    if (k === 'golem') return BAKED[k] = { rock: mergeGeometries([AG.gBody.clone().scale(1.15, 1, 0.85).translate(0, 1.35, 0), put(AG.gHead, 0, 2.15, 0.12)]), eyes: mergeGeometries([-1, 1].map((s) => put(AG.eye, s * 0.11, 2.2, 0.38))) };
+    const deer = k === 'deer', H = deer ? 0.25 : 0, parts = [put(AG.body, 0, 0.62 + H, 0), put(AG.head, 0, 0.88 + H * 1.6, 0.5), put(AG.snout, 0, 0.84 + H * 1.6, 0.72), put(AG.tail, 0, 0.72 + H, -0.5, deer ? -0.6 : -2.1)];
+    for (const s of [-1, 1]) parts.push(put(deer ? AG.antler : AG.ear, s * (deer ? 0.12 : 0.09), (deer ? 1.2 : 1.05) + H * 1.6, 0.44, 0, -s * (deer ? 0.6 : 0.25)));
+    return BAKED[k] = mergeGeometries(parts);
+  }
+  function beastMesh(col = 0x9ff6ff, deer = false) {   // a spirit wolf (or deer) of light: see-through, glowing from inside
+    const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false }), H = deer ? 0.25 : 0;
+    g.add(new THREE.Mesh(baked(deer ? 'deer' : 'wolf'), m));
+    const legs = [[-0.14, 0.32], [0.14, 0.32], [-0.14, -0.32], [0.14, -0.32]].map(([x, z]) => { const l = new THREE.Mesh(AG.leg, m); l.position.set(x, 0.46 + H, z); l.scale.y = 1 + H * 2.4; g.add(l); return l; });
+    const gl = glowS(col, 1.3); gl.position.y = 0.7 + H; gl.material.opacity = 0.3; g.add(gl);
+    g.userData.legs = legs; g.userData.mats = [m, gl.material]; return g;
+  }
+  function golemMesh() {   // stones that hold together around a light
+    const g = new THREE.Group(), st = toon(0x9d8a72), B = baked('golem'), add = (geo, x, y, z, mat = st) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+    add(B.rock, 0, 0, 0); add(B.eyes, 0, 0, 0, EYEM);
+    const arms = [-1, 1].map((s) => { const a = add(AG.gArm, s * 0.78, 1.75, 0); a.rotation.z = s * 0.15; return a; });
+    const legs = [-1, 1].map((s) => add(AG.gLeg, s * 0.3, 0.72, 0));
+    const gl = glowS(0x7ff0ff, 1.4); gl.position.set(0, 1.45, 0.45); gl.material.opacity = 0.7; g.add(gl);
+    g.userData.legs = legs; g.userData.arms = arms; g.userData.mats = [gl.material]; return g;
+  }
+  function wispMesh() { const g = new THREE.Group(), a = glowS(0x7ff0ff, 0.9), b = glowS(0xffffff, 0.35); g.add(a, b); g.userData.mats = [a.material, b.material]; return g; }
+  function addAlly(kind, g, o) {
+    const live = ALLIES.filter((q) => !q.end); if (live.length >= 6) live[0].end = clock;   // six at most: the oldest goes back first
+    const a = { kind, g, x: g.position.x, z: g.position.z, y: g.position.y, yaw: g.rotation.y, t: 0, cd: 0.4, tgt: null, end: 0, slot: ALLIES.length, sc0: 1, ...o };
+    ALLIES.push(a); return a;
+  }
+  function callAlly(kind, life, i = 0) {   // it steps out of a ring of light beside her
+    const G = kind === 'golem', side = fwdOf(P.yaw + Math.PI / 2), p = ground(P.pos.clone().addScaledVector(side, (i % 2 ? -1 : 1) * (G ? 1.9 : 1.4 + (i >> 1) * 0.8)).addScaledVector(fwdOf(P.yaw), G ? 2.4 : 1.2));   // beside her and a little ahead, never in front of her eyes
+    const g = kind === 'golem' ? golemMesh() : kind === 'wisp' ? wispMesh() : beastMesh(0x6fdcff); g.position.copy(p); g.rotation.y = P.yaw; g.scale.setScalar(0.01); scene.add(g);
+    magicCircle(p, 0x7ff0ff, kind === 'golem' ? 3 : 2, 0.9); burst(p.clone().add(V(0, 0.8, 0)), LOOK.spirit, 12, { up: 2, speed: 2, life: 0.7, add: true }); SFX.play('warp', p);
+    const K0 = { wolf: { hp: 4, speed: 7.5, reach: 1.4, every: 0.75, dmg: 0.7 }, golem: { hp: 12, speed: 3.2, reach: 2, every: 1.5, dmg: 1.5, taunt: 9, hitO: { stun: 0.7, push: 6 } }, wisp: { hp: 1e9, speed: 9, reach: 10, every: 1.1, dmg: 0.45, fly: true, i } }[kind];
+    return addAlly(kind, g, { ...K0, until: clock + life, src: 'summon', mats: g.userData.mats, sc0: kind === 'wolf' ? 1.35 : 1 });   // a wolf a little bigger than life, so it reads above the grass
+  }
+  function charm(e) {   // a small shadow comes over to her side for a while, then leaves in peace
+    const i = ADV.foes.indexOf(e); if (i < 0 || e.gone || e.dummy) return false;
+    if (e.big) { affect((q) => q === e, { calm: 3 }); toast('🐾 Голямата сянка е твърде силна', 'но за миг се успокои'); return false; }
+    ADV.foes.splice(i, 1); e.gone = true;   // out of the foes: homing bolts and her lock-on let go of it
+    const bm = e.body.material; bm.color.setHex(0xc48ae8); bm.emissive.setHex(0xff7ac0); bm.emissiveIntensity = 0.35; e.aura.material.color.setHex(0xffb347); e.g.scale.setScalar(e.sc); e.burn = 0;
+    burst(V(e.x, e.y + 1, e.z), LOOK.charm, 14, { up: 1.6, speed: 1.6, life: 0.9, add: true }); magicCircle(V(e.x, e.y, e.z), 0xff8fc8, 2, 0.9); SFX.play('babble');
+    addAlly('shadow', e.g, { foe: e, hp: 5, speed: 3.6, reach: 1.1, every: 1.1, dmg: 0.8, until: clock + 15, src: 'beast', mats: [bm, e.aura.material], sc0: e.sc });
+    toast('💞 Сянката е на твоя страна', '15 секунди се бие за теб'); return true;
+  }
+  const allyDmg = (a) => base(a.src) * a.dmg * SYS.dmgMul(a.src) / SYS.dmgMul('ally');   // her strength and mastery, without the mastery a blow of her own would earn
+  function strike(a, e) {   // an ally's blow trains her summoning (or the beasts) a little, and never counts as her hiding blow
+    const p = V(a.x, a.y, a.z); ALLY_HIT = true;
+    try { ADV.damage(e, allyDmg(a), p, 'skill', 'ally'); if (a.hitO) status(e, a.hitO, p); SYS.mast(a.src, 0.4); } finally { ALLY_HIT = false; }
+    const q = ADV.foeAim(e);
+    if (a.kind === 'wolf') { burst(q, LOOK.spirit, 6, { up: 1, speed: 3, life: 0.4, add: true }); SFX.play('hit', q); }
+    else if (a.kind === 'golem') { a.swing = 0.35; shockRing(V(e.x, e.y, e.z), 0xc99a62, 1.8, 0.35); burst(q, LOOK.earth, 6, { up: 2, life: 0.5, g: 14 }); SFX.play('mine', q); }
+    else { burst(q, LOOK.charm, 5, { up: 1, speed: 2, life: 0.4, add: true }); SFX.play('hit', q); }
+  }
+  function tickAllies(dt) {
+    for (let i = ALLIES.length - 1; i >= 0; i--) {
+      const a = ALLIES[i]; a.t += dt;
+      if (!a.end && (a.until < clock || a.hp <= 0)) { a.end = clock; burst(V(a.x, a.y + 0.8, a.z), a.kind === 'shadow' ? LOOK.charm : LOOK.spirit, 10, { up: 1.5, speed: 1.5, life: 0.7, add: true }); }
+      if (a.end) {   // it fades back into light; the charmed shadow simply goes home
+        const u = (clock - a.end) / 0.45; a.g.scale.setScalar(Math.max(0.01, a.sc0 * (1 - u))); a.g.position.y += dt * 1.2;
+        if (u >= 1) { scene.remove(a.g); for (const m of a.mats) m.dispose(); ALLIES.splice(i, 1); }
+        continue;
+      }
+      if (a.kind !== 'shadow' && a.t < 0.4) a.g.scale.setScalar(Math.max(0.01, a.sc0 * Math.min(1, a.t / 0.3)));
+      if (!a.tgt || a.tgt.gone || a.tgt.hp <= 0 || Math.hypot(a.tgt.x - P.pos.x, a.tgt.z - P.pos.z) > 18) {
+        let b = null, bd = 12; for (const e of ADV.foes) { if (e.gone || e.dummy || Math.hypot(e.x - P.pos.x, e.z - P.pos.z) > 18) continue; const d = Math.hypot(e.x - a.x, e.z - a.z); if (d < bd) { bd = d; b = e; } } a.tgt = b;
+      }
+      const tg = a.tgt; a.cd -= dt;
+      if (a.fly) {   // a wisp circles her head and shoots
+        const an = a.t * 1.6 + a.i * 2.094; a.x = P.pos.x + Math.cos(an) * 1.5; a.z = P.pos.z + Math.sin(an) * 1.5; a.y = P.pos.y + 1.9 + Math.sin(a.t * 3 + a.i) * 0.15; a.g.position.set(a.x, a.y, a.z);
+        if (tg && a.cd <= 0 && Math.hypot(tg.x - P.pos.x, tg.z - P.pos.z) < a.reach) { a.cd = a.every; const from = a.g.position.clone(); missile({ from, dir: dirTo(from, ADV.foeAim(tg)), speed: 16, look: 'spirit', size: 0.5, home: tg, turn: 6, dmg: allyDmg(a), src: 'ally', life: 1.4, onHit: () => SYS.mast('summon', 0.4) }); }
+        continue;
+      }
+      let gx, gz, stop;
+      if (tg) { gx = tg.x; gz = tg.z; stop = a.reach * 0.75 + 0.4 * tg.sc; }
+      else { const s = fwdOf(P.yaw + (a.slot % 2 ? 2.3 : -2.3)); gx = P.pos.x + s.x * 2; gz = P.pos.z + s.z * 2; stop = 0.6; }
+      if (Math.hypot(P.pos.x - a.x, P.pos.z - a.z) > 30) { a.x = P.pos.x - fwdOf(P.yaw).x * 2; a.z = P.pos.z - fwdOf(P.yaw).z * 2; }   // left far behind: it catches up at once
+      const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz); let mv = 0;
+      if (d > stop) { const k = Math.min(d - stop, a.speed * (tg ? 1 : clamp(d / 3, 0.4, 1.3)) * dt); a.x += dx / d * k; a.z += dz / d * k; mv = k / dt; a.yaw = Math.atan2(dx, dz); } else if (tg) a.yaw = Math.atan2(dx, dz);
+      a.y = groundY(a.x, a.z); a.g.position.set(a.x, a.y, a.z); a.g.rotation.y += angDiff(a.yaw, a.g.rotation.y) * Math.min(1, 10 * dt);
+      const ud = a.g.userData, w = Math.min(1, mv / 3);
+      if (a.kind === 'wolf') ud.legs.forEach((l, j) => { l.rotation.x = Math.sin(a.t * 15 + (j % 2 ? 0 : Math.PI) + (j > 1 ? 1.2 : 0)) * 0.7 * w; });
+      else if (a.kind === 'golem') { ud.legs.forEach((l, j) => { l.rotation.x = Math.sin(a.t * 6 + j * Math.PI) * 0.45 * w; }); a.swing = Math.max(0, (a.swing || 0) - dt); ud.arms.forEach((l, j) => { l.rotation.x = a.swing > 0 ? -1.6 * Math.sin(a.swing / 0.35 * Math.PI) : Math.sin(a.t * 6 + j * Math.PI) * 0.3 * w; }); }
+      else if (a.foe) a.g.position.y += Math.abs(Math.sin(a.t * 6.5)) * 0.35 * a.sc0;
+      if (tg && a.cd <= 0 && d <= stop + 0.4) { a.cd = a.every; strike(a, tg); }
+      for (const e of ADV.foes) if (!e.gone && !e.dummy && e.cd <= 0 && !(e.stun > 0) && !(e.sleep > 0) && !(e.calmT > clock) && !(e.fearT > clock) && Math.hypot(e.x - a.x, e.z - a.z) < 0.55 * e.sc + 0.6) { e.cd = 1.3; a.hp -= e.big ? 2 : 1; burst(V(a.x, a.y + 0.8, a.z), 0xb38cff, 6, { up: 1, speed: 2.5, life: 0.4, add: true }); }   // shadows hit back at what blocks their way
+    }
+  }
+  function foeAI(e, dt, dP, sp) {   // ADV asks every shadow each frame; null: it goes on as it always does
+    if (e.stun > 0 || e.root > 0 || e.sleep > 0) return null;
+    if (e.fearT > clock) { e.cd = Math.max(e.cd, 0.3); if (rnd() < dt * 4) burst(V(e.x, e.y + 1.1 * e.sc, e.z), 0xb08aff, 1, { up: 0.6, life: 0.5, add: true, size: 0.6 }); const d = dP || 1; return [(e.x - P.pos.x) / d * sp * 1.25, (e.z - P.pos.z) / d * sp * 1.25]; }
+    if (e.calmT > clock) { e.cd = Math.max(e.cd, 0.3); if (rnd() < dt * 1.5) burst(V(e.x, e.y + 1.1 * e.sc, e.z), LOOK.charm, 1, { up: 0.8, speed: 0.3, life: 0.9, g: -0.3, add: true, size: 0.7 }); e.wander += (rnd() - 0.5) * dt; return [Math.cos(e.wander) * sp * 0.15, Math.sin(e.wander) * sp * 0.15]; }
+    if (buffOn('veil')) { e.cd = Math.max(e.cd, 0.3); e.wander += (rnd() - 0.5) * dt * 2; return [Math.cos(e.wander) * sp * 0.35, Math.sin(e.wander) * sp * 0.35]; }   // she is gone from their eyes
+    for (const a of ALLIES) if (!a.end && a.taunt && Math.hypot(a.x - e.x, a.z - e.z) < a.taunt) { const dx = a.x - e.x, dz = a.z - e.z, d = Math.hypot(dx, dz) || 1; return d < 0.9 + 0.4 * e.sc ? [0, 0] : [dx / d * sp, dz / d * sp]; }
+    return null;
+  }
+  function onDeal(e, n, src) {   // ADV.damage asks: aged shadows break easier; the first blow out of hiding lands hard
+    if (e.weakT > clock) n *= 1.3;
+    if (ALLY_HIT || src === 'ally' || !buffOn('veil')) return n;
+    buffs.veil = 0; glint(V(e.x, e.y + 0.8 * (e.sc || 1), e.z), 0xd9c8ff, 2.2, 0.4); burst(V(e.x, e.y + 0.6, e.z), LOOK.dusk, 12, { up: 1.5, speed: 3, life: 0.6, add: true }); SFX.play('shadow'); return n * 2.5;
+  }
+  const calmMul = () => buffOn('calm') ? 2.5 : 1;
+
+  const kSummon = {
+    q: [S('Духовен вълк', '🐺', 12, 'вълк от светлина се бие до теб 20 с', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => callAlly('wolf', 20) })),
+        S('Светулки-пазачи', '✨', 12, 'три духчета летят около теб 15 с и стрелят по сенките', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => { for (let i = 0; i < 3; i++) callAlly('wisp', 15, i); } }))],
+    w: [S('Каменен голем', '🗿', 18, 'голем те пази 20 с и привлича сенките към себе си', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => { callAlly('golem', 20); spikes(ahead(1.5), 6, 1.2, 1); shake(0.25); } })),
+        S('Духовен щит', '💠', 14, 'духовете поемат 3 удара', () => { shield(3, 8, 'spirit'); for (let i = 0; i < 6; i++) glint(P.pos.clone().add(V(Math.cos(i) * 1.1, 0.6 + i * 0.25, Math.sin(i) * 1.1)), 0x7ff0ff, 1, 0.5, i * 0.05); })],
+    e: [S('Глутница', '🌕', 20, 'три духовни вълка за 15 с', (t) => act(t, 'Spell_Simple_Enter', 0.6, { speed: 0.9, at: 0.6, lock: null, hit: () => { for (let i = 0; i < 3; i++) callAlly('wolf', 15, i); SFX.play('babble'); } })),
+        S('Взрив на духовете', '💥', 16, 'твоите духове избухват в светлина, а ти се лекуваш', () => { const own = ALLIES.filter((a) => !a.end && a.kind !== 'shadow'); for (const a of own) { const p = V(a.x, a.y, a.z); boom(p, 'spirit', 3); hSu(inR(p, 3), 2.2, { push: 7, stop: 0.08 }); a.end = clock; } if (!own.length) { boom(P.pos, 'spirit', 4); hSu(inR(P.pos, 4), 1.6, { push: 8, stop: 0.08 }); } heal(1); })],
+  };
+
+  const kBeast = {
+    q: [S('Опитомяване', '💞', 12, 'малка сянка минава на твоя страна за 15 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 16, look: 'charm', size: 1.1, home: t.e, turn: 6, life: 1.6, src: 'beast', onHit: (e) => later(0, () => charm(e)) }); SFX.play('babble'); } })),
+        S('Нокти', '🐾', 5, 'скок и три разкъсващи удара', (t) => { closeIn(t, 'claw'); act(t, 'Melee_Hook', 0.26, { speed: 2.2, at: 0.5, hits: 3, hit: () => { slashArc(LOOK.claw[0], 2.3); hB(inCone(P.pos, P.yaw, 2.4, 0.8), 0.75, { burn: 3, burnC: LOOK.blood, stop: 0.04 }); } }); })],
+    w: [calmS(S('Укротяване', '🕊️', 10, 'сенките наоколо се успокояват, а животните ти се доверяват по-бързо (12 с)', () => { magicCircle(P.pos, 0xff8fc8, 8, 1.4); burst(P.pos.clone().add(V(0, 1.2, 0)), LOOK.charm, 16, { up: 1.2, speed: 2.5, life: 1, add: true }); affect(inR(P.pos, 8), { calm: 6 }); buff('calm', 12); if (typeof PETS !== 'undefined') PETS.lull?.(P.pos, 10, 6); SFX.play('babble'); })),
+        S('Сила на звяра', '🦁', 14, 'по-бърза и по-силна си 6 с', () => { buff('haste', 6); buff('rage', 6, 'claw'); SFX.play('learn'); })],
+    e: [S('Рев на мечката', '🐻', 16, 'страшен рев: сенките се вцепеняват, после бягат', () => { shockRing(P.pos, 0xffb347, 7, 0.6); shockRing(P.pos, 0xfff0c0, 5, 0.5, 0.08); shake(0.4); hB(inR(P.pos, 7), 1.2, { stun: 1.2, stop: 0.1 }); affect(inR(P.pos, 7), { fear: 4 }); SFX.play('charge'); }),
+        S('Стадо', '🦌', 18, 'призрачни елени препускат напред и тъпчат сенките', (t) => { for (let i = 0; i < 5; i++) later(i * 0.08, () => { const y = t.yaw + (i - 2) * 0.12, from = ground(P.pos.clone().addScaledVector(fwdOf(y + Math.PI / 2), (i - 2) * 0.9).addScaledVector(fwdOf(y), -1.5)); missile({ from, dir: fwdOf(y), speed: 13, mesh: beastMesh(0xffc66a, true), face: true, look: 'claw', pierce: true, r: 0.9, noGround: true, life: 1.3, dmg: base('beast') * 1.1, hitO: { push: 8, up: 3 }, src: 'beast', trail: false, tick: (s) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z); s.m.userData.legs.forEach((l, j) => { l.rotation.x = Math.sin(s.t * 16 + j * 1.6) * 0.8; }); } }); }); SFX.play('charge'); shake(0.3); })],
+  };
+  Object.assign(KITS, { dagger: kDagger, life: kLife, lightning: kVolt, ice: kIce, light: kLight, shadow: kShadow, space: kSpace, time: kTime, summon: kSummon, beast: kBeast });
+  Object.assign(KNAME, { dagger: 'Кинжали', life: 'Живот', lightning: 'Мълния', ice: 'Лед', light: 'Светлина', shadow: 'Сянка', space: 'Космос', time: 'Време', summon: 'Призоваване', beast: 'Зверове' });
+  const V24K = ['life', 'lightning', 'ice', 'light', 'shadow', 'space', 'time', 'summon', 'beast'];
+
+  // ---- the hidden look: she fades to a ghost while veiled ----
+  const NOINK = new THREE.MeshBasicMaterial({ visible: false }), VHAIR = toon(0xe8562a, { transparent: true, opacity: 0.3 });
+  let VEIL = null;   // what she wore before she faded: [object or null, material, transparent, opacity]
+  function veilLook(on) {
+    if (on) {
+      VEIL = VEIL || [];
+      for (const o of HERO_MESH) {
+        const m = o.material; if (!VEIL.some((r) => r[1] === m)) { VEIL.push([null, m, m.transparent, m.opacity]); m.transparent = true; m.opacity = 0.3; m.needsUpdate = true; }   // a new dress mid-veil fades too
+        const k = o.userData.ink; if (k && k.material !== NOINK) { VEIL.push([k, k.material]); k.material = NOINK; }
+      }
+      for (const h of hair || []) { const o = h.mesh || h; if (o.material !== VHAIR) { VEIL.push([o, o.material]); o.material = VHAIR; } }
+    } else if (VEIL) {
+      for (const r of VEIL) { if (r[0]) r[0].material = r[1]; else { r[1].transparent = r[2]; r[1].opacity = r[3]; r[1].needsUpdate = true; } }
+      VEIL = null;
+    }
+  }
+
+  // ---- the spirit stone in Боровата гора: touch it and the spirits answer her ----
+  const SPIRIT = (() => {
+    const [x, z] = findLand(-322, -252);
+    for (const n of near(x, z, 3.2, (n) => n.solid)) { n.dead = true; n.removed = true; unindex(n); n.type === 'tree' ? setTree(n) || hide(stumps, n.i) : setRock(n); }
+    const y = terrainH(x, z), g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+    const st = toon(0x8d93a6), base0 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 0.45, 7), st); base0.position.y = 0.2; base0.castShadow = true; g.add(base0);
+    for (let k = 0; k < 4; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.5 + (k % 2) * 0.5, 0.26), st); s.position.set(Math.cos(k * 1.571 + 0.4) * 1.5, 0.7, Math.sin(k * 1.571 + 0.4) * 1.5); s.rotation.y = -k * 1.571; s.castShadow = true; g.add(s); }
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0).scale(1, 1.9, 1), new THREE.MeshToonMaterial({ color: 0x7ff0ff, emissive: 0x3fd0ff, emissiveIntensity: 0.9, gradientMap: grad })); crystal.position.y = 1.55; crystal.castShadow = true; g.add(crystal);
+    const gl = glowS(0x7ff0ff, 2.6); gl.position.y = 1.55; gl.material.opacity = 0.6; g.add(gl);
+    return addNode({ type: 'spiritstone', x, z, y, g, crystal, r: 0.7, solid: true });
+  })();
+  const knowsArt = (id) => (A().arts || []).includes(id);
+  function learnArt(id) {
+    const S0 = A(); S0.arts = S0.arts || []; if (S0.arts.includes(id)) return false;
+    S0.arts.push(id); const sc = SCHOOL[id];
+    SYS.msg(`Нова магия: ${sc.icon} ${sc.name}`, id === 'beast' ? 'Яра: „Зверовете усещат кой ги обича. Сега и сенките ще го усетят.“ Магията е в слота със стихиите.' : 'Духовете ще идват, щом ги повикаш. Магията е в слота със стихиите.');
+    magicCircle(P.pos, sc.col, 3.2, 1.8); burst(P.pos.clone().add(V(0, 1.2, 0)), [sc.col, 0xffffff], 24, { up: 2, speed: 3, life: 1, add: true }); SFX.play('learn');
+    if (id === 'beast' && !knowsArt('summon')) later(5, () => toast('🌲 Яра прошепва', 'в края на пътеката през Боровата гора свети камък на духовете'));
+    hbSync(); renderHotbar(); renderBtns(true); save(); return true;
+  }
+  function touchSpirit(n) {
+    if (knowsArt('summon')) { toast('👻 Камъкът на духовете', 'духовете вече те познават'); return; }
+    startAct('Chest_Open', 1.4, { at: 0.5, face: faceTo(n.x, n.z), hit: () => { const p = V(n.x, n.y, n.z); magicCircle(p, 0x7ff0ff, 3.5, 2.2); pillar(p, 0x7ff0ff, 7, 0.8, 1.6); burst(p.clone().add(V(0, 1.5, 0)), LOOK.spirit, 30, { up: 2, speed: 5, life: 1.2, g: 0, add: true }); learnArt('summon'); } });
+  }
+  const spiritLabel = () => knowsArt('summon') ? 'Камъкът на духовете (знаеш го)' : 'Докосни камъка на духовете';
+
   // ---- the basic blow of an element: a bolt of its own kind ----
   const BOLT = {
     fire: { look: 'fire', speed: 22, size: 0.8, o: { burn: 2 }, end: (p) => boom(p, 'fire', 1, { quiet: true }) },
@@ -7886,11 +9429,22 @@ const SK = (() => {
     earth: { look: 'earth', speed: 20, size: 1, o: { stun: 0.3, push: 4 }, grav: 4, end: (p) => burst(p, LOOK.earth, 5, { up: 2, life: 0.5, g: 14 }) },
     air: { look: 'air', speed: 28, size: 1, o: { push: 3 }, pierce: true, end: null },
   };
+  Object.assign(BOLT, {   // v24: each new school throws its own kind of bolt
+    life: { look: 'leaf', speed: 20, size: 1.1, o: { root: 0.4 }, end: (p) => burst(p, LOOK.leaf, 6, { up: 1.5, life: 0.5 }), sfx: 'vine' },
+    lightning: { look: 'volt', speed: 36, size: 0.8, o: { stun: 0.25 }, end: (p) => burst(p, LOOK.volt, 6, { up: 2, speed: 4, life: 0.3, add: true }), hit: (e, p) => bolt(chest(P.yaw, 0.5), p, 0xffe53b, 0.18, 0.07, { fork: 0 }), sfx: 'zip' },
+    ice: { look: 'ice', speed: 26, size: 1.1, o: { slow: 2, slowK: 0.5 }, end: (p) => burst(p, LOOK.ice, 6, { up: 1.5, life: 0.4 }), sfx: 'ice' },
+    light: { look: 'holy', speed: 28, size: 0.8, o: { blind: 1 }, end: (p) => glint(p, 0xfff2b0, 1.2, 0.3), sfx: 'light' },
+    shadow: { look: 'dusk', speed: 18, size: 1.1, o: { slow: 1.5 }, end: (p) => burst(p, LOOK.dusk, 6, { up: 1, life: 0.6, add: true }), sfx: 'shadow' },
+    space: { look: 'star', speed: 22, size: 0.9, o: { stun: 0.2 }, pierce: true, end: (p) => glint(p, 0xb6a8ff, 1.2, 0.3), sfx: 'space' },
+    time: { look: 'clock', speed: 16, size: 0.9, o: { slow: 2, slowK: 0.3 }, end: (p) => burst(p, LOOK.clock, 5, { up: 1, life: 0.5, add: true }), sfx: 'time' },
+    summon: { look: 'spirit', speed: 20, size: 0.9, o: {}, end: (p) => burst(p, LOOK.spirit, 6, { up: 1.5, life: 0.5, add: true }), sfx: 'warp' },
+    beast: { look: 'claw', speed: 26, size: 1, o: { burn: 1.5, burnC: LOOK.blood }, end: null },
+  });
   function basic() {   // the "Удар" of an element slot; false: a weapon's own blow does it
     const k = kitOf(); if (!isSchool(k)) return false;
     if (P.act || P.cd > 0 || P.swim || BM.on) return true;
     K = k; const t = target(18), b = BOLT[k];
-    act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.42, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: b.speed, look: b.look, size: b.size, home: t.e, turn: 4, dmg: base(k), hitO: b.o, pierce: b.pierce, grav: b.grav, onEnd: b.end, src: k }); SFX.play(k === 'air' ? 'wind' : 'throw'); } });
+    act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.42, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: b.speed, look: b.look, size: b.size, home: t.e, turn: 4, dmg: base(k), hitO: b.o, pierce: b.pierce, grav: b.grav, onEnd: b.end, onHit: b.hit, src: k }); SFX.play(b.sfx || (k === 'air' ? 'wind' : 'throw')); } });
     P.cd = 0.12; SYS.onCast(); return true;
   }
 
@@ -7908,7 +9462,8 @@ const SK = (() => {
     K = k; const t = target(s.tr || 14);
     if (P.act) { P.act = null; stopUp(0.1); }
     cd[key] = clock + s.c; s.r(t); if (isSchool(k)) SYS.onCast();
-    if (typeof PETS !== 'undefined') PETS.scare(P.pos, 6);
+    if (V24K.includes(k)) SYS.mast(k, 1);   // v24: the new schools also grow with every cast, so the healing and calling spells train too
+    if (typeof PETS !== 'undefined' && !s.calm) PETS.scare(P.pos, 6);
     AUTO.manual = clock; renderBtns(true);
   }
 
@@ -7939,8 +9494,8 @@ const SK = (() => {
   // ---- the weapons panel: the skills of every kit she can use, and the choice per slot ----
   function kitsOwned() {
     const own = A().owned || [], list = ['fist'];
-    for (const k of ['sword', 'spear', 'hammer', 'bow', 'staff']) if (own.includes(k) || (k === 'sword' && own.includes('crystal'))) list.push(k);
-    for (const [k, s] of Object.entries(SCHOOL)) if (learned.has(s.rune)) list.push(k);
+    for (const k of ['sword', 'spear', 'hammer', 'bow', 'staff', 'dagger']) if (own.includes(k) || (k === 'sword' && own.includes('crystal'))) list.push(k);
+    for (const k of Object.keys(SCHOOL)) if (knowsSchool(k)) list.push(k);   // v24: the taught schools too
     return list;
   }
   function armsHTML() {
@@ -7981,6 +9536,10 @@ const SK = (() => {
       if (L === 'fire' && rnd() < 0.6) burst(z.p.clone().add(V((rnd() - 0.5) * z.r, 0.1, (rnd() - 0.5) * z.r)), LOOK.fire, 1, { up: 1.6, life: 0.5, add: true, size: 0.8, g: -1 });
       if (L === 'ring') for (let j = 0; j < 3; j++) { const a = rnd() * 6.28; burst(z.p.clone().add(V(Math.cos(a) * z.r, 0.2, Math.sin(a) * z.r)), LOOK.fire, 1, { up: 1.8, life: 0.5, add: true, size: 1, g: -1 }); }
       if (L === 'rain') for (let j = 0; j < 4; j++) burst(z.p.clone().add(V((rnd() - 0.5) * z.r * 2, 5, (rnd() - 0.5) * z.r * 2)), [0x9fe6ff, 0xffffff], 1, { up: -8, speed: 0.2, life: 0.6, g: 6, add: true, size: 0.5 });
+      if (L === 'bloom' && rnd() < 0.7) burst(z.p.clone().add(V((rnd() - 0.5) * z.r * 1.6, 0.1, (rnd() - 0.5) * z.r * 1.6)), LOOK.leaf, 1, { up: 1.2, speed: 0.3, life: 0.8, g: -0.6, add: true, size: 0.6 });   // v24 zone looks
+      if (L === 'snow') for (let j = 0; j < 3; j++) burst(z.p.clone().add(V((rnd() - 0.5) * z.r * 2, 4.5, (rnd() - 0.5) * z.r * 2)), [0xffffff, 0xd8f8ff], 1, { up: -3, speed: 0.6, life: 1.2, g: 1, size: 0.6 });
+      if (L === 'volt' && rnd() < 0.1) { const a = rnd() * 6.28, q = z.p.clone().add(V(Math.cos(a) * z.r * 0.8, 0.3 + rnd(), Math.sin(a) * z.r * 0.8)); bolt(q, q.clone().add(V((rnd() - 0.5) * 1.4, rnd() * 1.2, (rnd() - 0.5) * 1.4)), 0xffe53b, 0.15, 0.05, { fork: 0, n: 4 }); }
+      if ((L === 'clock' || L === 'dusk') && rnd() < 0.5) burst(z.p.clone().add(V((rnd() - 0.5) * z.r * 1.6, 0.1, (rnd() - 0.5) * z.r * 1.6)), LOOK[L], 1, { up: 0.8, speed: 0.3, life: 0.8, g: -0.4, add: true, size: 0.7 });
       if ((z.next -= dt) <= 0) { z.next = z.every; z.o.fn?.(z.p); }
     }
     for (let i = WALLS.length - 1; i >= 0; i--) {   // the stone wall rises, holds shadows back, sinks
@@ -7997,6 +9556,21 @@ const SK = (() => {
     if (SH) { if (SH.until < clock) { SH = null; shM.visible = false; } else { shM.position.copy(P.pos).add(V(0, 1, 0)); shM.material.opacity = 0.18 + Math.sin(clock * 6) * 0.04; } }
     if (buffOn('rage') && rnd() < 0.4) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.6, 0.4 + rnd(), (rnd() - 0.5) * 0.6)), LOOK.rage, 1, { up: 1.2, life: 0.5, add: true, size: 0.6, g: -1 });
     if (buffOn('armor') && rnd() < 0.3) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.7, 0.3 + rnd(), (rnd() - 0.5) * 0.7)), LOOK.earth, 1, { up: 0.4, life: 0.6, size: 0.6 });
+    // v24: helpers, portals, the past for the rewind, the veil and the ward
+    tickAllies(dt);
+    if (PORT) {
+      if (PORT.until < clock || P.state !== 'play') endPortals();
+      else for (const [g, o] of [[PORT.a, PORT.b], [PORT.b, PORT.a]]) {
+        const s = Math.min(1, (clock - PORT.t0) / 0.3) * Math.min(1, (PORT.until - clock) / 0.4); g.scale.setScalar(Math.max(0.01, s)); g.children[0].rotation.z += dt * 2; g.children[1].rotation.z -= dt;
+        const d = Math.hypot(P.pos.x - g.position.x, P.pos.z - g.position.z);
+        if (PORT.lock === g) { if (d > 1.7) PORT.lock = null; }
+        else if (d < 0.9 && !P.ride && Math.abs(P.pos.y - g.position.y) < 2.2) { P.pos.set(o.position.x, groundAt(o.position.x, o.position.z, o.position.y + 2), o.position.z); PORT.lock = o; burst(o.position.clone().add(V(0, 1.1, 0)), LOOK.star, 14, { up: 1, speed: 3, life: 0.5, add: true }); SFX.play('warp'); break; }
+      }
+    }
+    if ((pastT -= dt) <= 0 && P.state === 'play') { pastT = 0.1; PAST.push([P.pos.x, P.pos.y, P.pos.z, A().hp]); if (PAST.length > 31) PAST.shift(); }
+    { const v = buffOn('veil'); if (v || VEIL) veilLook(v); if (v && rnd() < 0.25) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.7, 0.3 + rnd() * 1.3, (rnd() - 0.5) * 0.7)), LOOK.dusk, 1, { up: 0.5, life: 0.7, add: true, size: 0.6, g: -0.4 }); }
+    if (buffOn('ward') && rnd() < 0.25) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.8, 0.2 + rnd() * 1.4, (rnd() - 0.5) * 0.8)), LOOK.leaf, 1, { up: 0.8, life: 0.7, add: true, size: 0.5, g: -0.5 });
+    if (Math.abs(P.pos.x - SPIRIT.x) < 90 && Math.abs(P.pos.z - SPIRIT.z) < 90) { SPIRIT.crystal.rotation.y += dt * 0.9; SPIRIT.crystal.position.y = 1.55 + Math.sin(clock * 1.5) * 0.12; }
     renderBtns();
   }
   function onLevel(k, l) {   // a level of practice that opens a skill says so
@@ -8004,8 +9578,10 @@ const SK = (() => {
     for (const s of ['q', 'w', 'e']) for (const i of [0, 1]) if (NEED[s][i] === l) { const sk = kit[s][i], si = ['q', 'w', 'e'].indexOf(s); renderBtns(true); return `Ново умение: ${sk.i} ${sk.n} (${TOUCH ? 'кръгъл бутон ' + (si + 1) : ['Q', 'R', 'X'][si]}).${i ? ' Избери го в ⚔️ Оръжия.' : ''}`; }
     return '';
   }
+  SK_V24 = { foeAI, onDeal, calmMul, learnArt, touchSpirit, spiritLabel, charm, allies: ALLIES, spirit: SPIRIT, buffs, past: PAST, get portals() { return PORT; }, walls: WALLS, zones: ZONES };   // v24: merged into SK right after it is made
   return { onLevel, update, use, basic, absorb, speedMul, kitOf, armsHTML, bindArms, renderBtns, KITS, SCHOOL, KNAME, thrust: (c, l) => thrust(c, l), buffOn, cd, missiles: MS };
 })();
+Object.defineProperties(SK, Object.getOwnPropertyDescriptors(SK_V24));   // v24
 
 // ---------------- camera, loop ----------------
 const camTarget = new V3();
@@ -8036,6 +9612,7 @@ function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
   for (let i = 0; i < n; i++) { clock += sdt; guard('update', update, sdt); }
   guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);
+  guard('town', TOWN.update, dt);   // v24: far village houses drawn as one mesh each
   try {
   HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
@@ -8157,10 +9734,12 @@ function frame(dt, draw = true) {
   sky.position.copy(camera.position); BACK.update(dt);
   seaM.position.x = Math.round(camera.position.x / 10) * 10; seaM.position.z = Math.round(camera.position.z / 10) * 10;
   streamGround(); streamNature(); tuftRing(); ART.GR.uPl.value.copy(P.pos); GF.update(clock);
+  guard('wheat', () => { WF.update(clock); WHEAT.tick(dt); });   // v24: the wheat field, the seed switch at a bed
   const L = W.lightDir || new V3(0, 1, 0);
   { const sn = 2 * SBOX / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
     sunL.target.position.set(tx, P.pos.y, tz); sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
   VIEW.run();   // after the camera and the sun are placed: only what can be seen goes to the GPU
+  guard('cull', TOWN.cull);   // v24: villagers she cannot see are not drawn
   blob.position.set(P.pos.x, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.2) + 0.03, P.pos.z); blob.visible = !renderer.shadowMap.enabled && !P.swim;
   // ui timers
   toastT -= dt; if (toastT < 0 && $('toast').innerHTML) $('toast').innerHTML = '';
@@ -8188,3 +9767,6 @@ window.__cz = { SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THR
       this.step(1); const s = `${P.act?.name || ''}|${P.air ? 'air' : P.swim ? 'swim' : 'ground'}`; if (s !== ls) { log.push(`${t.toFixed(2)} ${s} (${P.pos.x.toFixed(1)},${P.pos.y.toFixed(1)},${P.pos.z.toFixed(1)})`); ls = s; } }
     keys.clear(); return log.join('\n'); },
 };
+window.__cz.TOWN = TOWN; window.__cz.PLOT = PLOT;   // v24
+Object.assign(window.__cz, { WF, WHEAT });   // v24: the wheat field, reaping, wheat beds, flour and bread
+Object.assign(window.__cz, { ROADS, roadD, roadGrade, GRADE, PIERS, SIGNS, GATES, crPath });   // v24: the roads

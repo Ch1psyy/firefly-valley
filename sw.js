@@ -1,5 +1,5 @@
 // Долината на светулките: offline copy of one whole build (written by build_site.py)
-const V = 'fv-1797379364', PRE = ["./", "game.js?v=1797379364", "icons.js?v=1797379364", "manifest.json", "icon.png", "fonts/nunito.css", "fonts/nunito-cyrillic-ext.woff2", "fonts/nunito-cyrillic.woff2", "fonts/nunito-latin-ext.woff2", "fonts/nunito-latin.woff2", "vendor/three/build/three.module.min.js", "vendor/three/examples/jsm/loaders/GLTFLoader.js", "vendor/three/examples/jsm/utils/BufferGeometryUtils.js", "vendor/three/examples/jsm/utils/SkeletonUtils.js", "assets/heroine.gltf.json?h=bfa39232bb", "assets/cozy_anims.json?h=859954a6e4", "assets/kit/house_small_full.gltf.json?h=4487f16c1e", "assets/kit/ext_small_full.gltf.json?h=cfc6320024", "assets/tex/leaf.png?h=a510dfdc0e", "assets/tex/pine.png?h=a10911a0ee", "assets/tex/blades.png?h=889ab35117", "assets/tex/grass.jpg?h=20c0ede63d", "assets/tex/dirt.jpg?h=3a84252762"];
+const V = 'fv-1797390001', PRE = ["./", "game.js?v=1797390001", "icons.js?v=1797390001", "manifest.json", "icon.png", "fonts/nunito.css", "fonts/nunito-cyrillic-ext.woff2", "fonts/nunito-cyrillic.woff2", "fonts/nunito-latin-ext.woff2", "fonts/nunito-latin.woff2", "vendor/three/build/three.module.min.js", "vendor/three/examples/jsm/loaders/GLTFLoader.js", "vendor/three/examples/jsm/utils/BufferGeometryUtils.js", "vendor/three/examples/jsm/utils/SkeletonUtils.js", "assets/heroine.gltf.json?h=bfa39232bb", "assets/cozy_anims.json?h=859954a6e4", "assets/kit/house_small_full.gltf.json?h=4487f16c1e", "assets/kit/ext_small_full.gltf.json?h=cfc6320024", "assets/tex/leaf.png?h=a510dfdc0e", "assets/tex/pine.png?h=a10911a0ee", "assets/tex/blades.png?h=889ab35117", "assets/tex/grass.jpg?h=20c0ede63d", "assets/tex/dirt.jpg?h=3a84252762"];
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const c = await caches.open(V);
   for (const u of PRE) {   // a file whose exact URL (with its hash) is in an older copy comes from there: an update downloads only what changed
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url); if (u.origin !== location.origin) return;
   if (r.mode === 'navigate') {   // the page: network first (4 s), the copy only when there is no network
-    e.respondWith((async () => { try { return await Promise.race([fetch(r), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]); } catch (err) { return (await caches.match('./', { cacheName: V })) || (await caches.match('./')) || Response.error(); } })());
+    e.respondWith((async () => { try { return await Promise.race([fetch(new Request(r.url, { cache: 'no-cache' })), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]); } catch (err) { return (await caches.match('./', { cacheName: V })) || (await caches.match('./')) || Response.error(); } })());
     return;
   }
   e.respondWith(caches.match(r).then((hit) => hit || fetch(r)));

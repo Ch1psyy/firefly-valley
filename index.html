@@ -125,6 +125,9 @@ body:not(.touch).building #hint{bottom:78px}
 #mlist small{opacity:.85}#mlist span{font-size:12px;color:var(--sun);font-weight:700}
 #plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}#plist li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border-radius:10px;padding:6px 10px}#plist li.eq{background:rgba(255,95,149,.25)}#plist .ic{font-size:28px}#plist div{flex:1;display:flex;flex-direction:column}#plist small{opacity:.8}
 .tb.mt{display:none;right:270px;bottom:30px;background:rgba(216,86,111,.8)}body.canride .tb.mt{display:flex}
+.tb.cl{display:none;right:270px;bottom:30px;background:rgba(120,90,200,.85);font-size:12px}.tb.cl span{display:block}body.cancall .tb.cl{display:flex}body.building .tb.cl,body.blueprint .tb.cl,body.drawing .tb.cl{display:none!important}
+@media (orientation:landscape) and (max-height:520px){.tb.cl{right:160px;bottom:152px;font-size:11px}}
+#plist .pst{opacity:1;color:#ffe08a;font-weight:800}#plist .pbt{display:flex;flex-direction:column;gap:4px}#plist .pbt .btn{white-space:nowrap}#chat button.go{background:#ffd23a;color:#3a2430}
 #alist li,#slist li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border-radius:10px;padding:6px 10px}#alist li.eq,#slist li.eq{background:rgba(255,95,149,.25)}#slist li.hd{background:none;padding:4px 2px 0;font-weight:800;opacity:.85}#alist .where{text-align:right;opacity:.85;font-size:12px}
 #alist .ic,#slist .ic{font-size:28px}#alist div,#slist div{flex:1;display:flex;flex-direction:column}#alist small,#slist small{opacity:.8}#alist .btn[disabled],#slist .btn[disabled]{opacity:.45}#shop{max-height:78vh;overflow:auto}
 .sub{margin:0 0 8px;font-size:13px;opacity:.85}
@@ -308,6 +311,10 @@ body:not(.touch) #skbar .tb{position:relative;right:auto;bottom:auto;top:auto;le
 #workbar.cook{top:46%}#workbar .cg{position:relative;width:200px;height:16px;border-radius:9px;background:rgba(30,26,40,.6);box-shadow:0 0 0 2px rgba(255,255,255,.7);margin-top:4px}
 #workbar .cg em{position:absolute;top:0;bottom:0;width:22%;border-radius:9px;background:linear-gradient(90deg,#ffd36a,#ffb02e)}#workbar .cg s{position:absolute;top:-4px;width:8px;height:24px;margin-left:-4px;border-radius:4px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.5)}
 #workbar .cg small{position:absolute;top:20px;left:0;right:0;text-align:center;font-size:12px;white-space:nowrap}
+#workbar:not(.cook) .cg{display:none}   /* v24: the stirring bar stays behind after cooking; only the pot shows it */
+#seedtg{display:none;position:fixed;left:50%;bottom:136px;transform:translateX(-50%);pointer-events:auto;align-items:center;gap:5px;padding:4px 9px;border-radius:14px;border:2px solid rgba(255,255,255,.55);background:var(--panel);color:#fff;font:inherit;font-size:14px;font-weight:700;touch-action:none;cursor:pointer}   /* v24: pumpkin or wheat seeds, beside an empty bed */
+#seedtg.on{display:flex}#seedtg span{display:flex;align-items:center;gap:3px;padding:2px 7px;border-radius:10px;opacity:.55}#seedtg span.sel{opacity:1;background:rgba(255,214,90,.25);box-shadow:0 0 0 1.5px var(--sun)}#seedtg i{font-style:normal;opacity:.8}#seedtg small{font-size:11px;opacity:.75;border:1px solid rgba(255,255,255,.5);border-radius:4px;padding:0 4px}
+body.touch #seedtg{bottom:auto;top:calc(22% + 34px)}body.drawing #seedtg,body.building #seedtg,body.blueprint #seedtg{display:none!important}
 </style>
 </head>
 <body>
@@ -333,6 +340,7 @@ body:not(.touch) #skbar .tb{position:relative;right:auto;bottom:auto;top:auto;le
 <div><kbd>ляв бутон</kbd>удар, а с магия: задръж и пусни <kbd>десен бутон</kbd>/<kbd>F</kbd>действие</div>
 <div><kbd>1-9</kbd>и колелце: лента <kbd>Q</kbd><kbd>R</kbd><kbd>X</kbd>умения <kbd>Z</kbd>рисувай руна <kbd>Del</kbd>махни магия <kbd>K</kbd>книга <kbd>B</kbd>строене</div>
 <div><kbd>F5</kbd>камера <kbd>E</kbd>раница <kbd>U</kbd>статус <kbd>M</kbd>карта <kbd>J</kbd>мисии <kbd>I</kbd>оръжия <kbd>P</kbd>приятели <kbd>V</kbd>язди <kbd>T</kbd>авто</div>
+<div><kbd>H</kbd>повикай животното за яздене</div>
 <div>клик в играта: мишката върти гледката · Esc я пуска · <span id="fps"></span></div>
 </div>
 <div id="hint"></div>
@@ -360,7 +368,7 @@ body:not(.touch) #skbar .tb{position:relative;right:auto;bottom:auto;top:auto;le
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
 <script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"859954a6e4","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
-<script type="module" src="game.js?v=1797379364"></script>
+<script type="module" src="game.js?v=1797390001"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
