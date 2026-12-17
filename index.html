@@ -318,6 +318,9 @@ body:not(.touch) #skbar .tb{position:relative;right:auto;bottom:auto;top:auto;le
 #seedtg{display:none;position:fixed;left:50%;bottom:136px;transform:translateX(-50%);pointer-events:auto;align-items:center;gap:5px;padding:4px 9px;border-radius:14px;border:2px solid rgba(255,255,255,.55);background:var(--panel);color:#fff;font:inherit;font-size:14px;font-weight:700;touch-action:none;cursor:pointer}   /* v24: pumpkin or wheat seeds, beside an empty bed */
 #seedtg.on{display:flex}#seedtg span{display:flex;align-items:center;gap:3px;padding:2px 7px;border-radius:10px;opacity:.55}#seedtg span.sel{opacity:1;background:rgba(255,214,90,.25);box-shadow:0 0 0 1.5px var(--sun)}#seedtg i{font-style:normal;opacity:.8}#seedtg small{font-size:11px;opacity:.75;border:1px solid rgba(255,255,255,.5);border-radius:4px;padding:0 4px}
 body.touch #seedtg{bottom:auto;top:calc(22% + 34px)}body.drawing #seedtg,body.building #seedtg,body.blueprint #seedtg{display:none!important}
+/* v27: the bag in groups and the journal of fish and bugs; the fishing bar; a tap on a kind of seed picks it */
+.slots .bcat{grid-column:1/-1;margin:3px 0 -1px;font-size:11px;font-weight:800;letter-spacing:.3px;color:var(--sun)}
+#workbar.fishw b{display:none}#seedtg span{cursor:pointer}
 /* v26: tiers: a small „Т3“ on a bag slot with a dot for each step of spark, the workshop's tier chips, the tier tag in rows and lists */
 .tqb{position:absolute;left:3px;top:2px;display:flex;flex-direction:column;align-items:center;gap:1px;font:900 11px/1 sans-serif;font-style:normal;color:#1d1830;background:var(--tc);border-radius:6px;padding:2px 4px;box-shadow:0 1px 0 rgba(0,0,0,.35);pointer-events:none}
 .tqb u{display:flex;gap:1px;text-decoration:none}.tqb s{display:block;width:5px;height:5px;border-radius:50%;background:var(--ec);box-shadow:0 0 0 1px #1d1830,0 0 4px var(--ec)}
@@ -355,7 +358,7 @@ body.vis #tut{display:none!important}   /* v26: a dream or a tablet speaks alone
 <div id="workbar"><span></span><b><i></i></b></div><div id="sysmsg"></div><div id="drillhud"></div>
 <div id="shop" class="panel dlg"><h2 id="shopt"></h2><ul id="slist"></ul><button class="btn alt x" id="shopclose">✕</button></div>
 <div id="bag" class="panel dlg" role="dialog" aria-label="Раница"><div class="baghd"><h2>Раница</h2><button class="btn alt" id="bagclose">✕</button></div>
-<div class="bagcols"><div class="bagL"><h3>Материали</h3><div id="bagmats" class="slots"></div><h3>Сечива и екипировка</h3><div id="bageq" class="slots"></div></div>
+<div class="bagcols"><div class="bagL"><h3>Какво носиш</h3><div id="bagmats" class="slots"></div><h3>Сечива и екипировка</h3><div id="bageq" class="slots"></div></div>
 <div class="bagR"><h3>Рецепти, които знаеш</h3><ul id="bagrec"></ul></div></div>
 <div id="bagdet"></div></div>
 <div id="inv" class="panel"></div>
@@ -396,7 +399,7 @@ body.vis #tut{display:none!important}   /* v26: a dream or a tablet speaks alone
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
 <script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"859954a6e4","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
-<script type="module" src="game.js?v=1797423864"></script>
+<script type="module" src="game.js?v=1797508406"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>

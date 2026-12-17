@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797423864';
-import * as WZ from './world.js?v=1797423864';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
+import { icon } from './icons.js?v=1797508406';
+import * as WZ from './world.js?v=1797508406';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -2245,6 +2245,7 @@ function streamNature(force) {
 let gseed = 90217;
 const grnd = () => { gseed = (gseed * 48271) % 2147483647; return gseed / 2147483647; };   // their own dice: the old world must stay exactly where the saves expect it
 const GK = { twig: { label: 'Вземи клонката', n: 96 }, pebble: { label: 'Вземи камъчето', n: 84 }, herb: { label: 'Откъсни билката', n: 64 }, mushroom: { label: 'Откъсни гъбата', n: 56 } };
+Object.assign(GK, { shell: { label: 'Вземи мидичката', n: 56 }, feather: { label: 'Вземи перото', n: 40 }, apple: { label: 'Вземи ябълката', n: 56 }, strawberry: { label: 'Набери ягодите', n: 52 } });   // v27: shells on the shores, feathers under the trees, windfall apples, wild strawberries in the meadows
 function setGround(n) { const m = GK[n.kind].m; if (n.dead) hide(m, n.i); else place(m, n.i, n.x, n.y, n.z, n.yaw, n.s); }
 function addGround(k, x, z) {
   const K = GK[k]; if (K.m.count >= K.n) return null;
@@ -2265,6 +2266,16 @@ function genGround() {
     mushroom: [part(new THREE.CylinderGeometry(0.035, 0.045, 0.22, 6).translate(0, 0.11, 0), 0xf3ead8), part(new THREE.SphereGeometry(0.12, 8, 5, 0, 6.283, 0, 1.6).scale(1, 0.75, 1).translate(0, 0.2, 0), 0xe0523f),
       ...[[0.05, 0.27, 0.06], [-0.06, 0.27, 0.03], [0.01, 0.28, -0.07], [-0.02, 0.29, 0.0]].map(([x, y, z]) => part(new THREE.SphereGeometry(0.022, 5, 4).translate(x, y, z), 0xf4e89a)),   // pale spots: a cap reads even without its red
       part(new THREE.CylinderGeometry(0.022, 0.028, 0.1, 5).translate(0.14, 0.05, 0.05), 0xf3ead8), part(new THREE.SphereGeometry(0.07, 7, 4, 0, 6.283, 0, 1.6).scale(1, 0.75, 1).translate(0.14, 0.09, 0.05), 0xe86a4a)],
+    // v27: a pink scallop and a cream whorl; a blue-tipped feather; a red apple with its leaf; a little strawberry plant with berries and one white flower
+    shell: [part(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 9, 1, false, -Math.PI / 2, Math.PI).rotateX(0.18).translate(0, 0.035, -0.02), 0xff9f8a), part(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 7, 1, false, -Math.PI / 2, Math.PI).rotateX(0.18).translate(0, 0.045, -0.012), 0xffc8b6),
+      part(new THREE.ConeGeometry(0.055, 0.15, 7).rotateZ(Math.PI / 2).rotateY(0.6).translate(0.19, 0.045, 0.1), 0xfff0d6), part(new THREE.SphereGeometry(0.05, 7, 5).translate(0.13, 0.045, 0.06), 0xffe6c4)],
+    feather: [[0.07, 0.18, 3.0, 0, 0xa6dcff], [0.05, 0.22, 1.5, 0.15, 0x6fb8ec]].map(([r, sy, sz, z, c]) => part(new THREE.SphereGeometry(r, 7, 4).scale(1, sy, sz).translate(0, 0, z).rotateX(-1.05).translate(0, 0.19, 0), c))
+      .concat([part(new THREE.CylinderGeometry(0.008, 0.012, 0.46, 4).rotateX(Math.PI / 2).translate(0, 0, -0.04).rotateX(-1.05).translate(0, 0.19, 0), 0xf4fbff)]),   // stuck in the grass at a slant, so it peeks out
+    apple: [part(new THREE.SphereGeometry(0.1, 9, 7).scale(1, 0.9, 1).translate(0, 0.09, 0), 0xe8343a), part(new THREE.SphereGeometry(0.045, 6, 4).translate(-0.04, 0.13, 0.05), 0xff7a6a),
+      part(new THREE.CylinderGeometry(0.008, 0.01, 0.06, 4).translate(0, 0.195, 0), 0x6a4a2a), part(new THREE.SphereGeometry(0.035, 6, 4).scale(1.6, 0.3, 0.8).translate(0.04, 0.205, 0), 0x5fae4e)],
+    strawberry: [0, 1, 2, 3].map((k) => part(new THREE.SphereGeometry(0.08, 6, 4).scale(1, 0.3, 0.75).translate(0.09, 0.07 + (k % 2) * 0.02, 0).rotateY(k * 1.57 + 0.3), 0x3f9440))
+      .concat([[0.06, 0.05, 0.1], [-0.08, 0.045, 0.06], [0.02, 0.05, -0.1], [-0.05, 0.04, -0.06]].map(([x, y, z]) => part(new THREE.ConeGeometry(0.035, 0.07, 6).rotateX(Math.PI).translate(x, y, z), 0xff3a52)))
+      .concat([part(new THREE.SphereGeometry(0.03, 6, 4).scale(1, 0.4, 1).translate(0, 0.12, 0.02), 0xffffff), part(new THREE.SphereGeometry(0.012, 4, 3).translate(0, 0.13, 0.02), 0xffd34d)]),
   };
   for (const k of Object.keys(GK)) { GK[k].n = Math.round(GK[k].n * (WEAK ? 0.65 : 1)); GK[k].m = kind(mergeGeometries(GEO[k]), mat, GK[k].n, { shadow: false }); }
   const byHome = (t) => nodes.filter((n) => n.type === t && !n.removed).sort((a, b) => Math.hypot(a.x - ORG.x, a.z - ORG.z) - Math.hypot(b.x - ORG.x, b.z - ORG.z));
@@ -2275,6 +2286,12 @@ function genGround() {
   around('twig', trees, 0.6, 1.7, GK.twig.n); around('mushroom', trees, 0.45, 1.0, GK.mushroom.n);
   around('pebble', rocks, 0.4, 1.3, Math.round(GK.pebble.n * 0.5)); ring('pebble', 24, 104, GK.pebble.n, (x, z) => terrainH(x, z) < 1.3);   // the rest lie on the sand
   ring('herb', 10, 88, GK.herb.n, (x, z) => land(x, z) && fbm(x * 0.03 + 50, z * 0.03) < 0.42);   // herbs like the open meadows
+  // v27 (placed after the old things, so their dice and places never move): shells on the sand by the water, feathers under trees and on the grass, apples under the round trees, strawberries in the meadows
+  const shore = (x, z) => { const h = terrainH(x, z); if (h < 0.36 || h > 1.15) return false; for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3], [2.2, 2.2], [-2.2, -2.2]]) if (terrainH(x + dx, z + dz) < WATER - 0.05) return true; return false; };
+  const cold = !INVALLEY && (ZN.biome === 'snow' || ZN.biome === 'desert'), leafy = trees.filter((n) => !n.pine && !n.tk);
+  for (let t = 0, c = 0; c < GK.shell.n && t < 30000; t++) { const a = grnd() * 6.283, r = 20 + Math.sqrt(grnd()) * 600, x = ORG.x + Math.cos(a) * r, z = ORG.z + Math.sin(a) * r; if (shore(x, z) && addGround('shell', x, z)) c++; }   // the shores are a thin line: many tries
+  around('feather', trees, 0.8, 2.4, Math.round(GK.feather.n * 0.55)); ring('feather', 12, 240, GK.feather.n, land);
+  if (!cold) { around('apple', leafy, 0.5, 1.5, GK.apple.n); ring('strawberry', 14, 80, 10, land); ring('strawberry', 20, 430, GK.strawberry.n, (x, z) => land(x, z) && (INVALLEY ? REG.meadow(x, z) > 0.25 || REG.forest(x, z) > 0.5 : fbm(x * 0.03 + 9, z * 0.03) < 0.45)); }
 }
 
 // ---------------- runestones: touch one to learn its rune ----------------
@@ -2338,6 +2355,15 @@ PIECES.pot = { name: 'Котле', cost: { stone: 3, ingot: 1 } };
 const isFurn = (t) => FURN.includes(t), FREE = (t) => FURN.includes(t) || STATIONS_T.includes(t);
 const LAYER = { pot: 'obj', wb: 'obj', saw: 'obj', furnace: 'obj', anvil: 'obj', loom: 'obj', floor: 'ground', path: 'ground', bed: 'obj', fire: 'obj', lamp: 'obj', roof: 'roof', barrel: 'obj', crate: 'obj', bench: 'obj', planter: 'obj', stall: 'obj', chimney: 'obj', cot: 'obj', table: 'obj', dresser: 'obj', hearth: 'obj', candle: 'obj', rug: 'rug' };
 const OBOX = { pot: [0.55, 0.55, 1.2], wb: [0.8, 0.5, 1.0], saw: [0.85, 0.4, 0.95], furnace: [0.62, 0.55, 1.5], anvil: [0.4, 0.32, 0.85], loom: [0.85, 0.5, 1.7], barrel: [0.42, 0.42, 1.0], crate: [0.42, 0.42, 0.8], bench: [0.9, 0.32, 0.6], planter: [0.7, 0.32, 0.5], stall: [1.05, 0.7, 1.0], chimney: [0.55, 0.55, 6], cot: [0.52, 0.98, 0.6], table: [1.15, 0.45, 0.9], dresser: [0.64, 0.27, 0.95], hearth: [0.78, 0.42, 1.65], candle: [0.2, 0.2, 1.35] };
+// v27: cozy things for the house and the yard, made at the workbench like the rest (Тошо teaches them in three lessons); the hive gives honey, the jar and the lantern glow at night
+Object.assign(PIECES, { bookshelf: { name: 'Библиотека', cost: { plank: 4, cloth: 1 } }, flowerpot: { name: 'Саксия', cost: { clay: 1, flowers: 2 } }, armchair: { name: 'Фотьойл', cost: { plank: 2, cloth: 2, feather: 2 } },
+  wardrobe: { name: 'Гардероб', cost: { plank: 5 } }, pouf: { name: 'Пуф', cost: { cloth: 1, fluff: 2 } }, aquarium: { name: 'Аквариум', cost: { glass: 3, shell: 2, fish_gold: 1 } },
+  ffjar: { name: 'Буркан със светулки', cost: { glass: 1, bug_firefly: 3 } }, hive: { name: 'Кошер', cost: { plank: 3, bug_bee: 1 } }, scarecrow: { name: 'Плашило', cost: { wood: 3, wheat: 2, cloth: 1 } },
+  birdhouse: { name: 'Къщичка за птици', cost: { plank: 2, feather: 1 } }, jacklantern: { name: 'Тиквен фенер', cost: { pumpkin: 1, coal: 1 } }, bootpot: { name: 'Обувка с цветя', cost: { boot: 1, flowers: 2 } } });
+const FURN27 = ['bookshelf', 'armchair', 'wardrobe', 'pouf', 'flowerpot', 'aquarium', 'ffjar', 'hive', 'scarecrow', 'birdhouse', 'jacklantern', 'bootpot'];
+FURN.push(...FURN27); for (const t of FURN27) LAYER[t] = 'obj';
+Object.assign(OBOX, { bookshelf: [0.62, 0.22, 1.85], armchair: [0.48, 0.46, 1.05], wardrobe: [0.64, 0.3, 2.0], pouf: [0.34, 0.34, 0.45], flowerpot: [0.28, 0.28, 0.95], aquarium: [0.6, 0.3, 1.35], ffjar: [0.18, 0.18, 0.45],
+  hive: [0.38, 0.34, 1.25], scarecrow: [0.5, 0.18, 1.95], birdhouse: [0.2, 0.2, 1.75], jacklantern: [0.34, 0.34, 0.62], bootpot: [0.28, 0.22, 0.72] });
 const pieces = [];   // {type, i, j, r, g, boxes:[], top, mine}
 const SITES = [];    // staged kit houses: {id, kind, x, z, y, rot, stage, got, parent, socket}
 const box = (w, h, d, x, y, z, m, g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
@@ -2428,7 +2454,7 @@ function makePiece(type, i, j, r, mine = true) {
   const g = new THREE.Group(); buildMesh(type, g); scene.add(g);
   const p = { type, i, j, r, g, boxes: [], mine };
   if (type === 'wall' || type === 'window' || type === 'door') { const bb = new THREE.Box3(), c = new V3(); for (const ch of g.children) { bb.setFromObject(ch); bb.getCenter(c); if (c.y > 0.75) ch.userData.upper = true; } }
-  if (['wall', 'window', 'door', 'floor', 'path', 'fence', 'cot', 'table', 'dresser', 'rug', 'hearth', 'candle', 'barrel', 'crate', 'bench', 'planter'].includes(type)) bakeGroup(g);
+  if (['wall', 'window', 'door', 'floor', 'path', 'fence', 'cot', 'table', 'dresser', 'rug', 'hearth', 'candle', 'barrel', 'crate', 'bench', 'planter'].includes(type) || FURN27.includes(type)) bakeGroup(g);   // v27: the cozy pieces too (their moving parts are kept)
   if (PIECES[type].edge) {
     const e = edgePos(i, j, r); p.key = e.key;
     const base = pieceBase(type, i, j, r, mine);
@@ -2537,7 +2563,7 @@ function cropMesh(stage) {
 function setCrop(p) {
   if (p.cropMesh) { p.g.remove(p.cropMesh); p.cropMesh = null; }
   if (!p.crop) return;
-  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : cropMesh(p.crop.stage); p.g.add(p.cropMesh);
+  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : CROP27[p.crop.kind] ? vegMesh(p.crop.kind, p.crop.stage) : cropMesh(p.crop.stage); p.g.add(p.cropMesh);   // v27: the new crops
   if (p.crop.watered) p.g.children[0].material = toon(0x4e3322); else p.g.children[0].material = SOIL;
 }
 function bedRecap() {   // what is waiting in her garden, in a few words
@@ -2696,6 +2722,14 @@ const SFX = (() => {
     horn: () => { tone(392, 0.45, { type: 'triangle', v: 0.16, a: 0.04, echo: true }); tone(523.25, 0.75, { type: 'triangle', v: 0.14, a: 0.05, at: 0.32, echo: true }); tone(784, 0.6, { v: 0.03, at: 0.34, a: 0.1 }); },   // v24: the call for the mount
     summon: () => { tone(392, 0.45, { type: 'triangle', v: 0.14, a: 0.04, echo: true }); tone(523.25, 0.6, { type: 'triangle', v: 0.12, a: 0.05, at: 0.32, echo: true }); for (let i = 0; i < 8; i++) tone(pent[i % 8] * 2, 0.25, { at: 0.55 + i * 0.1, v: 0.045, echo: true }); hiss(1.4, { f: 5000, ft: 'highpass', v: 0.035, a: 0.6 }); },
     dig: () => { hiss(0.1, { f: 900 + Math.random() * 400, q: 0.9, v: 0.13 }); hiss(0.09, { f: 650, q: 0.9, v: 0.1, at: 0.13 }); tone(140, 0.05, { type: 'triangle', v: 0.05, to: 90 }); },
+    // v27: the rod, the bobber, the reel, a good catch, the net and the bees
+    cast: () => { hiss(0.35, { f: 2600, to: 700, q: 1.2, v: 0.1 }); tone(880, 0.05, { at: 0.42, type: 'triangle', v: 0.05, to: 440 }); hiss(0.12, { f: 900, at: 0.45, v: 0.08 }); },
+    plop: () => { tone(420, 0.09, { v: 0.12, to: 180 }); hiss(0.15, { f: 1200, to: 500, v: 0.07, at: 0.02 }); },
+    bite: () => { tone(300, 0.08, { v: 0.16, to: 120 }); hiss(0.25, { f: 1400, to: 400, v: 0.16 }); tone(1046.5, 0.14, { at: 0.12, v: 0.09, echo: true }); tone(1318.5, 0.18, { at: 0.2, v: 0.08, echo: true }); },
+    reel: () => { for (let i = 0; i < 6; i++) tone(1900 + (i % 2) * 300, 0.018, { at: i * 0.05, type: 'square', v: 0.018 }); },
+    catch: () => { [0, 2, 4, 7].forEach((n, i) => tone(pent[n], 0.28, { at: i * 0.07, v: 0.11, echo: true })); hiss(0.3, { f: 1500, to: 600, v: 0.1 }); },
+    net: () => { hiss(0.22, { f: 2200, to: 900, q: 0.8, v: 0.12 }); },
+    buzz: () => { tone(210 + Math.random() * 30, 0.35, { type: 'sawtooth', v: 0.012, to: 230 }); },
   };
   return {
     play(name, pos, arg) {
@@ -2889,6 +2923,97 @@ function buildMesh(type, g) {
   } else if (type === 'candle') {   // standing lantern
     tbox(0.36, 0.06, 0.36, 0, 0.03, 0, M.iron, g); tbox(0.08, 1.3, 0.08, 0, 0.68, 0, M.timber, g); tbox(0.36, 0.06, 0.06, 0.14, 1.3, 0, M.timber, g);
     lantern(g, 0.28, 1.02, 0, 0.6); halo(g, 0.28, 1.02, 0, 1.0);
+  }
+  else if (FURN27.includes(type)) cozyMesh(type, g);   // v27
+}
+// ---- v27: the cozy pieces, in the house style: chunky boxes, soft round cushions, painted teal and rose, amber light at night; the back on local -z ----
+const FFHALO = new THREE.SpriteMaterial({ map: glowTex, color: 0xe6ff7a, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending });   // the firefly jar's own green glow (its opacity follows the night)
+const ball = (r, c, x, y, z, g, sx = 1, sy = 1, sz = 1, seg = 10) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(5, seg * 0.7 | 0)), typeof c === 'number' ? toon(c) : c); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+function cozyMesh(type, g) {
+  const T = (c) => toon(c);
+  if (type === 'bookshelf') {
+    tbox(1.26, 0.07, 0.44, 0, 1.82, 0, M.timber, g); for (const s of [-1, 1]) tbox(0.07, 1.8, 0.42, s * 0.6, 0.9, 0, M.plank, g); tbox(1.16, 1.76, 0.04, 0, 0.9, -0.19, M.timber, g);
+    for (const y of [0.05, 0.62, 1.2]) tbox(1.16, 0.05, 0.4, 0, y, 0, M.timber, g);
+    const BK = [0xe8553f, 0x6fb7e8, 0xffd65a, 0x7fd06a, 0xc9a4ff, 0xff8fb8, 0x4a9e9a, 0xffb04a];
+    [0.075, 0.645, 1.225].forEach((y0, s) => { let x = -0.54, k = s * 3;
+      while (x < 0.5) { const w = 0.05 + ((k * 37) % 5) * 0.012, h = 0.3 + ((k * 53) % 7) * 0.025; if ((k + s) % 9 === 7) { x += 0.08; k++; continue; }   // a gap now and then: a shelf is never quite full
+        const b = tbox(w, h, 0.3, x + w / 2, y0 + h / 2, 0.02, T(BK[k % BK.length]), g); if ((k + s) % 7 === 3) { b.rotation.z = -0.22; b.position.x += 0.04; } x += w + 0.008; k++; } });
+    cyl(0.08, 0.06, 0.13, 0.4, 1.92, 0, T(0xc9603f), g, 10); for (const [a, b] of [[-0.05, 0], [0.05, 0.03], [0, -0.05]]) ball(0.07, 0x5fae4e, 0.4 + a, 2.03, b, g);
+    jar(g, -0.38, 0.67, 0.02, 0x9fd8ff);
+  } else if (type === 'armchair') {
+    const f = T(0xff9fb4), fd = T(0xe8809a), fl = T(0xffc4d2);
+    for (const [a, b] of [[-0.36, -0.32], [0.36, -0.32], [-0.36, 0.32], [0.36, 0.32]]) cyl(0.04, 0.03, 0.14, a, 0.07, b, M.timber, g, 8);
+    tbox(0.88, 0.28, 0.8, 0, 0.27, 0.02, fd, g); tbox(0.6, 0.14, 0.62, 0, 0.47, 0.07, fl, g);
+    const bk = tbox(0.86, 0.66, 0.2, 0, 0.74, -0.31, f, g); bk.rotation.x = -0.12; const rl = cyl(0.11, 0.11, 0.86, 0, 1.06, -0.35, f, g, 12); rl.rotation.z = Math.PI / 2;
+    for (const s of [-1, 1]) { tbox(0.16, 0.34, 0.78, s * 0.37, 0.56, 0.02, f, g); const a = cyl(0.095, 0.095, 0.78, s * 0.37, 0.73, 0.02, fl, g, 10); a.rotation.x = Math.PI / 2; }
+    for (const [a, b] of [[-0.2, 0.9], [0.2, 0.9], [0, 0.72], [-0.2, 0.58], [0.2, 0.58]]) ball(0.025, 0xc95a78, a, b, -0.2 + (b - 0.58) * 0.1, g, 1, 1, 0.6, 6);
+  } else if (type === 'wardrobe') {
+    tbox(1.2, 1.88, 0.55, 0, 1.0, 0, M.plank, g); tbox(1.32, 0.1, 0.64, 0, 1.98, 0, M.timber, g); tbox(1.28, 0.1, 0.6, 0, 0.06, 0, M.timber, g);
+    const cr = cyl(0.22, 0.22, 0.06, 0, 2.04, 0.2, M.timber, g, 18); cr.rotation.x = Math.PI / 2;
+    const tl = T(0x4a9e9a), tl2 = T(0x6fc2bc);
+    for (const s of [-1, 1]) { tbox(0.54, 1.62, 0.03, s * 0.285, 1.02, 0.29, tl, g); for (const y of [1.42, 0.66]) tbox(0.36, 0.56, 0.02, s * 0.285, y, 0.305, tl2, g); ball(0.035, 0xffcf4a, s * 0.06, 1.02, 0.315, g, 1, 1, 1, 8); }
+    for (const [a, b] of [[-0.52, -0.22], [0.52, -0.22], [-0.52, 0.22], [0.52, 0.22]]) tbox(0.1, 0.06, 0.1, a, -0.01, b, M.timber, g);
+    ball(0.05, 0xff8fb8, 0, 2.12, 0.24, g, 1, 0.9, 0.5, 8);
+  } else if (type === 'pouf') {
+    cyl(0.34, 0.31, 0.3, 0, 0.16, 0, T(0xb38ad6), g, 18); ball(0.35, 0xd6bcff, 0, 0.3, 0, g, 1, 0.34, 1, 16);
+    const pp = new THREE.Mesh(new THREE.TorusGeometry(0.335, 0.022, 6, 24), T(0x9a6ec4)); pp.rotation.x = Math.PI / 2; pp.position.y = 0.31; g.add(pp);
+    ball(0.035, 0x8a5ad0, 0, 0.42, 0, g, 1, 0.6, 1, 8); for (let k = 0; k < 6; k++) { const a = k * 1.047; ball(0.02, 0x9a6ec4, Math.cos(a) * 0.2, 0.395, Math.sin(a) * 0.2, g, 1, 0.5, 1, 6); }
+  } else if (type === 'flowerpot') {
+    cyl(0.24, 0.17, 0.42, 0, 0.21, 0, T(0xc9603f), g, 14); cyl(0.27, 0.27, 0.08, 0, 0.43, 0, T(0xe07a55), g, 14); cyl(0.235, 0.235, 0.02, 0, 0.47, 0, SOIL, g, 12);
+    for (const [a, b, c, r] of [[0, 0.66, 0, 0.2], [0.13, 0.6, 0.06, 0.15], [-0.13, 0.6, -0.04, 0.15], [0.03, 0.6, -0.14, 0.14], [-0.05, 0.62, 0.14, 0.14]]) ball(r, 0x4f9e48, a, b, c, g, 1, 0.85, 1, 9);
+    for (const [a, b, c, col] of [[0.1, 0.8, 0.08, 0xff8fb8], [-0.12, 0.76, 0.06, 0xffe27a], [0.02, 0.84, -0.1, 0xffffff], [0.17, 0.66, -0.06, 0xff8fb8], [-0.16, 0.68, -0.1, 0xc9a4ff], [-0.02, 0.72, 0.19, 0xffe27a]]) ball(0.05, col, a, b, c, g, 1, 0.7, 1, 7);
+  } else if (type === 'aquarium') {
+    tbox(1.1, 0.6, 0.5, 0, 0.3, 0, M.plank, g); tbox(1.16, 0.05, 0.56, 0, 0.62, 0, M.timber, g); tbox(0.4, 0.2, 0.02, 0, 0.36, 0.26, M.timber, g); ball(0.025, 0xffcf4a, 0, 0.36, 0.28, g, 1, 1, 1, 6);
+    tbox(0.96, 0.06, 0.38, 0, 0.68, 0, T(0xe8d6a6), g); for (const [a, b, col] of [[-0.3, 0.06, 0xff9fb4], [0.25, -0.08, 0xffffff], [0.36, 0.1, 0xffd65a], [-0.1, -0.1, 0x9fd8ff]]) ball(0.04, col, a, 0.72, b, g, 1, 0.6, 1, 6);
+    for (const [a, b, h] of [[-0.36, -0.08, 0.36], [-0.3, 0.06, 0.26], [0.34, -0.1, 0.42]]) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.035, h, 5), T(0x4f9e48)); w.position.set(a, 0.7 + h / 2, b); g.add(w); }
+    tbox(0.94, 0.5, 0.36, 0, 0.95, 0, toon(0x5fbfe8, { transparent: true, opacity: 0.5, depthWrite: false }), g).castShadow = false;
+    tbox(1.0, 0.62, 0.42, 0, 0.98, 0, toon(0xcdeeff, { transparent: true, opacity: 0.28, depthWrite: false }), g).castShadow = false; tbox(1.04, 0.04, 0.46, 0, 1.3, 0, M.iron, g);
+    const fish = new THREE.Group(); fish.userData.keep = true; fish.position.set(0, 0.98, 0); g.add(fish); g.userData.anim = fish;   // swims round the tank (COZY)
+    const fb = ball(0.06, 0xff8a2a, 0, 0, 0, fish, 1.5, 1, 0.7, 10); fb.castShadow = false; const tl = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.08, 6).rotateZ(Math.PI / 2), T(0xffb35a)); tl.position.x = -0.11; fish.add(tl);
+    for (const s of [-1, 1]) { const ey = ball(0.012, 0x1b1626, 0.06, 0.015, s * 0.035, fish, 1, 1, 1, 5); ey.castShadow = false; }
+  } else if (type === 'ffjar') {
+    cyl(0.16, 0.15, 0.34, 0, 0.17, 0, toon(0x9fd8f0, { transparent: true, opacity: 0.4, depthWrite: false }), g, 14).castShadow = false; cyl(0.13, 0.15, 0.05, 0, 0.36, 0, T(0xcfe8f6), g, 14);
+    ball(0.15, 0xffd65a, 0, 0.4, 0, g, 1, 0.42, 1, 12); const st = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.012, 5, 16), T(0xe2c48a)); st.rotation.x = Math.PI / 2; st.position.y = 0.38; g.add(st);
+    const dots = new THREE.Group(); dots.userData.keep = true; g.add(dots); g.userData.anim = dots;
+    const dm = new THREE.MeshBasicMaterial({ color: 0xeaff7a }); for (let k = 0; k < 7; k++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), dm); d.position.set(Math.cos(k * 2.4) * 0.08, 0.06 + k * 0.04, Math.sin(k * 2.4) * 0.08); d.userData.ph = k * 1.7; dots.add(d); }
+    const hs = new THREE.Sprite(FFHALO); hs.scale.setScalar(0.9); hs.position.y = 0.2; dots.add(hs);
+  } else if (type === 'hive') {
+    for (const [a, b] of [[-0.25, -0.2], [0.25, -0.2], [-0.25, 0.2], [0.25, 0.2]]) tbox(0.06, 0.32, 0.06, a, 0.16, b, M.timber, g);
+    tbox(0.66, 0.06, 0.58, 0, 0.33, 0, M.timber, g);
+    [0x6fb7e8, 0xffd65a, 0x86d26a].forEach((c, i) => { tbox(0.6, 0.23, 0.5, 0, 0.48 + i * 0.25, 0, T(c), g); tbox(0.62, 0.02, 0.52, 0, 0.6 + i * 0.25, 0, T(0xfff4dc), g); });
+    tbox(0.3, 0.04, 0.03, 0, 0.4, 0.255, T(0x3a2418), g); tbox(0.36, 0.02, 0.12, 0, 0.37, 0.31, M.timber, g); ball(0.03, 0xffc23a, 0.06, 0.36, 0.3, g, 1, 1.6, 1, 6);
+    for (const s of [-1, 1]) { const r = tbox(0.42, 0.05, 0.66, s * 0.18, 1.3, 0, T(0xc9603f), g); r.rotation.z = -s * 0.42; }
+    const bees = new THREE.Group(); bees.userData.keep = true; bees.position.y = 0.8; g.add(bees); g.userData.anim = bees;   // a few bees buzzing round the hive (COZY)
+    const bm = T(0xffd23f), wm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    for (let k = 0; k < 4; k++) { const b = new THREE.Group(); b.userData.ph = k * 1.6; const bd = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), bm); bd.scale.set(1.4, 1, 1); b.add(bd);
+      for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.05), wm); w.position.set(0, 0.03, s * 0.02); w.rotation.x = s * 0.5; b.add(w); } bees.add(b); }
+  } else if (type === 'scarecrow') {
+    tbox(0.08, 1.9, 0.08, 0, 0.95, 0, M.timber, g); tbox(1.24, 0.07, 0.07, 0, 1.32, 0, M.timber, g);
+    const sh = T(0x6fb7e8), straw = T(0xf2c94a); tbox(0.5, 0.58, 0.24, 0, 1.12, 0, sh, g); for (const s of [-1, 1]) tbox(0.4, 0.2, 0.2, s * 0.42, 1.31, 0, sh, g);
+    tbox(0.14, 0.14, 0.02, 0.1, 1.04, 0.125, T(0xff8fb8), g);
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.18, 4), straw); c.position.set(s * 0.66, 1.31 + (k - 1) * 0.06, 0); c.rotation.z = s * (Math.PI / 2 + (k - 1) * 0.3); g.add(c); }
+    for (let k = 0; k < 4; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.2, 4), straw); c.position.set(-0.15 + k * 0.1, 0.78, 0); c.rotation.x = Math.PI; c.rotation.z = (k - 1.5) * 0.15; g.add(c); }
+    ball(0.2, 0xe8c88a, 0, 1.62, 0, g, 1, 1, 1, 12); for (const s of [-1, 1]) ball(0.025, 0x3a2418, s * 0.07, 1.66, 0.185, g, 1, 1, 1, 6);
+    const sm = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 4, 10, Math.PI), T(0x7a5a2a)); sm.position.set(0, 1.58, 0.19); sm.rotation.z = Math.PI; g.add(sm);
+    cyl(0.32, 0.32, 0.03, 0, 1.78, 0, T(0xf2d28a), g, 16); cyl(0.14, 0.17, 0.2, 0, 1.88, 0, T(0xf2d28a), g, 12); cyl(0.172, 0.172, 0.05, 0, 1.81, 0, T(0xe8553f), g, 12);
+    ball(0.06, 0x5a6a8a, 0.48, 1.41, 0, g, 1.4, 1, 1, 8); ball(0.04, 0x5a6a8a, 0.55, 1.47, 0, g); const bk = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.05, 4).rotateZ(-Math.PI / 2), T(0xffb04a)); bk.position.set(0.6, 1.47, 0); g.add(bk);
+  } else if (type === 'birdhouse') {
+    tbox(0.08, 1.24, 0.08, 0, 0.62, 0, M.timber, g); tbox(0.3, 0.05, 0.3, 0, 1.2, 0, M.timber, g);
+    tbox(0.36, 0.34, 0.32, 0, 1.4, 0, T(0xffd65a), g); for (const s of [-1, 1]) { const r = tbox(0.28, 0.04, 0.42, s * 0.11, 1.64, 0, T(0xc9603f), g); r.rotation.z = -s * 0.68; }
+    const ho = cyl(0.06, 0.06, 0.02, 0, 1.42, 0.165, T(0x3a2418), g, 12); ho.rotation.x = Math.PI / 2; const pc = cyl(0.012, 0.012, 0.1, 0, 1.31, 0.2, M.timber, g, 5); pc.rotation.x = Math.PI / 2;
+    ball(0.055, 0x6fb7e8, 0.06, 1.78, 0, g, 1.3, 1, 1, 8); ball(0.04, 0x6fb7e8, 0.13, 1.83, 0, g, 1, 1, 1, 8); const bk = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.045, 4).rotateZ(-Math.PI / 2), T(0xffb04a)); bk.position.set(0.18, 1.83, 0); g.add(bk);
+  } else if (type === 'jacklantern') {
+    const o1 = T(0xff9f33), o2 = T(0xf58a1f); ball(0.3, o1, 0, 0.27, 0, g, 1, 0.82, 1, 14); for (const a of [0.6, 1.6, 2.6, 3.6, 4.6, 5.6]) ball(0.17, o2, Math.cos(a) * 0.18, 0.27, Math.sin(a) * 0.18, g, 1, 1.25, 1, 9);
+    cyl(0.03, 0.04, 0.12, 0, 0.56, 0, T(0x5a7a2a), g, 6); ball(0.06, 0x6cc04a, 0.08, 0.55, 0.02, g, 1.6, 0.3, 0.8, 6);
+    for (const s of [-1, 1]) { const ey = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.09, 3).rotateX(Math.PI / 2), M.lamp); ey.position.set(s * 0.1, 0.33, 0.3); ey.rotation.z = Math.PI; g.add(ey); }
+    tbox(0.24, 0.05, 0.03, 0, 0.19, 0.3, M.lamp, g); for (const x of [-0.06, 0.06]) tbox(0.03, 0.03, 0.035, x, 0.21, 0.305, T(0xe87a15), g);
+    halo(g, 0, 0.3, 0.25, 0.9);
+  } else if (type === 'bootpot') {
+    const lb = T(0x9a6a3c); tbox(0.24, 0.06, 0.44, 0, 0.03, 0.05, T(0x5a3a1e), g); tbox(0.22, 0.17, 0.3, 0, 0.14, 0.09, lb, g); ball(0.12, lb, 0, 0.13, 0.22, g, 0.95, 0.75, 1.1, 10);
+    cyl(0.12, 0.12, 0.46, 0, 0.4, -0.03, lb, g, 14); cyl(0.13, 0.13, 0.06, 0, 0.62, -0.03, T(0xb98654), g, 14); cyl(0.11, 0.11, 0.02, 0, 0.64, -0.03, SOIL, g, 10);
+    for (const y of [0.3, 0.4, 0.5]) tbox(0.16, 0.02, 0.02, 0, y, 0.09, T(0xe2c48a), g);
+    for (const [a, c, h, col] of [[0.04, 0.0, 0.22, 0xff8fb8], [-0.05, -0.06, 0.18, 0xffe27a], [0.01, -0.1, 0.26, 0xffffff]]) { cyl(0.008, 0.008, h, a, 0.64 + h / 2, c, T(0x3f9440), g, 4); ball(0.045, col, a, 0.65 + h, c, g, 1, 0.6, 1, 7); }
+    for (const [a, c] of [[0.07, -0.02], [-0.07, -0.02]]) ball(0.05, 0x4f9e48, a, 0.7, c, g, 1.2, 0.4, 0.7, 6);
   }
 }
 // ---- props for the village (also used by some buildable pieces) ----
@@ -3641,6 +3766,27 @@ Object.assign(ITEMS, { wheat: ['🌾', 'жито'], wseed: ['🫘', 'житни 
 Object.assign(ITEMS, { silver: ['🥈', 'сребърна руда'], copper: ['🟠', 'медна руда'], crystal: ['💎', 'небесен кристал'], frost: ['❄️', 'леден кристал'], fireopal: ['🔥', 'огнен опал'], obsidian: ['⬛', 'обсидиан'],
   salt: ['🧂', 'сол'], seaglass: ['🟢', 'морско стъкло'], pearl: ['🫧', 'бисер'], coral: ['🪸', 'червен корал'], amber: ['🟡', 'кехлибар'], jade: ['💚', 'горски нефрит'], heartwood: ['🪵', 'вековна сърцевина'] });   // v25: what the rocks of the four lands hold
 Object.assign(ITEMS, { coin: ['🪙', 'жълтици'] });   // v26: the coins of the lands: merchants, the bank, teachers and inns
+// v27: what the shores, the meadows and the trees give, four new crops and their seeds, honey from her hive, what the rod and the net bring in, and the new dishes and potions of the pot
+Object.assign(ITEMS, { shell: ['🐚', 'мидички'], feather: ['🪶', 'пера'], apple: ['🍎', 'ябълки'], strawberry: ['🍓', 'ягоди'],
+  carrot: ['🥕', 'моркови'], tomato: ['🍅', 'домати'], potato: ['🥔', 'картофи'], pepper: ['🫑', 'чушки'], sd_carrot: ['🔸', 'семена от морков'], sd_tomato: ['🔴', 'семена от домат'], sd_potato: ['🟤', 'семенни картофи'], sd_pepper: ['🟩', 'семена от чушка'], honey: ['🍯', 'мед'],
+  fish_carp: ['🎏', 'шарани'], fish_perch: ['🐠', 'костури'], fish_catfish: ['🐳', 'сомове'], fish_gold: ['🐡', 'златни рибки'], fish_trout: ['🐟', 'пъстърви'], fish_sprat: ['🔹', 'цаци'], fish_mackerel: ['🦈', 'скумрии'],
+  fish_squid: ['🦑', 'калмари'], fish_crab: ['🦀', 'раци'], fish_star: ['⭐', 'морски звезди'], fish_ice: ['🧊', 'ледени рибки'], fish_fire: ['🏮', 'огнени рибки'], fish_moon: ['🌙', 'лунни рибки'], boot: ['🥾', 'стари обувки'],
+  bug_butterfly: ['🦋', 'пеперуди'], bug_firefly: ['💫', 'светулки'], bug_ladybug: ['🐞', 'калинки'], bug_bee: ['🐝', 'пчели'], bug_dragonfly: ['🪽', 'водни кончета'], bug_cricket: ['🦗', 'щурци'], bug_snail: ['🐌', 'охлюви'], bug_beetle: ['🪲', 'бръмбари рогачи'], bug_moth: ['🍃', 'лунни пеперуди'],
+  d_fishsoup: ['🍜', 'рибена чорба'], d_carp: ['🍛', 'шаран на фурна'], d_trout: ['🍢', 'пъстърва на скара'], d_sprat: ['🍟', 'пържена цаца'], d_mackerel: ['🪢', 'сушена скумрия'], d_plakia: ['🫕', 'рибна плакия'],
+  d_applepie: ['🍏', 'ябълков пай'], d_cake: ['🎂', 'ягодова торта'], d_cookies: ['🍪', 'медени питки'], d_salad: ['🥗', 'лятна салата'], d_lyutenitsa: ['🌶️', 'лютеница'], d_potatoes: ['🍠', 'печени картофи'], d_peppers: ['🫔', 'пълнени чушки'], d_cjuice: ['🥤', 'морковен сок'],
+  p_speed: ['🧪', 'отвара на бързината'], p_str: ['⚗️', 'отвара на силата'], p_heal: ['💖', 'лечебна отвара'], p_glow: ['🌟', 'светулкова отвара'], p_luck: ['🍀', 'отвара на късмета'] });
+const SEED27 = ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper'];   // v27: the new seeds, for the flowers, the chests and the bottles
+const HELD27 = { tip: null }, HOOK27 = {};   // v27: HELD27.tip is the rod's tip in her hand, where the line starts; through HOOK27 the bag asks CATCH to group its things and show the journal
+// v27: four new crops for her beds, sown from their own seeds; they grow like the pumpkins and give back a seed or two
+const CROP27 = {
+  carrot: { seed: 'sd_carrot', nm: 'морков', plant: 'Засади моркови', reap: 'Извади морковите', n: [3, 5] },
+  tomato: { seed: 'sd_tomato', nm: 'домат', plant: 'Засади домати', reap: 'Обери доматите', n: [3, 5] },
+  potato: { seed: 'sd_potato', nm: 'картоф', plant: 'Засади картофи', reap: 'Изкопай картофите', n: [3, 6] },
+  pepper: { seed: 'sd_pepper', nm: 'чушка', plant: 'Засади чушки', reap: 'Обери чушките', n: [2, 4] },
+};
+Object.assign(ONE, { shell: 'мидичка', feather: 'перо', apple: 'ябълка', strawberry: 'ягода', carrot: 'морков', tomato: 'домат', potato: 'картоф', pepper: 'чушка', fish_carp: 'шаран', fish_perch: 'костур', fish_catfish: 'сом', fish_gold: 'златна рибка', fish_trout: 'пъстърва',
+  fish_sprat: 'цаца', fish_mackerel: 'скумрия', fish_squid: 'калмар', fish_crab: 'рак', fish_star: 'морска звезда', fish_ice: 'ледена рибка', fish_fire: 'огнена рибка', fish_moon: 'лунна рибка', boot: 'стара обувка',
+  bug_butterfly: 'пеперуда', bug_firefly: 'светулка', bug_ladybug: 'калинка', bug_bee: 'пчела', bug_dragonfly: 'водно конче', bug_cricket: 'щурец', bug_snail: 'охлюв', bug_beetle: 'бръмбар рогач', bug_moth: 'лунна пеперуда' });
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
 const SEEN = new Set();    // every material she has ever owned: only these get a slot in the bag
 const KNOWN = new Set(['axe0', 'pick0']);   // recipe ids she knows; the two stone tools are basic knowledge
@@ -3649,7 +3795,7 @@ function emo(key) {   // the old emoji of a thing: what shows when icons.js has 
   try { const k = key.slice(key.indexOf('_') + 1); return EMO[key] || ITEMS[key]?.[0] || (key.startsWith('tool_') ? CRAFT.TOOLS[k]?.icon : key.startsWith('w_') ? ADV.WEAP[k]?.icon : key.startsWith('c_') ? CRAFT.CLOTHES[k]?.icon : key.startsWith('r_') ? RUNES[k]?.icon : key.startsWith('b_') ? '🧱' : '') || '❔'; } catch (e) { return '❔'; }
 }
 const ic = (key, size = 28) => icon(key.startsWith('f_') ? 'b_' + key.slice(2) : key, size) || `<span class="em" style="font-size:${Math.round(size * 0.8)}px">${emo(key)}</span>`;
-const EMO_RE = new RegExp('(\\d ?)(' + Object.values(ITEMS).map((v) => v[0]).join('|') + ')', 'gu'), EMO_KEY = Object.fromEntries(Object.entries(ITEMS).map(([k, v]) => [v[0], k]));
+const EMO_RE = new RegExp('(\\d ?)(' + Object.values(ITEMS).map((v) => v[0]).join('|') + ')', 'gu'), EMO_KEY = Object.fromEntries(Object.entries(ITEMS).reverse().map(([k, v]) => [v[0], k]));   // v27: the first owner of an emoji keeps it: +3 🪵 is wood, not the heartwood that came later
 const emoIc = (t, size = 22) => String(t).replace(EMO_RE, (m, d, e) => d + ic(EMO_KEY[e], size));   // "+3 🪵" in a message becomes the drawn icon
 const stats = { harvest: 0, felled: 0 };
 const learned = new Set();
@@ -4211,6 +4357,7 @@ function gatherNode(n) {   // pick it without walking there; returns what it gav
 }
 function reap(q, replant) {
   if (q.crop.kind === 'wheat') { WHEAT.reapBed(q, replant); return 0; }   // v24: a wheat bed gives wheat, not pumpkins
+  if (CROP27[q.crop.kind]) { const k = q.crop.kind, C = CROP27[k]; vegGive(k, q.crop.gold ? 2 : 1); q.crop = null; stats.harvest++; if (replant && inv[C.seed] > 0) { give(C.seed, -1); q.crop = { stage: 0, t: 0, watered: true, kind: k }; } setCrop(q); return 0; }   // v27
   const n = q.crop.gold ? 2 : 1; q.crop = null; give('pumpkin', n); give('seeds', 1); stats.harvest++;
   if (replant && inv.seeds > 0) { give('seeds', -1); q.crop = { stage: 0, t: 0, watered: true }; }
   setCrop(q); return n;
@@ -5342,6 +5489,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
   if (npc.g) consider(npc, npc.pos.x, npc.pos.z, 2.6, 'Говори с Баба Роза', talk, DEMO.L && DEMO.a?.o === npc ? 2.5 : 0);   // while Роза teaches, the tree or the bed beside her comes first
   PETS.consider(consider); ZT.consider(consider); CRAFT.consider(consider); FOOD.consider(consider); if (!skipLocked) siteConsider(consider);
   SV.consider(consider);   // v26: merchants, banks, teachers, elders, inns and market stalls
+  CATCH.consider(consider);   // v27: the rod at the water, the net by a bug, honey from her hive
   GODS.consider(consider);   // v26: tablets, stones, chests, seals, portals, the gate, rests, shrines, teachers, the Mirror
   if (!skipLocked) WHEAT.consider(consider);   // v24: reap the wheat field (not in the auto mode: it would reap on and on)
   for (const n of near(P.pos.x, P.pos.z, 3)) {
@@ -5361,7 +5509,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
   }
   for (const p of pieces) if (p.type === 'bed' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4) {
     if (!p.crop) consider(p, p.x, p.z, 2.3, WHEAT.plantLabel(), () => plant(p));
-    else if (p.crop.stage >= 3) consider(p, p.x, p.z, 2.3, p.crop.kind === 'wheat' ? 'Ожъни житото' : 'Обери тиквите', () => harvest(p));
+    else if (p.crop.stage >= 3) consider(p, p.x, p.z, 2.3, p.crop.kind === 'wheat' ? 'Ожъни житото' : CROP27[p.crop.kind]?.reap || 'Обери тиквите', () => harvest(p));
     else if (!p.crop.watered) consider(p, p.x, p.z, 2.3, 'Полей', () => water(p));
   }
   return best;
@@ -5392,9 +5540,10 @@ function pick(n) {
   const quick = n.type === 'ground';
   startAct('Farm_Harvest', quick ? 0.8 : 1.2, { at: 0.5, speed: quick ? 1.5 : 1, face: faceTo(n.x, n.z), hit: () => {
     SFX.play('pick');
-    if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c, TIERS.of(n)); toast(`+${c} ${ITEMS[n.kind][0]}`, TIERS.sub(n, c === 1 ? ONE[n.kind] || ITEMS[n.kind][1] : ITEMS[n.kind][1])); renderQuest(); }
+    if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : n.kind === 'strawberry' ? 2 + (rnd() < 0.5 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c, TIERS.of(n)); toast(`+${c} ${ITEMS[n.kind][0]}`, TIERS.sub(n, c === 1 ? ONE[n.kind] || ITEMS[n.kind][1] : ITEMS[n.kind][1])); renderQuest(); }   // v27: a strawberry plant gives a handful
     if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3, TIERS.of(n)); toast('+3 🫐', TIERS.sub(n)); burst(new V3(n.x, n.y + 0.6, n.z), 0x6a5cff, 8, { up: 2, life: 0.5 }); }
-    if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1, TIERS.of(n)); give('fiber', 1, TIERS.of(n)); if (rnd() < 0.45) { give('seeds', 1); toast('+1 🌸 +1 🌱', TIERS.sub(n)); } else toast('+1 🌸', TIERS.sub(n)); }
+    if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1, TIERS.of(n)); give('fiber', 1, TIERS.of(n)); const sd = rnd() < 0.07 ? SEED27[rnd() * SEED27.length | 0] : null; if (sd) give(sd, 1);   // v27: now and then a flower drops the seed of a vegetable
+      if (rnd() < 0.45) { give('seeds', 1); toast(`+1 🌸 +1 🌱${sd ? ' +1 ' + ITEMS[sd][0] : ''}`, TIERS.sub(n)); } else toast(`+1 🌸${sd ? ' +1 ' + ITEMS[sd][0] : ''}`, TIERS.sub(n)); }
     if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); toast('+3 🟫'); }
     if (n.dead) TIERS.picked(n);   // v26: picking teaches 🧺 Бране; a spent zone node is remembered
   } });
@@ -5409,12 +5558,13 @@ function learn(n) {
 function openChest(n) {
   startAct('Chest_Open', 1.4, { at: 0.6, face: faceTo(n.x, n.z), hit: () => {
     n.open = true; n.g.children[1].rotation.x = -1.1; n.g.children[1].position.z -= 0.25; n.g.children[1].position.y += 0.2;
-    SFX.play('quest'); give('glass', 3); give('seeds', 5); give('clay', 2); discover('treasure'); toast('Съкровище!', '+3 🔷 +5 🌱 +2 🟫');
+    SFX.play('quest'); give('glass', 3); give('seeds', 5); give('clay', 2); const sd = SEED27[rnd() * SEED27.length | 0]; give(sd, 2); discover('treasure'); toast('Съкровище!', `+3 🔷 +5 🌱 +2 🟫 +2 ${ITEMS[sd][0]}`);   // v27: and two seeds of a vegetable
     burst(new V3(n.x, n.y + 0.8, n.z), [0xffd24a, 0xffffff], 24, { up: 3, speed: 3, life: 1, add: true });
   } });
 }
 function plant(p) {
-  if (WHEAT.seedKind() === 'wheat') return WHEAT.plantBed(p); else if (inv.seeds) ADV.S.seed = 'pumpkin';   // v24: wheat seeds when she chose them or has only those; remember what she sowed last
+  const sk = WHEAT.seedKind(); if (CROP27[sk]) return plantVeg(p, sk);   // v27: a carrot, a tomato, a potato or a pepper
+  if (sk === 'wheat') return WHEAT.plantBed(p); else if (inv.seeds) ADV.S.seed = 'pumpkin';   // v24: wheat seeds when she chose them or has only those; remember what she sowed last
   if (!inv.seeds) { toast('Нямаш семена', 'бери цветя или сечи дървета'); return; }
   startAct('Farm_PlantSeed', 1.6, { at: 0.55, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); give('seeds', -1); p.crop = { stage: 0, t: 0, watered: false }; setCrop(p); renderQuest(); save(); } });
 }
@@ -5423,7 +5573,35 @@ function water(p) {
 }
 function harvest(p) {
   if (p.crop.kind === 'wheat') return WHEAT.harvestBed(p);   // v24
-  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); SFX.play('discover'); const gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p); give('pumpkin', gold); give('seeds', 1 + (rnd() < 0.5)); stats.harvest++; toast(`+${gold} 🎃`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
+  if (CROP27[p.crop.kind]) return harvestVeg(p);   // v27
+  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); SFX.play('discover'); const gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p); give('pumpkin', gold); give('seeds', 1 + (rnd() < 0.5)); stats.harvest++; toast(`${ic('pumpkin', 26)} +${gold}`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
+}
+// ---- v27: the new crops in her beds ----
+function plantVeg(p, k) {
+  const C = CROP27[k]; if (!(inv[C.seed] > 0)) { toast('Нямаш семена', ITEMS[C.seed][1]); return; }
+  startAct('Farm_PlantSeed', 1.6, { at: 0.55, face: faceTo(p.x, p.z), hit: () => { if (!(inv[C.seed] > 0) || p.crop) return; SFX.play('pick'); give(C.seed, -1); ADV.S.seed = k; p.crop = { stage: 0, t: 0, watered: false, kind: k }; setCrop(p); renderQuest(); save(); } });
+}
+function vegGive(k, gold) { const C = CROP27[k], n = (C.n[0] + Math.floor(rnd() * (C.n[1] - C.n[0] + 1))) * gold, s = 1 + (rnd() < 0.5 ? 1 : 0); give(k, n); give(C.seed, s); return [n, s]; }
+function harvestVeg(p) {
+  startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { if (!p.crop) return; SFX.play('pick'); SFX.play('discover'); const k = p.crop.kind, gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p);
+    const [n, s] = vegGive(k, gold); stats.harvest++; burst(new V3(p.x, p.base + 0.6, p.z), [0xffd36a, 0xffffff], 10, { up: 1.6, life: 0.6 }); toast(`${ic(k, 26)} +${n} ${ITEMS[k][1]} · ${ic(CROP27[k].seed, 22)} +${s}`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
+}
+const VEGM = {};
+function vegMesh(k, stage) {   // sprouts like every bed; ripe, each its own: feathery carrot tops, a staked tomato, a flowering potato, a pepper bush
+  if (stage < 3) { const g = cropMesh(stage); if (stage === 2) g.traverse((o) => { if (o.isMesh) o.material = toon({ carrot: 0x7fd85a, tomato: 0x5fbf4a, potato: 0x4f9e48, pepper: 0x6ccf5a }[k]); }); return g; }
+  const g = new THREE.Group(), lf = toon(0x4f9e48), lf2 = toon(0x6fd05a), P4 = [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]];
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; g.add(o); return o; };
+  const G = VEGM.g || (VEGM.g = { sph: new THREE.SphereGeometry(1, 8, 6), cone: new THREE.ConeGeometry(1, 1, 7), cyl: new THREE.CylinderGeometry(1, 1, 1, 6) });
+  for (const [x, z] of P4) {
+    if (k === 'carrot') { add(G.cone, toon(0xff9a2e), x, 0.27, z, Math.PI).scale.set(0.12, 0.2, 0.12); for (let i = 0; i < 5; i++) { const a = i * 1.26; add(G.sph, i % 2 ? lf2 : lf, x + Math.cos(a) * 0.07, 0.5, z + Math.sin(a) * 0.07, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45).scale.set(0.035, 0.17, 0.07); } }
+    else if (k === 'tomato') { add(G.cyl, toon(0xa8864a), x, 0.55, z).scale.set(0.02, 0.8, 0.02); for (const [a, b, c] of [[0, 0.5, 0], [0.08, 0.66, 0.05], [-0.07, 0.4, -0.04]]) add(G.sph, lf, x + a, b, z + c).scale.set(0.15, 0.12, 0.15);
+      for (const [a, b, c] of [[0.13, 0.46, 0.06], [-0.1, 0.56, 0.1], [0.05, 0.7, -0.12], [-0.13, 0.38, -0.06]]) add(G.sph, toon(0xff3a2e), x + a, b, z + c).scale.setScalar(0.065); }
+    else if (k === 'potato') { for (let i = 0; i < 5; i++) { const a = i * 1.26; add(G.sph, i % 2 ? lf : lf2, x + Math.cos(a) * 0.1, 0.33, z + Math.sin(a) * 0.1).scale.set(0.13, 0.09, 0.13); }
+      for (let i = 0; i < 3; i++) add(G.sph, toon(i % 2 ? 0xffffff : 0xc9a4ff), x + Math.cos(i * 2.1) * 0.07, 0.43, z + Math.sin(i * 2.1) * 0.07).scale.setScalar(0.03); add(G.sph, toon(0xc99858), x + 0.12, 0.2, z - 0.1).scale.set(0.07, 0.05, 0.06); }
+    else { for (let i = 0; i < 4; i++) { const a = i * 1.57; add(G.sph, i % 2 ? lf : lf2, x + Math.cos(a) * 0.08, 0.42, z + Math.sin(a) * 0.08).scale.set(0.12, 0.13, 0.12); }
+      for (const [a, c, col] of [[0.15, 0.05, 0xff3a3a], [-0.1, 0.13, 0xff3a3a], [0.03, -0.16, 0x6ccf4a], [-0.14, -0.06, 0xff3a3a]]) add(G.cone, toon(col), x + a, 0.33, z + c, Math.PI, 0, a * 2).scale.set(0.06, 0.19, 0.06); }
+  }
+  return g;
 }
 
 // ---------------- player update ----------------
@@ -5451,7 +5629,7 @@ function updateAuto(dt) {
   }
   if (P.ride) return;
   const t = interactTarget(true);
-  const okT = t && ((t.o.type && AUTO_GATHER.has(t.o.type)) || /^(Обери|Полей|Ожъни ж)/.test(t.label));
+  const okT = t && ((t.o.type && AUTO_GATHER.has(t.o.type)) || /^(Обери|Полей|Ожъни ж|Извади м|Изкопай к)/.test(t.label));
   if (okT) { if (!P.act && (AUTO.t -= dt) <= 0) { AUTO.t = 0.3; t.fn(); } return; }
   if (P.act) return;
   // walk to the nearest thing worth gathering, within a short stroll
@@ -6353,7 +6531,7 @@ function update(dt) {
   else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'десен бутон / F: '}${t.label}`; verb = t ? (t.label.startsWith('🧭 ') ? t.label.slice(3) : t.label.split(' ')[0].replace(/[^\p{L}]/gu, '')) : ''; }   // v25: a gate says where: „Към Ветрило“
   if (!h && !BM.on && !BP.on && !AIM.on && canPK) h = PK.lookHint();
   if ($('hint').textContent !== h) $('hint').textContent = h;
-  if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = verb && (verb.length <= 9 || verb.startsWith('Към ')) ? verb : 'Действие'; if (big && big.textContent !== tx) { big.textContent = tx; big.classList.toggle('two', tx.length > 9); } }   // the big button says what it will do
+  if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = CATCH.verb() || (verb && (verb.length <= 9 || verb.startsWith('Към ')) ? verb : 'Действие'); if (big && big.textContent !== tx) { big.textContent = tx; big.classList.toggle('two', tx.length > 9); } }   // the big button says what it will do
   for (const k of pressed) tapped.add(k); pressed.clear();
 }
 
@@ -9293,7 +9471,19 @@ const ADV = (() => {
   function makeHeld(k) {
     const g = new THREE.Group();
     const m = (c, e = 0) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad, emissive: e ? c : 0x000000, emissiveIntensity: e });
-    if (k.startsWith('T:')) {   // the axe or pick she takes out for one job: held low on the handle, the head up out of the fist
+    if (k === 'T:rod') {   // v27: a bamboo rod held by its cork grip, tipped up away from the knuckles; the line hangs from the tip (HELD27.tip)
+      const r = new THREE.Group(); r.rotation.x = -0.1; g.add(r);
+      const gr = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.32, 8), m(0xc98a52)); gr.position.y = 0.02; r.add(gr);
+      const bl = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.014, 1.42, 6), m(0xe8c86a)); bl.position.y = 0.89; r.add(bl);
+      for (const y of [0.55, 0.95, 1.3]) { const ri = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.004, 4, 8), m(0x6a6c78)); ri.position.set(0, y, 0.02); ri.rotation.y = Math.PI / 2; r.add(ri); }
+      const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.035, 12).rotateZ(Math.PI / 2), m(0x9aa1ad)); rl.position.set(0, 0.12, 0.055); r.add(rl);
+      const tip = new THREE.Object3D(); tip.position.y = 1.6; r.add(tip); HELD27.tip = tip;
+    } else if (k === 'T:net') {   // v27: a long handle, a ring and a soft white bag that trails behind the sweep
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.021, 0.95, 7), m(0x8a5a32)); h.position.y = 0.3; g.add(h);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.012, 6, 18), m(0xe8c86a)); ring.position.y = 0.94; g.add(ring);
+      const bag = new THREE.Mesh(new THREE.ConeGeometry(0.165, 0.34, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0.94, -0.17), new THREE.MeshToonMaterial({ color: 0xf4f8ff, gradientMap: grad, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }));
+      g.add(bag);
+    } else if (k.startsWith('T:')) {   // the axe or pick she takes out for one job: held low on the handle, the head up out of the fist
       const ax = k.includes('axe'), stone = k.endsWith('0'), hm = m(stone ? 0xa9adba : 0x6a6c78);
       const h = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.023, 0.66, 7), m(0x8a5a32)); h.position.y = 0.2; g.add(h);
       if (ax) {   // the blade looks where her knuckles look: the way she swings
@@ -10977,7 +11167,7 @@ const CRAFT = (() => {
     else if (r.kind === 'tool') S.tools.push(k);
     else if (r.kind === 'weapon') { ADV.S.owned.push(k); ADV.S.eq = k; const q = rollQ(sk); S.gear[k] = { t: 1, q }; name = `${r.name} · ${QN[q]}`; hbTick(); }
     else if (r.kind === 'cloth') { S.clothes.push(k); S.wear = k; dress(); }
-    else if (r.kind === 'food') { const c = w.cook || { hits: 0 }, n = (k === 'd_juice' || k === 'd_roast' ? 2 : 1) + (c.hits >= 3 ? 1 : 0); give(k, n); name = `${r.name} ×${n}`; sub = `${'⭐'.repeat(c.hits)}${c.hits ? ' ' : ''}${c.hits >= 3 ? 'съвършено! една порция отгоре · ' : ''}в раницата е: ${TOUCH ? 'отвори 🎒' : 'отвори раницата (E)'}, за да ${FOOD.how(k) === 'Изпий' ? 'пийнеш' : 'хапнеш'}`; }
+    else if (r.kind === 'food') { const c = w.cook || { hits: 0 }, n = (k === 'd_juice' || k === 'd_roast' || k === 'd_cookies' || k === 'd_sprat' ? 2 : 1) + (c.hits >= 3 ? 1 : 0); give(k, n); name = `${r.name} ×${n}`; sub = `${'⭐'.repeat(c.hits)}${c.hits ? ' ' : ''}${c.hits >= 3 ? 'съвършено! една порция отгоре · ' : ''}в раницата е: ${TOUCH ? 'отвори 🎒' : 'отвори раницата (E)'}, за да ${FOOD.how(k) === 'Изпий' ? 'пийнеш' : 'хапнеш'}`; }   // v27: питки and цаца come two at a time
     if (w.st.bonus && r.kind === 'food') { const x = SV.bonus(w.st, k, 1); if (x) give(k, x); }   // v26: Морград's kitchen
     SYS.mast(sk, w.up ? 8 : 6); SYS.gain(3); SFX.play('learn'); magicCircle(P.pos, 0xffd36a, 2, 1.2);
     burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.2, w.st.z), [0xffd36a, 0xffffff], 14, { up: 2, life: 0.8 });
@@ -11052,7 +11242,7 @@ const CRAFT = (() => {
   { const g0 = stationGone; stationGone = (p) => { const qq = S.q[`p:${p.type}:${p.x.toFixed(2)},${p.z.toFixed(2)}`]; TIERS.at(qq?.tq || null, () => g0(p)); }; }   // what was in it comes back in its tier
   { const t0 = tickStations; tickStations = (dt) => { const w = WK.cur; if (w && (!P.act || !P.act.work)) { TIERS.at(w.tq || null, () => t0(dt)); delete S.wkt; return; } t0(dt); }; }   // stopped work gives back its tier
   { const m0 = migrate; migrate = () => { const q = S.wkt; delete S.wkt; TIERS.at(S.wk && q ? q : null, m0); }; }   // the page closed mid-work: back in its tier
-  { const b0 = renderBag, d0 = renderDetail; renderBag = () => { b0(); if (BAG.on) TIERS.badges($('bag')); }; renderDetail = () => { d0(); TIERS.detail($('bagdet'), BAG.sel); }; }
+  { const b0 = renderBag, d0 = renderDetail; renderBag = () => { b0(); if (BAG.on) { guard('bag27', () => HOOK27.bag?.()); TIERS.badges($('bag')); } }; renderDetail = () => { d0(); TIERS.detail($('bagdet'), BAG.sel); guard('bagdet27', () => HOOK27.detail?.()); }; }   // v27: groups and the journal
   function tickStations(dt) {
     if (WK.cur) {
       const w = WK.cur;
@@ -11089,10 +11279,10 @@ const CRAFT = (() => {
     const mat = bodyMat(c ? c.suit : HERO_LOOK[0], HERO_LOOK[1], HERO_LOOK[2], c ? c.belt : HERO_LOOK[3]);
     for (const o of HERO_MESH) o.material = mat;
   }
-  function tick() { if (glowL) { glowL.intensity = S.wear === 'glow' ? W.night * 14 : 0; glowL.position.set(P.pos.x, P.pos.y + 1.4, P.pos.z); } }
+  function tick() { if (glowL) { glowL.intensity = S.wear === 'glow' || FOOD.buffOn('glow') ? W.night * 14 : 0; glowL.position.set(P.pos.x, P.pos.y + 1.4, P.pos.z); } }
   return {
     SHOPS, TOOLS, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); LIFE.tick(dt); tick(); tickStations(dt); if (BAG.on && BAG.dirty) renderBag(); }, STK, STN, allStations, openStation, stationGone, enqueue, collect, startWork, WK, settle, stOf, consider, openShop, dress, has: ownedT,
-    RECIPES, TEACH, BASIC, axe, pick, migrate, testAll, openInv, renderBag, make, learnRecipe, src,
+    RECIPES, TEACH, BASIC, axe, pick, migrate, testAll, openInv, renderBag, make, learnRecipe, src, USE, SRC, renderDetail: () => renderDetail(), get shopK() { return shopK; },
     locked: (type) => STATIONS_T.includes(type) ? !KNOWN.has('s_' + type) : isFurn(type) ? !KNOWN.has('f_' + type) && !(inv['f_' + type] > 0) : type === 'chimney' ? !KNOWN.has('fl_market') : false,
     walkMul: () => S.wear === 'forest' ? 1.15 : 1, swimMul: () => S.wear === 'sea' ? 1.6 : 1, rideMul: () => ownedT('saddle') ? 1.25 : 1, regen: () => S.wear === 'warm' ? 3 : 6,
     shopOpen: () => !!shopK, stationOpen: () => shopK === 'st',
@@ -11109,6 +11299,7 @@ const SYS = (() => {
   Object.assign(MAST, { dagger: ['🔪', 'Кинжали'], life: ['🌿', 'Живот'], lightning: ['⚡', 'Мълния'], ice: ['❄️', 'Лед'], light: ['☀️', 'Светлина'], shadow: ['🌙', 'Сянка'], space: ['🌌', 'Космос'], time: ['⏳', 'Време'], summon: ['👻', 'Призоваване'], beast: ['🐾', 'Зверове'] });   // v24
   Object.assign(MDESC, { dagger: '+6% удар с кинжали', life: '+6% умения на живота', lightning: '+6% мълнии', ice: '+6% ледени умения', light: '+6% светли умения', shadow: '+6% сенчести умения', space: '+6% умения на космоса', time: '+6% умения на времето', summon: '+6% по-силни духове', beast: '+6% умения на зверовете' });
   Object.assign(MAST, { gather: ['🧺', 'Бране'] }); MDESC.gather = 'береш по-силни искри: растения и неща от земята';   // v26: picking by hand has its mastery: it opens the sparks of plants and things on the ground
+  Object.assign(MAST, { fish: ['🎣', 'Риболов'], bugs: ['🦋', 'Ловене на буболечки'] }); Object.assign(MDESC, { fish: 'по-широко златно поле и по-редки риби', bugs: 'мрежичката стига по-далеч, редките буболечки идват по-често' });   // v27
   const STATS = { str: ['💪', 'Сила', 'юмруци и меч'], agi: ['🏃', 'Ловкост', 'лък и бързина'], int: ['🔮', 'Интелект', 'магия и жезъл'], vit: ['❤️', 'Издръжливост', '+1 сърце на 2 точки'] };
   const TITLES = [[1, 'Новачка'], [3, 'Чирак'], [6, 'Пазителка'], [10, 'Ловец на сенки'], [15, 'Майсторка на руните'], [22, 'Светулкова кралица']];
   const need = (l) => 20 + l * 15, mneed = (l) => 8 + l * 6;
@@ -11412,7 +11603,7 @@ const FOOD = (() => {
     d_stonesoup: { eat: [30, 25], how: 'Изяж', d: 'от камък, билки и гъба: старата приказка, но засища' },
   };
   const RAW = { berries: [5, 3, 'Изяж шепа'], pumpkin: [10, 4, 'Изяж сурова'], mushroom: [5, 0, 'Изяж'], herb: [2, 1, 'Сдъвчи'] };   // raw: little
-  const BUFF = { haste: '🏃', regen: '💚', str: '💪' };
+  const BUFF = { haste: '🏃', regen: '💚', str: '💪', glow: '✨', luck: '🍀' };   // v27: glow lights her at night, luck brings rarer fish and bugs
   const buffs = () => (S().fbuf = S().fbuf || {});
   const on = (k) => (buffs()[k] || 0) > Date.now();
   const need = () => { const s = S(); if (s.food == null) s.food = 100; if (s.drink == null) s.drink = 100; return s; };
@@ -11495,7 +11686,7 @@ const FOOD = (() => {
     if ((t0 -= dt) <= 0) { t0 = 0.5; renderNeeds(); }
   }
   function morning() { const s = need(); s.food = Math.max(0, s.food - 12); s.drink = Math.max(0, s.drink - 12); renderNeeds(true); }   // a night's sleep makes her hungry for breakfast
-  return { DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL };
+  return { DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL, buffOn: on, waterNear };   // v27: buffOn, waterNear
 })();
 
 // ---------------- v24 wheat: reaping the field at Вятърната могила, Роза's quern, bread, wheat in her own beds ----------------
@@ -11524,10 +11715,13 @@ const WHEAT = (() => {
     } });
   }
   // ---- her beds: which seed goes in (the one she used last; a switch when she has both) ----
-  const both = () => inv.seeds > 0 && inv.wseed > 0;
-  const seedKind = () => both() ? (A().seed === 'wheat' ? 'wheat' : 'pumpkin') : inv.wseed > 0 && !inv.seeds ? 'wheat' : 'pumpkin';
-  const plantLabel = () => !inv.seeds && !inv.wseed ? 'Засади (нямаш семена)' : !inv.wseed ? 'Засади семена' : seedKind() === 'wheat' ? 'Засади жито' : 'Засади тиква';
-  function toggle() { if (!both()) return; A().seed = seedKind() === 'wheat' ? 'pumpkin' : 'wheat'; SFX.play('ui'); sig = ''; save(); }
+  // v27: any number of kinds: the one she chose (or sowed last) while she still has its seed, else the first she has; the switch goes round them all
+  const KINDS = () => [['pumpkin', 'seeds', 'тиква'], ['wheat', 'wseed', 'жито'], ...Object.entries(CROP27).map(([k, c]) => [k, c.seed, c.nm])];
+  const kinds = () => KINDS().filter(([, sd]) => inv[sd] > 0).map(([k]) => k);
+  const both = () => kinds().length > 1;
+  const seedKind = () => { const ks = kinds(); return ks.includes(A().seed) ? A().seed : ks[0] || 'pumpkin'; };
+  const plantLabel = () => { const ks = kinds(), k = seedKind(); return !ks.length ? 'Засади (нямаш семена)' : CROP27[k] ? CROP27[k].plant : k === 'wheat' ? 'Засади жито' : ks.length > 1 ? 'Засади тиква' : 'Засади семена'; };
+  function toggle(to) { const ks = kinds(); if (ks.length < 2) return; A().seed = typeof to === 'string' && ks.includes(to) ? to : ks[(ks.indexOf(seedKind()) + 1) % ks.length]; SFX.play('ui'); sig = ''; save(); }
   function plantBed(p) {   // wheat seeds into a bed: the same growing as the pumpkins
     startAct('Farm_PlantSeed', 1.6, { at: 0.55, face: faceTo(p.x, p.z), hit: () => { SFX.play('pick'); give('wseed', -1); A().seed = 'wheat'; p.crop = { stage: 0, t: 0, watered: false, kind: 'wheat' }; setCrop(p); renderQuest(); save(); } });
   }
@@ -11578,16 +11772,17 @@ const WHEAT = (() => {
   let BEDM = null;
   // ---- the seed switch beside an empty bed, when she has both kinds (tap, click or H) ----
   const tg = document.createElement('button'); tg.id = 'seedtg'; document.body.appendChild(tg);
-  tg.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); toggle(); }, { passive: false });   // the game's own touch handler must not take it for a look drag
-  tg.addEventListener('mousedown', (e) => e.preventDefault()); tg.addEventListener('click', toggle);
+  const tgPick = (e) => { const c = e.target.closest?.('[data-k]'); toggle(c ? c.dataset.k : undefined); };   // v27: a tap on a kind picks it; anywhere else goes to the next
+  tg.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); tgPick(e); }, { passive: false });   // the game's own touch handler must not take it for a look drag
+  tg.addEventListener('mousedown', (e) => e.preventDefault()); tg.addEventListener('click', tgPick);
   addEventListener('keydown', (e) => { if (e.code === 'KeyN' && !e.repeat && tg.classList.contains('on') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') toggle(); });
   let sig = '', bedT = 0, bedNear = false;
   function tick(dt) {
     if ((bedT -= dt) <= 0) { bedT = 0.2; bedNear = P.state === 'play' && !P.ride && pieces.some((p) => p.type === 'bed' && !p.crop && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4);
       if (TOUCH && sig) { const r = $('hint').getBoundingClientRect(); tg.style.top = r.height ? `${Math.round(r.bottom + 6)}px` : ''; } }   // on the phone the hint moves (tutorial, building): sit just under it
-    const show = bedNear && both() && !P.act, k = seedKind(), s = show ? k : '';
+    const show = bedNear && both() && !P.act, k = seedKind(), ks = show ? kinds() : [], s = show ? k + '|' + ks.join() : '';
     if (s === sig) return; sig = s; tg.classList.toggle('on', show);
-    if (show) tg.innerHTML = `<span class="${k === 'wheat' ? 'sel' : ''}">${ic('wseed', 20)} жито</span><i>⇄</i><span class="${k === 'pumpkin' ? 'sel' : ''}">${ic('seeds', 20)} тиква</span>${TOUCH ? '' : '<small>N</small>'}`;
+    if (show) tg.innerHTML = KINDS().filter(([q]) => ks.includes(q)).map(([q, , nm]) => `<span data-k="${q}" class="${q === k ? 'sel' : ''}">${ic(q, 20)} ${nm}</span>`).join('') + (TOUCH ? '' : '<small>N</small>');   // v27: every kind she has seeds of
   }
   // ---- Роза's quern beside her pot: wheat into flour, by itself; bread and тиквеник on the pot ----
   CRAFT.STK.mill = { name: 'Мелница', icon: '🪨', spec: 'cook', who: 'rosa', anim: 'Interact', speed: 0.8, fx: [0xf4ead2, 0xffffff], what: 'мели жито на брашно, сама' };
@@ -12399,11 +12594,19 @@ const SV = (() => {
   // ---- what things are worth, in жълтици; what each land is known for ----
   const VAL = { berries: 1, flowers: 1, twig: 1, pebble: 1, herb: 2, mushroom: 2, seeds: 2, wseed: 2, wheat: 2, fiber: 2, wood: 2, stone: 2, fluff: 3, clay: 3, coal: 3, salt: 4, ore: 4, pumpkin: 4, flour: 5, glass: 6, shard: 6, plank: 7, cloth: 8, ingot: 12,
     copper: 9, silver: 10, seaglass: 10, amber: 10, crystal: 20, fireopal: 22, pearl: 22, jade: 22, frost: 36, obsidian: 38, coral: 38, heartwood: 38,
-    d_juice: 6, d_tea: 6, d_roast: 8, d_bread: 8, d_stonesoup: 9, d_soup: 10, d_pie: 14, d_stew: 14, d_tikvenik: 16 };
+    d_juice: 6, d_tea: 6, d_roast: 8, d_bread: 8, d_stonesoup: 9, d_soup: 10, d_pie: 14, d_stew: 14, d_tikvenik: 16,
+    // v27: the shore, the garden, the hive, the rod and the net; dishes and potions (an old boot is worth nothing)
+    shell: 2, feather: 2, apple: 2, strawberry: 2, carrot: 3, tomato: 3, potato: 3, pepper: 3, sd_carrot: 2, sd_tomato: 2, sd_potato: 2, sd_pepper: 2, honey: 6,
+    fish_sprat: 3, fish_perch: 5, fish_carp: 6, fish_crab: 6, fish_trout: 7, fish_mackerel: 7, fish_star: 10, fish_squid: 12, fish_ice: 12, fish_fire: 12, fish_catfish: 14, fish_gold: 30, fish_moon: 40,
+    bug_snail: 2, bug_butterfly: 3, bug_firefly: 3, bug_ladybug: 3, bug_cricket: 3, bug_bee: 4, bug_dragonfly: 6, bug_moth: 9, bug_beetle: 15,
+    d_cookies: 6, d_cjuice: 8, d_sprat: 9, d_potatoes: 9, d_salad: 10, d_trout: 12, d_mackerel: 12, d_lyutenitsa: 12, d_fishsoup: 14, d_applepie: 14, d_carp: 16, d_peppers: 16, d_cake: 22, d_plakia: 24,
+    p_glow: 16, p_speed: 18, p_heal: 20, p_luck: 20, p_str: 22 };
   const TIER_OF = { silver: 3, copper: 3, seaglass: 3, amber: 3, crystal: 4, fireopal: 4, pearl: 4, jade: 4, frost: 6, obsidian: 6, coral: 6, heartwood: 6 };
   const HOME = { vetria: ['fiber', 'fluff', 'cloth', 'silver', 'crystal', 'frost', 'd_tea'], zharania: ['coal', 'ore', 'ingot', 'glass', 'copper', 'fireopal', 'obsidian', 'd_roast', 'd_juice'],
     morenia: ['salt', 'herb', 'seaglass', 'pearl', 'coral', 'd_soup', 'd_stonesoup'], gorania: ['wood', 'plank', 'stone', 'clay', 'mushroom', 'seeds', 'berries', 'amber', 'jade', 'heartwood', 'd_stew', 'd_pie'],
     valley: ['berries', 'pumpkin', 'seeds', 'wheat', 'wseed', 'flour', 'flowers', 'd_bread', 'd_tikvenik', 'd_juice'] };
+  for (const [k, l] of Object.entries({ vetria: ['fish_ice', 'feather', 'd_cookies'], zharania: ['fish_fire', 'pepper', 'sd_pepper', 'd_lyutenitsa'], morenia: ['shell', 'fish_sprat', 'fish_mackerel', 'fish_squid', 'fish_crab', 'fish_star', 'd_fishsoup', 'd_sprat', 'd_mackerel'],
+    gorania: ['apple', 'strawberry', 'honey', 'feather', 'fish_trout', 'bug_beetle', 'd_applepie', 'd_cake'], valley: ['carrot', 'tomato', 'potato', 'pepper', 'apple', 'fish_carp', 'fish_perch', 'sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper', 'd_salad', 'd_potatoes'] })) HOME[k].push(...l);   // v27
   const WARES = {   // what the stalls of each land hold: food, materials, metal, the land's stones
     vetria: { food: ['d_tea', 'd_bread', 'd_soup', 'berries'], mat: ['fiber', 'fluff', 'cloth', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'crystal', 'frost'] },
     zharania: { food: ['d_roast', 'd_juice', 'd_bread', 'pumpkin'], mat: ['clay', 'glass', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['copper', 'fireopal', 'obsidian'] },
@@ -12411,6 +12614,8 @@ const SV = (() => {
     gorania: { food: ['d_stew', 'd_pie', 'mushroom', 'berries', 'herb', 'seeds'], mat: ['wood', 'plank', 'stone', 'clay'], metal: ['ore', 'ingot'], gem: ['amber', 'jade', 'heartwood'] },
     valley: { food: ['d_bread', 'd_juice', 'd_tikvenik', 'pumpkin', 'berries', 'flour'], mat: ['wood', 'plank', 'stone', 'cloth', 'glass', 'seeds', 'wseed'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'copper', 'seaglass', 'amber'] },
   };
+  for (const [k, f, m] of [['vetria', ['d_cookies', 'fish_ice'], ['feather']], ['zharania', ['pepper', 'd_lyutenitsa'], ['sd_pepper']], ['morenia', ['fish_sprat', 'fish_mackerel', 'd_fishsoup', 'd_sprat'], ['shell']],
+    ['gorania', ['apple', 'strawberry', 'honey', 'd_applepie'], ['feather', 'sd_potato']], ['valley', ['apple', 'carrot', 'tomato', 'honey'], ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper']]]) { WARES[k].food.push(...f); WARES[k].mat.push(...m); }   // v27: the stalls hold the new things too
   const CATN = { food: 'храна', mat: 'материали', metal: 'руда и метал', gem: 'скъпоценни камъни' };
   const WR = WARES[LAND] || WARES.valley, local = (k) => (HOME[LAND] || []).includes(k), okTier = (k) => !TIER_OF[k] || TIER_OF[k] <= TMAX;
   // a merchant sells her the land's own things cheaper and buys them for less; higher lands are dearer and pay better; buying is always dearer than selling
@@ -12517,8 +12722,8 @@ const SV = (() => {
 
   // ---- the masters: their workshop, their lessons, a few of their wares ----
   const CRAFTK = { weave: ['tailor', ['fiber', 'fluff', 'cloth'], '🧵'], cloth: ['tailor', ['fluff', 'cloth'], '🧵'], bows: ['carp', ['wood', 'plank'], '🏹'], smelt: ['smith', ['ore', 'coal', 'ingot'], '🔥'], metal: ['smith', ['ore', 'coal', 'ingot'], '🔥'],
-    weapons: ['smith', ['ingot', 'coal'], '⚔️'], fish: ['rosa', ['salt', 'd_soup'], '🎣'], cook: ['rosa', ['d_soup', 'd_stonesoup', 'd_tea', 'salt'], '🍲'], potions: ['rosa', ['herb', 'd_tea', 'seaglass'], '🌿'], harbour: [null, ['ingot', 'cloth', 'amber', 'copper', 'silver', 'glass'], '⚓'],
-    leather: ['carp', ['cloth', 'fiber'], '🧥'], wood: ['carp', ['wood', 'plank'], '🪓'], stone: [null, ['stone', 'clay'], '🪨'], herbs: ['rosa', ['herb', 'mushroom', 'seeds', 'berries'], '🌿'], plank: ['carp', ['wood', 'plank'], '🪚'] };
+    weapons: ['smith', ['ingot', 'coal'], '⚔️'], fish: ['rosa', ['salt', 'fish_sprat', 'fish_mackerel', 'd_fishsoup', 'd_sprat'], '🎣'], cook: ['rosa', ['d_soup', 'd_stonesoup', 'd_tea', 'salt', 'd_salad', 'd_potatoes'], '🍲'], potions: ['rosa', ['herb', 'd_tea', 'seaglass', 'honey', 'p_heal', 'p_speed'], '🌿'], harbour: [null, ['ingot', 'cloth', 'amber', 'copper', 'silver', 'glass'], '⚓'],
+    leather: ['carp', ['cloth', 'fiber'], '🧥'], wood: ['carp', ['wood', 'plank'], '🪓'], stone: [null, ['stone', 'clay'], '🪨'], herbs: ['rosa', ['herb', 'mushroom', 'seeds', 'berries', 'sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper'], '🌿'], plank: ['carp', ['wood', 'plank'], '🪚'] };
   const craftOf = (n) => { const c = ZN.craft || [], r = roleOf(n); return r === 'craft2' ? c[1] || c[0] : c[0]; };
   function masterHTML(o) {
     const n = o.n, c = craftOf(n), K = c && CRAFTK[c.k], spec = K?.[0], st = CRAFT.STN.filter((q) => q.who === n.id);
@@ -12864,6 +13069,396 @@ const SV = (() => {
   return { sell, bankMove, consider, update, bonus, bonusRow, buyP, sellP, VAL, RUNG, costOf, rungOf, schoolsOf, svcOf, open, openMarket, bankHTML, endDrill, get drill() { return DRL; }, get cur() { return CUR; }, TEACH_AT, ELDER, INNHOST, POSTS, get temple() { return TEMPLE; }, get zorana() { return ZN_; } };
 })();
 
+// ---------------- v27: the rod and the net, the hive, new dishes and potions, and her journal of catches ----------------
+// Fishing as in the cozy games she loves: cast where the water is deep, wait for the bobber to dip, strike while the dot runs through the gold.
+// What bites depends on the water (lake, river, sea), the land, the hour, her practice and a little luck; a cricket or a snail on the hook makes it bite sooner.
+// Bugs live round her: butterflies and bees by the flowers, ladybugs on the bushes, dragonflies over the water, fireflies, crickets and moths at night,
+// snails by the stones and, at dusk, the stag beetle under the trees. Walk up softly (running scares them) and sweep the net.
+// Every fish and bug goes into her journal in the bag, with the biggest fish of each kind. Her hive fills with honey by itself.
+const CATCH = (() => {
+  const A = () => ADV.S, V = (x = 0, y = 0, z = 0) => new V3(x, y, z);
+  const alb = () => (A().alb = A().alb || {});
+  const lvl = (k) => SYS.ml(k), luck = () => FOOD.buffOn('luck');
+  const BIOME = INVALLEY ? 'meadow' : ZN.biome || 'meadow';
+  const R = CRAFT.RECIPES, nm1 = (k) => Cap(ONE[k] || ITEMS[k][1]);
+
+  // ---- the two new tools: Тошо teaches the rod, Деси the net; both made at a workbench ----
+  Object.assign(CRAFT.TOOLS, {
+    rod: { icon: '🎣', name: 'Въдица', desc: 'ловиш риба в езерото, реката и морето', cost: { wood: 2, fiber: 3 }, shop: 'carp' },
+    net: { icon: '🦋', name: 'Мрежичка', desc: 'ловиш пеперуди, пчели, светулки и други буболечки', cost: { wood: 1, fiber: 4 }, shop: 'tailor' },
+  });
+  for (const k of ['rod', 'net']) { const t = CRAFT.TOOLS[k]; R['t_' + k] = { by: t.shop, kind: 'tool', key: k, icon: 'tool_' + k, name: t.name, desc: t.desc, cost: t.cost }; TIERS.PLAIN.add(t.cost); }
+  CRAFT.STK.wb.what += ', въдица и мрежичка';
+
+  // ---- the pot: fish dishes, garden dishes, sweets with honey, and five potions; Баба Роза teaches them ----
+  Object.assign(FOOD.DISH, {
+    d_fishsoup: { eat: [50, 30], heal: 1, buff: ['regen', 300], how: 'Изяж', d: 'гъста и топла: засища, утолява жажда, връща сърце' },
+    d_carp: { eat: [70, 5], heal: 2, buff: ['str', 240], how: 'Изяж', d: 'празнична: засища, връща две сърца; удряш по-силно 4 минути' },
+    d_trout: { eat: [55, 5], buff: ['haste', 240], how: 'Изяж', d: 'лека и ароматна: засища; тичаш по-бързо 4 минути' },
+    d_sprat: { eat: [35, 0], buff: ['haste', 180], how: 'Изяж', d: 'хрупкава, като на плажа: тичаш по-бързо 3 минути' },
+    d_mackerel: { eat: [45, 0], buff: ['str', 240], how: 'Изяж', d: 'солена и стегната: засища; удряш по-силно 4 минути' },
+    d_plakia: { eat: [80, 15], heal: 99, buff: ['str', 360], how: 'Изяж', d: 'с домати и чушки: пълни всички сърца; удряш по-силно 6 минути' },
+    d_applepie: { eat: [60, 5], buff: ['regen', 360], how: 'Изяж', d: 'мирише на есен: засища за дълго; сърцата се пълнят по-бързо 6 минути' },
+    d_cake: { eat: [70, 10], heal: 2, buff: ['luck', 360], how: 'Изяж', d: 'празнична торта: връща две сърца и носи късмет 6 минути' },
+    d_cookies: { eat: [25, 0], buff: ['regen', 180], how: 'Изяж', d: 'сладки и медени: сърцата се пълнят по-бързо 3 минути' },
+    d_salad: { eat: [35, 30], buff: ['haste', 180], how: 'Изяж', d: 'свежа и сочна: утолява жажда; тичаш по-бързо 3 минути' },
+    d_lyutenitsa: { eat: [30, 5], buff: ['str', 300], how: 'Изяж', d: 'на филия, лютичко: удряш по-силно 5 минути' },
+    d_potatoes: { eat: [55, 0], heal: 1, how: 'Изяж', d: 'златисти и хрупкави: засища добре, връща сърце' },
+    d_peppers: { eat: [70, 10], heal: 1, buff: ['str', 300], how: 'Изяж', d: 'като у баба: засища, връща сърце; удряш по-силно 5 минути' },
+    d_cjuice: { eat: [8, 55], buff: ['glow', 240], how: 'Изпий', d: 'за хубаво зрение: светиш в тъмното 4 минути' },
+    p_speed: { eat: [0, 12], buff: ['haste', 480], how: 'Изпий', d: 'с крилце от водно конче: тичаш по-бързо 8 минути' },
+    p_str: { eat: [0, 12], buff: ['str', 480], how: 'Изпий', d: 'силата на бръмбара рогач: удряш по-силно 8 минути' },
+    p_heal: { eat: [0, 18], heal: 99, buff: ['regen', 300], how: 'Изпий', d: 'мед и билки: пълни всички сърца' },
+    p_glow: { eat: [0, 12], buff: ['glow', 600], how: 'Изпий', d: 'светиш нощем като светулка 10 минути' },
+    p_luck: { eat: [0, 12], buff: ['luck', 480], how: 'Изпий', d: 'калинка и пеперуда: по-редки риби и буболечки 8 минути' },
+  });
+  Object.assign(FOOD.RAW, { apple: [8, 4, 'Изяж ябълката'], strawberry: [4, 3, 'Изяж ягодите'], carrot: [6, 2, 'Схрупай моркова'], tomato: [5, 6, 'Изяж домата'], pepper: [4, 3, 'Схрупай чушката'], honey: [6, 0, 'Хапни лъжица мед'] });
+  const DISH27 = { d_fishsoup: { fish_perch: 2, potato: 1, herb: 1 }, d_carp: { fish_carp: 1, potato: 2, herb: 1 }, d_trout: { fish_trout: 1, herb: 1, wood: 1 }, d_sprat: { fish_sprat: 3, flour: 1 },
+    d_mackerel: { fish_mackerel: 1, salt: 1 }, d_plakia: { fish_catfish: 1, tomato: 2, pepper: 1 }, d_applepie: { apple: 3, flour: 1 }, d_cake: { strawberry: 3, flour: 2, honey: 1 },
+    d_cookies: { flour: 1, honey: 1 }, d_salad: { tomato: 2, pepper: 1, herb: 1 }, d_lyutenitsa: { pepper: 3, tomato: 2 }, d_potatoes: { potato: 2, wood: 1 }, d_peppers: { pepper: 2, potato: 1, mushroom: 1 }, d_cjuice: { carrot: 2, apple: 1 },
+    p_speed: { bug_dragonfly: 1, herb: 1, berries: 2 }, p_str: { bug_beetle: 1, pepper: 1, herb: 1 }, p_heal: { honey: 1, herb: 2, mushroom: 1 }, p_glow: { bug_firefly: 3, herb: 1 }, p_luck: { bug_ladybug: 1, bug_butterfly: 1, flowers: 2 } };
+  for (const [k, cost] of Object.entries(DISH27)) R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
+  Object.assign(CRAFT.TEACH, { d_fishsoup: { fish_perch: 1 }, d_carp: { fish_carp: 1 }, d_trout: { fish_trout: 1 }, d_sprat: { fish_sprat: 1 }, d_mackerel: { fish_mackerel: 1 }, d_plakia: { fish_catfish: 1 },
+    d_applepie: { apple: 1 }, d_cake: { strawberry: 2 }, d_cookies: { honey: 1 }, d_salad: { tomato: 1 }, d_lyutenitsa: { pepper: 1 }, d_peppers: { pepper: 1 }, p_speed: { herb: 2 }, p_str: { herb: 2 }, p_heal: { honey: 1 }, p_glow: { bug_firefly: 1 }, p_luck: { flowers: 3 } });
+  // ---- Тошо's three new lessons for the cozy furniture ----
+  for (const [id, [name, ico, list, pr]] of Object.entries({ fl_cozy: ['Уютен дом', 'bookshelf', ['bookshelf', 'armchair', 'wardrobe', 'pouf', 'flowerpot'], null],
+    fl_bees: ['Градина и пчели', 'hive', ['hive', 'scarecrow', 'birdhouse', 'jacklantern', 'bootpot'], { wood: 3 }], fl_glow: ['Стъкло и светлинки', 'aquarium', ['aquarium', 'ffjar'], { glass: 1 }] })) {
+    R[id] = { by: 'carp', kind: 'lesson', icon: 'b_' + ico, name, desc: list.map((t) => PIECES[t].name.toLowerCase()).join(', ') + ': правиш ги на тезгяха', teaches: list.map((t) => 'f_' + t) }; if (pr) CRAFT.TEACH[id] = pr;
+  }
+
+  // ---- what lives where: fish by water (l lake, r river, s sea), hour (d day, n night, a any), how often, size, land; rare ones need two strikes ----
+  const SPEC = {
+    fish_carp: { w: 'l', t: 'a', p: 10, cm: [30, 70] }, fish_perch: { w: 'lr', t: 'd', p: 10, cm: [15, 35] }, fish_catfish: { w: 'lr', t: 'n', p: 4, cm: [70, 160], rare: 1 },
+    fish_gold: { w: 'l', t: 'a', p: 1.2, cm: [6, 14], rare: 1, b: 'meadow forest' }, fish_trout: { w: 'r', t: 'a', p: 10, cm: [25, 55] },
+    fish_sprat: { w: 's', t: 'd', p: 12, cm: [6, 12] }, fish_mackerel: { w: 's', t: 'a', p: 8, cm: [25, 45] }, fish_squid: { w: 's', t: 'n', p: 4, cm: [20, 60] },
+    fish_crab: { w: 's', t: 'a', p: 6, cm: [8, 20] }, fish_star: { w: 's', t: 'a', p: 2.5, cm: [10, 30] },
+    fish_ice: { w: 'lrs', t: 'a', p: 12, cm: [10, 25], b: 'snow' }, fish_fire: { w: 'lrs', t: 'a', p: 12, cm: [10, 25], b: 'desert' }, fish_moon: { w: 'lrs', t: 'n', p: 0.9, cm: [10, 20], rare: 1 },
+    boot: { w: 'lrs', t: 'a', p: 2.5, cm: [26, 30], junk: 1 },
+  };
+  const BUG = {   // at: what they keep to; mv: how they move; h: how high they fly
+    bug_butterfly: { t: 'd', at: 'flower', p: 10, mv: 'flutter', h: 0.9 }, bug_bee: { t: 'd', at: 'flower', p: 7, mv: 'buzz', h: 0.6 }, bug_ladybug: { t: 'd', at: 'bush', p: 6, mv: 'crawl', h: 0 },
+    bug_dragonfly: { t: 'd', at: 'water', p: 5, mv: 'dart', h: 0.7, shy: 1 }, bug_firefly: { t: 'n', at: 'grass', p: 12, mv: 'float', h: 0.9 }, bug_cricket: { t: 'n', at: 'grass', p: 7, mv: 'hop', h: 0 },
+    bug_snail: { t: 'a', at: 'rock', p: 4, mv: 'crawl', h: 0 }, bug_beetle: { t: 'dusk', at: 'tree', p: 1.8, mv: 'crawl', h: 0, rare: 1, shy: 1 }, bug_moth: { t: 'n', at: 'lamp', p: 3, mv: 'flutter', h: 1.5, rare: 1, shy: 1 },
+  };
+  const WN = { l: 'езерото', r: 'реката', s: 'морето' }, WHEN = { d: 'денем', n: 'нощем', a: 'по всяко време', dusk: 'привечер и нощем' };
+  const AT = { flower: 'край цветята', bush: 'по храстите', water: 'над водата', grass: 'в тревата', rock: 'край камъните', tree: 'под дърветата', lamp: 'около фенерите и селото' };
+  const LANDN = { snow: 'само в снежните земи на Ветрия', desert: 'само в огнените земи на Жарания', 'meadow forest': 'в долината и в горите' };
+  const whereFish = (k) => { const s = SPEC[k]; return `${[...s.w].map((w) => WN[w]).join(', ')}, ${WHEN[s.t]}${s.b ? ', ' + LANDN[s.b] : ''}`; };
+  const whereBug = (k) => `${AT[BUG[k].at]}, ${WHEN[BUG[k].t]}`;
+
+  // ---- what each new thing is for and where it comes from (the bag's detail line) ----
+  Object.assign(CRAFT.USE, { shell: 'За аквариум; търговците по брега ги купуват', feather: 'За фотьойл и къщичка за птици', apple: 'Яде се сурова; за ябълков пай и морковен сок', strawberry: 'Ядат се сурови; за ягодова торта',
+    carrot: 'Яде се; за морковен сок', tomato: 'За лятна салата, лютеница и рибна плакия', potato: 'За печени картофи, рибена чорба и пълнени чушки', pepper: 'За лютеница, пълнени чушки и лятна салата',
+    honey: 'Хапваш лъжица; за медени питки, ягодова торта и лечебна отвара', boot: 'Направи от нея обувка с цветя на тезгяха', fish_perch: 'За рибена чорба на котлето', fish_carp: 'За шаран на фурна',
+    fish_trout: 'За пъстърва на скара', fish_sprat: 'За пържена цаца', fish_mackerel: 'За сушена скумрия', fish_catfish: 'За рибна плакия', fish_gold: 'За аквариум; рядка и скъпа',
+    fish_squid: 'Търговците по брега го купуват скъпо', fish_crab: 'Търговците го купуват', fish_star: 'Красива: търговците я купуват', fish_ice: 'Рибата на снеговете: търговците я купуват скъпо', fish_fire: 'Рибата на огнените земи: търговците я купуват скъпо',
+    fish_moon: 'Най-рядката риба: търговците плащат много', bug_butterfly: 'За отвара на късмета', bug_firefly: 'За буркан със светулки и светулкова отвара', bug_ladybug: 'За отвара на късмета', bug_bee: 'Сложиш ли я в кошер, дава мед',
+    bug_dragonfly: 'За отвара на бързината', bug_cricket: 'Стръв за въдицата: рибата кълве по-бързо', bug_snail: 'Стръв за въдицата: рибата кълве по-бързо', bug_beetle: 'За отвара на силата', bug_moth: 'Рядка нощна красавица: търговците я купуват' });
+  for (const k of SEED27) CRAFT.USE[k] = `Сееш ги в леха и растат ${ITEMS[k.slice(3)][1]}`;
+  for (const k of Object.keys(DISH27)) { const d = FOOD.DISH[k]; CRAFT.USE[k] = `${d.how === 'Изпий' ? 'Пие се' : 'Яде се'}: ${d.d}`; }
+  Object.assign(CRAFT.SRC, { shell: 'лежат по пясъка край водата, вземаш ги с ръце', feather: 'падат под дърветата и по ливадите', apple: 'падат под кръглите дървета', strawberry: 'растат по ливадите, береш ги с ръце',
+    honey: () => KNOWN.has('fl_bees') ? 'от твоя кошер: една пчела и 3 дъски; пълни се сам' : 'от кошер: Тошо учи как се прави (урок „Градина и пчели“)' });
+  for (const k of Object.keys(CROP27)) CRAFT.SRC[k] = `расте в леха: засаждаш ${ITEMS[CROP27[k].seed][1]}`;
+  for (const k of SEED27) CRAFT.SRC[k] = 'продават ги в Светулково; падат понякога от цветята и в сандъците; връщат се при беритба';
+  for (const k of Object.keys(SPEC)) CRAFT.SRC[k] = () => `${CRAFT.has('rod') ? 'с въдицата' : 'с въдица (Тошо учи как се прави)'}: ${whereFish(k)}`;
+  for (const k of Object.keys(BUG)) CRAFT.SRC[k] = () => `${CRAFT.has('net') ? 'с мрежичката' : 'с мрежичка (Деси учи как се прави)'}: ${whereBug(k)}`;
+  for (const k of Object.keys(DISH27)) CRAFT.SRC[k] = k.startsWith('p_') ? 'вариш я на котлето: научи при Баба Роза' : 'готвиш на котлето при Баба Роза или у дома';
+
+  // ===== the catch flies up to her: the drawn icon on a little card in the air =====
+  const TEX = {};
+  function iconTex(k) {
+    if (TEX[k]) return TEX[k]; const c = document.createElement('canvas'); c.width = c.height = 128; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; TEX[k] = t;
+    const img = new Image(); img.onload = () => { const x = c.getContext('2d'); x.clearRect(0, 0, 128, 128); x.drawImage(img, 0, 0, 128, 128); t.needsUpdate = true; };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(icon(k, 128)); return t;
+  }
+  const POP = { sp: new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex('fish_carp'), transparent: true, depthWrite: false, depthTest: false })), t: -1, from: V() };
+  POP.sp.visible = false; POP.sp.renderOrder = 7; scene.add(POP.sp);
+  function pop(k, from) { POP.sp.material.map = iconTex(k); POP.from.copy(from); POP.t = 0; POP.sp.visible = true; }
+  function popTick(dt) {
+    if (POP.t < 0) return; POP.t += dt; const u = Math.min(1, POP.t / 0.75), to = CAM.mode === 'first' ? camera.position.clone().addScaledVector(camera.getWorldDirection(V()), 1.4).add(V(0, -0.15, 0)) : V(P.pos.x, P.pos.y + 2.3, P.pos.z);   // in front of her eyes, or over her head
+    POP.sp.position.lerpVectors(POP.from, to, smooth(u)); POP.sp.position.y += Math.sin(Math.PI * u) * 1.3; POP.sp.scale.setScalar((0.3 + 0.5 * smooth(u) + (u >= 1 ? Math.sin(POP.t * 7) * 0.03 : 0)) * (CAM.mode === 'first' ? 0.45 : 1));
+    if (POP.t > 1.9) { POP.t = -1; POP.sp.visible = false; }
+  }
+  function note(k, cm = 0) {   // her journal: how many, the biggest
+    const a = alb(), e = a[k] || (a[k] = { n: 0, cm: 0 }), first = !e.n, prev = e.cm; e.n++; const best = !first && cm > prev; if (cm > e.cm) e.cm = cm; if (BAG.on) BAG.dirty = true;
+    return { first, best, prev, n: e.n };
+  }
+
+  // ===== fishing =====
+  const bob = new THREE.Group(); { const half = (t0, c) => new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 6, 0, 6.283, t0, 1.5708), toon(c)); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 5), toon(0xffd36a)); s.position.y = 0.13; bob.add(half(0, 0xff4a4a), half(1.5708, 0xffffff), s); }
+  bob.visible = false; scene.add(bob);
+  const LN = 14, line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(LN * 3), 3)), new THREE.LineBasicMaterial({ color: 0xf4f6ff, transparent: true, opacity: 0.85 }));
+  line.frustumCulled = false; line.visible = false; scene.add(line);
+  let FS = null; const tipV = V(), mV = V();
+  const BAIT = ['bug_cricket', 'bug_snail'], baitK = () => BAIT.find((k) => inv[k] > 0) || null;
+  const waterOf = (x, z) => { if (ZRIV.some((r) => polyD(x, z, r.p) < r.wet + 4)) return 'r'; if (INVALLEY) return ((x - LAKE.x) / (LAKE.rx + 14)) ** 2 + ((z - LAKE.z) / (LAKE.rz + 14)) ** 2 < 1 ? 'l' : 's'; return BIOME === 'coast' ? 's' : 'l'; };
+  function castSpot() {   // deep enough water 3–8 m in front of her
+    const f = fwdOf(P.yaw), up = V(0, 1, 0);
+    for (const d of [5.5, 4.5, 6.5, 3.5, 7.5]) for (const a of [0, 0.25, -0.25, 0.5, -0.5]) { const q = f.clone().applyAxisAngle(up, a), x = P.pos.x + q.x * d, z = P.pos.z + q.z * d; if (terrainH(x, z) < WATER - 0.35 && !bridgeAt(x, z)) return V(x, WATER, z); }
+    return null;
+  }
+  const bar = () => $('workbar');
+  function barOn(txt, mode) { const b = bar(); if (!b) return; b.classList.add('on', 'fishw'); b.classList.toggle('cook', mode === 'bite'); b.querySelector('span').textContent = txt; }
+  function barOff() { const b = bar(); if (!b) return; b.classList.remove('on', 'cook', 'fishw'); const em = b.querySelector('.cg em'); if (em) em.style.width = ''; }
+  function tipPos() { const t = HELD27.tip; if (t && t.parent && P.act?.tool === 'rod') { t.getWorldPosition(tipV); if (tipV.distanceTo(P.pos) < 4) return tipV; } return tipV.copy(P.pos).add(V(0, 1.7, 0)).addScaledVector(fwdOf(P.yaw), 1.0); }
+  function cast(spot) {
+    if (P.act || FS || !CRAFT.has('rod')) return;
+    FS = { ph: 'cast', at: spot, t: 0, fly: -1, water: waterOf(spot.x, spot.z), cam: CAM.mode === 'first' };
+    if (FS.cam) { CAM.mode = 'third'; camLook(); camDist = Math.max(camDist, 4.6); camPitch = 0.3; camYaw = faceTo(spot.x, spot.z) + Math.PI; }   // from her eyes the rod fills the view: the camera steps back behind her while she fishes
+    SFX.play('cast'); barOn('🎣 Замахваш…', 'wait');
+    startAct('OverhandThrow', 0.95, { tool: 'rod', at: 0.45, face: faceTo(spot.x, spot.z), hit: () => { if (FS && FS.ph === 'cast') FS.fly = 0; }, end: () => { if (FS && FS.ph === 'cast') waitStart(); } });
+    P.act.fish = true;
+  }
+  function waitStart() {
+    const b = baitK(); FS.bait = b; if (b) give(b, -1);
+    FS.ph = 'wait'; FS.t = 0; FS.nib = 1 + rnd() * 2; FS.wait = Math.max(2, (3.2 + rnd() * 6) * (b ? 0.55 : 1) * (1 - 0.03 * Math.min(10, lvl('fish') - 1)) * (W.night > 0.5 ? 0.9 : 1));
+    bob.position.copy(FS.at); bob.visible = true;
+    startAct('Idle_Loop', 900, { tool: 'rod', loop: true }); P.act.fish = true;
+    barOn(`🎣 Чакаш да кълве…${b ? ` · стръв: ${ONE[b]}` : ''} · ${TOUCH ? '„Прибери“' : 'F'}: прибираш`, 'wait');
+  }
+  function pickSpecies() {
+    const night = W.night > 0.5, L = lvl('fish'), lk = (luck() ? 2 : 1) * (FS.bait ? 1.4 : 1) * (1 + 0.08 * (L - 1)) * (INVALLEY ? 1 : 1 + 0.06 * (ZN.tier || 0));
+    const list = Object.entries(SPEC).filter(([, s]) => s.w.includes(FS.water) && (s.t === 'a' || (s.t === 'n') === night) && (!s.b || s.b.includes(BIOME)));
+    const ws = list.map(([, s]) => s.p * (s.rare ? lk : 1) / (s.junk ? lk : 1)); let r = rnd() * ws.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { r -= ws[i]; if (r <= 0) return list[i][0]; } return list[0][0];
+  }
+  function bite() {
+    const k = rnd() < (luck() ? 0.045 : 0.022) ? 'bottle' : pickSpecies(), s = SPEC[k] || {}, L = lvl('fish');
+    const w = clamp((s.rare ? 0.17 : s.junk ? 0.34 : 0.26) + 0.012 * (L - 1), 0.12, 0.4);
+    FS.ph = 'bite'; FS.t = 0; FS.k = k; FS.cg = { u: rnd() * 0.2, dir: 1, sp: (s.rare ? 1.45 : 1.05) + rnd() * 0.25, z: 0.25 + rnd() * 0.5, w, need: s.rare ? 2 : 1, hits: 0, miss: 0, t: 0, max: s.rare ? 4.6 : 3.2 };
+    iconTex(k === 'bottle' ? 'msgbottle' : k);   // the picture gets ready while she strikes
+    SFX.play('bite', FS.at); wake(FS.at, 1.1, 0.7, 0.8); burst(V(FS.at.x, WATER + 0.1, FS.at.z), [0xdff6ff, 0x9fe6ff], 8, { up: 2, life: 0.5 });
+    barOn(`❗ Кълве! ${TOUCH ? '„Тегли!“' : 'F'}, когато точката е в златото`, 'bite'); drawBar();
+  }
+  function drawBar() {
+    const b = bar(), c = FS?.cg; if (!b || !c) return;
+    let g = b.querySelector('.cg'); if (!g) { g = document.createElement('div'); g.className = 'cg'; g.innerHTML = '<em></em><s></s><small></small>'; b.appendChild(g); }
+    const em = g.querySelector('em'); em.style.left = `${(c.z - c.w / 2) * 100}%`; em.style.width = `${c.w * 100}%`; g.querySelector('s').style.left = `${c.u * 100}%`;
+    g.querySelector('small').textContent = c.need > 1 ? `рядка риба: два пъти в златото ${'●'.repeat(c.hits)}${'○'.repeat(c.need - c.hits)}` : 'натисни в златото';
+  }
+  function stop(quiet, msg) {
+    if (FS?.cam && CAM.mode === 'third') { CAM.mode = 'first'; camLook(); camPitch = 0.05; camYaw = P.yaw + Math.PI; }   // back to her eyes
+    FS = null; bob.visible = false; line.visible = false; barOff();
+    if (P.act?.fish) { P.act = null; play('Idle_Loop', { fade: 0.25 }); }
+    if (!quiet && msg) toast(...msg);
+  }
+  function landFish() {
+    const k = FS.k, at = FS.at.clone(); FS.ph = 'reel'; FS.t = 0; FS.from = bob.position.clone(); barOff();
+    SFX.play('catch'); wake(at, 1.5, 0.9, 0.9); burst(V(at.x, WATER + 0.2, at.z), [0xdff6ff, 0xffffff, 0xffe08a], 14, { up: 3, life: 0.7, add: true });
+    pop(k === 'bottle' ? 'msgbottle' : k, V(at.x, WATER + 0.3, at.z));
+    startAct('Farm_Harvest', 1.0, { tool: 'rod', at: 0.9, face: faceTo(at.x, at.z), end: () => finish() }); P.act.fish = true;
+  }
+  const NOTES = ['„Който намери това писмо, да си пожелае нещо хубаво!“', '„Пазете светулките. Те пазят нас.“', '„На брега, където залязва слънцето, има скрит бисер…“', '„Обичам те, долино!“ — Р.', '„Сготви рибена чорба за приятел.“', '„Ако четеш това, значи морето те обича.“'];
+  function finish() {
+    const k = FS?.k; if (!k) return stop(true);
+    if (k === 'bottle') {   // a message in a bottle: a few coins, a seed, sometimes a pearl
+      const c = 8 + (rnd() * 18 | 0), sd = SEED27[rnd() * SEED27.length | 0], ex = rnd() < 0.3 ? 'pearl' : rnd() < 0.5 ? 'seaglass' : null;
+      give('coin', c); give(sd, 2); if (ex) give(ex, 1); SYS.mast('fish', 3);
+      toast(`${ic('msgbottle', 28)} Бутилка с писмо!`, `${NOTES[rnd() * NOTES.length | 0]} · +${c} 🪙 +2 ${ITEMS[sd][0]}${ex ? ' +1 ' + ITEMS[ex][0] : ''}`, 1.2);
+    } else {
+      const s = SPEC[k], L = lvl('fish'), u = Math.pow(rnd(), Math.max(0.6, 1.5 - 0.05 * L - (luck() ? 0.25 : 0))), cm = Math.round(s.cm[0] + (s.cm[1] - s.cm[0]) * u);
+      give(k, 1); const r = note(k, s.junk ? 0 : cm); SYS.mast('fish', s.rare ? 6 : s.junk ? 1 : 3); SYS.gain(s.rare ? 3 : 1);
+      toast(`${ic(k, 28)} ${nm1(k)}${s.junk ? '' : ` · ${cm} см`}`, r.first ? '✨ нов вид в дневника!' : r.best ? `🏆 нов рекорд! (досега ${r.prev} см)` : s.junk ? 'е, и това е улов…' : `в раницата е · уловени: ${r.n}`, r.first ? 1 : 0);
+    }
+    stop(true); renderInv(); save();
+  }
+  function fishTick(dt) {
+    if (!FS) return;
+    if (P.state !== 'play' || P.swim || !P.act?.fish) return stop(true);
+    FS.t += dt;
+    if (FS.ph === 'cast') {
+      if (FS.fly >= 0) { FS.fly += dt; const u = Math.min(1, FS.fly / 0.5), a0 = FS.from0 || (FS.from0 = tipPos().clone());
+        bob.position.lerpVectors(a0, FS.at, u); bob.position.y = lerp(a0.y, WATER + 0.02, u) + Math.sin(Math.PI * u) * 1.6; bob.visible = true;
+        if (u >= 1 && !FS.landed) { FS.landed = true; SFX.play('plop', FS.at); wake(FS.at, 0.8, 0.6, 0.6); } }
+    } else if (FS.ph === 'wait') {
+      if (tapped.has('Use')) return stop(false, ['🎣 Прибра въдицата', 'нищо не клъвна']);
+      if (moveInputRaw().lengthSq() > 0.04) return stop(true);
+      bob.position.set(FS.at.x, WATER + 0.015 + Math.sin(FS.t * 2.4) * 0.015, FS.at.z);
+      if ((FS.nib -= dt) <= 0) { FS.nib = 1.2 + rnd() * 2.5; wake(FS.at, 0.45, 0.5, 0.4); bob.position.y -= 0.035; SFX.play('plop', FS.at); }   // a nibble: not yet!
+      if (FS.t >= FS.wait) bite();
+    } else if (FS.ph === 'bite') {
+      const c = FS.cg; c.t += dt; c.u += dt * c.dir * c.sp; if (c.u > 1) { c.u = 2 - c.u; c.dir = -1; } if (c.u < 0) { c.u = -c.u; c.dir = 1; }
+      bob.position.set(FS.at.x + Math.sin(FS.t * 23) * 0.03, WATER - 0.09 + Math.sin(FS.t * 31) * 0.03, FS.at.z);
+      if (moveInputRaw().lengthSq() > 0.04) return stop(false, ['🎣 Рибата избяга', 'стой мирно, докато тегли']);
+      if (tapped.has('Use')) {
+        if (Math.abs(c.u - c.z) <= c.w / 2) { c.hits++; SFX.play('reel'); burst(V(FS.at.x, WATER + 0.2, FS.at.z), [0xffe08a, 0xffffff], 6, { up: 1.5, life: 0.4, add: true }); if (c.hits >= c.need) return landFish(); c.z = clamp(1 - c.z + (rnd() - 0.5) * 0.3, 0.15, 0.85); c.sp *= 1.15; }
+        else { c.miss++; SFX.play('no'); if (c.miss > 1) return stop(false, ['🎣 Изплъзна се!', 'натисни, когато точката е в златото']); }
+      }
+      if (c.t > c.max) return stop(false, ['🎣 Рибата се откачи', 'следващия път по-бързо']);
+      drawBar();
+    } else if (FS.ph === 'reel') {   // the bobber comes home
+      const u = Math.min(1, FS.t / 0.6); bob.position.lerpVectors(FS.from, tipPos(), u); bob.visible = u < 1;
+    }
+    if (bob.visible) {   // the line: from the rod's tip to the bobber, slack while she waits, taut when it bites
+      const a = tipPos(), b = bob.position, sag = FS.ph === 'wait' ? 0.3 : FS.ph === 'cast' ? 0.08 : 0.02, pos = line.geometry.attributes.position;
+      mV.addVectors(a, b).multiplyScalar(0.5); mV.y -= sag * a.distanceTo(b);
+      for (let i = 0; i < LN; i++) { const t = i / (LN - 1), q = 1 - t; pos.setXYZ(i, q * q * a.x + 2 * q * t * mV.x + t * t * b.x, q * q * a.y + 2 * q * t * mV.y + t * t * b.y, q * q * a.z + 2 * q * t * mV.z + t * t * b.z); }
+      pos.needsUpdate = true; line.visible = true;
+    } else line.visible = false;
+  }
+
+  // ===== bugs =====
+  const SPH = new THREE.SphereGeometry(1, 9, 6), HSPH = new THREE.SphereGeometry(1, 10, 5, 0, 6.283, 0, 1.5708), CYL = new THREE.CylinderGeometry(1, 1, 1, 6), CONE = new THREE.ConeGeometry(1, 1, 5);
+  const WING = (() => { const s = new THREE.Shape(); s.moveTo(0, 0); s.bezierCurveTo(0.04, 0.13, 0.19, 0.15, 0.2, 0.05); s.bezierCurveTo(0.21, -0.01, 0.12, -0.03, 0.07, -0.02); s.bezierCurveTo(0.15, -0.07, 0.12, -0.16, 0.04, -0.12); s.lineTo(0, 0); return new THREE.ShapeGeometry(s).rotateX(Math.PI / 2); })();
+  const LWING = new THREE.PlaneGeometry(0.21, 0.045).translate(0.105, 0, 0).rotateX(-Math.PI / 2), SWING = new THREE.PlaneGeometry(0.05, 0.07).translate(0, 0.035, 0);
+  const GLOWM = new THREE.SpriteMaterial({ map: glowTex, color: 0xe2ff6a, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }), GLOWB = new THREE.MeshBasicMaterial({ color: 0xeaff7a });
+  const WINGT = (c, o = 0.8) => toon(c, { side: THREE.DoubleSide, transparent: o < 1, opacity: o, depthWrite: o >= 1 });
+  const BFC = [0xff9fc8, 0xffc46a, 0x9fd8ff, 0xfff07a, 0xc9a4ff];
+  const BUGS = []; let spawnT = 1.5, glintT = 0;
+  const part = (g, geo, c, sx, sy, sz, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, typeof c === 'number' ? toon(c) : c); m.scale.set(sx, sy, sz); m.position.set(x, y, z); g.add(m); return m; };
+  function bugMesh(k, b) {
+    const g = new THREE.Group(), w = b.wings;
+    if (k === 'bug_butterfly' || k === 'bug_moth') { const moth = k === 'bug_moth', c = moth ? 0xc6f08a : BFC[rnd() * BFC.length | 0];
+      part(g, SPH, moth ? 0xfff4e0 : 0x3a2a40, 0.02, 0.02, 0.08); part(g, SPH, moth ? 0xfff4e0 : 0x3a2a40, 0.024, 0.024, 0.024, 0, 0.005, 0.085);
+      for (const s of [1, -1]) { const m = new THREE.Mesh(WING, WINGT(c, 1)); m.scale.set(s * (moth ? 1.25 : 1.05), 1, moth ? 1.25 : 1.05); g.add(m); w.push(m); const an = part(g, CYL, 0x3a2a40, 0.004, 0.09, 0.004, s * 0.02, 0.03, 0.12); an.rotation.set(0.9, 0, -s * 0.35); } }
+    else if (k === 'bug_bee') { part(g, SPH, 0xffd23f, 0.045, 0.04, 0.062); for (const z of [-0.012, -0.036]) part(g, CYL, 0x2a2430, 0.043, 0.013, 0.043, 0, 0, z).rotation.x = Math.PI / 2; part(g, SPH, 0x2a2430, 0.026, 0.026, 0.026, 0, 0.004, 0.06);
+      for (const s of [1, -1]) { const m = new THREE.Mesh(SWING, WINGT(0xffffff, 0.7)); m.position.set(s * 0.015, 0.03, -0.005); m.rotation.z = -s * 0.5; g.add(m); w.push(m); } }
+    else if (k === 'bug_ladybug') { part(g, HSPH, 0xff3a3a, 0.055, 0.042, 0.065); part(g, SPH, 0x1a1418, 0.026, 0.022, 0.026, 0, 0.006, 0.06); for (const [x, z] of [[0.025, 0.018], [-0.025, 0.018], [0.03, -0.022], [-0.03, -0.022], [0, -0.04]]) part(g, SPH, 0x1a1418, 0.011, 0.008, 0.011, x, 0.032, z); g.scale.setScalar(1.5); }
+    else if (k === 'bug_dragonfly') { part(g, CYL, 0x2fa6c8, 0.011, 0.3, 0.011, 0, 0, -0.13).rotation.x = Math.PI / 2; part(g, SPH, 0x2f8ab0, 0.025, 0.025, 0.04); part(g, SPH, 0x5fd8ff, 0.022, 0.022, 0.022, 0.018, 0.012, 0.04); part(g, SPH, 0x5fd8ff, 0.022, 0.022, 0.022, -0.018, 0.012, 0.04);
+      for (const [s, z] of [[1, 0.01], [-1, 0.01], [1, -0.035], [-1, -0.035]]) { const m = new THREE.Mesh(LWING, WINGT(0xd8f4ff, 0.6)); m.scale.x = s; m.position.set(0, 0.008, z); g.add(m); w.push(m); } }
+    else if (k === 'bug_firefly') { part(g, SPH, 0x3a2e3a, 0.02, 0.018, 0.032, 0, 0, 0.01); b.glow = part(g, SPH, GLOWB, 0.028, 0.026, 0.034, 0, -0.004, -0.035); const h = new THREE.Sprite(GLOWM); h.scale.setScalar(0.5); h.position.z = -0.035; g.add(h); b.halo = h; }
+    else if (k === 'bug_cricket') { part(g, SPH, 0x7fcf5a, 0.03, 0.028, 0.075); part(g, SPH, 0x8fdc6a, 0.028, 0.028, 0.028, 0, 0.012, 0.072); for (const s of [1, -1]) { const l2 = part(g, CYL, 0x4f9e48, 0.008, 0.13, 0.008, s * 0.035, 0.03, -0.02); l2.rotation.set(0.9, 0, s * 0.3); part(g, CYL, 0x2c6331, 0.003, 0.14, 0.003, s * 0.012, 0.06, 0.1).rotation.x = 0.9; } g.scale.setScalar(1.5); }
+    else if (k === 'bug_snail') { part(g, SPH, 0xf2d48a, 0.035, 0.026, 0.11, 0, 0.024, 0.02); part(g, SPH, 0xff9a7a, 0.058, 0.058, 0.048, 0, 0.07, -0.025); const sw = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 5, 12), toon(0xe87a5e)); sw.position.set(0.045, 0.07, -0.025); sw.rotation.y = Math.PI / 2; g.add(sw);
+      for (const s of [1, -1]) { part(g, CYL, 0xf2d48a, 0.006, 0.07, 0.006, s * 0.018, 0.07, 0.1).rotation.x = -0.4; part(g, SPH, 0x1b1626, 0.011, 0.011, 0.011, s * 0.018, 0.105, 0.115); } g.scale.setScalar(1.4); }
+    else if (k === 'bug_beetle') { part(g, SPH, 0x6e2e14, 0.052, 0.034, 0.078); part(g, SPH, 0x3a1a0a, 0.034, 0.026, 0.03, 0, 0.006, 0.08); for (const s of [1, -1]) { const m = part(g, CONE, 0x9a4a24, 0.012, 0.09, 0.012, s * 0.03, 0.012, 0.13); m.rotation.set(Math.PI / 2, 0, -s * 0.5); } g.scale.setScalar(1.5); }
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    return g;
+  }
+  function anchorFor(at) {   // a spot 7–22 m from her where this bug likes to be
+    const r0 = 7, r1 = 22, far = (n) => Math.hypot(n.x - P.pos.x, n.z - P.pos.z) > r0;
+    if (at === 'flower' || at === 'bush' || at === 'rock' || at === 'tree') {
+      const list = near(P.pos.x, P.pos.z, r1, (n) => n.type === at && !n.dead && !n.removed && far(n) && (n.grow ?? 1) > 0.9);
+      if (at === 'flower') for (const p of pieces) if ((p.type === 'planter' || p.type === 'flowerpot' || p.type === 'bootpot') && far(p) && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < r1) list.push({ x: p.x, z: p.z, y: p.base });
+      if (!list.length) return null; const n = list[rnd() * list.length | 0], ox = at === 'rock' || at === 'tree' ? (rnd() - 0.5) * 2 : 0, oz = at === 'rock' || at === 'tree' ? (rnd() - 0.5) * 2 : 0;
+      return { x: n.x + ox, z: n.z + oz, y: at === 'bush' ? n.y + 0.72 * (n.s || 1) : terrainH(n.x + ox, n.z + oz), bush: at === 'bush' };
+    }
+    for (let i = 0; i < 12; i++) { const a = rnd() * 6.283, d = r0 + rnd() * (r1 - r0), x = P.pos.x + Math.cos(a) * d, z = P.pos.z + Math.sin(a) * d, h = terrainH(x, z);
+      if (at === 'water' && h < WATER - 0.2 && h > WATER - 6 && !bridgeAt(x, z)) return { x, y: WATER, z };
+      if (at === 'grass' && land(x, z) && roadD(x, z) > 1.5 && !pieces.some((p) => Math.abs(p.x - x) < 1.2 && Math.abs(p.z - z) < 1.2)) return { x, y: h, z };
+      if (at === 'lamp' && h > WATER + 0.3 && (REG.village(x, z) > 0.5 || pieces.some((p) => ['lamp', 'candle', 'jacklantern', 'ffjar', 'fire', 'hearth'].includes(p.type) && Math.hypot(p.x - x, p.z - z) < 7))) return { x, y: h, z }; }
+    return null;
+  }
+  function spawnBug() {
+    const n = W.night, list = Object.entries(BUG).filter(([, b]) => b.t === 'a' || (b.t === 'd' ? n < 0.45 : b.t === 'n' ? n > 0.55 : n > 0.3));
+    if (!list.length || (BIOME === 'snow' && rnd() < 0.6)) return;
+    const lk = (luck() ? 2 : 1) * (1 + 0.08 * (lvl('bugs') - 1)), ws = list.map(([, b]) => b.p * (b.rare ? lk : 1)); let r = rnd() * ws.reduce((a, b) => a + b, 0), k = list[0][0];
+    for (let i = 0; i < list.length; i++) { r -= ws[i]; if (r <= 0) { k = list[i][0]; break; } }
+    const B = BUG[k], an = anchorFor(B.at); if (!an) return;
+    const b = { k, home: V(an.x, an.y, an.z), p: V(an.x, an.y + B.h, an.z), v: V(), tgt: V(an.x, an.y + B.h, an.z), yaw: rnd() * 6.28, t: 0, nt: 0, life: 70 + rnd() * 60, flee: 0, wings: [], ph: rnd() * 10, bush: an.bush, hop: null };
+    b.g = bugMesh(k, b); b.g.position.copy(b.p); scene.add(b.g); BUGS.push(b);
+  }
+  const gy = (b) => b.bush ? b.home.y : Math.max(terrainH(b.p.x, b.p.z), WATER);
+  function bugTick(b, dt) {
+    const B = BUG[b.k]; b.t += dt; b.nt -= dt;
+    if (b.flee) {   // off she goes: away from the girl and up, or scuttling into the grass
+      b.flee += dt; const aw = V(b.p.x - P.pos.x, 0, b.p.z - P.pos.z).normalize(); const fly = B.mv !== 'crawl' && B.mv !== 'hop' || b.k === 'bug_ladybug';
+      b.p.addScaledVector(aw, dt * (fly ? 4.5 : 1.6)); if (fly) b.p.y += dt * 2.2; else b.p.y = gy(b); b.yaw = Math.atan2(aw.x, aw.z);
+      if (b.flee > (fly ? 2.4 : 1.4)) b.gone = true;
+    } else if (B.mv === 'flutter' || B.mv === 'buzz' || B.mv === 'float') {
+      const rr = B.mv === 'buzz' ? 1.5 : B.mv === 'float' ? 3 : 3.6;
+      if (b.nt <= 0) { b.nt = B.mv === 'buzz' ? 0.5 + rnd() * 0.9 : 1.3 + rnd() * 2; b.tgt.set(b.home.x + (rnd() - 0.5) * rr, 0, b.home.z + (rnd() - 0.5) * rr); b.tgt.y = Math.max(terrainH(b.tgt.x, b.tgt.z), WATER) + B.h * (0.55 + rnd() * 0.9); }
+      const want = V().subVectors(b.tgt, b.p), d = want.length(), sp = B.mv === 'buzz' ? 1.8 : B.mv === 'float' ? 0.5 : 1.1; want.setLength(Math.min(sp, d * 1.6));
+      b.v.lerp(want, Math.min(1, dt * (B.mv === 'buzz' ? 5 : 2))); b.p.addScaledVector(b.v, dt); b.p.y += Math.sin(b.t * (B.mv === 'float' ? 2 : 7) + b.ph) * (B.mv === 'float' ? 0.003 : 0.005);
+      b.p.y = Math.max(b.p.y, Math.max(terrainH(b.p.x, b.p.z), WATER) + 0.25);
+    } else if (B.mv === 'dart') {   // hovers still, then darts
+      if (b.nt <= 0) { b.nt = 0.8 + rnd() * 1.8; b.tgt.set(b.home.x + (rnd() - 0.5) * 5, WATER + 0.4 + rnd() * 0.6, b.home.z + (rnd() - 0.5) * 5); }
+      const want = V().subVectors(b.tgt, b.p), d = want.length(); b.v.copy(want.setLength(Math.min(4, d * 6))); b.p.addScaledVector(b.v, dt); b.p.y += Math.sin(b.t * 9) * 0.002;
+    } else if (B.mv === 'hop') {   // sits, then a little hop
+      if (!b.hop && b.nt <= 0) { const a = rnd() * 6.28, d = 0.4 + rnd() * 0.7; b.hop = { a: b.p.clone(), b: V(b.home.x + Math.cos(a) * d, 0, b.home.z + Math.sin(a) * d), t: 0 }; b.yaw = Math.atan2(b.hop.b.x - b.p.x, b.hop.b.z - b.p.z); }
+      if (b.hop) { b.hop.t += dt / 0.4; const u = Math.min(1, b.hop.t); b.p.lerpVectors(b.hop.a, b.hop.b, u); b.p.y = gy(b) + Math.sin(Math.PI * u) * 0.35; if (u >= 1) { b.hop = null; b.nt = 1.2 + rnd() * 2.2; } } else b.p.y = gy(b);
+    } else {   // crawl: slow little walks round its home
+      if (b.nt <= 0) { b.nt = 2 + rnd() * 3; const a = rnd() * 6.28, d = b.bush ? 0.25 * rnd() : 0.3 + rnd() * 0.8; b.tgt.set(b.home.x + Math.cos(a) * d, 0, b.home.z + Math.sin(a) * d); }
+      const sp = b.k === 'bug_snail' ? 0.05 : b.k === 'bug_beetle' ? 0.16 : 0.1, dx = b.tgt.x - b.p.x, dz = b.tgt.z - b.p.z, d = Math.hypot(dx, dz);
+      if (d > 0.02) { b.p.x += dx / d * Math.min(d, sp * dt); b.p.z += dz / d * Math.min(d, sp * dt); b.yaw += angDiff(Math.atan2(dx, dz), b.yaw) * Math.min(1, dt * 3); }
+      b.p.y = gy(b) + (b.bush ? 0 : 0.005);
+    }
+    if (B.mv !== 'crawl' && B.mv !== 'hop' && !b.flee && b.v.lengthSq() > 0.002) b.yaw += angDiff(Math.atan2(b.v.x, b.v.z), b.yaw) * Math.min(1, dt * 6);
+    b.g.position.copy(b.p); b.g.rotation.y = b.yaw;
+    const fl = b.k === 'bug_bee' ? Math.sin(b.t * 70) : b.k === 'bug_dragonfly' ? Math.sin(b.t * 50) * 0.25 : Math.sin(b.t * (b.k === 'bug_moth' ? 9 : 14) + b.ph);
+    b.wings.forEach((m, i) => { m.rotation.z = (m.scale.x > 0 ? 1 : -1) * (b.k === 'bug_dragonfly' ? fl * 0.4 : b.k === 'bug_bee' ? 0.4 + fl * 0.5 : 0.35 + fl * 0.85); });
+    if (b.glow) { const g = 0.35 + 0.65 * Math.max(0, Math.sin(b.t * 2.1 + b.ph)); b.glow.scale.setScalar(0.028 * (0.7 + 0.5 * g)); b.halo.scale.setScalar(0.25 + 0.45 * g); }
+  }
+  function bugsTick(dt) {
+    if (P.state !== 'play') return;
+    if ((spawnT -= dt) <= 0) { spawnT = 1.1 + rnd() * 0.8; if (BUGS.length < (TOUCH ? 5 : 7)) try { spawnBug(); } catch (e) { czErr(e, 'bug spawn'); } }
+    const spd = Math.hypot(P.vel.x, P.vel.z);
+    for (let i = BUGS.length - 1; i >= 0; i--) {
+      const b = BUGS[i], d = Math.hypot(b.p.x - P.pos.x, b.p.z - P.pos.z), B = BUG[b.k];
+      if (b.gone || d > 46 || (b.t > b.life && d > 14) || (B.t === 'n' && W.night < 0.4 && d > 4) || (B.t === 'd' && W.night > 0.6 && d > 10)) { scene.remove(b.g); BUGS.splice(i, 1); continue; }
+      if (!b.flee && b.k !== 'bug_snail' && !P.sneak && (P.ride ? d < 7 : spd > 5.5 ? d < 6 : spd > 2.6 && B.shy ? d < 1.6 : false)) b.flee = 0.001;   // running scares them; sneaking never does
+      bugTick(b, dt);
+    }
+    FFHALO.opacity = 0.08 + 0.45 * W.night; GLOWM.opacity = 0.06 + 0.8 * W.night;
+    if ((glintT -= dt) <= 0) { glintT = 2.6; for (const b of BUGS) if ((BUG[b.k].mv === 'crawl' || BUG[b.k].mv === 'hop') && !b.flee && Math.hypot(b.p.x - P.pos.x, b.p.z - P.pos.z) < 18) glint(V(b.p.x, b.p.y + 0.18, b.p.z), 0xffffff, 0.6, 0.45, rnd() * 0.8); }   // the small ones on the ground twinkle so she can spot them
+  }
+  function swing(b) {
+    if (P.act || FS) return; SFX.play('net');
+    startAct('Sword_Regular_A', 0.8, { tool: 'net', at: 0.42, face: faceTo(b.p.x, b.p.z), hit: () => {
+      if (!BUGS.includes(b) || b.gone) return;
+      const d = Math.hypot(b.p.x - P.pos.x, b.p.z - P.pos.z), reach = 2.7 + 0.05 * (lvl('bugs') - 1), ch = d <= reach ? (b.flee ? 0.45 : BUG[b.k].rare ? 0.82 : 0.94) + (luck() ? 0.06 : 0) : 0;
+      if (rnd() < ch) { b.gone = true; pop(b.k, b.p); give(b.k, 1); const r = note(b.k); SFX.play('catch'); SYS.mast('bugs', BUG[b.k].rare ? 6 : 3); SYS.gain(BUG[b.k].rare ? 3 : 1);
+        burst(b.p.clone(), [0xffe08a, 0xffffff], 10, { up: 1.5, life: 0.5, add: true }); toast(`${ic(b.k, 28)} ${nm1(b.k)}`, r.first ? '✨ нов вид в дневника!' : `в раницата е · хванати: ${r.n}`, r.first ? 1 : 0); renderInv(); save(); }
+      else { b.flee = 0.001; toast(`${ic(b.k, 26)} Изплъзна се!`, 'приближи се бавно: тичането ги плаши'); }
+    } });
+  }
+  function needTool(k) { const t = CRAFT.TOOLS[k], who = k === 'rod' ? 'Тошо дърводелеца' : 'Деси шивачката'; SFX.play('no'); toast(`${ic('tool_' + k, 26)} Трябва ти ${t.name.toLowerCase()}`, `научи при ${who}, прави се на тезгях: ${costText(t.cost)}`); }
+
+  // ===== her hive, the aquarium and the firefly jar =====
+  const HV = () => (A().hive = A().hive || {}), hkey = (p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`, HT = 240000;   // one pot of honey every 4 minutes, up to 3
+  function honey(p) {
+    const h = HV(), k = hkey(p); if (!h[k]) h[k] = Date.now();
+    const fl = near(p.x, p.z, 9, (n) => n.type === 'flower' && !n.dead).length + 3 * pieces.filter((q) => ['planter', 'flowerpot', 'bootpot'].includes(q.type) && Math.hypot(q.x - p.x, q.z - p.z) < 9).length, sp = fl >= 6 ? 1.5 : 1;
+    return { n: Math.min(3, Math.floor((Date.now() - h[k]) * sp / HT)), sp, k, left: Math.max(1, Math.ceil((HT - ((Date.now() - h[k]) * sp) % HT) / sp / 60000)) };
+  }
+  function takeHoney(p) {
+    const q = honey(p); P.yaw = faceTo(p.x, p.z);
+    if (!q.n) { toast('🐝 Пчелите още правят мед', `следващият след около ${q.left} мин${q.sp > 1 ? ' · цветята наоколо помагат' : ' · цветя наоколо ги правят по-бързи'}`); return; }
+    startAct('Farm_Harvest', 1.0, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { const r = honey(p); if (!r.n) return; give('honey', r.n); HV()[r.k] = Date.now(); SFX.play('pick'); burst(V(p.x, p.base + 0.9, p.z), [0xffc23a, 0xffe08a], 10, { up: 1.5, life: 0.6 }); toast(`${ic('honey', 26)} +${r.n} мед`, 'от твоя кошер'); renderInv(); save(); } });
+  }
+  function cozy(dt) {
+    const t = clock;
+    for (const p of pieces) {
+      if (p.type !== 'hive' && p.type !== 'aquarium' && p.type !== 'ffjar') continue; const a = p.g.userData.anim, d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (!a || d > 35) continue;
+      if (p.type === 'aquarium') { const u = t * 0.7 + p.x, dx = Math.cos(u) * 0.3, dz = Math.cos(u * 2) * 0.16; a.position.set(Math.sin(u) * 0.3, 0.98 + Math.sin(u * 3) * 0.04, Math.sin(u * 2) * 0.08); a.rotation.y = Math.atan2(-dz, dx); }
+      else if (p.type === 'ffjar') { for (const c of a.children) if (c.isMesh) c.scale.setScalar(0.45 + 0.75 * Math.max(0, Math.sin(t * 2.6 + c.userData.ph)) * (0.4 + 0.6 * W.night)); }
+      else { const on = W.night < 0.6; a.visible = on; if (!on) continue;
+        a.children.forEach((b, i) => { const u = t * (1.3 + i * 0.25) + b.userData.ph; b.position.set(Math.cos(u) * (0.55 + 0.15 * Math.sin(u * 1.7)), Math.sin(u * 2.3) * 0.25, Math.sin(u) * (0.5 + 0.1 * Math.cos(u * 1.3))); b.rotation.y = -u; b.children.forEach((w, j) => { if (j) w.rotation.x = (j === 1 ? 1 : -1) * (0.4 + Math.sin(t * 60 + j) * 0.5); }); });
+        if (d < 5 && rnd() < dt * 0.5) SFX.play('buzz', p); }
+    }
+  }
+
+  // ===== the bag: things in groups, and her journal of fish and bugs =====
+  const GARD = new Set(['seeds', 'wseed', 'pumpkin', 'wheat', 'flour', 'berries', 'flowers', 'herb', 'mushroom', 'apple', 'strawberry', 'honey', ...Object.keys(CROP27), ...SEED27]);
+  const CATS = [['mat', '🧺 Материали'], ['gard', '🌱 Градина и гора'], ['food', '🍲 Храна и отвари'], ['fish', '🐟 Риби'], ['bug', '🦋 Буболечки'], ['furn', '🪑 Мебели']];
+  const catOf = (k) => k.startsWith('f_') ? 'furn' : k.startsWith('fish_') || k === 'boot' ? 'fish' : k.startsWith('bug_') ? 'bug' : k.startsWith('d_') || k.startsWith('p_') ? 'food' : GARD.has(k) ? 'gard' : 'mat';
+  const FISHK = Object.keys(SPEC).filter((k) => k !== 'boot'), BUGK = Object.keys(BUG);
+  function bagHook() {
+    const el = $('bagmats'); if (el && !el.querySelector('.bcat')) { const by = {}; for (const b of el.querySelectorAll('button[data-s]')) { const c = catOf(b.dataset.s.slice(2)); (by[c] = by[c] || []).push(b.outerHTML); }
+      if (Object.keys(by).length) el.innerHTML = CATS.filter(([c]) => by[c]).map(([c, n]) => `<p class="bcat">${n}</p>` + by[c].join('')).join(''); }
+    let ab = $('bagalb'); if (!ab) { $('bageq')?.insertAdjacentHTML('afterend', '<h3>Дневник: риби и буболечки</h3><div id="bagalb" class="slots"></div>'); ab = $('bagalb'); } if (!ab) return;
+    const a = alb(), cell = (k) => { const e = a[k]; return `<button class="sl${BAG.sel === 'a:' + k ? ' sel' : ''}${e ? '' : ' unk'}" data-s="a:${k}" title="${e ? nm1(k) : '?'}">${ic(e ? k : 'unknown', 30)}${e ? `<b>${e.n}</b>` : ''}<small>${e ? (e.cm ? e.cm + ' см' : nm1(k)) : '???'}</small></button>`; };
+    ab.innerHTML = `<p class="bcat">🐟 Риби ${FISHK.filter((k) => a[k]).length}/${FISHK.length}</p>` + FISHK.map(cell).join('') + `<p class="bcat">🦋 Буболечки ${BUGK.filter((k) => a[k]).length}/${BUGK.length}</p>` + BUGK.map(cell).join('');
+  }
+  function detailHook() {
+    const [t, k] = (BAG.sel || '').split(':'); if (t !== 'a' || !(SPEC[k] || BUG[k])) return; const e = alb()[k], fish = !!SPEC[k], tool = fish ? 'rod' : 'net';
+    $('bagdet').innerHTML = `${ic(e ? k : 'unknown', 40)}<div><b>${e ? nm1(k) : 'Още не е в дневника'}</b> ${e ? `× ${e.n}` : ''}<br>${e && e.cm ? `Най-голямата: ${e.cm} см. ` : ''}${fish ? 'Лови се' : 'Хваща се'} ${fish ? whereFish(k) : whereBug(k)}.${CRAFT.has(tool) ? '' : ` Трябва ${CRAFT.TOOLS[tool].name.toLowerCase()}.`}</div>`;
+  }
+  Object.assign(HOOK27, { bag: bagHook, detail: detailHook });
+
+  // ===== what she can do here: fish, catch a bug, take honey =====
+  function consider(add) {
+    if (P.state !== 'play' || P.ride || P.swim) return;
+    if (CRAFT.has('rod') && !FS) { const w = FOOD.waterNear(), c = w && castSpot(); if (c) { const f = fwdOf(P.yaw); add({ fish: true }, P.pos.x + f.x * 0.5, P.pos.z + f.z * 0.5, 3, 'Лови риба 🎣', () => cast(c), (A().drink ?? 100) < 40 ? 1.4 : 0.75); } }
+    for (const b of BUGS) { if (b.flee || b.gone) continue; const reach = 2.4 + 0.05 * (lvl('bugs') - 1);
+      if (Math.hypot(b.p.x - P.pos.x, b.p.z - P.pos.z) > reach + 0.4) continue;
+      if (CRAFT.has('net')) add(b, b.p.x, b.p.z, reach, `Хвани ${ONE[b.k]}`, () => swing(b), 0.15); else add(b, b.p.x, b.p.z, reach, `Хвани ${ONE[b.k]} (трябва мрежичка)`, () => needTool('net'), 1.4); }
+    for (const p of pieces) if (p.type === 'hive' && p.mine && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.8) { const q = honey(p); add(p, p.x, p.z, 2.5, q.n ? `Вземи мед 🍯 ×${q.n}` : '🐝 Кошерът прави мед', () => takeHoney(p), q.n ? 0 : 0.9); }
+  }
+  function update(dt) { fishTick(dt); popTick(dt); bugsTick(dt); cozy(dt); }
+  const verb = () => !FS ? '' : FS.ph === 'bite' ? 'Тегли!' : FS.ph === 'wait' ? 'Прибери' : '';
+  return { update, consider, verb, cast, stop, SPEC, BUG, get FS() { return FS; }, BUGS, spawnBug, honey, iconTex, waterOf };
+})();
+
 // ---------------- camera, loop ----------------
 const camTarget = new V3();
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
@@ -12893,7 +13488,7 @@ function loop(now) {
 function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
   for (let i = 0; i < n; i++) { clock += sdt; guard('update', update, sdt); }
-  guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);
+  guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('catch', CATCH.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);   // v27: CATCH reads the taps (strike, reel in)
   guard('town', TOWN.update, dt);   // v24: far village houses drawn as one mesh each
   guard('zt', ZT.update, dt); if (!loop.zt) { loop.zt = true; guard('zt', ZT.hello); }   // v25: the zone's people and the gates' light; a village start's first hello
   guard('sv', SV.update, dt);   // v26: the services: drills, Зорана, the zone's task
@@ -13061,3 +13656,4 @@ Object.assign(window.__cz, { ROADS, roadD, roadGrade, GRADE, PIERS, SIGNS, GATES
 Object.assign(window.__cz, { SV });   // v26: the services
 Object.assign(window.__cz, { LK, TK, LAND, DECO, LANDFX, ZNAT });   // v26: the lands' own look
 Object.assign(window.__cz, { GODS, GODS_T: GODS.test });   // v26
+Object.assign(window.__cz, { CATCH, HELD27, setCrop, PIECES, CROP27 });   // v27: fishing, bugs, the hive, the new furniture and crops
