@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797508406';
-import * as WZ from './world.js?v=1797508406';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
+import { icon } from './icons.js?v=1797577611';
+import * as WZ from './world.js?v=1797577611';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -1857,18 +1857,25 @@ const DECO = !LK ? null : (() => {
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.count * 2).fill(0.5), 2)); return g; };
   const tri = (pts) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); return g; };
   const MAT = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide }));
+  // v28: the grasses (tussock, dry grass, beach grass, reeds, ferns) the way her reel edits grass normals: every blade's normal points straight up,
+  // so the whole tuft takes the light the ground under it takes, soft and even, instead of each blade lighting up or going dark on its own.
+  // The material undoes three's back-face flip, so a blade seen from behind keeps the up normal too (as the meadow's leaves do)
+  const GRASSM = (() => { const m = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide })), ob = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the up normal\n#endif'); };
+    m.customProgramCacheKey = () => 'deco-grass-1'; return m; })();
+  const up = (g) => { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); n.needsUpdate = true; return g; };
   // blades fanning from a point, leaning with the wind (lean), from a root colour to a tip colour
   const tuft = (n, hgt, lean, w, root, tip, seed) => { const r = mulberry(seed), pts = [];
     for (let k = 0; k < n; k++) { const a = k / n * 6.283 + r() * 0.6, sp = 0.05 + r() * 0.12, H = hgt * (0.7 + r() * 0.5), bx = Math.cos(a) * sp, bz = Math.sin(a) * sp, tx = bx * 2.2 + 0.94 * lean * H, tz = bz * 2.2 + 0.33 * lean * H, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
       pts.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, H, tz); }
-    const A = new THREE.Color(root), B = new THREE.Color(tip); return vcol(tri(pts), (c, x, y) => c.copy(A).lerp(B, clamp(y / hgt, 0, 1))); };
+    const A = new THREE.Color(root), B = new THREE.Color(tip); return up(vcol(tri(pts), (c, x, y) => c.copy(A).lerp(B, clamp(y / hgt, 0, 1)))); };
   const blobs = (bl, n, s, seed, hex, snowTop) => { const g = ART_EX.blobsGeo(bl, n, s, seed), c = g.attributes.color, p = g.attributes.position; K.set(hex);
     for (let i = 0; i < c.count; i++) { cc.setRGB(c.getX(i) * K.r, c.getY(i) * K.g, c.getZ(i) * K.b); if (snowTop && p.getY(i) > snowTop) cc.lerp(K.set(0xf4f8ff), 0.85), K.set(hex); c.setXYZ(i, cc.r, cc.g, cc.b); } return g; };
   const KINDS = {
-    tussock: () => [tuft(9, 0.55, 0.45, 0.035, 0x5a7a62, 0xd8d0a4, 11), MAT],
+    tussock: () => [tuft(9, 0.55, 0.45, 0.035, 0x5a7a62, 0xd8d0a4, 11), GRASSM],
     heath: () => [blobs([[0, 0.28, 0, 0.42], [0.38, 0.2, 0.1, 0.3], [-0.34, 0.22, -0.14, 0.32], [0.05, 0.42, -0.05, 0.26]], 5, 0.38, 21, 0x3c6c5c), ART.bushMat],
     snowshrub: () => [blobs([[0, 0.3, 0, 0.4], [0.32, 0.22, 0.12, 0.3], [-0.3, 0.24, -0.1, 0.3]], 5, 0.36, 23, 0x3c6c5c, 0.38), ART.bushMat],
-    drygrass: () => [tuft(10, 0.5, 0.1, 0.03, 0x8a7a48, 0xe8c880, 13), MAT],
+    drygrass: () => [tuft(10, 0.5, 0.1, 0.03, 0x8a7a48, 0xe8c880, 13), GRASSM],
     dryshrub: () => { const r = mulberry(17), parts = [];   // a twiggy dry bush
       for (let k = 0; k < 13; k++) { const a = r() * 6.283, L = 0.45 + r() * 0.5, g = new THREE.ConeGeometry(0.025, L, 3, 1, true).translate(0, L / 2, 0).rotateZ(0.35 + r() * 0.6).rotateY(a); parts.push(vcol(g, (c, x, y) => c.set(0x7a6a50).lerp(K.set(0xb8a47a), clamp(y / 0.8, 0, 1)))); }
       for (let k = 0; k < 5; k++) { const a = r() * 6.283, d = 0.2 + r() * 0.25; parts.push(vcol(new THREE.IcosahedronGeometry(0.1 + r() * 0.06, 0).translate(Math.cos(a) * d, 0.35 + r() * 0.35, Math.sin(a) * d), (c) => c.set(0x8a8a4a))); }
@@ -1882,10 +1889,10 @@ const DECO = !LK ? null : (() => {
       for (const [x, y] of [[0.3, 0.95], [-0.25, 0.92], [0.08, 1.2]]) parts.push(vcol(new THREE.SphereGeometry(0.05, 5, 3).translate(x, y, 0), (c) => c.set(0xe8406a)));
       return [mergeGeometries(parts), MAT]; },
     reed: () => { const r = mulberry(29), parts = [tuft(12, 1.7, 0.08, 0.025, 0x4a7a3a, 0xb8c46a, 31)];
-      for (let k = 0; k < 3; k++) { const a = r() * 6.283, d = 0.08 + r() * 0.12, H = 1.6 + r() * 0.5; parts.push(vcol(new THREE.CylinderGeometry(0.012, 0.012, H, 3, 1, true).translate(Math.cos(a) * d, H / 2, Math.sin(a) * d), (c) => c.set(0x7a8a4a)));
+      for (let k = 0; k < 3; k++) { const a = r() * 6.283, d = 0.08 + r() * 0.12, H = 1.6 + r() * 0.5; parts.push(up(vcol(new THREE.CylinderGeometry(0.012, 0.012, H, 3, 1, true).translate(Math.cos(a) * d, H / 2, Math.sin(a) * d), (c) => c.set(0x7a8a4a))));
         parts.push(vcol(new THREE.CapsuleGeometry(0.045, 0.22, 2, 5).translate(Math.cos(a) * d, H + 0.12, Math.sin(a) * d), (c) => c.set(0x6a4028))); }
-      return [mergeGeometries(parts), MAT]; },
-    beachgrass: () => [tuft(10, 0.6, 0.3, 0.03, 0x8a9a5a, 0xe0dca0, 37), MAT],
+      return [mergeGeometries(parts), GRASSM]; },   // v28: the cattail heads stay round, the blades and stems point up
+    beachgrass: () => [tuft(10, 0.6, 0.3, 0.03, 0x8a9a5a, 0xe0dca0, 37), GRASSM],
     thrift: () => { const parts = [vcol(new THREE.SphereGeometry(0.22, 7, 3, 0, 6.283, 0, Math.PI / 2).scale(1, 0.6, 1), (c) => c.set(0x5a8a4a))];
       for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283, d = k ? 0.13 : 0; parts.push(vcol(new THREE.IcosahedronGeometry(0.06, 0).translate(Math.cos(a) * d, 0.17 + (k ? 0 : 0.04), Math.sin(a) * d), (c) => c.set(0xff8ab4))); }
       return [mergeGeometries(parts), MAT]; },
@@ -1894,7 +1901,7 @@ const DECO = !LK ? null : (() => {
         const P = (t) => new V3().addScaledVector(d, L * t).add(new V3(0, 0.75 * t - 0.6 * t * t, 0));
         for (let s = 0; s < N; s++) { const t0 = s / N, t1 = (s + 1) / N, A = P(t0), B = P(t1), w = 0.2 * Math.sin(Math.PI * Math.min(1, t1 * 1.1));
           for (const sg of [-1, 1]) { const C2 = A.clone().lerp(B, 0.5).addScaledVector(sd, sg * w).add(new V3(0, -0.04, 0)); pts.push(...A.toArray(), ...B.toArray(), ...C2.toArray()); } } }
-      return [vcol(tri(pts), (c, x, y, z) => c.set(0x3a7a34).lerp(K.set(0x8ac04c), clamp(Math.hypot(x, z) / 1.1, 0, 1))), MAT]; },
+      return [up(vcol(tri(pts), (c, x, y, z) => c.set(0x3a7a34).lerp(K.set(0x8ac04c), clamp(Math.hypot(x, z) / 1.1, 0, 1)))), GRASSM]; },
     toadstool: () => { const parts = [];   // red caps with white spots
       for (const [x, z, s] of [[0, 0, 1], [0.22, 0.12, 0.7], [-0.15, 0.2, 0.55]]) { const H = 0.28 * s;
         parts.push(vcol(new THREE.CylinderGeometry(0.035 * s + 0.01, 0.05 * s + 0.01, H, 6, 1, true).translate(x, H / 2, z), (c) => c.set(0xf4ecd8)));
@@ -2138,7 +2145,7 @@ const WF = (() => {
       float earK = smoothstep(0.3, 0.6, gro) * (ring == 2 ? 1.22 : 1.0), bladeK = smoothstep(0.06, 0.35, gro) * (wb.y > 1.5 && wb.y < 2.5 ? step(0.45, fract(rr.z * 9.7)) : 1.0);   // 1-2 blades
       float yaw = rr.w * 6.2832, cy = cos(yaw), sy = sin(yaw), ta = fract(rr.z * 13.71) * 6.2832, tl = 0.03 + 0.13 * rr.x * rr.x;   // a turn and a lean
       vec3 objectNormal = vec3(normal.x * cy - normal.z * sy, normal.y, normal.x * sy + normal.z * cy);
-      objectNormal = normalize(mix(tn, objectNormal, wb.y > 2.5 ? 0.65 : 0.4));     // round kernels, the rest close to the ground's light
+      objectNormal = normalize(mix(tn, objectNormal, wb.y > 2.5 ? 0.3 : 0.0));      // v28 (her normals reel): stalks and leaves take the ground's normal, the kernels keep a hint of roundness
       float green = max(1.0 - smoothstep(0.62, 0.95, gro), step(fract(rr.w * 7.13), 0.06) * 0.7);   // regrowth is green; a few stalks never quite ripen
       vWC = mix(${pc(0)('wb.y')}, ${pc(1)('wb.y')}, green) * (0.9 + 0.2 * fract(rr.z * 11.3)) * vec3(1.0 + (rr.x - 0.5) * 0.1, 1.0, 1.0 - (rr.x - 0.5) * 0.15);
       if (gro < 0.08) vWC = ${ART.v3k(PAL.stubble)};`)
@@ -2154,10 +2161,11 @@ const WF = (() => {
   const FS = (sh) => ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying vec3 vWC; varying float vWh, vGust;`)
     .replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb = vWC * mix(0.5, 1.0, smoothstep(0.02, 0.55, vWh)) * (1.0 + 0.1 * vGust * smoothstep(0.5, 1.0, vWh));   // dark down between the stalks, the tops catch the gusts`)
+    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // v28: a leaf seen from behind keeps the ground normal, not one pointing down into the shade\n#endif')
     .replace('#include <aomap_fragment>', ART.SHADE));
   const mat = (own) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side: THREE.DoubleSide })), ob = m.onBeforeCompile;
     m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U, own); sh.uniforms.uPath.value = ART.pathTex(); sh.vertexShader = VS(sh.vertexShader); sh.fragmentShader = FS(sh); };
-    m.customProgramCacheKey = () => 'wheat-field-1'; return m; };
+    m.customProgramCacheKey = () => 'wheat-field-2'; return m; };
   RINGS.forEach((rg, i) => { const m = rg.mesh = new THREE.Mesh(geo(i), mat(rg.own)); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.visible = false; m.name = 'wheat' + i; scene.add(m); });
   // ---- reaped patches: stubble, then green shoots, golden again after about a game day (not saved) ----
   const CUTS = [], CUT_R = 1.2, CUTT = new Set(['rock', 'runestone', 'tree', 'bush', 'treasure', 'deco', 'clay']);
