@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797577611';
-import * as WZ from './world.js?v=1797577611';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
+import { icon } from './icons.js?v=1797579631';
+import * as WZ from './world.js?v=1797579631';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -354,11 +354,20 @@ function applyLook() {
     ART.GR.uShdK.value.set(lerp(T.shade[0], 0.5, lo), lerp(T.shade[1], 0.52, lo), lerp(T.shade[2], 0.6, lo)).multiplyScalar(T.K * hemi.intensity / 1.12 / renderer.toneMappingExposure);
     ART.GR.uDay.value = 1 - W.night; }
   W.lightDir = sd.y > -0.05 ? sd : sd.clone().negate();   // the moon lights the night from the other side
+  cloudU.uSunO.value.set(W.lightDir.x, W.lightDir.z).divideScalar(Math.max(W.lightDir.y, 0.25));   // v29: cloud shadows fall up-sun of the clouds
   BACK.look();
 }
 
 // ---------------- materials with moving cloud shadows ----------------
-const cloudU = { uT: { value: 0 }, uK: { value: 0.45 } };
+const cloudU = { uT: { value: 0 }, uK: { value: 0.45 }, uSunO: { value: new THREE.Vector2() } };
+// v29: where the clouds are: one drifting pattern for the volumetric clouds overhead and for their shadows on the ground.
+// uK (the hour's cloud amount) says how much sky they cover; a shadow is looked up up-sun, where the cloud above that spot really is
+const CLOUD_CB = 210, CLOUD_CT = 295, CLOUD_CM = 240;
+const CLOUD_GLSL = `float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+  float cn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(ch(i),ch(i+vec2(1,0)),f.x), mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x), f.y); }
+  float cloudCov(vec2 q){ float cl = cn(q*0.0075 + uT*vec2(0.0075,0.0046))*0.65 + cn(q*0.019 + uT*vec2(0.014,0.0058))*0.35;
+    return clamp((cl - (0.72 - 0.26*uK)) / 0.2, 0.0, 1.0); }`;   // 0 at a cloud's rim, 1 in its middle: a wide ramp, so domes come out round
 function clouds(m) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cloudU);
@@ -370,17 +379,78 @@ function clouds(m) {
           vCWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vCWP; uniform float uT, uK;
-        float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-        float cn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-          return mix(mix(ch(i),ch(i+vec2(1,0)),f.x), mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x), f.y); }`)
+        varying vec3 vCWP; uniform float uT, uK; uniform vec2 uSunO;
+        ${CLOUD_GLSL}
+        float cloudShadow(vec3 p){ return cloudCov(p.xz + uSunO * (${CLOUD_CM.toFixed(1)} - p.y)); }   // v29: the cloud right above, up-sun`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        { vec2 q = vCWP.xz;
-          float cl = cn(q*0.03 + uT*vec2(0.018,0.011))*0.65 + cn(q*0.075 + uT*vec2(0.03,0.012))*0.35;
-          reflectedLight.directDiffuse *= 1.0 - smoothstep(0.5, 0.64, cl) * uK; }`);
+        reflectedLight.directDiffuse *= 1.0 - cloudShadow(vCWP) * 0.42;`);
   };
   return m;
 }
+// v29: volumetric clouds (from her reel; kept in the game's soft cartoon look): a deck of cumulus between CLOUD_CB and CLOUD_CT metres,
+// raymarched into a small offscreen picture (a third of the screen each way on phones, half on computers) and laid over the sky behind
+// everything else. Flat lavender bottoms, bright bumpy tops, a soft rim towards the sun; they thin into the haze far away. Weak phones and
+// the sky lands above the clouds keep the painted clouds
+const VCL = (WEAK || ZN.sky) ? null : (() => {
+  const RS = TOUCH ? 3 : 2, N = TOUCH ? 20 : 32;
+  const rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false }); rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter; rt.texture.generateMipmaps = false;
+  const U = { uT: cloudU.uT, uK: cloudU.uK, uSun: { value: new V3(0, 1, 0) }, uSunCol: skyU.sunCol, uTop: skyU.top, uHor: skyU.hor, uNight: skyU.night,
+    uCamW: { value: new THREE.Matrix4() }, uProjI: { value: new THREE.Matrix4() }, uCam: { value: new V3() }, uTint: { value: new THREE.Color(1, 1, 1) }, uA: { value: 1 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform float uT, uK, uNight, uA; uniform vec3 uSun, uSunCol, uTop, uHor, uCam, uTint; uniform mat4 uCamW, uProjI; varying vec2 vUv;
+      ${CLOUD_GLSL}
+      const float CB = ${CLOUD_CB.toFixed(1)}, CT = ${CLOUD_CT.toFixed(1)};
+      float topAt(vec2 q, float c){ return CB + (CT - CB) * sqrt(c * (2.0 - c)) * (0.84 + 0.32 * cn(q * 0.03 + 13.0)); }   // a round dome over each patch (a half circle across it), gently lumpy
+      void main(){
+        vec4 v = uProjI * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 d = normalize(mat3(uCamW) * (v.xyz / v.w));
+        float t0, t1;
+        if (uCam.y < CB) { if (d.y < 0.012) { gl_FragColor = vec4(0.0); return; } t0 = (CB - uCam.y) / d.y; t1 = (CT - uCam.y) / d.y; }
+        else if (uCam.y > CT) { if (d.y > -0.012) { gl_FragColor = vec4(0.0); return; } t0 = (CT - uCam.y) / d.y; t1 = (CB - uCam.y) / d.y; }
+        else { t0 = 0.0; t1 = d.y > 0.0 ? (CT - uCam.y) / max(d.y, 0.012) : (CB - uCam.y) / min(d.y, -0.012); }
+        if (t0 > 4200.0) { gl_FragColor = vec4(0.0); return; }
+        t1 = min(t1, t0 + 900.0);
+        float dt = (t1 - t0) / ${N.toFixed(1)}, t = t0 + dt * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));   // an even jitter: no bands, little grain
+        float day = 1.0 - uNight;
+        vec3 nite = vec3(0.2, 0.24, 0.38);   // at night they are dim blue shapes against the stars
+        vec3 top = mix(nite * 1.25, mix(vec3(1.0, 0.99, 0.97), uSunCol, 0.28) * 1.02, day), bot = mix(nite, mix(vec3(0.82, 0.84, 0.95), uTop, 0.16) * 0.97, day);   // like the painted clouds: white crowns, lavender bellies
+        vec3 acc = vec3(0.0); float T = 1.0;
+        for (int i = 0; i < ${N}; i++) {
+          vec3 p = uCam + d * t; float c = cloudCov(p.xz);
+          if (c > 0.004) { float Ht = topAt(p.xz, c), Hb = CB + 10.0 * (1.0 - c);
+            float dens = smoothstep(Hb, Hb + 14.0, p.y) * (1.0 - smoothstep(Ht - 6.0 - 0.18 * (Ht - CB), Ht, p.y)) * smoothstep(0.0, 0.12, c);   // flat soft bellies, rounded tops
+            if (dens > 0.001) { float h = clamp((p.y - CB) / max(Ht - CB, 1.0), 0.0, 1.0);
+              vec3 col = mix(bot, top, smoothstep(0.05, 0.85, h));
+              ${TOUCH ? '' : `vec2 ls = p.xz + uSun.xz / max(uSun.y, 0.2) * 26.0; float cl = cloudCov(ls);   // up-sun the cloud rises higher: this side is in its shade
+              col *= mix(1.0, 0.8, smoothstep(p.y - 6.0, p.y + 26.0, topAt(ls, cl)) * step(0.004, cl));`}
+              float a = 1.0 - exp(-dens * dt * 0.075);
+              acc += T * a * col; T *= 1.0 - a; if (T < 0.02) break; } }
+          t += dt; }
+        float al = (1.0 - T) * (1.0 - smoothstep(2400.0, 4200.0, t0)) * uA * mix(0.7, 1.0, day);
+        vec3 c = acc / max(1.0 - T, 1e-3) * uTint;
+        c += uSunCol * pow(max(dot(d, uSun), 0.0), 9.0) * 0.35 * day * (1.0 - smoothstep(0.3, 0.9, 1.0 - T));   // thin edges glow towards the sun
+        c = mix(c, uHor, smoothstep(500.0, 3800.0, t0) * 0.8);                                                   // far ones melt into the haze
+        gl_FragColor = vec4(c * al, al); }` });
+  const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), mat); quad.frustumCulled = false;
+  const sc = new THREE.Scene(); sc.add(quad); const oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  // laid over the sky: a screen-filling triangle at the far plane, so the land, the trees and the painted peaks all stand in front of it
+  const show = new THREE.Mesh(quad.geometry, new THREE.ShaderMaterial({ uniforms: { uRT: { value: rt.texture }, uRes: { value: new THREE.Vector2(1, 1) } }, transparent: true, premultipliedAlpha: true, depthWrite: false, fog: false,
+    vertexShader: 'void main(){ gl_Position = vec4(position.xy, 1.0, 1.0); }',
+    fragmentShader: `uniform sampler2D uRT; uniform vec2 uRes; void main(){ vec2 u = gl_FragCoord.xy / uRes, o = ${(RS * 0.75).toFixed(2)} / uRes;   // five soft taps: the small picture's grain melts away
+      gl_FragColor = texture2D(uRT, u) * 0.36 + (texture2D(uRT, u + vec2(o.x, o.y)) + texture2D(uRT, u - vec2(o.x, o.y)) + texture2D(uRT, u + vec2(o.x, -o.y)) + texture2D(uRT, u + vec2(-o.x, o.y))) * 0.16; }` }));
+  show.frustumCulled = false; show.renderOrder = -5; scene.add(show);
+  if (LK) { U.uTint.value.set(LK.cloudK); U.uA.value = LK.cloudA; }   // storm grey over the stormy peaks, ash brown over the ash
+  { const bg = scene.getObjectByName('backdrop'); if (bg) bg.children[1].visible = false; }   // the painted cumulus give way to the real ones
+  const sz = new THREE.Vector2();
+  return { rt, U, show,
+    render() {
+      renderer.getDrawingBufferSize(sz); const w = Math.max(4, Math.ceil(sz.x / RS)), h = Math.max(4, Math.ceil(sz.y / RS));
+      if (rt.width !== w || rt.height !== h) rt.setSize(w, h); show.material.uniforms.uRes.value.copy(sz);
+      camera.updateMatrixWorld(); U.uCamW.value.copy(camera.matrixWorld); U.uProjI.value.copy(camera.projectionMatrixInverse); U.uCam.value.copy(camera.position);
+      U.uSun.value.copy(W.lightDir || skyU.sunDir.value);
+      const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(sc, oc); renderer.setRenderTarget(was);
+    } };
+})();
 const grad = (() => { const d = new Uint8Array([122, 146, 172, 198, 224, 244, 255]); const t = new THREE.DataTexture(d, 7, 1, THREE.RedFormat); t.needsUpdate = true; return t; })();
 const matCache = {};
 const toon = (c, o = {}) => { const k = c + JSON.stringify(o); return matCache[k] || (matCache[k] = clouds(new THREE.MeshToonMaterial({ color: c, gradientMap: grad, ...o }))); };
@@ -493,7 +563,7 @@ const ART = (() => {
             sunSh = mix(sunSh, 1.0, smoothstep(0.8, 0.97, max(abs(sq.x - 0.5), abs(sq.y - 0.5)) * 2.0)); }
         #endif
       #endif
-      vec2 cq = vCWP.xz; float cs = smoothstep(0.5, 0.64, cn(cq * 0.03 + uT * vec2(0.018, 0.011)) * 0.65 + cn(cq * 0.075 + uT * vec2(0.03, 0.012)) * 0.35) * uK;
+      float cs = cloudShadow(vCWP) * 0.8;   // v29: the shadow of the cloud overhead
       float lit = smoothstep(0.1, 0.9, sunSh) * smoothstep(-0.05, 0.25, ndl);   // soft-edged like real shade; hills turning away darken gradually
       vec3 sunK = uLitK * (1.0 - 0.25 * cs) * mix(0.84, 1.0, smoothstep(0.1, 0.7, ndl));   // lit takes the sun's colour; drifting clouds and hills facing away dim it a little
       reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuseColor.rgb * mix(uShdK, sunK, lit), uDay);   // shadow = the same colour, darker and slightly cool
@@ -1107,30 +1177,99 @@ function streamGround(force) {
   const t0 = performance.now();
   while (chQueue.length && (force || performance.now() - t0 < (TOUCH ? 2.5 : 4))) { const [x, z] = chQueue.shift(); CHUNKS.set(x + z * NCH, buildChunk(x, z)); chMask.image.data[x + z * NCH] = 255; chMask.needsUpdate = true; }
 }
+// v29: a rolling sea (from her "AAA world" reel: the FFT-ocean idea, rebuilt the cheap way for phones). Four Gerstner waves roll with
+// the wind the grass bends to: tall in the open sea, small on lakes and rivers, none where the water is shallow, so beaches and banks
+// stay calm. The same sums run here in JS for her swimming, the bobber and the splashes, so whatever floats rides the swell she sees
+const WAVES = (() => {
+  const ZA = ZN.sky ? 0 : ZN.biome === 'coast' ? ({ fara: 1.45, dalbokite: 1.2 }[ZID] || 1) : INVALLEY ? 0.42 : 0.5;   // the stormy lighthouse rolls most
+  const base = Math.atan2(0.33, 0.94);
+  // [wavelength m, height m, turn from the wind, steepness, phase]
+  const W = [[34, 0.46, 0, 0.24, 0], [21, 0.26, 0.5, 0.21, 1.7], [12.5, 0.11, -0.55, 0.16, 4.1], [7.6, 0.055, 1.05, 0.12, 2.6]].map(([L, A, a, S, ph]) => {
+    const k = 2 * Math.PI / L; return { k, A: A * ZA, S: S * ZA, d: [Math.cos(base + a), Math.sin(base + a)], w: Math.sqrt(9.81 * k) * 0.6, ph }; });
+  const SA = W.reduce((t, v) => t + v.A, 0) || 1, f = (n) => n.toFixed(5);
+  // GLSL: the shift of the surface at p, its normal and how high on its swell it is (-1 trough .. 1 crest); a = 0..1 (depth, distance)
+  const glsl = `vec3 gerst(vec2 p, float a, out vec3 nrm, out float hs) { vec3 D = vec3(0.0), N = vec3(0.0, 1.0, 0.0); float th, s, c;
+    ${W.map((v) => `th = dot(vec2(${f(v.d[0])}, ${f(v.d[1])}), p) * ${f(v.k)} - ${f(v.w)} * uT + ${f(v.ph)}; s = sin(th); c = cos(th);
+    D += vec3(${f(v.d[0] * v.S / v.k)} * c, ${f(v.A)} * s, ${f(v.d[1] * v.S / v.k)} * c) * a; N -= vec3(${f(v.d[0] * v.k * v.A)} * c, ${f(v.S)} * s, ${f(v.d[1] * v.k * v.A)} * c) * a;`).join('\n    ')}
+    nrm = normalize(N); hs = D.y / (${f(SA)} * max(a, 1e-3)); return D; }
+    float wDepth(vec2 p) { return ${WATER.toFixed(1)} - (texture2D(uDepth, ((p + ${WH.toFixed(1)}) / ${STEP.toFixed(1)} + 0.5) / ${G1.toFixed(1)}).r * 8.0 - 6.0); }`;
+  const y = (x, z, t = cloudU.uT.value) => { if (!ZA) return WATER; const a = sstep(0.7, 4.5, WATER - terrainH(x, z)); if (a <= 0) return WATER;
+    let h = 0; for (const v of W) h += v.A * a * Math.sin((v.d[0] * x + v.d[1] * z) * v.k - v.w * t + v.ph); return WATER + h; };
+  return { W, ZA, glsl, y };
+})();
+const waveY = WAVES.y;
+// a round sheet that follows the eye: rings close together near her (under a metre), wide far out, where the swell has faded
+function seaGeo() { const A = 128, R = 96, pos = [0, 0, 0], idx = [];
+  for (let k = 1; k <= R; k++) { const r = 9.56 * (Math.exp(0.051 * k) - 1); for (let i = 0; i < A; i++) { const a = i / A * Math.PI * 2; pos.push(Math.cos(a) * r, Math.sin(a) * r, 0); } }
+  for (let i = 0; i < A; i++) idx.push(0, 1 + i, 1 + (i + 1) % A);
+  for (let k = 1; k < R; k++) for (let i = 0; i < A; i++) { const a = 1 + (k - 1) * A + i, b = 1 + (k - 1) * A + (i + 1) % A; idx.push(a, a + A, b, b, a + A, b + A); }
+  const g = new THREE.BufferGeometry(), nn = new Float32Array(pos.length); for (let i = 2; i < nn.length; i += 3) nn[i] = 1;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setIndex(idx); return g; }
+// v29: rivers that flow (the Waterways idea from her reel): every texel near a river holds the way it runs there, along the river as it
+// is drawn (from its first point to its last), and how strongly (1 mid-channel, 0 at the banks). The water shader carries long foam
+// streaks and light along it: two copies of the pattern slide downstream half a cycle apart and cross-fade, so it never jumps back
+const FLOWT = (() => {
+  const N = 512, K = WORLD / N, d = new Uint8Array(N * N * 4), rivers = INVALLEY ? [{ p: RIVER, w: 13.4 }] : ZRIV.map((r) => ({ p: r.p, w: r.wet }));
+  for (let i = 0; i < N * N; i++) { d[i * 4] = d[i * 4 + 1] = 128; d[i * 4 + 3] = 255; }
+  for (const r of rivers) { const p = r.p, R = r.w * 1.8; if (p.length < 2) continue;
+    const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]);
+    const i0 = clamp(Math.floor((Math.min(...xs) - R + WH) / K), 0, N - 1), i1 = clamp(Math.ceil((Math.max(...xs) + R + WH) / K), 0, N - 1);
+    const j0 = clamp(Math.floor((Math.min(...zs) - R + WH) / K), 0, N - 1), j1 = clamp(Math.ceil((Math.max(...zs) + R + WH) / K), 0, N - 1);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = -WH + (i + 0.5) * K, z = -WH + (j + 0.5) * K; let best = 1e9, tx = 0, tz = 0;
+      for (let s = 0; s < p.length - 1; s++) { const [ax, az] = p[s], [bx, bz] = p[s + 1], ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1, t = clamp(((x - ax) * ex + (z - az) * ez) / L2, 0, 1), dx = x - ax - ex * t, dz = z - az - ez * t, dd = dx * dx + dz * dz;
+        if (dd < best) { best = dd; const L = Math.sqrt(L2); tx = ex / L; tz = ez / L; } }
+      const st = 1 - sstep(r.w * 0.35, R, Math.sqrt(best)), o = (i + j * N) * 4; if (st * 255 <= d[o + 2]) continue;
+      d[o] = Math.round(tx * 127 + 128); d[o + 1] = Math.round(tz * 127 + 128); d[o + 2] = Math.round(st * 255); } }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+})();
 // sea, lake and river: one wavy sheet that follows her
 const WATERW = 2600; let seaM;
 {
-  const WU = { uT: cloudU.uT, uNight: skyU.night, uDepth: { value: DEPTHT }, uShal: { value: new THREE.Color(0x9af2ee) }, uMid: { value: new THREE.Color(0x46d9f4) }, uDeep: { value: new THREE.Color(0x1f9fd4) }, uUnder: { value: new THREE.Color(0x8ff0ff) }, uHor: skyU.hor };
+  const WU = { uT: cloudU.uT, uNight: skyU.night, uDepth: { value: DEPTHT }, uFlow: { value: FLOWT }, uShal: { value: new THREE.Color(0x9af2ee) }, uMid: { value: new THREE.Color(0x46d9f4) }, uDeep: { value: new THREE.Color(0x1f9fd4) }, uUnder: { value: new THREE.Color(0x8ff0ff) }, uHor: skyU.hor };
   WU.uShal.value.multiplyScalar(0.8); WU.uMid.value.multiplyScalar(0.72); WU.uDeep.value.multiplyScalar(0.8);   // the noon sun is strong: keep the turquoise from washing out
   const wm = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, shininess: 90, specular: 0xffffff, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   wm.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, WU);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;\nvarying vec3 vWP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 wq = (modelMatrix * vec4(position, 1.0)).xyz;\ntransformed.z += sin(wq.x*0.15+uT*1.3)*0.06 + cos(-wq.z*0.18+uT*1.1)*0.06;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;')
-      .replace('#include <beginnormal_vertex>', 'vec3 wq0 = (modelMatrix * vec4(position, 1.0)).xyz;\nvec3 objectNormal = normalize(vec3(cos(wq0.x*0.15+uT*1.3)*0.012, -sin(-wq0.z*0.18+uT*1.1)*0.012, 1.0));');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform float uT; uniform sampler2D uDepth;\nvarying vec3 vWP;\n${WAVES.glsl}`)
+      .replace('#include <beginnormal_vertex>', `vec3 wq0 = (modelMatrix * vec4(position, 1.0)).xyz;   // v29: the sheet lies flat (x, -z, y): world shifts and normals turn into it
+        float wA = smoothstep(0.7, 4.5, wDepth(wq0.xz)) * (1.0 - smoothstep(95.0, 170.0, distance(wq0.xz, cameraPosition.xz)));   // no swell in the shallows; far out the rings are too wide for it
+        vec3 wN0; float wH0; vec3 wD = gerst(wq0.xz, wA, wN0, wH0);
+        vec3 objectNormal = vec3(wN0.x, -wN0.z, wN0.y);`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position) + vec3(wD.x, -wD.z, wD.y);\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uT, uNight; uniform sampler2D uDepth; uniform vec3 uShal, uMid, uDeep, uUnder, uHor; varying vec3 vWP; float wFoam = 0.0;
+      uniform float uT, uNight; uniform sampler2D uDepth, uFlow; uniform vec3 uShal, uMid, uDeep, uUnder, uHor; varying vec3 vWP; float wFoam = 0.0; vec3 wNf = vec3(0.0, 1.0, 0.0);
+      ${WAVES.glsl}
       float wh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1,0)), f.x), mix(wh(i+vec2(0,1)), wh(i+vec2(1,1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       { float gnd = texture2D(uDepth, ((vWP.xz + ${WH.toFixed(1)}) / ${STEP.toFixed(1)} + 0.5) / ${G1.toFixed(1)}).r * 8.0 - 6.0;
         float dep = max(${WATER.toFixed(1)} - gnd, 0.0), sh = 1.0 - smoothstep(0.0, 4.5, dep), n = wn(vWP.xz * 0.45 + uT * vec2(0.13, 0.09));
         diffuseColor.rgb = mix(mix(uDeep, uMid, smoothstep(0.0, 0.6, sh)), uShal, smoothstep(0.6, 1.0, sh));   // deep -> turquoise -> mint at the shore
-        diffuseColor.rgb += 0.07 * smoothstep(0.6, 0.72, wn(vWP.xz * vec2(0.05, 0.2) + uT * 0.03));      // long painted light streaks
+        vec4 fl = texture2D(uFlow, (vWP.xz + ${WH.toFixed(1)}) / ${WORLD.toFixed(1)}); float fs = fl.b;   // v29: a river runs here
+        diffuseColor.rgb += 0.07 * (1.0 - fs) * smoothstep(0.6, 0.72, wn(vWP.xz * vec2(0.05, 0.2) + uT * 0.03));      // long painted light streaks (the river draws its own)
+        float rStreak = 0.0;
+        if (fs > 0.02) { vec2 fd = normalize(fl.rg * 2.0 - 1.0 + 1e-4), fp = vec2(-fd.y, fd.x);
+          float f0 = fract(uT * 0.3), f1 = fract(uT * 0.3 + 0.5), w0 = 1.0 - abs(1.0 - 2.0 * f0);   // two copies, half a cycle apart
+          vec2 q0 = vWP.xz - fd * f0 * 4.6 * fs, q1 = vWP.xz - fd * f1 * 4.6 * fs;                  // carried downstream, about 1.4 m/s mid-river
+          float a0 = wn(vec2(dot(q0, fd) * 0.2, dot(q0, fp) * 1.15)) * 0.65 + wn(vec2(dot(q0, fd) * 0.55, dot(q0, fp) * 2.6) + 7.0) * 0.35;
+          float a1 = wn(vec2(dot(q1, fd) * 0.2, dot(q1, fp) * 1.15) + 31.0) * 0.65 + wn(vec2(dot(q1, fd) * 0.55, dot(q1, fp) * 2.6) + 47.0) * 0.35;
+          float st = mix(a1, a0, w0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uShal * 1.05, 0.22 * fs * smoothstep(0.45, 0.7, st));   // light slips along the current
+          rStreak = smoothstep(0.66, 0.8, st) * fs; }
         diffuseColor.a = mix(0.9, 0.55, sh);                                                         // see the sand in the shallows
         float rim = 1.0 - smoothstep(0.04, 0.16 + n * 0.12, dep);                                    // the white line where water meets land
         float line2 = 1.0 - smoothstep(0.0, 0.06, abs(dep - 0.45 - 0.22 * sin(uT * 1.4 + n * 2.5)));  // a second line that comes and goes
-        wFoam = max(rim, line2 * 0.6 * sh) * (1.0 - smoothstep(90.0, 160.0, distance(vWP.xz, cameraPosition.xz))); }`)
+        wFoam = max(rim, line2 * 0.6 * sh) * (1.0 - smoothstep(90.0, 160.0, distance(vWP.xz, cameraPosition.xz)));
+        float cd = distance(vWP.xz, cameraPosition.xz), wa = smoothstep(0.7, 4.5, dep), wHs;   // v29: the swell here
+        gerst(vWP.xz, wa * (1.0 - smoothstep(260.0, 620.0, cd)), wNf, wHs);                    // far off it flattens out: no glitter of tiny waves
+        float crest = smoothstep(0.3, 0.95, wHs) * wa;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uShal * 1.1, crest * 0.45);                    // lit turquoise up on the crests
+        diffuseColor.rgb *= 1.0 - 0.13 * smoothstep(0.2, -0.85, wHs) * wa;                       // a little deeper blue down in the troughs
+        float cap = smoothstep(0.62, 0.95, wHs) * smoothstep(0.36, 0.62, wn(vWP.xz * 0.55 + uT * vec2(0.35, 0.12))) * wa * ${Math.min(1, WAVES.ZA).toFixed(2)};
+        wFoam = max(wFoam, cap * 0.85 * (1.0 - smoothstep(70.0, 150.0, cd)));
+        wFoam = max(wFoam, rStreak * 0.55 * (1.0 - smoothstep(80.0, 160.0, cd))); }`)   // v29: thin white streaks riding the river
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      normal = normalize((viewMatrix * vec4(wNf, 0.0)).xyz) * (gl_FrontFacing ? 1.0 : -1.0);   // v29: the swell's own normal: glints run along the waves`)
       .replace('#include <opaque_fragment>', `{ float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 4.0);
         outgoingLight = mix(outgoingLight, uHor, fr * 0.4);                                           // paler towards the horizon
         outgoingLight = mix(outgoingLight, vec3(mix(1.0, 0.3, uNight)), wFoam * 0.92); diffuseColor.a = mix(diffuseColor.a, 1.0, wFoam);
@@ -1139,8 +1278,8 @@ const WATERW = 2600; let seaM;
           outgoingLight = uUnder * (0.7 + 0.5 * smoothstep(0.4, 0.8, r)) * (1.0 - 0.7 * uNight); diffuseColor.a = 0.9; } }
       #include <opaque_fragment>`);
   };
-  wm.customProgramCacheKey = () => 'water-2';
-  seaM = new THREE.Mesh(new THREE.PlaneGeometry(WATERW, WATERW, 64, 64), wm);
+  wm.customProgramCacheKey = () => 'water-3';
+  seaM = new THREE.Mesh(seaGeo(), wm);
   seaM.rotation.x = -Math.PI / 2; seaM.position.y = WATER; scene.add(seaM);
 }
 if (LK) { const ob = seaM.material.onBeforeCompile; seaM.material.onBeforeCompile = (sh) => { ob(sh); const [a, b, c] = LK.water; sh.uniforms.uShal.value.set(a).multiplyScalar(0.8); sh.uniforms.uMid.value.set(b).multiplyScalar(0.72); sh.uniforms.uDeep.value.set(c).multiplyScalar(0.8); }; }   // v26: ice-blue, green-blue, turquoise, forest-green water
@@ -3359,15 +3498,37 @@ function shockRing(p, color, r = 4.5, life = 0.7, delay = 0) {
 const CROWN = (() => { const n = 16, g = new THREE.CylinderGeometry(1, 0.7, 1, n, 1, true).translate(0, 0.5, 0), p = g.attributes.position;
   for (let i = 0; i <= n; i++) p.setY(i, i % 2 ? 0.45 + hash2(i % n, 3) * 0.2 : 0.85 + hash2(i % n, 7) * 0.4); return g; })();   // top row: alternate tall and short points
 const RINGG = new THREE.RingGeometry(0.86, 1, 32).rotateX(-Math.PI / 2);
-function wake(p, r = 2, life = 0.9, a = 0.6) { const m = new THREE.Mesh(RINGG, addMat(0xffffff)); m.position.set(p.x, WATER + 0.06, p.z);
-  return addFx(m, life, (o, u) => { const s = 0.3 + r * smooth(u); o.scale.set(s, 1, s); o.material.opacity = (1 - u) * a; }); }
+function wake(p, r = 2, life = 0.9, a = 0.6) { const m = new THREE.Mesh(RINGG, addMat(0xffffff)); m.position.set(p.x, waveY(p.x, p.z) + 0.06, p.z);
+  return addFx(m, life, (o, u) => { const s = 0.3 + r * smooth(u); o.scale.set(s, 1, s); o.material.opacity = (1 - u) * a; o.position.y = waveY(o.position.x, o.position.z) + 0.06; }); }   // v29: a ring rides the swell
+// v29: splashier water (the fluid-splash idea from her reel, in cartoon form): a patch of foam spreads where she went in, more drops fly,
+// little rings open where the drops fall back, and after a deep plunge a jet of water jumps up and bursts
+const FOAMT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), r = mulberry(4242);
+  for (let i = 0; i < 70; i++) { const a = r() * 6.283, d = Math.pow(r(), 0.6) * 46, cx = 64 + Math.cos(a) * d, cy = 64 + Math.sin(a) * d, rad = 3 + r() * 9 * (1 - d / 60);
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.7, 'rgba(255,255,255,0.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, rad, 0, 6.283); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const FOAMG = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), JETG = new THREE.CylinderGeometry(0.1, 0.2, 1, 10, 1, true).translate(0, 0.5, 0);
+function foam(p, r = 1.2, life = 1.6, a = 0.85) {   // bubbly white foam on the water: spreads, rides the swell, fades
+  const m = new THREE.Mesh(FOAMG, new THREE.MeshBasicMaterial({ map: FOAMT, transparent: true, depthWrite: false, opacity: a })); m.material.userData.temp = true;
+  m.rotation.y = rnd() * 6.28; m.position.set(p.x, waveY(p.x, p.z) + 0.04, p.z); m.renderOrder = 3;
+  return addFx(m, life, (o, u) => { const k = r * (0.55 + 0.6 * smooth(Math.min(1, u * 2))); o.scale.set(k, 1, k); o.material.opacity = a * (1 - smooth(u)); o.position.y = waveY(o.position.x, o.position.z) + 0.04; }); }
+function drips(p, n, r0, r1, t0, t1) {   // the drops coming down: small rings here and there round the splash, a moment later
+  for (let i = 0; i < n; i++) { const a = rnd() * 6.283, d = r0 + rnd() * (r1 - r0), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+    const m = new THREE.Mesh(RINGG, addMat(0xffffff)); m.position.set(x, waveY(x, z) + 0.06, z);
+    addFx(m, 0.5, (o, u) => { const k = 0.08 + 0.42 * smooth(u); o.scale.set(k, 1, k); o.material.opacity = (1 - u) * 0.7; o.position.y = waveY(o.position.x, o.position.z) + 0.06; }, t0 + rnd() * (t1 - t0)); } }
+function jet(p, s) {   // after a deep plunge the water jumps back up in a column and bursts into drops at the top
+  const m = new THREE.Mesh(JETG, inkMat(0xeafcff, null, { opacity: 0.9 })); m.position.set(p.x, waveY(p.x, p.z) - 0.05, p.z); m.renderOrder = 4; let popped = false;
+  addFx(m, 0.75, (o, u) => { const h = Math.sin(Math.PI * u) * (0.9 + 0.8 * s), w = 0.8 + 0.5 * u; o.scale.set(w, Math.max(0.01, h), w); o.material.opacity = 0.9 * (1 - u * u);
+    if (!popped && u > 0.45) { popped = true; burst(new V3(o.position.x, o.position.y + h, o.position.z), [0xffffff, 0xdff6ff, 0x9fe6ff], 10, { up: 2.6, speed: 2, life: 0.7, g: 14, size: 0.5, spread: 0.2 }); } }, 0.22); }
 function splash(at, vy = 0, out = false) {   // vy: how fast she hit the water, m/s downward; out: jumping out
-  const s = clamp(vy / 9, 0.35, 1.6), p = new V3(at.x, WATER, at.z);
+  const s = clamp(vy / 9, 0.35, 1.6), p = new V3(at.x, waveY(at.x, at.z), at.z);
   wake(p, 1.6 + 1.6 * s, 0.6, 0.95); wake(p, 2.6 + 2.4 * s, 1.0, 0.7);
-  burst(p.clone().setY(WATER + 0.2), [0xffffff, 0xdff6ff, 0x9fe6ff], (8 + 14 * s) | 0, { up: 2.5 + 3 * s, speed: 1 + 2.4 * s, life: 0.8, g: 14, size: 0.6 + 0.4 * s, spread: 0.8 });
+  burst(p.clone().setY(p.y + 0.2), [0xffffff, 0xdff6ff, 0x9fe6ff], (12 + 20 * s) | 0, { up: 2.8 + 3.2 * s, speed: 1.2 + 2.6 * s, life: 0.9, g: 14, size: 0.55 + 0.45 * s, spread: 0.9 });
+  foam(p, 0.8 + 1.1 * s, 1.4 + 0.8 * s); drips(p, (4 + 7 * s) | 0, 0.7, 1.4 + 1.8 * s, 0.35, 0.75 + 0.2 * s);   // v29
   SFX.play(s > 0.6 ? 'plunge' : 'splash', p);
   if (s < 0.5 && !out) return;   // wading in: rings and a few drops only
-  const m = new THREE.Mesh(CROWN, inkMat(0xffffff, null, { opacity: 0.9 })); m.position.set(p.x, WATER - 0.1, p.z); m.renderOrder = 4;
+  if (s > 0.85 && !out) jet(p, s);
+  const m = new THREE.Mesh(CROWN, inkMat(0xffffff, null, { opacity: 0.9 })); m.position.set(p.x, p.y - 0.1, p.z); m.renderOrder = 4;
   addFx(m, 0.55, (o, u) => { const r = (0.45 + u * 0.9) * (0.7 + 0.5 * s); o.scale.set(r, Math.max(0.01, Math.sin(Math.min(1, u * 1.6) * Math.PI) * 1.5 * s), r); o.material.opacity = 0.9 * (1 - u * u); });
   if (!out) for (let i = 0; i < 10; i++) BUB.emit(p.x + (rnd() - 0.5) * 1.2, WATER - 0.3 - rnd() * 1.4 * s, p.z + (rnd() - 0.5) * 1.2);   // a cloud of bubbles under the entry point
 }
@@ -6488,7 +6649,7 @@ function update(dt) {
   const np = P.pos.clone().addScaledVector(P.vel, dt);
   pushOut(np);
   const g = groundAt(np.x, np.z, P.pos.y);
-  const floatY = WATER - 1.1;
+  const floatY = waveY(np.x, np.z) - 1.1;   // v29: she floats on the swell
   let landVy = 0;
   if (np.y <= Math.max(g, floatY)) {
     if (g < floatY + 0.05) {   // deep water: swim; Shift or the dive button takes her under, Space brings her up, let go and she floats up
@@ -6511,7 +6672,7 @@ function update(dt) {
   { const hs = Math.hypot(np.x - P.pos.x, np.z - P.pos.z) / dt;   // footsteps
     if (!P.air && !P.act && hs > 0.5) { P.stepAcc = (P.stepAcc || 0) + hs * dt; const stride = P.swim ? 1.4 : hs > 5.6 ? 1.6 : hs > 2.8 ? 1.2 : 0.8;
       if (P.stepAcc > stride) { P.stepAcc = 0; const surf = P.swim ? null : surfAt(np.x, np.z, np.y); P.foot = !P.foot; SFX.play('step', null, { water: P.swim, surf, foot: P.foot, run: hs > 5.6, soft: P.sneak });
-        if (surf === 'wade') { burst(new V3(np.x, WATER + 0.1, np.z), [0xffffff, 0xdff6ff], 3, { up: 1.6, speed: 1, life: 0.4, g: 12, size: 0.4 }); if (P.foot) wake(np, 0.9, 0.5, 0.45); }
+        if (surf === 'wade') { const run = hs > 4; burst(new V3(np.x, WATER + 0.1, np.z), [0xffffff, 0xdff6ff], run ? 7 : 4, { up: run ? 2.3 : 1.7, speed: run ? 1.8 : 1.1, life: 0.45, g: 12, size: 0.45 }); if (P.foot || run) wake(np, run ? 1.2 : 0.9, 0.5, 0.5); if (run) foam(np, 0.5, 0.8, 0.6); }   // v29: a run through the shallows kicks up spray
         if (!P.swim && hs > 4) { const gh = terrainH(np.x, np.z); if (gh > 0.9 && ART.pathAt(np.x, np.z) < 0.3 && Math.abs(np.y - gh) < 0.1) { groundCol(cA, np.x, np.z); burst(np.clone().setY(np.y + 0.15), [cA.getHex(), 0x4a7a4a], 3, { up: 1.6, speed: 1.4, life: 0.45, g: 10, size: 0.3 }); } } } } }   // grass bits kicked up on the run
   P.pos.copy(np);
   P.subm = P.swim && P.pos.y < (P.subm ? WATER - 1.25 : WATER - 1.45);   // her head is under the water
@@ -8270,7 +8431,7 @@ const ZB = (() => {
       else if (a.k === 'vane') a.g.rotation.y = Math.sin(clock * 0.21 + a.g.id) * 0.9;
       else if (a.k === 'beam') { a.g.rotation.y += dt * 0.8; a.m.visible = W.night > 0.2; }
       else if (a.k === 'flame') { const s = 0.85 + 0.15 * Math.sin(clock * 9 + a.t) * Math.sin(clock * 5.3 + a.t * 2); a.g.scale.set(1, s, 1); }
-      else if (a.k === 'bob') { a.g.position.y = WATER + 0.12 + Math.sin(clock * 1.1 + a.t) * 0.06; a.g.rotation.z = Math.sin(clock * 0.9 + a.t) * 0.035; }
+      else if (a.k === 'bob') { a.g.position.y = waveY(a.g.position.x, a.g.position.z) + 0.12 + Math.sin(clock * 1.1 + a.t) * 0.06; a.g.rotation.z = Math.sin(clock * 0.9 + a.t) * 0.035; }
     }
   }
   // ---- building it all, in the order the floors must be known (a house's own floor before the terrace or deck it stands on) ----
@@ -13235,7 +13396,7 @@ const CATCH = (() => {
     const w = clamp((s.rare ? 0.17 : s.junk ? 0.34 : 0.26) + 0.012 * (L - 1), 0.12, 0.4);
     FS.ph = 'bite'; FS.t = 0; FS.k = k; FS.cg = { u: rnd() * 0.2, dir: 1, sp: (s.rare ? 1.45 : 1.05) + rnd() * 0.25, z: 0.25 + rnd() * 0.5, w, need: s.rare ? 2 : 1, hits: 0, miss: 0, t: 0, max: s.rare ? 4.6 : 3.2 };
     iconTex(k === 'bottle' ? 'msgbottle' : k);   // the picture gets ready while she strikes
-    SFX.play('bite', FS.at); wake(FS.at, 1.1, 0.7, 0.8); burst(V(FS.at.x, WATER + 0.1, FS.at.z), [0xdff6ff, 0x9fe6ff], 8, { up: 2, life: 0.5 });
+    SFX.play('bite', FS.at); wake(FS.at, 1.1, 0.7, 0.8); burst(V(FS.at.x, waveY(FS.at.x, FS.at.z) + 0.1, FS.at.z), [0xdff6ff, 0x9fe6ff], 10, { up: 2.2, life: 0.5 }); foam(FS.at, 0.5, 0.8, 0.65);
     barOn(`❗ Кълве! ${TOUCH ? '„Тегли!“' : 'F'}, когато точката е в златото`, 'bite'); drawBar();
   }
   function drawBar() {
@@ -13252,7 +13413,8 @@ const CATCH = (() => {
   }
   function landFish() {
     const k = FS.k, at = FS.at.clone(); FS.ph = 'reel'; FS.t = 0; FS.from = bob.position.clone(); barOff();
-    SFX.play('catch'); wake(at, 1.5, 0.9, 0.9); burst(V(at.x, WATER + 0.2, at.z), [0xdff6ff, 0xffffff, 0xffe08a], 14, { up: 3, life: 0.7, add: true });
+    SFX.play('catch'); wake(at, 1.5, 0.9, 0.9); burst(V(at.x, waveY(at.x, at.z) + 0.2, at.z), [0xdff6ff, 0xffffff, 0xffe08a], 14, { up: 3, life: 0.7, add: true });
+    burst(V(at.x, waveY(at.x, at.z) + 0.15, at.z), [0xffffff, 0xdff6ff, 0x9fe6ff], 14, { up: 3.2, speed: 2, life: 0.8, g: 14, size: 0.5, spread: 0.4 }); foam(at, 0.9, 1.4); drips(at, 6, 0.4, 1.8, 0.4, 0.8);   // v29: the fish comes out in a shower
     pop(k === 'bottle' ? 'msgbottle' : k, V(at.x, WATER + 0.3, at.z));
     startAct('Farm_Harvest', 1.0, { tool: 'rod', at: 0.9, face: faceTo(at.x, at.z), end: () => finish() }); P.act.fish = true;
   }
@@ -13276,17 +13438,18 @@ const CATCH = (() => {
     FS.t += dt;
     if (FS.ph === 'cast') {
       if (FS.fly >= 0) { FS.fly += dt; const u = Math.min(1, FS.fly / 0.5), a0 = FS.from0 || (FS.from0 = tipPos().clone());
-        bob.position.lerpVectors(a0, FS.at, u); bob.position.y = lerp(a0.y, WATER + 0.02, u) + Math.sin(Math.PI * u) * 1.6; bob.visible = true;
-        if (u >= 1 && !FS.landed) { FS.landed = true; SFX.play('plop', FS.at); wake(FS.at, 0.8, 0.6, 0.6); } }
+        bob.position.lerpVectors(a0, FS.at, u); bob.position.y = lerp(a0.y, waveY(FS.at.x, FS.at.z) + 0.02, u) + Math.sin(Math.PI * u) * 1.6; bob.visible = true;
+        if (u >= 1 && !FS.landed) { FS.landed = true; SFX.play('plop', FS.at); wake(FS.at, 0.8, 0.6, 0.6);
+          burst(V(FS.at.x, waveY(FS.at.x, FS.at.z) + 0.1, FS.at.z), [0xffffff, 0xdff6ff], 7, { up: 2.2, speed: 1.2, life: 0.55, g: 13, size: 0.42, spread: 0.3 }); foam(FS.at, 0.35, 0.9, 0.7); drips(FS.at, 3, 0.3, 0.9, 0.3, 0.55); } }   // v29: the cork goes in with a splash
     } else if (FS.ph === 'wait') {
       if (tapped.has('Use')) return stop(false, ['🎣 Прибра въдицата', 'нищо не клъвна']);
       if (moveInputRaw().lengthSq() > 0.04) return stop(true);
-      bob.position.set(FS.at.x, WATER + 0.015 + Math.sin(FS.t * 2.4) * 0.015, FS.at.z);
+      bob.position.set(FS.at.x, waveY(FS.at.x, FS.at.z) + 0.015 + Math.sin(FS.t * 2.4) * 0.015, FS.at.z);   // v29: the cork rides the swell
       if ((FS.nib -= dt) <= 0) { FS.nib = 1.2 + rnd() * 2.5; wake(FS.at, 0.45, 0.5, 0.4); bob.position.y -= 0.035; SFX.play('plop', FS.at); }   // a nibble: not yet!
       if (FS.t >= FS.wait) bite();
     } else if (FS.ph === 'bite') {
       const c = FS.cg; c.t += dt; c.u += dt * c.dir * c.sp; if (c.u > 1) { c.u = 2 - c.u; c.dir = -1; } if (c.u < 0) { c.u = -c.u; c.dir = 1; }
-      bob.position.set(FS.at.x + Math.sin(FS.t * 23) * 0.03, WATER - 0.09 + Math.sin(FS.t * 31) * 0.03, FS.at.z);
+      bob.position.set(FS.at.x + Math.sin(FS.t * 23) * 0.03, waveY(FS.at.x, FS.at.z) - 0.09 + Math.sin(FS.t * 31) * 0.03, FS.at.z);
       if (moveInputRaw().lengthSq() > 0.04) return stop(false, ['🎣 Рибата избяга', 'стой мирно, докато тегли']);
       if (tapped.has('Use')) {
         if (Math.abs(c.u - c.z) <= c.w / 2) { c.hits++; SFX.play('reel'); burst(V(FS.at.x, WATER + 0.2, FS.at.z), [0xffe08a, 0xffffff], 6, { up: 1.5, life: 0.4, add: true }); if (c.hits >= c.need) return landFish(); c.z = clamp(1 - c.z + (rnd() - 0.5) * 0.3, 0.15, 0.85); c.sp *= 1.15; }
@@ -13528,8 +13691,8 @@ function frame(dt, draw = true) {
       if (Math.random() < dt * 0.3) SFX.play('bubble'); }   // muffled by the lowpass: a soft blub
     else if (curName === 'Swim_Fwd_Loop' && cur) {
       const half = Math.floor(cur.time / cur.getClip().duration * 2);   // two strokes per loop
-      if (half !== P.strokeH) { P.strokeH = half; const sd = half ? 0.35 : -0.35, q = new V3(P.pos.x + f.x * 0.8 + f.z * sd, WATER + 0.05, P.pos.z + f.z * 0.8 - f.x * sd);
-        burst(q, [0xffffff, 0xdff6ff], 4, { up: 1.8, speed: 1.2, life: 0.45, g: 12, size: 0.45 }); wake(q, 0.9, 0.6, 0.5); }
+      if (half !== P.strokeH) { P.strokeH = half; const sd = half ? 0.35 : -0.35, q = new V3(P.pos.x + f.x * 0.8 + f.z * sd, 0, P.pos.z + f.z * 0.8 - f.x * sd); q.y = waveY(q.x, q.z) + 0.05;
+        burst(q, [0xffffff, 0xdff6ff], 6, { up: 2, speed: 1.3, life: 0.5, g: 12, size: 0.45 }); wake(q, 0.9, 0.6, 0.5); foam(q, 0.4, 0.9, 0.55); }   // v29: each stroke leaves a little foam
       P.wakeT = (P.wakeT || 0) - dt; if (P.wakeT < 0 && hsw > 0.8) { P.wakeT = 0.32; wake(P.pos, 2.2, 1.1, 0.45); }
     }
   }
@@ -13621,7 +13784,7 @@ function frame(dt, draw = true) {
     if (CAM.mode === 'first') { camera.rotateX(nz(1.1, 1) * 0.014 * s); camera.rotateY(nz(1.3, 4) * 0.014 * s); }
     else { camera.position.x += nz(1.7, 0) * 0.18 * s; camera.position.y += nz(2.3, 3) * 0.12 * s; camera.rotateZ(nz(1.1, 5) * 0.02 * s); } }
   sky.position.copy(camera.position); BACK.update(dt);
-  seaM.position.x = Math.round(camera.position.x / 10) * 10; seaM.position.z = Math.round(camera.position.z / 10) * 10;
+  seaM.position.x = camera.position.x; seaM.position.z = camera.position.z;   // v29: the round sheet rides with the eye (its rings sample the swell where they are)
   streamGround(); streamNature(); tuftRing(); ART.GR.uPl.value.copy(P.pos); GF.update(clock);
   guard('wheat', () => { WF.update(clock); WHEAT.tick(dt); });   // v24: the wheat field, the seed switch at a bed
   guard('tiers', TIERS.update, dt);   // v26: sparks over enchanted things, spent nodes, the level-up toast
@@ -13642,13 +13805,13 @@ function frame(dt, draw = true) {
   if (qi < QUESTS.length && QUESTS[qi].started && (clock * 2 | 0) !== ((clock - dt) * 2 | 0)) renderQuest();
   UW.set(camera.position.y < WATER - 0.02, WATER - camera.position.y);
   } catch (e) { czErr(e, 'view'); }
-  if (draw) renderer.render(scene, camera);
+  if (draw) { if (VCL) { try { VCL.render(); } catch (e) { czErr(e, 'clouds'); } } renderer.render(scene, camera); }   // v29: the clouds first, into their small picture
 }
 
 // debug handle for automated checks
 window.__cz = { ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
-  terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
+  terrainH, pieceBase, SFX, fxo, UW, splash, seaM, waveY, WAVES, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
   setCam(y, p, d) { if (d) camDist = d; camYaw = y; if (p !== undefined) camPitch = p; },
   hold: false,
