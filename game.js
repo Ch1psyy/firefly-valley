@@ -715,6 +715,85 @@ const WATER = 0;
 const LAKE = INVALLEY ? { x: 40, z: -300, rx: 130, rz: 90 } : { x: 9e5, z: 9e5, rx: 130, rz: 90 };   // v25: the valley's lake, its shadow hills and its ruins are nowhere in a zone
 // v24: her own plot, 30 x 30 m outside the south-east of the village (cell edges at odd metres); the gate looks at the south street
 const PLOT = { x0: 11, z0: 33, x1: 41, z1: 63, gx: 11, gz: 48 };
+// the gatehouse (Dec 2026): a stone gate with a tower and two wings, built in Blender (AR_Gatehouse) and drawn the game's way:
+// toon light, flat faces, no textures. It stands where a land's road reaches its town, in that land's own colours: every
+// stone keeps its own lighter or darker, round the colour the land paints with. The modules that repeat (walls, pillars,
+// roof strips) come once in the file and are merged here into one mesh per material. Its ground floor stops her; she walks
+// through the passage. Nothing grows inside it, nothing is built there (TOWN.inTown).
+const GATEHOUSE = (() => {
+  // per zone: the middle of its passage, its turn (its front, the side with the buttresses and the wing doors, faces the square), its colours
+  const SPOTS = {
+    morgrad: { x: -122.6, z: -77.6, yaw: 0.711,   // on the road in from Росица, where it reaches the town (92 m from the square; ground level to 0.1 m)
+      pal: { kit_stone: 0xeceae4, kit_plaster: 0xfdfcf8, kit_roof: 0x3a70b8, kit_timber: 0x1f5aa4, kit_iron: 0x1c2638 } },   // Морения's houses (ZB): stone and plaster white as foam, a blue roof, blue timber
+  };
+  const S = SPOTS[ZID];
+  if (!S) return { on: () => false, push() {}, build() {}, night() {} };
+  const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw);
+  const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
+  // its ground floor in its own frame (x along the front, the passage runs -1.6 .. 1.6; +z out of the front): x0, z0, x1, z1, top; metres
+  const BOX = [[-4.06, -2.06, -1.6, 2.06, 8.65], [1.6, -2.06, 4.06, 2.06, 8.65], [-2.75, 1.96, -2.15, 2.69, 3.65], [2.15, 1.96, 2.75, 2.69, 3.65],
+    [3.71, -1.29, 8.29, 3.29, 17.4], [7.94, -4.06, 14.06, 4.06, 10.65]];   // the arch wing either side of the passage, its two buttresses, the tower's base, the gable wing
+  const FOOT = [-4.7, -4.6, 14.7, 5.1];   // all of it, eaves and the tower's battered foot included
+  const on = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return lx > FOOT[0] - m && lx < FOOT[2] + m && lz > FOOT[1] - m && lz < FOOT[3] + m; };
+  const inBox = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return BOX.some((b) => lx > b[0] - m && lx < b[2] + m && lz > b[1] - m && lz < b[3] + m); };
+  let ready = false, glass = null;
+  function push(p, R) {   // the same push as a wall's, in its own frame (it stands at an angle to the world)
+    if (!ready || !on(p.x, p.z, R + 0.5)) return;
+    let [lx, lz] = LO(p.x, p.z), moved = false;
+    for (const b of BOX) {
+      if (p.y + 1.6 < A.y - 0.5 || p.y + 0.55 > A.y + b[4]) continue;
+      const cx = clamp(lx, b[0], b[2]), cz = clamp(lz, b[1], b[3]), dx = lx - cx, dz = lz - cz, dd = Math.hypot(dx, dz);
+      if (dd >= R) continue;
+      moved = true;
+      if (dd > 1e-4) { lx = cx + dx / dd * R; lz = cz + dz / dd * R; }
+      else { const ex = [b[0] - R - lx, b[2] + R - lx], ez = [b[1] - R - lz, b[3] + R - lz], mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) lx += mx; else lz += mz; }
+    }
+    if (moved) [p.x, p.z] = W(lx, lz);
+  }
+  function build() {
+    A.y = terrainH(A.x, A.z); ready = true;
+    const cs = [[FOOT[0], FOOT[1]], [FOOT[2], FOOT[1]], [FOOT[2], FOOT[3]], [FOOT[0], FOOT[3]]].map(([x, z]) => W(x, z));
+    TOWN.clear([[Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))]]);   // no tree, rock, bush or flower in it
+    for (const n of near(A.x, A.z, 16, (n) => n.type === 'ground' && !n.removed && inBox(n.x, n.z, 0.3))) { n.dead = true; setGround(n); n.removed = true; n.respawn = 0; unindex(n); }   // nor a twig inside its walls
+    const mats = {}, refs = {};
+    const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const mat = (k) => mats[k] || (mats[k] = (() => {
+      const m = clouds(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad, ...(k === 'kit_glass' ? { emissive: GLASS_DAY.clone(), emissiveIntensity: 0.4 } : {}) }));
+      m.flatShading = true;   // a hewn stone is flat faces: toon light per face (the toon material has no such option of its own, its shader does)
+      if (k === 'kit_glass') glass = m;
+      return m; })());
+    const tint = (geo, k) => {   // the land's colour for this material; each vertex keeps its own lighter or darker of the painted one
+      const hex = S.pal[k], col = geo.attributes.color; if (hex === undefined || !col || !refs[k]) return;
+      const t = new THREE.Color(hex);
+      for (let i = 0; i < col.count; i++) { const f = clamp(lum(col.getX(i), col.getY(i), col.getZ(i)) / refs[k], 0.25, 1.6); col.setXYZ(i, Math.min(1, t.r * f), Math.min(1, t.g * f), Math.min(1, t.b * f)); }
+      col.needsUpdate = true;
+    };
+    const make = (gl, name) => {   // the file's shared modules, placed and merged: one mesh per material
+      gl.scene.updateMatrixWorld(true);
+      const parts = {};
+      gl.scene.traverse((o) => { if (!o.isMesh) return; const k = o.material.name; refs[k] ||= lum(o.material.color.r, o.material.color.g, o.material.color.b); const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); (parts[k] ||= []).push(g); });
+      const grp = new THREE.Group(); grp.name = name; grp.position.set(A.x, A.y, A.z); grp.rotation.y = S.yaw;
+      for (const [k, gs] of Object.entries(parts)) {
+        const geo = mergeGeometries(gs); geo.computeBoundingSphere(); for (const g of gs) g.dispose();
+        tint(geo, k);
+        const nrm = new Int8Array(geo.attributes.position.count * 3); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 127;
+        geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));   // the faces are lit flat; the shadow lookup only needs some normal
+        const mesh = new THREE.Mesh(geo, mat(k)); mesh.name = name + '_' + k; mesh.castShadow = true; mesh.receiveShadow = true; grp.add(mesh);
+      }
+      scene.add(grp); return grp;
+    };
+    // two of it: the whole model near her, a lighter one (the same shapes and colours, about a fifth of the faces) from further off
+    const lod = { near: null, far: null }, pick = () => {
+      const p = camera.position, d = Math.hypot(p.x - A.x, p.z - A.z), close = !!lod.near && (d < 48 || (d < 54 && lod.near.visible));
+      if (lod.near) lod.near.visible = close; if (lod.far) lod.far.visible = !close;
+    };
+    loadModel('assets/kit/gatehouse_far.gltf.json', 'g').then((gl) => { lod.far = make(gl, 'gatehouse_far'); pick(); setInterval(pick, 250); return loadModel('assets/kit/gatehouse.gltf.json', 'g'); })
+      .then((gl) => { lod.near = make(gl, 'gatehouse'); GATEHOUSE.group = lod.near; GATEHOUSE.far = lod.far; pick(); })
+      .catch((e) => czErr(e, 'gatehouse'));
+  }
+  function night(v) { if (glass) { glass.emissive.copy(GLASS_DAY).lerp(AMBER, v); glass.emissiveIntensity = 0.4 + v; } }   // its windows glow at night like her finished houses
+  return { A, S, on, push, build, night, W, LO, group: null, far: null };
+})();
 const TOWN_LANES = !INVALLEY ? [] : [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
   ...[-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14].map((z) => ({ w: 1.4, p: [[-10, z], [14, z]] }))];   // the paved square: no grass comes through
 const SHADOWZ = INVALLEY ? { x: -420, z: 380, r: 60 } : { x: 9e5, z: 9e5, r: 60 };
@@ -6118,6 +6197,7 @@ function pushOut(p) {
       else { const ex = [b.min.x - R - p.x, b.max.x + R - p.x], ez = [b.min.z - R - p.z, b.max.z + R - p.z]; const mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) p.x += mx; else p.z += mz; }
     }
   }
+  GATEHOUSE.push(p, R);   // and the gatehouse's walls
   p.x = clamp(p.x, -632, 632); p.z = clamp(p.z, -632, 632);   // v25: land all round now: she can walk up to the gates at the edge
 }
 // ---------------- parkour: the moves from the parkour game, the Wind Ruins to use them on, a vine to swing up with ----------------
@@ -6583,7 +6663,8 @@ function updateWorld(dt, t) {
   HALO.opacity = 0.18 + W.night * 0.5;
   { const v = W.night * (ROOM.in ? 0.12 : 1);   // lit rooms glow amber from outside at night; from inside the panes stay dark glass
     M.glass.emissive.copy(GLASS_DAY).lerp(AMBER, v); M.glass.emissiveIntensity = 0.4 + v;
-    for (const s of SITES) { const gm = s.mats && s.mats.kit_glass, u = s.shown >= 5 ? v : 0; if (gm) { gm.emissive.copy(GLASS_DAY).lerp(AMBER, u); gm.emissiveIntensity = 0.4 + u; } } }
+    for (const s of SITES) { const gm = s.mats && s.mats.kit_glass, u = s.shown >= 5 ? v : 0; if (gm) { gm.emissive.copy(GLASS_DAY).lerp(AMBER, u); gm.emissiveIntensity = 0.4 + u; } }
+    GATEHOUSE.night(v); }   // the gatehouse's windows too
   for (const g of glowers) g.material.emissiveIntensity = 0.6 + W.night * 1.8 + Math.sin(t * 4) * 0.2;
   growCrops(dt + SIMX * 0.17);
 }
@@ -6960,8 +7041,8 @@ const TOWN = (() => {
   const inR = (x, z, r) => x > r[0] && x < r[2] && z > r[1] && z < r[3];
   // what the village keeps clear: the houses, the square, the streets, the yards
   const HARD = [...Object.values(B).map((b) => rect(b, 0.6)), [-11, -11, 15, 15], [-1.4, -66, 5.4, 66], [-66, -1.4, 66, 5.4], [18.5, 5.5, 29, 11], [13, 16.5, 20.5, 24], [-18.5, 15.5, -13, 25], [-32, 15.5, -20, 26.5], [-22, -12, -18, -6]];
-  const inTown = !INVALLEY ? (x, z) => Math.hypot(x - C.x, z - C.z) < ZN.townR * 0.8 || (ZL.nob || []).some((q) => Math.hypot(x - q[0], z - q[1]) < q[2])   // v25: a zone's settlement is a circle round its square (v26: and its houses past it, the quay)
-    : (x, z) => (x > -40 && x < 44 && z > -40 && z < 32) || (Math.abs(x - 2) < 5 && Math.abs(z) < 68) || (Math.abs(z - 2) < 5 && Math.abs(x) < 68);
+  const inTown = !INVALLEY ? (x, z) => Math.hypot(x - C.x, z - C.z) < ZN.townR * 0.8 || (ZL.nob || []).some((q) => Math.hypot(x - q[0], z - q[1]) < q[2]) || GATEHOUSE.on(x, z, 1.5)   // v25: a zone's settlement is a circle round its square (v26: and its houses past it, the quay)
+    : (x, z) => (x > -40 && x < 44 && z > -40 && z < 32) || (Math.abs(x - 2) < 5 && Math.abs(z) < 68) || (Math.abs(z - 2) < 5 && Math.abs(x) < 68) || GATEHOUSE.on(x, z, 1.5);   // and the gatehouse
   const onPlot = (x, z, m = 0) => INVALLEY && x > PLOT.x0 - m && x < PLOT.x1 + m && z > PLOT.z0 - m && z < PLOT.z1 + m;
   const lane = !INVALLEY ? (x, z) => { const d = Math.hypot(x - C.x, z - C.z); return d < ZL.plaza.r + 1.5 || (d < ZN.townR && roadD(x, z) < 0.3); }
     : (x, z) => (Math.abs(x - 2) < 3.4 && Math.abs(z) < 66) || (Math.abs(z - 2) < 3.4 && Math.abs(x) < 66);   // the walking line of a street: nothing stands on it
@@ -9216,6 +9297,7 @@ if (!INVALLEY) { const h = document.querySelector('#title h1'); if (h) h.innerHT
 makeBridges();
 genGround();
 if (INVALLEY) buildRuins();
+guard('gatehouse', () => GATEHOUSE.build());   // the gatehouse where a land's road reaches its town (the model comes in the background)
 GODS.build();   // v26: the zone's ruin and portal, the valley's sealed gate, or the islands above the clouds
 // placeProps();   // v17f: AI props off until the 4-view versions are ready (blurry, not enterable, rocks not minable)
 await buildStep(1);
@@ -13658,6 +13740,7 @@ window.__cz = { ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get
     keys.clear(); return log.join('\n'); },
 };
 window.__cz.TOWN = TOWN; window.__cz.PLOT = PLOT;   // v24
+window.__cz.GATEHOUSE = GATEHOUSE;   // the gatehouse
 window.__cz.ZB = ZB;   // v26
 Object.assign(window.__cz, { WF, WHEAT });   // v24: the wheat field, reaping, wheat beds, flour and bread
 Object.assign(window.__cz, { ROADS, roadD, roadGrade, GRADE, PIERS, SIGNS, GATES, crPath });   // v24: the roads
