@@ -718,8 +718,14 @@ const PLOT = { x0: 11, z0: 33, x1: 41, z1: 63, gx: 11, gz: 48 };
 // the gatehouse (Dec 2026): a stone gate with a tower and two wings, built in Blender (AR_Gatehouse) and drawn the game's way:
 // toon light, flat faces, no textures. It stands where a land's road reaches its town, in that land's own colours: every
 // stone keeps its own lighter or darker, round the colour the land paints with. The modules that repeat (walls, pillars,
-// roof strips) come once in the file and are merged here into one mesh per material. Its ground floor stops her; she walks
-// through the passage. Nothing grows inside it, nothing is built there (TOWN.inTown).
+// roof strips) come once in the file and are merged here into one mesh per material. Nothing grows inside it, nothing is
+// built there (TOWN.inTown).
+// v31: she goes inside. The wing doors swing open for her into the guard room; a stone stair winds up the tower to the
+// guards' room in the timber storey, the loft over the gate and the lantern at the top. Floors, walls, the stair and the
+// rooms come from the model's own plan (GI, written by its export from the interior spec); the furniture is Морения's.
+// Inside, the house stays whole and the camera comes in with her (as in her own houses): under each room's ceiling, in
+// front of its walls, and the panes go clear so she can look out.
+const GI = {"v":1,"frame":"game local: x = Blender x, z = -Blender y, y up (m)","F":[0.2,2.86,4.85,9.45],"floors":[[8.57,-3.43,13.43,3.43,0.2,"guard"],[10.4,3.46,11.6,4.04,0.2,"D1"],[10.4,-4.04,11.6,-3.46,0.2,"D2"],[7.3,0.55,8.575,1.45,0.2,"D3"],[8.25,-3.75,13.75,4.25,2.86,"upper"],[7.3,0.55,8.26,1.45,2.86,"E1"],[10.1,-3.0,11.9,-1.5,2.98,"hearth"],[-3.6,-1.9,4.0,1.9,4.85,"loft"],[3.99,-0.154,5.3,0.746,4.85,"W1"],[3.85,-1.15,8.15,3.15,9.45,"lantern"],[11.97,0.4,12.29,2.0,0.65,"g_bench_t"],[8.58,-0.9,9.06,-0.0,0.72,"g_chest"],[8.585,-3.5,8.905,-2.4,0.65,"g_bench_w"],[12.45,3.095,13.55,3.415,0.65,"g_bench_f"],[12.75,1.66,13.6,2.12,3.36,"u_chest1"],[12.75,-1.52,13.6,-1.06,3.36,"u_chest2"],[8.4,1.66,9.25,2.12,3.36,"u_chest3"],[12.265,-3.2,12.735,-2.2,3.33,"u_wood"],[-2.63,-1.58,-1.97,-1.12,5.06,"l_floats"],[2.2,1.26,3.0,1.7,5.33,"l_chest"],[5.15,-1.04,6.85,-0.72,9.88,"t_bench"],[7.54,-0.95,7.96,-0.25,9.9,"t_chest"]],"boxes":[[7.94,3.43,10.4,4.06,-0.5,2.8,"gw_front"],[7.94,-4.06,10.4,-3.43,-0.5,2.8,"gw_back"],[11.6,3.43,14.06,4.06,-0.5,2.8,"gw_front"],[11.6,-4.06,14.06,-3.43,-0.5,2.8,"gw_back"],[10.4,3.43,11.6,4.06,2.4,2.8,"gw_front_head"],[10.4,-4.06,11.6,-3.43,2.4,2.8,"gw_back_head"],[13.43,-4.06,14.06,4.06,-0.5,2.8,"gw_east"],[7.94,1.45,8.57,4.06,-0.5,2.8,"gw_west"],[7.94,-4.06,8.57,0.55,-0.5,2.8,"gw_west"],[7.94,0.55,8.57,1.45,2.3,2.8,"gw_west_head"],[7.94,4.25,14.06,4.56,2.8,5.6,"up_front"],[7.94,-4.06,14.06,-3.75,2.8,5.6,"up_back"],[13.75,-4.06,14.06,4.56,2.8,5.6,"up_east"],[7.94,1.45,8.25,4.56,2.8,5.6,"up_west"],[7.94,-4.06,8.25,0.55,2.8,5.6,"up_west"],[7.94,0.55,8.25,1.45,4.86,5.6,"up_west_head"],[7.6,1.45,8.57,1.85,-0.2,2.7,"D3_side"],[7.6,0.15,8.57,0.55,-0.2,2.7,"D3_side"],[7.6,1.45,8.25,1.85,2.46,5.26,"E1_side"],[7.6,0.15,8.25,0.55,2.46,5.26,"E1_side"],[4.0,0.746,5.3,1.146,4.45,7.25,"W1_side"],[4.0,-0.554,5.3,-0.154,4.45,7.25,"W1_side"],[3.69,0.746,4.5,3.31,-0.5,9.0,"tw_west"],[3.69,-1.31,4.5,-0.154,-0.5,9.0,"tw_west"],[3.69,-0.154,4.5,0.746,-0.5,4.79,"tw_west_low"],[3.69,-0.154,4.5,0.746,6.85,9.0,"tw_west_top"],[7.5,1.45,8.31,3.31,-0.5,9.0,"tw_east"],[7.5,-1.31,8.31,0.55,-0.5,9.0,"tw_east"],[7.5,0.55,8.31,1.45,2.3,2.8,"tw_east_mid"],[7.5,0.55,8.31,1.45,4.86,9.0,"tw_east_top"],[4.5,2.5,7.5,3.31,-0.5,9.0,"tw"],[4.5,-1.31,7.5,-0.5,-0.5,9.0,"tw"],[-4.06,-2.06,-1.6,2.06,-0.5,4.79,"aw_w"],[1.6,-2.06,4.06,2.06,-0.5,4.79,"aw_e"],[-2.75,1.96,-2.15,2.69,-0.5,3.65,"buttress"],[2.15,1.96,2.75,2.69,-0.5,3.65,"buttress"],[-1.6,-2.06,1.6,2.06,3.6,4.79,"aw_vault"],[-4.5,-2.4,4.0,-1.27,4.55,8.35,"loft_back"],[-4.5,1.27,-1.48,2.4,4.55,8.35,"loft_front"],[-0.52,1.27,0.52,2.4,4.55,8.35,"loft_front"],[1.48,1.27,4.0,2.4,4.55,8.35,"loft_front"],[-1.48,1.85,-0.52,2.4,4.55,8.35,"dormer_front"],[0.52,1.85,1.48,2.4,4.55,8.35,"dormer_front"],[-4.5,-2.4,-2.52,2.4,4.55,8.35,"loft_hip"],[3.57,-1.43,3.85,3.43,9.05,11.8,"lt_west"],[8.15,-1.43,8.43,3.43,9.05,11.8,"lt_east"],[3.85,3.15,8.15,3.43,9.05,11.8,"lt_front"],[3.85,-1.43,8.15,-1.15,9.05,11.8,"lt_back"],[12.45,0.3,13.43,2.1,0.1,0.96,"g_table"],[8.31,1.85,8.935,3.43,0.1,2.2,"g_rack"],[8.31,-0.41,8.9,-0.19,1.63,2.11,"g_lamp_w"],[9.69,-3.43,9.91,-3.1,1.63,2.11,"g_lamp_b"],[12.65,2.15,13.75,4.25,2.76,3.72,"u_cot1"],[12.65,-1.025,13.75,1.025,2.76,3.72,"u_cot2"],[8.25,2.15,9.35,4.25,2.76,3.72,"u_cot3"],[10.3,1.875,11.7,2.725,2.76,3.6,"u_table"],[8.25,-3.75,9.95,-3.44,4.29,4.37,"u_shelf"],[8.25,-0.51,8.58,-0.29,4.29,4.77,"u_lamp_w"],[10.45,-3.0,11.55,-2.05,2.86,4.0,"fire"],[10.15,-3.0,10.45,-2.05,2.86,4.0,"jamb"],[11.55,-3.0,11.85,-2.05,2.86,4.0,"jamb"]],"posts":[[6.0,1.0,0.18,0.1,10.4,"newel"],[12.875,2.45,0.2,0.2,0.65,"g_stool"],[9.45,-3.0,0.33,0.2,1.0,"g_barrel1"],[9.45,-2.25,0.297,0.2,0.92,"g_barrel2"],[13.05,-3.03,0.34,0.2,0.776,"g_crate1"],[12.3,-3.08,0.297,0.2,0.696,"g_crate2"],[13.05,-3.03,0.245,0.2,1.32,"g_crate3"],[12.35,-2.45,0.25,0.2,0.745,"g_sack"],[10.05,2.3,0.2,2.86,3.31,"u_stool1"],[11.95,2.3,0.2,2.86,3.31,"u_stool2"],[-1.9,1.45,0.281,4.85,5.53,"l_barrel1"],[-2.55,1.45,0.264,4.85,5.49,"l_barrel2"],[2.9,-1.45,0.331,4.85,5.41,"l_crate1"],[2.1,-1.45,0.297,4.85,5.346,"l_crate2"],[-0.8,-0.2,0.2,4.85,5.3,"l_stool"],[7.55,1.0,0.34,9.45,11.0,"t_signal"],[7.05,2.65,0.3,9.45,10.75,"t_spy"]],"stair":{"c":[6.0,1.0],"rN":0.18,"rS":1.47,"ramps":[[45.0,335.0,0.2,2.86,14],[385.0,543.0,2.86,4.85,10],[593.0,961.0,4.85,9.45,23]],"land":[[335.0,385.0,2.86],[543.0,593.0,4.85]],"foot":[-66.43,45.0],"footWall":66.43,"top":961.0,"hole":[119.0,295.0],"rail":0.95,"soffit":0.15,"riser":[0.19,0.199,0.2],"f0":0.2,"f3":9.45,"under":9.21,"solidBelow":2.3,"doors":[[0.0,18.0,0.2],[0.0,18.0,2.86],[152.0,18.0,4.85]]},"rooms":[{"id":"way_D3","r":[7.3,0.55,8.69,1.45],"y":[-0.3,1.5],"ceil":2.3,"cam":2.18,"arm":1.6,"light":null},{"id":"way_E1","r":[7.3,0.55,8.37,1.45],"y":[2.36,4.16],"ceil":4.86,"cam":4.74,"arm":1.6,"light":null},{"id":"way_W1","r":[3.8,-0.154,5.3,0.746],"y":[4.35,6.15],"ceil":6.85,"cam":6.73,"arm":1.6,"light":null},{"id":"guard","r":[8.5,-3.5,13.5,3.5],"y":[-0.3,1.5],"ceil":2.42,"cam":2.29,"arm":2.6,"light":[11.0,2.2,0.0]},{"id":"upper","r":[8.25,-3.75,13.75,4.25],"y":[2.36,4.36],"ceil":5.6,"cam":5.44,"arm":3.0,"light":[11.0,4.96,-0.2]},{"id":"loft","r":[-3.6,-1.9,4.0,1.9],"y":[4.35,6.35],"ceil":null,"cam":null,"arm":2.2,"light":[0.6,6.75,0.0],"roof":{"plate":5.2,"half":2.3,"west":-4.0,"tan":1.27994,"alcoves":[[-1.48,0.3,-0.52,1.85,6.99],[0.52,0.3,1.48,1.85,6.99]]}},{"id":"lantern","r":[3.85,-1.15,8.15,3.15],"y":[9.05,10.95],"ceil":11.34,"cam":11.24,"arm":2.0,"light":[6.0,11.15,1.0]},{"id":"stair","r":[4.5,-0.5,7.5,2.5],"y":[-0.3,9.05],"ceil":null,"cam":null,"arm":1.3,"light":null}],"doors":[{"id":"D1","node":"IN_Door_D1","pivot":[10.4,3.59],"swing":1.5359,"closed":[10.4,3.56,11.6,3.66],"open":[10.32,2.36,10.41,3.59],"near":2.6},{"id":"D2","node":"IN_Door_D2","pivot":[11.6,-3.59],"swing":1.5359,"closed":[10.4,-3.66,11.6,-3.56],"open":[11.59,-3.59,11.68,-2.36],"near":2.6}],"step":0.55};   // the interior's plan (tools/export_interior_data.py from spec/interior_spec.py)
 const GATEHOUSE = (() => {
   // per zone: the middle of its passage, its turn (its front, the side with the buttresses and the wing doors, faces the square), its colours
   const SPOTS = {
@@ -727,37 +733,151 @@ const GATEHOUSE = (() => {
       pal: { kit_stone: 0xeceae4, kit_plaster: 0xfdfcf8, kit_roof: 0x3a70b8, kit_timber: 0x1f5aa4, kit_iron: 0x1c2638 } },   // Морения's houses (ZB): stone and plaster white as foam, a blue roof, blue timber
   };
   const S = SPOTS[ZID];
-  if (!S) return { on: () => false, push() {}, build() {}, night() {} };
-  const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw);
+  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9 };
+  const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), D2R = Math.PI / 180, HER = 1.81;
   const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
-  // its ground floor in its own frame (x along the front, the passage runs -1.6 .. 1.6; +z out of the front): x0, z0, x1, z1, top; metres
-  const BOX = [[-4.06, -2.06, -1.6, 2.06, 8.65], [1.6, -2.06, 4.06, 2.06, 8.65], [-2.75, 1.96, -2.15, 2.69, 3.65], [2.15, 1.96, 2.75, 2.69, 3.65],
-    [3.71, -1.29, 8.29, 3.29, 17.4], [7.94, -4.06, 14.06, 4.06, 10.65]];   // the arch wing either side of the passage, its two buttresses, the tower's base, the gable wing
   const FOOT = [-4.7, -4.6, 14.7, 5.1];   // all of it, eaves and the tower's battered foot included
   const on = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return lx > FOOT[0] - m && lx < FOOT[2] + m && lz > FOOT[1] - m && lz < FOOT[3] + m; };
-  const inBox = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return BOX.some((b) => lx > b[0] - m && lx < b[2] + m && lz > b[1] - m && lz < b[3] + m); };
-  let ready = false, glass = null;
-  function push(p, R) {   // the same push as a wall's, in its own frame (it stands at an angle to the world)
+  const G = GI, ST = G.stair, BOX = G.boxes, inBox = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return BOX.some((b) => b[4] < 2 && lx > b[0] - m && lx < b[2] + m && lz > b[1] - m && lz < b[3] + m); };
+  let ready = false, glass = null, room = null, inner = null;
+  const doors = G.doors.map((d) => ({ ...d, a: 0, g: null }));
+  // ---- the stair: the plan angle of a point (the model's own: 0 along +x, 90 toward the back), how far round it has climbed (phi), the height she walks at
+  const thetaOf = (lx, lz) => Math.atan2(ST.c[1] - lz, lx - ST.c[0]) / D2R;   // the model's y is the game's -z
+  const rOf = (lx, lz) => Math.hypot(lx - ST.c[0], lz - ST.c[1]);
+  function walkH(phi) {   // the nosing line: in the middle of every tread, flat on the landings and the foot
+    if (phi < ST.ramps[0][0]) return phi >= ST.foot[0] ? ST.f0 : null;
+    for (const [p0, p1, h0, h1, n] of ST.ramps) if (phi >= p0 && phi <= p1) { const d = (p1 - p0) / n, r = (h1 - h0) / n; return h0 + r * clamp((phi - p0) / d + 0.5, 0, n); }
+    for (const [a, b, h] of ST.land) if (phi >= a && phi <= b) return h;
+    return null;
+  }
+  function turns(lx, lz) { const t = thetaOf(lx, lz), out = []; for (let k = -1; k <= 3; k++) { const h = walkH(-t + 360 * k); if (h !== null) out.push(h); } return out; }   // every turn of the stair over this point
+  const angIn = (t, a, b) => { t = ((t % 360) + 360) % 360; a = ((a % 360) + 360) % 360; b = ((b % 360) + 360) % 360; return a <= b ? t >= a && t <= b : t >= a || t <= b; };
+  const inHole = (lx, lz) => rOf(lx, lz) < ST.rS + 0.03 && angIn(thetaOf(lx, lz), ST.hole[0], ST.hole[1]);
+  // ---- where she stands: the highest floor, stair or low top under her feet that she can step onto (null: none here)
+  function ground(x, z, y) {
+    if (!ready || !on(x, z, 0.5)) return null;
+    const [lx, lz] = LO(x, z), py = y - A.y; let g = -1e9;
+    for (const f of G.floors) if (lx > f[0] && lx < f[2] && lz > f[1] && lz < f[3] && f[4] <= py + 0.55 && f[4] > g && !(f[5] === 'lantern' && inHole(lx, lz))) g = f[4];
+    if (rOf(lx, lz) < ST.rS + 0.02) for (const h of turns(lx, lz)) if (h <= py + 0.55 && h > g) g = h;
+    return g > -1e8 ? A.y + g : null;
+  }
+  // ---- what stops her: walls and furniture (boxes and posts), the round shaft with its three doorways, the stair's solid first turn, the lantern's rail, the doors
+  const inside = (bs, x, z, m = 0) => bs.some((o) => x > o[0] - m && x < o[2] + m && z > o[1] - m && z < o[3] + m);
+  function pushBox(b, R, p, all) { const cx = clamp(p.x, b[0], b[2]), cz = clamp(p.z, b[1], b[3]), dx = p.x - cx, dz = p.z - cz, dd = Math.hypot(dx, dz);
+    if (dd >= R - 1e-5) return false;
+    if (dd > 1e-4) { p.x = cx + dx / dd * R; p.z = cz + dz / dd * R; }
+    else {   // her middle is inside it: out by the nearest side that does not lead into another wall
+      const ex = [[b[0] - R, p.z], [b[2] + R, p.z], [p.x, b[1] - R], [p.x, b[3] + R]].sort((u, v) => Math.hypot(u[0] - p.x, u[1] - p.z) - Math.hypot(v[0] - p.x, v[1] - p.z));
+      const to = ex.find(([x, z]) => !inside(all.filter((o) => o !== b), x, z, R * 0.5)) || ex[0]; p.x = to[0]; p.z = to[1]; }
+    return true; }
+  function pushSeg(ax, az, bx, bz, R, p) {   // a thin wall from a to b
+    const ux = bx - ax, uz = bz - az, L2 = ux * ux + uz * uz, t = clamp(((p.x - ax) * ux + (p.z - az) * uz) / L2, 0, 1), qx = ax + ux * t, qz = az + uz * t, dx = p.x - qx, dz = p.z - qz, dd = Math.hypot(dx, dz);
+    if (dd >= R) return false;
+    let nx, nz; if (dd > 1e-4) { nx = dx / dd; nz = dz / dd; } else { const s = Math.sign(ux * (p.z - az) - uz * (p.x - ax)) || 1; nx = -uz / Math.sqrt(L2) * s; nz = ux / Math.sqrt(L2) * s; }
+    p.x = qx + nx * R; p.z = qz + nz * R; return true; }
+  const radial = (t, r) => [ST.c[0] + r * Math.cos(t * D2R), ST.c[1] - r * Math.sin(t * D2R)];
+  function push(p, R) {
     if (!ready || !on(p.x, p.z, R + 0.5)) return;
-    let [lx, lz] = LO(p.x, p.z), moved = false;
-    for (const b of BOX) {
-      if (p.y + 1.6 < A.y - 0.5 || p.y + 0.55 > A.y + b[4]) continue;
-      const cx = clamp(lx, b[0], b[2]), cz = clamp(lz, b[1], b[3]), dx = lx - cx, dz = lz - cz, dd = Math.hypot(dx, dz);
-      if (dd >= R) continue;
-      moved = true;
-      if (dd > 1e-4) { lx = cx + dx / dd * R; lz = cz + dz / dd * R; }
-      else { const ex = [b[0] - R - lx, b[2] + R - lx], ez = [b[1] - R - lz, b[3] + R - lz], mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) lx += mx; else lz += mz; }
+    const [lx0, lz0] = LO(p.x, p.z), q = { x: lx0, z: lz0 }, py = p.y - A.y; let moved = false;
+    const hits = (y0, y1) => py + 1.6 > y0 && py < y1 - 0.02;   // solid up to its top (the low tops she steps onto are floors); what is over her head she walks under
+    const all = BOX.filter((b) => hits(b[4], b[5]));
+    if (hits(ST.f0 - 0.2, ST.f0 + 2.3)) for (const d of doors) all.push(d.a > 0.5 ? d.open : d.closed);
+    for (let k = 0; k < 3; k++) {   // a corner, or a box by a wall, can push her into the next one: again until nothing moves her
+      let any = false;
+      for (const b of all) any = pushBox(b, R, q, all) || any;
+      for (const o of G.posts) if (hits(o[3], o[4])) { const dx = q.x - o[0], dz = q.z - o[1], d = Math.hypot(dx, dz), m = o[2] + R; if (d < m - 1e-4 && d > 1e-4) { q.x = o[0] + dx / d * m; q.z = o[1] + dz / d * m; any = true; } }
+      if (!any) break; moved = true;
     }
-    if (moved) [p.x, p.z] = W(lx, lz);
+    if (moved && inside(all, q.x, q.z)) { const [bx, bz] = LO(P.pos.x, P.pos.z); if (!inside(all, bx, bz)) { q.x = bx; q.z = bz; } }   // never through a wall: she stays where she was
+    const r = rOf(q.x, q.z), t = thetaOf(q.x, q.z);
+    if (r < ST.rS + 0.05 && py > ST.f0 - 0.6 && py < ST.f3 - 0.35) {   // in the shaft: round wall, but its doorways let her out at their floor
+      const door = ST.doors.some(([tc, hw, fl]) => Math.abs(py - fl) < 0.6 && angIn(t, tc - hw, tc + hw));
+      const lim = ST.rS - R;
+      if (!door && r > lim) { q.x = ST.c[0] + (q.x - ST.c[0]) / r * lim; q.z = ST.c[1] + (q.z - ST.c[1]) / r * lim; moved = true; }
+      if (py < ST.f0 + 1.0) { const [ax, az] = radial(ST.footWall, ST.rN), [bx, bz] = radial(ST.footWall, ST.rS); moved = pushSeg(ax, az, bx, bz, R, q) || moved; }   // the solid first turn of the stair, by the foot landing
+    }
+    if (py > ST.f3 - 0.4) {   // the lantern: the rail round the stair opening (along the round edge and down the far straight edge)
+      const rr = ST.rS + 0.06;
+      if (Math.abs(r - rr) < R && angIn(t, ST.hole[0], ST.hole[1])) { const s = r < rr ? rr - R : rr + R; q.x = ST.c[0] + (q.x - ST.c[0]) / r * s; q.z = ST.c[1] + (q.z - ST.c[1]) / r * s; moved = true; }
+      const [ax, az] = radial(ST.hole[1], ST.rN), [bx, bz] = radial(ST.hole[1], rr); moved = pushSeg(ax, az, bx, bz, R, q) || moved;
+    }
+    if (moved) [p.x, p.z] = W(q.x, q.z);
+    const top = ceilAt(q.x, q.z, py);   // a ceiling over her head: she bumps it instead of jumping through it
+    if (top < 1e8 && py + HER > top && p.y > P.pos.y - 1) { p.y = A.y + top - HER; if (P.vel.y > 0) P.vel.y = 0; }
+  }
+  // ---- the rooms: which one she stands in, how low its ceiling is (for her head and for the camera)
+  const roomAt = (lx, lz, py) => G.rooms.find((m) => lx > m.r[0] && lx < m.r[2] && lz > m.r[1] && lz < m.r[3] && py > m.y[0] && py < m.y[1] && (m.id !== 'stair' || rOf(lx, lz) < ST.rS + 0.05));
+  const loftRoof = (m, lx, lz) => { const R_ = m.roof, h = Math.min(R_.plate + (R_.half - Math.abs(lz)) * R_.tan, R_.plate + (lx - R_.west) * R_.tan);   // under the hipped roof,
+    for (const a of R_.alcoves) if (lx > a[0] && lx < a[2] && lz > a[1] && lz < a[3]) return Math.max(h, a[4]);   // or in a dormer's alcove
+    return h; };
+  function stairOver(lx, lz, py) {   // the underside of the next turn of the stair over this point (or the lantern floor)
+    let top = 1e9;
+    for (const h of turns(lx, lz)) if (h > py + 0.6) top = Math.min(top, h - ST.riser[2] - ST.soffit);
+    if (!inHole(lx, lz) && py < ST.under) top = Math.min(top, ST.under);
+    return top;
+  }
+  function ceilAt(lx, lz, py) {
+    const m = roomAt(lx, lz, py); if (!m) return 1e9;
+    if (m.id === 'stair') return stairOver(lx, lz, py);
+    if (m.roof) return loftRoof(m, lx, lz) - 0.12;
+    return m.ceil ?? 1e9;
+  }
+  function tick(dt) {
+    if (!ready) return;
+    const [lx, lz] = LO(P.pos.x, P.pos.z), py = P.pos.y - A.y;
+    room = on(P.pos.x, P.pos.z, 0.2) ? roomAt(lx, lz, py) || null : null;
+    for (const d of doors) {   // a wing door swings in when she comes near
+      const near = Math.hypot(lx - d.pivot[0], lz - d.pivot[1]) < d.near && Math.abs(py - ST.f0) < 1.5;
+      const a = d.a + ((near ? 1 : 0) - d.a) * Math.min(1, 5 * dt);
+      if (Math.abs(a - d.a) > 1e-3) { d.a = a; if (d.g) d.g.rotation.set(0, d.g.userData.rest + d.swing * a, 0); }
+    }
+    if (glass) { const clear = !!room; if (glass.transparent !== clear) { glass.transparent = clear; glass.opacity = clear ? 0.22 : 1; glass.depthWrite = !clear; glass.needsUpdate = true; } }   // from inside she sees out
+  }
+  // ---- the camera inside: it stops in front of walls and furniture and stays inside the stair's shaft; the room's arm and ceiling
+  function camClip(t, dir, dist) {
+    if (!ready || !on(t.x, t.z, dist + 1)) return dist;
+    const [ax, az] = LO(t.x, t.z), ay = t.y - A.y, dx = dir.x * c - dir.z * sn, dz = dir.x * sn + dir.z * c, dy = dir.y;
+    const hit = (x0, y0, z0, x1, y1, z1) => {   // where the ray enters the box (the start outside it)
+      let t0 = 0, t1 = dist;
+      for (const [o, d, lo, hi] of [[ax, dx, x0, x1], [ay, dy, y0, y1], [az, dz, z0, z1]]) {
+        if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return; continue; }
+        let u = (lo - o) / d, w = (hi - o) / d; if (u > w) [u, w] = [w, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) return;
+      }
+      if (t0 > 0) dist = Math.max(0.25, t0 - 0.25);
+    };
+    for (const b of BOX) hit(b[0], b[4], b[1], b[2], b[5], b[3]);
+    const m = roomAt(ax, az, ay - 1.5);
+    if (m) dist = Math.min(dist, m.arm);
+    const ox = ax - ST.c[0], oz = az - ST.c[1], a2 = dx * dx + dz * dz, b2 = 2 * (ox * dx + oz * dz);
+    if (a2 > 1e-6 && ay - 1.5 > ST.f0 - 0.6 && ay - 1.5 < ST.f3 - 0.4) {   // the stair's shaft: from inside, the camera stays in it; from a room, it does not go in through a doorway
+      const cin = ox * ox + oz * oz - (ST.rS - 0.12) ** 2, cout = ox * ox + oz * oz - (ST.rS + 0.05) ** 2;
+      if (cin < 0) { const s = (-b2 + Math.sqrt(b2 * b2 - 4 * a2 * cin)) / (2 * a2); dist = Math.max(0.2, Math.min(dist, s));
+        for (let u = 0.15; u < dist; u += 0.1) {   // and short of the newel, the steps under the lens and the turn over it
+          const x = ax + dx * u, z = az + dz * u, y = ay + dy * u; let lo = -1e9, hi = 1e9;
+          for (const h of turns(x, z)) if (h <= y + 0.05) lo = Math.max(lo, h); else hi = Math.min(hi, h - ST.riser[2] - ST.soffit);
+          if (rOf(x, z) < ST.rN + 0.15 || y < (lo > -1e8 ? lo : ST.solidBelow) + 0.25 || y > hi - 0.12) { dist = Math.max(0.2, u - 0.12); break; }
+        } }
+      else if (cout > 0 && b2 * b2 - 4 * a2 * cout > 0) { const s = (-b2 - Math.sqrt(b2 * b2 - 4 * a2 * cout)) / (2 * a2); if (s > 0 && s < dist) dist = Math.max(0.25, s - 0.15); }
+    }
+    return dist;
+  }
+  function camTop(x, z, ty) {   // the highest the camera may go here (world y), with her eyes at ty
+    if (!ready || !room) return 1e9;
+    const [lx, lz] = LO(x, z), py = ty - 1.5 - A.y;
+    if (room.id === 'stair') return A.y + Math.min(stairOver(lx, lz, py), py + 2.2) - 0.12;
+    if (room.roof) return A.y + loftRoof(room, lx, lz) - 0.3;
+    return A.y + room.cam;
   }
   function build() {
     A.y = terrainH(A.x, A.z); ready = true;
     const cs = [[FOOT[0], FOOT[1]], [FOOT[2], FOOT[1]], [FOOT[2], FOOT[3]], [FOOT[0], FOOT[3]]].map(([x, z]) => W(x, z));
     TOWN.clear([[Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))]]);   // no tree, rock, bush or flower in it
-    for (const n of near(A.x, A.z, 16, (n) => n.type === 'ground' && !n.removed && inBox(n.x, n.z, 0.3))) { n.dead = true; setGround(n); n.removed = true; n.respawn = 0; unindex(n); }   // nor a twig inside its walls
+    { const [bx, bz] = W((FOOT[0] + FOOT[2]) / 2, (FOOT[1] + FOOT[3]) / 2); BARE.push({ x: bx, z: bz, yaw: S.yaw, hw: (FOOT[2] - FOOT[0]) / 2, hd: (FOOT[3] - FOOT[1]) / 2 }); }   // v31: no grass through its floors
+    for (const n of near(A.x, A.z, 16, (n) => n.type === 'ground' && !n.removed && (inBox(n.x, n.z, 0.3) || on(n.x, n.z, -0.3)))) { n.dead = true; setGround(n); n.removed = true; n.respawn = 0; unindex(n); }   // nor a twig inside its walls or rooms
     const mats = {}, refs = {};
     const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const mat = (k) => mats[k] || (mats[k] = (() => {
+      if (k === 'in_glow') return new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });   // lamp glass and the fire: lit from within
       const m = clouds(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad, ...(k === 'kit_glass' ? { emissive: GLASS_DAY.clone(), emissiveIntensity: 0.4 } : {}) }));
       m.flatShading = true;   // a hewn stone is flat faces: toon light per face (the toon material has no such option of its own, its shader does)
       if (k === 'kit_glass') glass = m;
@@ -768,31 +888,45 @@ const GATEHOUSE = (() => {
       for (let i = 0; i < col.count; i++) { const f = clamp(lum(col.getX(i), col.getY(i), col.getZ(i)) / refs[k], 0.25, 1.6); col.setXYZ(i, Math.min(1, t.r * f), Math.min(1, t.g * f), Math.min(1, t.b * f)); }
       col.needsUpdate = true;
     };
-    const make = (gl, name) => {   // the file's shared modules, placed and merged: one mesh per material
-      gl.scene.updateMatrixWorld(true);
-      const parts = {};
-      gl.scene.traverse((o) => { if (!o.isMesh) return; const k = o.material.name; refs[k] ||= lum(o.material.color.r, o.material.color.g, o.material.color.b); const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); (parts[k] ||= []).push(g); });
-      const grp = new THREE.Group(); grp.name = name; grp.position.set(A.x, A.y, A.z); grp.rotation.y = S.yaw;
+    const merged = (parts, name, shadow) => {   // one mesh per material
+      const grp = new THREE.Group(); grp.name = name;
       for (const [k, gs] of Object.entries(parts)) {
         const geo = mergeGeometries(gs); geo.computeBoundingSphere(); for (const g of gs) g.dispose();
         tint(geo, k);
         const nrm = new Int8Array(geo.attributes.position.count * 3); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 127;
         geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));   // the faces are lit flat; the shadow lookup only needs some normal
-        const mesh = new THREE.Mesh(geo, mat(k)); mesh.name = name + '_' + k; mesh.castShadow = true; mesh.receiveShadow = true; grp.add(mesh);
+        const mesh = new THREE.Mesh(geo, mat(k)); mesh.name = name + '_' + k; mesh.castShadow = shadow; mesh.receiveShadow = true; grp.add(mesh);
       }
+      return grp;
+    };
+    const make = (gl, name, shadow = true, hinged = false) => {   // the file's shared modules, placed and merged; the doors stay their own, on their hinges
+      gl.scene.updateMatrixWorld(true);
+      const parts = {}, droots = doors.map((d) => hinged ? gl.scene.getObjectByName(d.node) : null);
+      gl.scene.traverse((o) => { if (!o.isMesh) return; let p = o, di = -1; while (p && hinged) { di = droots.indexOf(p); if (di >= 0) break; p = p.parent; }
+        const k = o.material.name; refs[k] ||= lum(o.material.color.r, o.material.color.g, o.material.color.b);
+        const g = o.geometry.clone();
+        if (di >= 0) { g.applyMatrix4(droots[di].matrixWorld.clone().invert().multiply(o.matrixWorld)); ((doors[di].parts ||= {})[k] ||= []).push(g); }
+        else { g.applyMatrix4(o.matrixWorld); (parts[k] ||= []).push(g); } });
+      const grp = merged(parts, name, shadow); grp.position.set(A.x, A.y, A.z); grp.rotation.y = S.yaw;
+      doors.forEach((d, i) => { if (!d.parts) return; const dg = merged(d.parts, 'gatehouse_door_' + d.id, true); d.parts = null;
+        droots[i].matrixWorld.decompose(dg.position, dg.quaternion, dg.scale); dg.userData.rest = new THREE.Euler().setFromQuaternion(dg.quaternion, 'YXZ').y;
+        dg.rotation.set(0, dg.userData.rest + d.swing * d.a, 0); d.g = dg; grp.add(dg); });
       scene.add(grp); return grp;
     };
-    // two of it: the whole model near her, a lighter one (the same shapes and colours, about a fifth of the faces) from further off
-    const lod = { near: null, far: null }, pick = () => {
+    // the whole model near her, a lighter one (the same shapes and colours, about a fifth of the faces) from further off; the rooms with the near one
+    const lod = { near: null, far: null, inner: null }, pick = () => {
       const p = camera.position, d = Math.hypot(p.x - A.x, p.z - A.z), close = !!lod.near && (d < 48 || (d < 54 && lod.near.visible));
-      if (lod.near) lod.near.visible = close; if (lod.far) lod.far.visible = !close;
+      if (lod.near) lod.near.visible = close; if (lod.far) lod.far.visible = !close; if (lod.inner) lod.inner.visible = close;
     };
     loadModel('assets/kit/gatehouse_far.gltf.json', 'g').then((gl) => { lod.far = make(gl, 'gatehouse_far'); pick(); setInterval(pick, 250); return loadModel('assets/kit/gatehouse.gltf.json', 'g'); })
-      .then((gl) => { lod.near = make(gl, 'gatehouse'); GATEHOUSE.group = lod.near; GATEHOUSE.far = lod.far; pick(); })
+      .then((gl) => { lod.near = make(gl, 'gatehouse'); GATEHOUSE.group = lod.near; GATEHOUSE.far = lod.far; pick(); return loadModel('assets/kit/gatehouse_in.gltf.json', 'g'); })
+      .then((gl) => { lod.inner = inner = make(gl, 'gatehouse_in', false, true); GATEHOUSE.inner = inner; pick(); })
       .catch((e) => czErr(e, 'gatehouse'));
   }
   function night(v) { if (glass) { glass.emissive.copy(GLASS_DAY).lerp(AMBER, v); glass.emissiveIntensity = 0.4 + v; } }   // its windows glow at night like her finished houses
-  return { A, S, on, push, build, night, W, LO, group: null, far: null };
+  const roomOut = () => room;
+  const lightAt = () => { if (!room) return null; if (!room.light) return { x: P.pos.x, y: P.pos.y + 1.9, z: P.pos.z }; const [x, z] = W(room.light[0], room.light[2]); return { x, y: A.y + room.light[1], z }; };
+  return { A, S, on, push, build, night, ground, tick, camClip, camTop, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null };
 })();
 const TOWN_LANES = !INVALLEY ? [] : [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
   ...[-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14].map((z) => ({ w: 1.4, p: [[-10, z], [14, z]] }))];   // the paved square: no grass comes through
@@ -2618,6 +2752,7 @@ function buildRuins() {
 function groundAt(x, z, y) {          // terrain, or a floor, path or bed you can step onto
   let g = terrainH(x, z);
   { const b = bridgeAt(x, z); if (b !== null && b <= y + 0.9) g = Math.max(g, b); }
+  { const gh = GATEHOUSE.ground(x, z, y); if (gh !== null && gh > g) g = gh; }   // v31: the gatehouse's floors and stair
   if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18) for (const b of RUINS.boxes) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.55) g = Math.max(g, b.max.y);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
   for (const f of FLOES) if (Math.abs(x - f.x) < f.r && Math.abs(z - f.z) < f.r && f.top <= y + 0.55) g = Math.max(g, f.top);
@@ -11653,12 +11788,12 @@ function cutaway(dt = 0.016) {
     if (!open) for (const w of h.walls) for (const ch of w.g.children) ch.visible = !ch.userData.dress || h.dressed;
   }
   { let inH = null; for (const h of houses) if (h.cells.has(`${ci},${cj}`) && P.pos.y < h.base + 2.4) inH = h;
-    const kr = inH ? null : SITE.room, g = inH ? inH.glow : null, fire = !!g && (g.p ? g.p.lit : !!g.fire);
-    if (g) roomLight.position.set(g.x, g.y, g.z); else if (inH) roomLight.position.set(inH.c.x, inH.base + 2.0, inH.c.z); else if (kr) roomLight.position.set(kr.x, kr.y + 2.0, kr.z);
+    const kr = inH ? null : SITE.room, gr = inH || kr ? null : GATEHOUSE.lightAt(), g = inH ? inH.glow : null, fire = (!!g && (g.p ? g.p.lit : !!g.fire)) || (!!gr && GATEHOUSE.room()?.id === 'upper');   // v31: the gatehouse's rooms (the guards' hearth burns)
+    if (g) roomLight.position.set(g.x, g.y, g.z); else if (inH) roomLight.position.set(inH.c.x, inH.base + 2.0, inH.c.z); else if (kr) roomLight.position.set(kr.x, kr.y + 2.0, kr.z); else if (gr) roomLight.position.set(gr.x, gr.y, gr.z);
     roomLight.color.setHex(fire ? 0xffa458 : 0xffc98a);
-    roomLight.userData.k = lerp(roomLight.userData.k || 0, inH ? 6 : kr ? 4 : 0, Math.min(1, 4 * dt));
+    roomLight.userData.k = lerp(roomLight.userData.k || 0, inH ? 6 : kr ? 4 : gr ? 5 : 0, Math.min(1, 4 * dt));
     roomLight.intensity = roomLight.userData.k * (fire ? 0.85 + 0.15 * Math.sin(clock * 11) * Math.sin(clock * 6.7 + 1) : 1);   // firelight breathes
-    ROOM.in = inH || kr; }
+    ROOM.in = inH || kr || (gr ? GATEHOUSE.room() : null); }
   for (const h of houses) {
     if (!h.open) continue;
     const vx = cam.x - h.c.x, vz = cam.z - h.c.z, vl = Math.hypot(vx, vz) || 1;
@@ -13627,6 +13762,7 @@ function frame(dt, draw = true) {
   if (P.act?.bow && P.act.aim) HANDS.B.aim.copy(P.act.aim()).sub(P.pos).setY(P.act.aim().y - P.pos.y - 1.4);   // where the arrow should go, from her chest
   guard('hands', () => HANDS.apply(dt, ADV.handsWant(), ADV.held()));
   updateHair(dt);
+  GATEHOUSE.tick(dt);   // v31: the room she is in, the wing doors
   updateGhost(); updateSites(dt); updateAim(dt);
   if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
   { let fd = 0; for (const q of pieces) if ((q.type === 'fire' || q.type === 'hearth') && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1), spd: P.vel.length() }); }
@@ -13665,11 +13801,12 @@ function frame(dt, draw = true) {
       if (!st.boxes || Math.abs(st.x - camTarget.x) > dist + 6 || Math.abs(st.z - camTarget.z) > dist + 6) continue;
       for (const b of st.boxes) hit(b); if (st.roofBox) hit(st.roofBox);
     }
-    const roomIn = inH || SITE.room;   // indoors: a short arm under the ceiling, the room around her, never above the roof
+    dist = GATEHOUSE.camClip(camTarget, dir, dist);   // v31: in front of the gatehouse's walls and furniture, inside its stair
+    const gRoom = GATEHOUSE.room(), roomIn = inH || SITE.room || gRoom;   // indoors: a short arm under the ceiling, the room around her, never above the roof
     if (roomIn) dist = Math.min(dist, 2.9);
     camArm = dist < camArm ? dist : camArm + (dist - camArm) * (1 - Math.exp(-5 * dt));   // snap in at once, ease back out
     camera.position.copy(camTarget).addScaledVector(dir, camArm); camNear = camArm;
-    if (roomIn) { const ceil = (inH ? inH.base : SITE.room.y) + 2.45; if (camera.position.y > ceil) camera.position.y = ceil; }
+    if (roomIn) { const ceil = inH || SITE.room ? (inH ? inH.base : SITE.room.y) + 2.45 : GATEHOUSE.camTop(camera.position.x, camera.position.z, camTarget.y); if (camera.position.y > ceil) camera.position.y = ceil; }
     const th = terrainH(camera.position.x, camera.position.z);
     if (P.subm && th + 0.5 < WATER - 0.35) camera.position.y = clamp(camera.position.y, th + 0.5, WATER - 0.35);   // stay under, never on the waterline
     else { const gy = Math.max(th, WATER) + 0.5; if (camera.position.y < gy) camera.position.y = gy; }
