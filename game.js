@@ -4188,9 +4188,9 @@ function updateFireflies(t) {
 // ---------------- characters ----------------
 const OUTLINE = new THREE.MeshBasicMaterial({ color: 0x3a2430, side: THREE.BackSide });
 OUTLINE.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.011;'); };
-function inkOutline(o) {   // a soft ink line around characters: a slightly fatter back-face copy
+function inkOutline(o, mat) {   // a soft ink line around characters: a slightly fatter back-face copy (mat: her own line, which skips her face and hair)
   if (!o.isSkinnedMesh || o.userData.inked) return; o.userData.inked = true;
-  const s = new THREE.SkinnedMesh(o.geometry, OUTLINE); s.bind(o.skeleton, o.bindMatrix); s.frustumCulled = false; s.castShadow = false;
+  const s = new THREE.SkinnedMesh(o.geometry, mat?.isMaterial ? mat : OUTLINE); s.bind(o.skeleton, o.bindMatrix); s.frustumCulled = false; s.castShadow = false;
   s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.scale.copy(o.scale); o.parent.add(s); o.userData.ink = s;
 }
 function bodyMat(suit, dark, skin, belt) {
@@ -4236,8 +4236,17 @@ const HER = (() => {
       return new THREE.AnimationClip(c.name, c.duration, tracks);
     });
   }
-  function makeMat(map, ref) {   // her painted texture in the game's toon light; a costume re-dyes her blue clothes and her gold sash, keeping their light and seams
-    const m = new THREE.MeshToonMaterial({ map, gradientMap: grad });
+  // v36: her light is the game's toon light with the steps blended into one soft ramp (same darkest and brightest), so her face and
+  // clothes shade softly like her sheet instead of in hard bands; and her ink line skips her face and hair, where it drew scribbles
+  const SOFT = (() => { const d = new Uint8Array([122, 146, 172, 198, 224, 244, 255]); const t = new THREE.DataTexture(d, 7, 1, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
+  const INK = new THREE.MeshBasicMaterial({ color: 0x3a2430, side: THREE.BackSide });
+  INK.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float ink;\nvarying float vInk;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * 0.011;\nvInk = ink;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInk;').replace('void main() {', 'void main() {\n  if (vInk < 0.5) discard;');
+  };
+  INK.customProgramCacheKey = () => 'heroine-ink';
+  function makeMat(map, ref) {   // her painted texture in her soft light; a costume re-dyes her blue clothes and her gold sash, keeping their light and seams
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: SOFT });
     const U = { uDye: { value: 0 }, uSuit: { value: new THREE.Color() }, uBelt: { value: new THREE.Color() } };
     m.userData.dye = U;
     m.onBeforeCompile = (sh) => {
@@ -4286,13 +4295,24 @@ const HER = (() => {
   }
   return {
     get on() { return S.on; },
-    ride: () => S.ride, hand: () => S.hand, material: () => S.mat,
+    ride: () => S.ride, hand: () => S.hand, material: () => S.mat, ink: () => INK,
     init(gl, map) {
       const ex = gl.userData && Object.keys(gl.userData).length ? gl.userData : gl.parser?.json?.extras || {};
       S.on = true; S.ride = ex.rideLift || 0; S.hand = ex.handScale || 1; S.mat = makeMat(map, ex.dyeRef || {});
       return ex;
     },
-    prep(o) { const g = o.geometry, d = g.getAttribute('_dye'); if (d) { g.setAttribute('dye', d); g.deleteAttribute('_dye'); } },
+    prep(o) {
+      const g = o.geometry, d = g.getAttribute('_dye'); if (d) { g.setAttribute('dye', d); g.deleteAttribute('_dye'); }
+      // ink: 1 where her line is drawn, 0 on whatever her head, neck and braid bones carry (face, ears, neck, hair)
+      const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), bones = o.skeleton?.bones || [];
+      const head = new Set(); bones.forEach((b, i) => { if (/^(Head|neck_01|braid_)/.test(b.name)) head.add(i); });
+      const ink = new Float32Array(g.attributes.position.count).fill(1);
+      if (si && sw) for (let i = 0; i < ink.length; i++) {
+        const w = (head.has(si.getX(i)) ? sw.getX(i) : 0) + (head.has(si.getY(i)) ? sw.getY(i) : 0) + (head.has(si.getZ(i)) ? sw.getZ(i) : 0) + (head.has(si.getW(i)) ? sw.getW(i) : 0);
+        ink[i] = w < 0.5 ? 1 : 0;
+      }
+      g.setAttribute('ink', new THREE.BufferAttribute(ink, 1));
+    },
     clips, dress, braidInit, braid,
   };
 })();
@@ -9803,7 +9823,7 @@ assetsP.then(async ([hero, mine, her]) => {
   if (her) { const [gl, map] = her; map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const ex = HER.init(gl, map); model = gl.scene; pclips = HER.clips(clips, ex, model); }   // v35
   const npcModel = skClone(body);
   model.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; if (HER.on) HER.prep(o); o.material = HER.on ? HER.material() : bodyMat(...HERO_LOOK); HERO_MESH.push(o); } });
-  { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
+  { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach((o) => inkOutline(o, HER.on ? HER.ink() : null)); }
   anchor.add(model);
   handBone = model.getObjectByName('hand_r'); HANDS.init(model); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
   mixer = new THREE.AnimationMixer(model);
