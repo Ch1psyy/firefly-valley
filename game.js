@@ -47,7 +47,7 @@ function czErr(e, where) {
   DIAG.errs.set(f, { n: 1, where, m: m.slice(0, 160), at: String(e?.stack || '').split('\n').slice(0, 3).join(' / ').slice(0, 300), ver: VER, crumbs: cr });
   console.error(where, e);
   lsSet('ff-diag', JSON.stringify([...DIAG.errs.values()].slice(-10)));
-  if (!DIAG.shown && document.body) { DIAG.shown = true; const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:4px;bottom:4px;max-width:50vw;font:10px sans-serif;color:#fff;background:rgba(120,30,60,.75);padding:3px 6px;border-radius:6px;z-index:99;pointer-events:none'; d.textContent = '⚠️ Нещо се счупи, играта продължава. Доклад: Статус'; document.body.appendChild(d); setTimeout(() => d.remove(), 6000); }
+  if (!DIAG.shown && document.body) { DIAG.shown = true; const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:4px;bottom:4px;max-width:50cqw;font:10px sans-serif;color:#fff;background:rgba(120,30,60,.75);padding:3px 6px;border-radius:6px;z-index:99;pointer-events:none'; d.textContent = '⚠️ Нещо се счупи, играта продължава. Доклад: Статус'; document.body.appendChild(d); setTimeout(() => d.remove(), 6000); }
 }
 function guard(where, fn, a, b) { try { fn(a, b); } catch (e) { czErr(e, where); } }
 addEventListener('error', (e) => czErr(e.error || e.message, 'js'));
@@ -81,10 +81,10 @@ const pixMax = pixScale;
 renderer.setPixelRatio(pixScale);
 renderer.debug.onShaderError = (gl, prog, vs, fs) => {   // a phone that cannot draw something says so on screen, so a screenshot tells what broke
   const t = (gl.getShaderInfoLog(fs) || '') + (gl.getShaderInfoLog(vs) || '') + (gl.getProgramInfoLog(prog) || '');
-  console.error('shader', t); let d = document.getElementById('shaderr'); if (!d) { d = document.createElement('div'); d.id = 'shaderr'; d.style.cssText = 'position:fixed;left:4px;bottom:4px;max-width:60vw;font:10px monospace;color:#fff;background:rgba(160,0,40,.8);padding:4px;z-index:99;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(d); }
+  console.error('shader', t); let d = document.getElementById('shaderr'); if (!d) { d = document.createElement('div'); d.id = 'shaderr'; d.style.cssText = 'position:fixed;left:4px;bottom:4px;max-width:60cqw;font:10px monospace;color:#fff;background:rgba(160,0,40,.8);padding:4px;z-index:99;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(d); }
   d.textContent = ('Грешка в рисуването: ' + t).slice(0, 400);
 };
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(innerWidth, innerHeight, false);   // v33: no inline size on the canvas: it fills #stage, sized by layoutView
 renderer.shadowMap.enabled = !WEAK;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -93,7 +93,54 @@ $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe6f5, 40, 200);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1400);
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+// ---- v33: the screen. On a phone the game is only ever played lying down (landscape): held upright, or with the rotation locked,
+//      the whole page is turned a quarter round inside the upright screen, so she turns the phone and plays as usual. The page's own
+//      box (body) is sized to what the screen really shows, and read again whenever that may have changed (a stale size once left a
+//      band of background under the game on an iPhone). SCR is the game's own frame: everything sized or aimed on the screen uses it.
+const SCR = { W: innerWidth, H: innerHeight, rot: 0, dw: innerWidth, dh: innerHeight, flip: (() => { try { return localStorage.getItem('cozy_turn') === '1'; } catch (e) { return false; } })() };
+const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;   // a phone, not a tablet: tablets keep both ways
+const IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const HOMEAPP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+function toView(x, y) { return SCR.rot === 90 ? [y, SCR.dw - x] : SCR.rot === -90 ? [SCR.dh - y, x] : [x, y]; }   // a point on the glass -> the game's frame
+const PX = (e) => toView(e.clientX, e.clientY)[0], PY = (e) => toView(e.clientX, e.clientY)[1];
+function rectView(el) {   // an element's box in the game's frame
+  const r = el.getBoundingClientRect(); if (!SCR.rot) return r;
+  const a = toView(r.left, r.top), b = toView(r.right, r.bottom), left = Math.min(a[0], b[0]), top = Math.min(a[1], b[1]), right = Math.max(a[0], b[0]), bottom = Math.max(a[1], b[1]);
+  return { left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top };
+}
+function pageBox() {   // the box the page is really laid out in, as CSS has it: after turning, iOS has kept reporting the old window size to scripts
+  const de = document.documentElement; let w = de.clientWidth, h = de.clientHeight;   // (her screenshot: the picture stayed 430 wide on a 932 wide screen)
+  if (!w || !h) { w = innerWidth; h = innerHeight; }
+  return [Math.round(w), Math.round(h)];
+}
+function layoutView(force) {
+  const [w, h] = pageBox();
+  if (!w || !h) return;
+  const rot = PHONE && h > w * 1.05 ? (SCR.flip ? -90 : 90) : 0, W = rot ? h : w, H = rot ? w : h;
+  if (!force && W === SCR.W && H === SCR.H && rot === SCR.rot && w === SCR.dw && h === SCR.dh) return;
+  Object.assign(SCR, { W, H, rot, dw: w, dh: h });
+  // iOS 27 lays a Home Screen app opened lying down out 59 pt short and paints nothing under it (WebKit bugs 313800 and 336512): the game
+  // fits in what is shown, and she is told once how the phone gets the whole screen back (upright and back again)
+  SCR.band = IOS && HOMEAPP && w > h ? Math.max(0, Math.min(screen.width, screen.height) - h) : 0;
+  const b = document.body.style;
+  if (rot) { b.width = W + 'px'; b.height = H + 'px'; } else { b.width = ''; b.height = ''; }   // lying down the page fills the screen by CSS alone, so it is right even between checks
+  b.transform = rot === 90 ? `translate(${w}px,0) rotate(90deg)` : rot === -90 ? `translate(0,${h}px) rotate(-90deg)` : '';
+  const de = document.documentElement.classList; de.toggle('turned90', rot === 90); de.toggle('turned270', rot === -90); de.toggle('turned', !!rot);
+  renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+  dispatchEvent(new Event('viewchange'));
+}
+layoutView(true);
+for (const ev of ['resize', 'orientationchange']) addEventListener(ev, () => { layoutView(); for (const t of [120, 400, 1000]) setTimeout(layoutView, t); });   // a phone tells its new size late after turning
+window.visualViewport?.addEventListener('resize', () => layoutView());
+screen.orientation?.addEventListener?.('change', () => { for (const t of [0, 120, 400, 1000]) setTimeout(layoutView, t); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) for (const t of [0, 300, 1000]) setTimeout(layoutView, t); });   // back from the background
+setInterval(() => layoutView(), 800);   // a missed or stale resize never leaves the game the wrong size for long
+{ let told = false;
+  setInterval(() => { if (told || !(SCR.band > 20) || SCR.rot) return; try { if (P.state !== 'play') return; } catch (e) { return; }
+    told = true; toast('Ивицата долу е грешка на iPhone', 'обърни телефона изправен и пак легнал и тя изчезва', 6); toastT = 6; }, 2000); }
+{ const b = document.createElement('button'); b.id = 'turnb'; b.title = 'Обърни картината'; b.textContent = '⟳';   // turned on an upright phone: which way round she holds it
+  b.addEventListener('click', (e) => { e.preventDefault(); SCR.flip = !SCR.flip; try { localStorage.setItem('cozy_turn', SCR.flip ? '1' : '0'); } catch (er) {} layoutView(true); });
+  document.body.appendChild(b); }
 
 // ---------------- v26: every land looks like its place on the map ----------------
 // its own sky and air through the day, its own grass colours and height, water, trees, small plants, rocks and weather.
@@ -725,7 +772,7 @@ const PLOT = { x0: 11, z0: 33, x1: 41, z1: 63, gx: 11, gz: 48 };
 // rooms come from the model's own plan (GI, written by its export from the interior spec); the furniture is Морения's.
 // Inside, the house stays whole and the camera comes in with her (as in her own houses): under each room's ceiling, in
 // front of its walls, and the panes go clear so she can look out.
-const GI = {"v":1,"frame":"game local: x = Blender x, z = -Blender y, y up (m)","F":[0.2,2.86,4.85,9.45],"floors":[[8.57,-3.43,13.43,3.43,0.2,"guard"],[10.4,3.46,11.6,4.04,0.2,"D1"],[10.4,-4.04,11.6,-3.46,0.2,"D2"],[7.3,0.55,8.575,1.45,0.2,"D3"],[8.25,-3.75,13.75,4.25,2.86,"upper"],[7.3,0.55,8.26,1.45,2.86,"E1"],[10.1,-3.0,11.9,-1.5,2.98,"hearth"],[-3.6,-1.9,4.0,1.9,4.85,"loft"],[3.99,-0.154,5.3,0.746,4.85,"W1"],[3.85,-1.15,8.15,3.15,9.45,"lantern"],[11.97,0.4,12.29,2.0,0.65,"g_bench_t"],[8.58,-0.9,9.06,-0.0,0.72,"g_chest"],[8.585,-3.5,8.905,-2.4,0.65,"g_bench_w"],[12.45,3.095,13.55,3.415,0.65,"g_bench_f"],[12.75,1.66,13.6,2.12,3.36,"u_chest1"],[12.75,-1.52,13.6,-1.06,3.36,"u_chest2"],[8.4,1.66,9.25,2.12,3.36,"u_chest3"],[12.265,-3.2,12.735,-2.2,3.33,"u_wood"],[-2.63,-1.58,-1.97,-1.12,5.06,"l_floats"],[2.2,1.26,3.0,1.7,5.33,"l_chest"],[5.15,-1.04,6.85,-0.72,9.88,"t_bench"],[7.54,-0.95,7.96,-0.25,9.9,"t_chest"]],"boxes":[[7.94,3.43,10.4,4.06,-0.5,2.8,"gw_front"],[7.94,-4.06,10.4,-3.43,-0.5,2.8,"gw_back"],[11.6,3.43,14.06,4.06,-0.5,2.8,"gw_front"],[11.6,-4.06,14.06,-3.43,-0.5,2.8,"gw_back"],[10.4,3.43,11.6,4.06,2.4,2.8,"gw_front_head"],[10.4,-4.06,11.6,-3.43,2.4,2.8,"gw_back_head"],[13.43,-4.06,14.06,4.06,-0.5,2.8,"gw_east"],[7.94,1.45,8.57,4.06,-0.5,2.8,"gw_west"],[7.94,-4.06,8.57,0.55,-0.5,2.8,"gw_west"],[7.94,0.55,8.57,1.45,2.3,2.8,"gw_west_head"],[7.94,4.25,14.06,4.56,2.8,5.6,"up_front"],[7.94,-4.06,14.06,-3.75,2.8,5.6,"up_back"],[13.75,-4.06,14.06,4.56,2.8,5.6,"up_east"],[7.94,1.45,8.25,4.56,2.8,5.6,"up_west"],[7.94,-4.06,8.25,0.55,2.8,5.6,"up_west"],[7.94,0.55,8.25,1.45,4.86,5.6,"up_west_head"],[7.6,1.45,8.57,1.85,-0.2,2.7,"D3_side"],[7.6,0.15,8.57,0.55,-0.2,2.7,"D3_side"],[7.6,1.45,8.25,1.85,2.46,5.26,"E1_side"],[7.6,0.15,8.25,0.55,2.46,5.26,"E1_side"],[4.0,0.746,5.3,1.146,4.45,7.25,"W1_side"],[4.0,-0.554,5.3,-0.154,4.45,7.25,"W1_side"],[3.69,0.746,4.5,3.31,-0.5,9.0,"tw_west"],[3.69,-1.31,4.5,-0.154,-0.5,9.0,"tw_west"],[3.69,-0.154,4.5,0.746,-0.5,4.79,"tw_west_low"],[3.69,-0.154,4.5,0.746,6.85,9.0,"tw_west_top"],[7.5,1.45,8.31,3.31,-0.5,9.0,"tw_east"],[7.5,-1.31,8.31,0.55,-0.5,9.0,"tw_east"],[7.5,0.55,8.31,1.45,2.3,2.8,"tw_east_mid"],[7.5,0.55,8.31,1.45,4.86,9.0,"tw_east_top"],[4.5,2.5,7.5,3.31,-0.5,9.0,"tw"],[4.5,-1.31,7.5,-0.5,-0.5,9.0,"tw"],[-4.06,-2.06,-1.6,2.06,-0.5,4.79,"aw_w"],[1.6,-2.06,4.06,2.06,-0.5,4.79,"aw_e"],[-2.75,1.96,-2.15,2.69,-0.5,3.65,"buttress"],[2.15,1.96,2.75,2.69,-0.5,3.65,"buttress"],[-1.6,-2.06,1.6,2.06,3.6,4.79,"aw_vault"],[-4.5,-2.4,4.0,-1.27,4.55,8.35,"loft_back"],[-4.5,1.27,-1.48,2.4,4.55,8.35,"loft_front"],[-0.52,1.27,0.52,2.4,4.55,8.35,"loft_front"],[1.48,1.27,4.0,2.4,4.55,8.35,"loft_front"],[-1.48,1.85,-0.52,2.4,4.55,8.35,"dormer_front"],[0.52,1.85,1.48,2.4,4.55,8.35,"dormer_front"],[-4.5,-2.4,-2.52,2.4,4.55,8.35,"loft_hip"],[3.57,-1.43,3.85,3.43,9.05,11.8,"lt_west"],[8.15,-1.43,8.43,3.43,9.05,11.8,"lt_east"],[3.85,3.15,8.15,3.43,9.05,11.8,"lt_front"],[3.85,-1.43,8.15,-1.15,9.05,11.8,"lt_back"],[12.45,0.3,13.43,2.1,0.1,0.96,"g_table"],[8.31,1.85,8.935,3.43,0.1,2.2,"g_rack"],[8.31,-0.41,8.9,-0.19,1.63,2.11,"g_lamp_w"],[9.69,-3.43,9.91,-3.1,1.63,2.11,"g_lamp_b"],[12.65,2.15,13.75,4.25,2.76,3.72,"u_cot1"],[12.65,-1.025,13.75,1.025,2.76,3.72,"u_cot2"],[8.25,2.15,9.35,4.25,2.76,3.72,"u_cot3"],[10.3,1.875,11.7,2.725,2.76,3.6,"u_table"],[8.25,-3.75,9.95,-3.44,4.29,4.37,"u_shelf"],[8.25,-0.51,8.58,-0.29,4.29,4.77,"u_lamp_w"],[10.45,-3.0,11.55,-2.05,2.86,4.0,"fire"],[10.15,-3.0,10.45,-2.05,2.86,4.0,"jamb"],[11.55,-3.0,11.85,-2.05,2.86,4.0,"jamb"]],"posts":[[6.0,1.0,0.18,0.1,10.4,"newel"],[12.875,2.45,0.2,0.2,0.65,"g_stool"],[9.45,-3.0,0.33,0.2,1.0,"g_barrel1"],[9.45,-2.25,0.297,0.2,0.92,"g_barrel2"],[13.05,-3.03,0.34,0.2,0.776,"g_crate1"],[12.3,-3.08,0.297,0.2,0.696,"g_crate2"],[13.05,-3.03,0.245,0.2,1.32,"g_crate3"],[12.35,-2.45,0.25,0.2,0.745,"g_sack"],[10.05,2.3,0.2,2.86,3.31,"u_stool1"],[11.95,2.3,0.2,2.86,3.31,"u_stool2"],[-1.9,1.45,0.281,4.85,5.53,"l_barrel1"],[-2.55,1.45,0.264,4.85,5.49,"l_barrel2"],[2.9,-1.45,0.331,4.85,5.41,"l_crate1"],[2.1,-1.45,0.297,4.85,5.346,"l_crate2"],[-0.8,-0.2,0.2,4.85,5.3,"l_stool"],[7.55,1.0,0.34,9.45,11.0,"t_signal"],[7.05,2.65,0.3,9.45,10.75,"t_spy"]],"stair":{"c":[6.0,1.0],"rN":0.18,"rS":1.47,"ramps":[[45.0,335.0,0.2,2.86,14],[385.0,543.0,2.86,4.85,10],[593.0,961.0,4.85,9.45,23]],"land":[[335.0,385.0,2.86],[543.0,593.0,4.85]],"foot":[-66.43,45.0],"footWall":66.43,"top":961.0,"hole":[119.0,295.0],"rail":0.95,"soffit":0.15,"riser":[0.19,0.199,0.2],"f0":0.2,"f3":9.45,"under":9.21,"solidBelow":2.3,"doors":[[0.0,18.0,0.2],[0.0,18.0,2.86],[152.0,18.0,4.85]]},"rooms":[{"id":"way_D3","r":[7.3,0.55,8.69,1.45],"y":[-0.3,1.5],"ceil":2.3,"cam":2.18,"arm":1.6,"light":null},{"id":"way_E1","r":[7.3,0.55,8.37,1.45],"y":[2.36,4.16],"ceil":4.86,"cam":4.74,"arm":1.6,"light":null},{"id":"way_W1","r":[3.8,-0.154,5.3,0.746],"y":[4.35,6.15],"ceil":6.85,"cam":6.73,"arm":1.6,"light":null},{"id":"guard","r":[8.5,-3.5,13.5,3.5],"y":[-0.3,1.5],"ceil":2.42,"cam":2.29,"arm":2.6,"light":[11.0,2.2,0.0]},{"id":"upper","r":[8.25,-3.75,13.75,4.25],"y":[2.36,4.36],"ceil":5.6,"cam":5.44,"arm":3.0,"light":[11.0,4.96,-0.2]},{"id":"loft","r":[-3.6,-1.9,4.0,1.9],"y":[4.35,6.35],"ceil":null,"cam":null,"arm":2.2,"light":[0.6,6.75,0.0],"roof":{"plate":5.2,"half":2.3,"west":-4.0,"tan":1.27994,"alcoves":[[-1.48,0.3,-0.52,1.85,6.99],[0.52,0.3,1.48,1.85,6.99]]}},{"id":"lantern","r":[3.85,-1.15,8.15,3.15],"y":[9.05,10.95],"ceil":11.34,"cam":11.24,"arm":2.0,"light":[6.0,11.15,1.0]},{"id":"stair","r":[4.5,-0.5,7.5,2.5],"y":[-0.3,9.05],"ceil":null,"cam":null,"arm":1.3,"light":null}],"doors":[{"id":"D1","node":"IN_Door_D1","pivot":[10.4,3.59],"swing":1.5359,"closed":[10.4,3.56,11.6,3.66],"open":[10.32,2.36,10.41,3.59],"near":2.6},{"id":"D2","node":"IN_Door_D2","pivot":[11.6,-3.59],"swing":1.5359,"closed":[10.4,-3.66,11.6,-3.56],"open":[11.59,-3.59,11.68,-2.36],"near":2.6}],"step":0.55};   // the interior's plan (tools/export_interior_data.py from spec/interior_spec.py)
+const GI = {"v":1,"frame":"game local: x = Blender x, z = -Blender y, y up (m)","F":[0.2,2.86,4.85,9.45],"floors":[[8.57,-3.43,13.43,3.43,0.2,"guard"],[10.4,3.46,11.6,4.04,0.2,"D1"],[10.4,-4.04,11.6,-3.46,0.2,"D2"],[7.3,0.55,8.575,1.45,0.2,"D3"],[8.25,-3.75,13.75,4.25,2.86,"upper"],[7.3,0.55,8.26,1.45,2.86,"E1"],[10.1,-3.0,11.9,-1.5,2.98,"hearth"],[-3.6,-1.9,4.0,1.9,4.85,"loft"],[3.99,-0.154,5.119,0.746,4.85,"W1"],[3.85,-1.15,8.15,3.15,9.45,"lantern"],[11.97,0.4,12.29,2.0,0.65,"g_bench_t"],[8.58,-0.9,9.06,-0.0,0.72,"g_chest"],[8.585,-3.5,8.905,-2.4,0.65,"g_bench_w"],[12.45,3.095,13.55,3.415,0.65,"g_bench_f"],[12.75,1.66,13.6,2.12,3.36,"u_chest1"],[12.75,-1.52,13.6,-1.06,3.36,"u_chest2"],[8.4,1.66,9.25,2.12,3.36,"u_chest3"],[12.265,-3.2,12.735,-2.2,3.33,"u_wood"],[-2.63,-1.58,-1.97,-1.12,5.06,"l_floats"],[2.2,1.26,3.0,1.7,5.33,"l_chest"],[5.15,-1.04,6.85,-0.72,9.88,"t_bench"],[7.54,-0.95,7.96,-0.25,9.9,"t_chest"]],"boxes":[[7.94,3.43,10.4,4.06,-0.5,2.8,"gw_front"],[7.94,-4.06,10.4,-3.43,-0.5,2.8,"gw_back"],[11.6,3.43,14.06,4.06,-0.5,2.8,"gw_front"],[11.6,-4.06,14.06,-3.43,-0.5,2.8,"gw_back"],[10.4,3.43,11.6,4.06,2.4,2.8,"gw_front_head"],[10.4,-4.06,11.6,-3.43,2.4,2.8,"gw_back_head"],[13.43,-4.06,14.06,4.06,-0.5,2.8,"gw_east"],[7.94,1.45,8.57,4.06,-0.5,2.8,"gw_west"],[7.94,-4.06,8.57,0.55,-0.5,2.8,"gw_west"],[7.94,0.55,8.57,1.45,2.3,2.8,"gw_west_head"],[7.94,4.25,14.06,4.56,2.8,5.6,"up_front"],[7.94,-4.06,14.06,-3.75,2.8,5.6,"up_back"],[13.75,-4.06,14.06,4.56,2.8,5.6,"up_east"],[7.94,1.45,8.25,4.56,2.8,5.6,"up_west"],[7.94,-4.06,8.25,0.55,2.8,5.6,"up_west"],[7.94,0.55,8.25,1.45,4.86,5.6,"up_west_head"],[7.6,1.45,8.57,1.85,-0.2,2.7,"D3_side"],[7.6,0.15,8.57,0.55,-0.2,2.7,"D3_side"],[7.6,1.45,8.25,1.85,2.46,5.26,"E1_side"],[7.6,0.15,8.25,0.55,2.46,5.26,"E1_side"],[4.0,0.746,4.53,1.146,4.45,7.25,"W1_side"],[4.0,-0.554,5.089,-0.154,4.45,7.25,"W1_side"],[3.69,0.746,4.5,3.31,-0.5,9.0,"tw_west"],[3.69,-1.31,4.5,-0.154,-0.5,9.0,"tw_west"],[3.69,-0.154,4.5,0.746,-0.5,4.79,"tw_west_low"],[3.69,-0.154,4.5,0.746,6.85,9.0,"tw_west_top"],[7.5,1.45,8.31,3.31,-0.5,9.0,"tw_east"],[7.5,-1.31,8.31,0.55,-0.5,9.0,"tw_east"],[7.5,0.55,8.31,1.45,2.3,2.8,"tw_east_mid"],[7.5,0.55,8.31,1.45,4.86,9.0,"tw_east_top"],[4.5,2.5,7.5,3.31,-0.5,9.0,"tw"],[4.5,-1.31,7.5,-0.5,-0.5,9.0,"tw"],[-4.06,-2.06,-1.6,2.06,-0.5,4.79,"aw_w"],[1.6,-2.06,4.06,2.06,-0.5,4.79,"aw_e"],[-2.75,1.96,-2.15,2.69,-0.5,3.65,"buttress"],[2.15,1.96,2.75,2.69,-0.5,3.65,"buttress"],[-1.6,-2.06,1.6,2.06,3.6,4.79,"aw_vault"],[-4.5,-2.4,4.0,-1.27,4.55,8.35,"loft_back"],[-4.5,1.27,-1.48,2.4,4.55,8.35,"loft_front"],[-0.52,1.27,0.52,2.4,4.55,8.35,"loft_front"],[1.48,1.27,4.0,2.4,4.55,8.35,"loft_front"],[-1.48,1.85,-0.52,2.4,4.55,8.35,"dormer_front"],[0.52,1.85,1.48,2.4,4.55,8.35,"dormer_front"],[-4.5,-2.4,-2.52,2.4,4.55,8.35,"loft_hip"],[3.57,-1.43,3.85,3.43,9.05,11.8,"lt_west"],[8.15,-1.43,8.43,3.43,9.05,11.8,"lt_east"],[3.85,3.15,8.15,3.43,9.05,11.8,"lt_front"],[3.85,-1.43,8.15,-1.15,9.05,11.8,"lt_back"],[12.45,0.3,13.43,2.1,0.1,0.96,"g_table"],[8.31,1.85,8.935,3.43,0.1,2.2,"g_rack"],[8.31,-0.41,8.9,-0.19,1.63,2.11,"g_lamp_w"],[9.69,-3.43,9.91,-3.1,1.63,2.11,"g_lamp_b"],[12.65,2.15,13.75,4.25,2.76,3.72,"u_cot1"],[12.65,-1.025,13.75,1.025,2.76,3.72,"u_cot2"],[8.25,2.15,9.35,4.25,2.76,3.72,"u_cot3"],[10.3,1.875,11.7,2.725,2.76,3.6,"u_table"],[8.25,-3.75,9.95,-3.44,4.29,4.37,"u_shelf"],[8.25,-0.51,8.58,-0.29,4.29,4.77,"u_lamp_w"],[10.45,-3.0,11.55,-2.05,2.86,4.0,"fire"],[10.15,-3.0,10.45,-2.05,2.86,4.0,"jamb"],[11.55,-3.0,11.85,-2.05,2.86,4.0,"jamb"]],"posts":[[6.0,1.0,0.18,0.1,10.4,"newel"],[12.875,2.45,0.2,0.2,0.65,"g_stool"],[9.45,-3.0,0.33,0.2,1.0,"g_barrel1"],[9.45,-2.25,0.297,0.2,0.92,"g_barrel2"],[13.05,-3.03,0.34,0.2,0.776,"g_crate1"],[12.3,-3.08,0.297,0.2,0.696,"g_crate2"],[13.05,-3.03,0.245,0.2,1.32,"g_crate3"],[12.35,-2.45,0.25,0.2,0.745,"g_sack"],[10.05,2.3,0.2,2.86,3.31,"u_stool1"],[11.95,2.3,0.2,2.86,3.31,"u_stool2"],[-1.9,1.45,0.281,4.85,5.53,"l_barrel1"],[-2.55,1.45,0.264,4.85,5.49,"l_barrel2"],[2.9,-1.45,0.331,4.85,5.41,"l_crate1"],[2.1,-1.45,0.297,4.85,5.346,"l_crate2"],[-0.8,-0.2,0.2,4.85,5.3,"l_stool"],[7.55,1.0,0.34,9.45,11.0,"t_signal"],[7.05,2.65,0.3,9.45,10.75,"t_spy"]],"stair":{"c":[6.0,1.0],"rN":0.18,"rS":1.47,"ramps":[[45.0,335.0,0.2,2.86,14],[385.0,543.0,2.86,4.85,10],[593.0,961.0,4.85,9.45,23]],"land":[[335.0,385.0,2.86],[543.0,593.0,4.85]],"foot":[-66.43,45.0],"footWall":66.43,"top":961.0,"hole":[119.0,295.0],"rail":0.95,"soffit":0.15,"riser":[0.19,0.199,0.2],"f0":0.2,"f3":9.45,"under":9.21,"solidBelow":2.3,"doors":[[0.0,18.0,0.2],[0.0,18.0,2.86],[152.0,18.0,4.85]]},"rooms":[{"id":"way_D3","r":[7.3,0.55,8.69,1.45],"y":[-0.3,1.5],"ceil":2.3,"cam":2.18,"arm":1.6,"light":null},{"id":"way_E1","r":[7.3,0.55,8.37,1.45],"y":[2.36,4.16],"ceil":4.86,"cam":4.74,"arm":1.6,"light":null},{"id":"way_W1","r":[3.8,-0.154,5.119,0.746],"y":[4.35,6.15],"ceil":6.85,"cam":6.73,"arm":1.6,"light":null},{"id":"guard","r":[8.5,-3.5,13.5,3.5],"y":[-0.3,1.5],"ceil":2.42,"cam":2.29,"arm":2.6,"light":[11.0,2.2,0.0]},{"id":"upper","r":[8.25,-3.75,13.75,4.25],"y":[2.36,4.36],"ceil":5.6,"cam":5.44,"arm":3.0,"light":[11.0,4.96,-0.2]},{"id":"loft","r":[-3.6,-1.9,4.0,1.9],"y":[4.35,6.35],"ceil":null,"cam":null,"arm":2.2,"light":[0.6,6.75,0.0],"roof":{"plate":5.2,"half":2.3,"west":-4.0,"tan":1.27994,"alcoves":[[-1.48,0.3,-0.52,1.85,6.99],[0.52,0.3,1.48,1.85,6.99]]}},{"id":"lantern","r":[3.85,-1.15,8.15,3.15],"y":[9.05,10.95],"ceil":11.34,"cam":11.24,"arm":2.0,"light":[6.0,11.15,1.0]},{"id":"stair","r":[4.5,-0.5,7.5,2.5],"y":[-0.3,9.05],"ceil":null,"cam":null,"arm":1.3,"light":null}],"doors":[{"id":"D1","node":"IN_Door_D1","pivot":[10.4,3.59],"swing":1.5359,"closed":[10.4,3.56,11.6,3.66],"open":[10.32,2.36,10.41,3.59],"near":2.6},{"id":"D2","node":"IN_Door_D2","pivot":[11.6,-3.59],"swing":1.5359,"closed":[10.4,-3.66,11.6,-3.56],"open":[11.59,-3.59,11.68,-2.36],"near":2.6}],"step":0.55};   // the interior's plan (tools/export_interior_data.py from spec/interior_spec.py)
 const GATEHOUSE = (() => {
   // per zone: the middle of its passage, its turn (its front, the side with the buttresses and the wing doors, faces the square), its colours
   const SPOTS = {
@@ -733,7 +780,7 @@ const GATEHOUSE = (() => {
       pal: { kit_stone: 0xeceae4, kit_plaster: 0xfdfcf8, kit_roof: 0x3a70b8, kit_timber: 0x1f5aa4, kit_iron: 0x1c2638 } },   // Морения's houses (ZB): stone and plaster white as foam, a blue roof, blue timber
   };
   const S = SPOTS[ZID];
-  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9 };
+  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, stairBasis: () => null, stairCam: () => false, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
   const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), D2R = Math.PI / 180, HER = 1.81;
   const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
   const FOOT = [-4.7, -4.6, 14.7, 5.1];   // all of it, eaves and the tower's battered foot included
@@ -824,6 +871,8 @@ const GATEHOUSE = (() => {
   }
   function tick(dt) {
     if (!ready) return;
+    stairTick(dt);
+    guideTick(dt);
     const [lx, lz] = LO(P.pos.x, P.pos.z), py = P.pos.y - A.y;
     room = on(P.pos.x, P.pos.z, 0.2) ? roomAt(lx, lz, py) || null : null;
     for (const d of doors) {   // a wing door swings in when she comes near
@@ -846,6 +895,7 @@ const GATEHOUSE = (() => {
       if (t0 > 0) dist = Math.max(0.25, t0 - 0.25);
     };
     for (const b of BOX) hit(b[0], b[4], b[1], b[2], b[5], b[3]);
+    for (const d of doors) { const b = d.a > 0.5 ? d.open : d.closed; hit(b[0], ST.f0 - 0.1, b[1], b[2], ST.f0 + 2.3, b[3]); }   // v32: the wing doors' leaves too (open, one stood between her and the lens on the way out)
     const m = roomAt(ax, az, ay - 1.5);
     if (m) dist = Math.min(dist, m.arm);
     const ox = ax - ST.c[0], oz = az - ST.c[1], a2 = dx * dx + dz * dz, b2 = 2 * (ox * dx + oz * dz);
@@ -857,9 +907,210 @@ const GATEHOUSE = (() => {
           for (const h of turns(x, z)) if (h <= y + 0.05) lo = Math.max(lo, h); else hi = Math.min(hi, h - ST.riser[2] - ST.soffit);
           if (rOf(x, z) < ST.rN + 0.15 || y < (lo > -1e8 ? lo : ST.solidBelow) + 0.25 || y > hi - 0.12) { dist = Math.max(0.2, u - 0.12); break; }
         } }
-      else if (cout > 0 && b2 * b2 - 4 * a2 * cout > 0) { const s = (-b2 - Math.sqrt(b2 * b2 - 4 * a2 * cout)) / (2 * a2); if (s > 0 && s < dist) dist = Math.max(0.25, s - 0.15); }
+      else if (cout > 0 && b2 * b2 - 4 * a2 * cout > 0) { const s = (-b2 - Math.sqrt(b2 * b2 - 4 * a2 * cout)) / (2 * a2);
+        if (s > 0 && s < dist) {
+          // v32: through one of the shaft's doorways (she has just stepped out of it) the lens may stand on the landing behind her, short of
+          // the newel, the steps and the turn over it, and of the far wall; through the wall itself it stops in front of it (it hid her)
+          const ex = ax + dx * s, ez = az + dz * s, fy = ay - 1.5, t = thetaOf(ex, ez);
+          const door = ST.doors.some(([tc, hw, fl]) => Math.abs(fy - fl) < 0.6 && angIn(t, tc - hw + 4, tc + hw - 4)), disc = b2 * b2 - 4 * a2 * cin;
+          if (!door || disc < 0) dist = Math.max(0.25, s - 0.15);
+          else {
+            const far = (-b2 + Math.sqrt(disc)) / (2 * a2); dist = Math.min(dist, far);
+            for (let u = s + 0.1; u < dist; u += 0.1) {
+              const x = ax + dx * u, z = az + dz * u, y = ay + dy * u; let lo = -1e9, hi = 1e9;
+              for (const h of turns(x, z)) if (h <= y + 0.05) lo = Math.max(lo, h); else hi = Math.min(hi, h - ST.riser[2] - ST.soffit);
+              if (rOf(x, z) < ST.rN + 0.15 || y < (lo > -1e8 ? lo : ST.solidBelow) + 0.25 || y > hi - 0.12) { dist = Math.max(0.25, u - 0.12); break; }
+            }
+          }
+        } }
     }
     return dist;
+  }
+  // ---- v32: on the stair. The stick follows the flight (forward is up it, or down it once she has turned, latched while the stick
+  //      is held), so a held stick walks her round instead of into the wall; the lens rides the flight a step or two behind her on
+  //      its outer side, over her head where the turn above allows, and looks at the treads just ahead of her.
+  const SC = { on: false, was: false, s: 1, sIn: 1, flip: 0, held: false, phi: 0, pos: null, lookW: null, out: 0, outPos: null, outLook: null };
+  function phiAt(lx, lz, py) {   // how far round the stair she stands: the turn whose walking height is nearest her feet
+    const t = thetaOf(lx, lz); let best = null, bd = 0.9;
+    for (let k = -1; k <= 3; k++) { const ph = -t + 360 * k, h = walkH(ph); if (h !== null && Math.abs(h - py) < bd) { bd = Math.abs(h - py); best = ph; } }
+    return best;
+  }
+  const upT = (t) => [Math.sin(t * D2R), Math.cos(t * D2R)];   // the way up the flight at plan angle t (it climbs clockwise): model frame
+  const toW = (vx, vz) => [vx * c + vz * sn, -vx * sn + vz * c], toL = (vx, vz) => [vx * c - vz * sn, vx * sn + vz * c];
+  function stairTick(dt) {
+    const [lx, lz] = LO(P.pos.x, P.pos.z), py = P.pos.y - A.y;
+    let ph = ready && rOf(lx, lz) < ST.rS - 0.02 && py > ST.f0 - 0.3 && py < ST.f3 + 0.15 ? phiAt(lx, lz, py) : null;
+    if (ph !== null && py > ST.f3 - 0.15 && ph < ST.top - 30) ph = null;   // at the lantern's floor only the top treads are the stair
+    SC.was = SC.on; SC.on = ph !== null; if (!SC.on) { SC.held = false; return; }
+    SC.phi = ph;
+    const [ux, uz] = upT(thetaOf(lx, lz)), [vx, vz] = toL(P.vel.x, P.vel.z), vt = vx * ux + vz * uz;
+    if (!SC.was && Math.abs(vt) > 0.3) { SC.s = Math.sign(vt); SC.flip = 0; }   // coming on along the flight (down from the lantern): that way at once
+    else if (Math.abs(vt) > 0.6 && Math.sign(vt) !== SC.s) { SC.flip += dt; if (SC.flip > 0.15) { SC.s = Math.sign(vt); SC.flip = 0; } } else SC.flip = 0;   // the lens turns round once she has walked the other way a moment
+  }
+  function stairBasis(held) {   // [forward x, z, inward x, z, pull]: the stick's frame on the stair (world), or null off it
+    if (!SC.on) { SC.held = false; return null; }
+    if (held && !SC.held) SC.sIn = SC.s;   // a stick (or a key) going down now: forward is the way the lens looks
+    SC.held = held;
+    const [lx, lz] = LO(P.pos.x, P.pos.z), r = rOf(lx, lz) || 1, [ux, uz] = upT(thetaOf(lx, lz));
+    const [fx, fz] = toW(ux * SC.sIn, uz * SC.sIn), [ix, iz] = toW((ST.c[0] - lx) / r, (ST.c[1] - lz) / r);
+    return [fx, fz, ix, iz, clamp((r - 0.82) * 1.6, -0.4, 0.4)];   // and a pull back to the walking line of the treads
+  }
+  function clearSeg(a, b) {   // nothing of the stair between two points in the shaft (model frame, metres): the newel, the treads, the turn over them
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(2, Math.ceil(L / 0.07));
+    for (let i = 1; i < n; i++) {
+      const u = i / n, x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, z = a[2] + (b[2] - a[2]) * u, r = rOf(x, z);
+      if (r < ST.rN + 0.1 || (r > ST.rS - 0.04 && y < ST.f3 - 0.2)) return false;
+      let below = false;
+      for (const h of turns(x, z)) { if (y > h - ST.riser[2] - ST.soffit - 0.04 && y < h + 0.06) return false; if (h <= y) below = true; }   // in a turn's stone
+      if (!below && y < ST.solidBelow) return false;   // under the first turn: its solid core
+      if (!inHole(x, z) && y > ST.under - 0.04 && y < ST.f3 + 0.06) return false;   // the lantern's floor
+    }
+    return true;
+  }
+  const SCF = { r: 1.1, upH: 2.35, dnH: 2.4, offs: [44, 36, 28, 20, 12], upAh: [40, 30, 20, 12], dnAh: [30, 22, 14], lookR: 0.8, upLook: 0.5, dnLook: 0.3 };
+  function stairCam(cam, dt) {   // on the stair the lens is placed here (and true); off it false, the usual camera goes on
+    if (!SC.on) {
+      if (SC.was && SC.pos) { SC.out = 0.45; SC.outPos = cam.position.clone(); SC.outLook = SC.lookW.clone(); const d = SC.outPos.clone().sub(P.pos); camYaw = Math.atan2(d.x, d.z); camPitch = clamp(Math.atan2(d.y - 1.5, Math.hypot(d.x, d.z)), 0.15, 0.9); }   // the usual camera takes over from where this one stood
+      SC.pos = null; SC.fovT = 0; return false;
+    }
+    const F = SCF;
+    const [lx, lz] = LO(P.pos.x, P.pos.z), py = P.pos.y - A.y, s = SC.s, ph = SC.phi, head = [lx, py + 1.55, lz];
+    const fresh = !SC.pos, hWant = s > 0 ? F.upH : F.dnH;
+    if (fresh) SC.hOff = hWant; else SC.hOff += (hWant - SC.hOff) * (1 - Math.exp(-5 * dt));
+    const under = py + 1.8 < ST.f3;   // her head below the lantern's floor: the lens stays under it too, also where the stair opens through it
+    const lcam = (G.rooms.find((m) => m.id === 'lantern') || {}).cam ?? 1e9;   // over the floor, under the lantern's own ceiling
+    const lensAt = (pc) => {   // a lens point at stair angle pc, on the flight's outer lane, a hand over her head (more when she goes down)
+      pc = clamp(pc, ST.foot[0] + 6, ST.ramps[2][1]);
+      const [cx, cz] = radial(-pc, F.r), fc = walkH(pc) ?? ST.f0, top = Math.min(stairOver(cx, cz, fc + 0.5), under ? ST.under : 1e9, lcam + 0.14) - 0.14;
+      return [cx, Math.max(fc + 0.9, Math.min(top, Math.max(py + SC.hOff, fc + 1.2))), cz];
+    };
+    let want = 6;
+    const low = lensAt(ph - s * F.offs[0])[1] < py + 1.9;   // under the lantern's floor the lens cannot rise over her: it backs off along the flight
+    for (const off of low ? [72, 62, 52, ...F.offs] : F.offs) if (clearSeg(lensAt(ph - s * off), head)) { want = off; break; }   // as far behind her as it still sees her
+    // where the lens sits is kept as an angle behind her on the stair, eased in the stair's own terms: when she turns round it goes
+    // round over her head along the flight, never through the newel or a turn of stone
+    if (fresh) SC.rel = -s * want; else SC.rel += (-s * want - SC.rel) * (1 - Math.exp(-6 * dt));
+    if (SC.sPrev !== undefined && SC.sPrev !== s) SC.turn = 0.7; SC.sPrev = s;
+    const best = lensAt(ph + SC.rel);
+    SC.fovT = clamp((py + SC.hOff - best[1]) / 0.8, 0, 1) * 16;   // under the lantern's floor: up to 16 degrees wider
+    let look = null;
+    for (const ah of s > 0 ? F.upAh : F.dnAh) {   // it looks at the treads just ahead of her, where she is going
+      const pt = ph + s * ah, h = walkH(pt); if (h === null) continue;
+      const [tx, tz] = radial(-pt, F.lookR), q = [tx, h + (s > 0 ? F.upLook : F.dnLook), tz]; if (clearSeg(best, q)) { look = q; break; }
+    }
+    if (!look) look = head;
+    const [bx, bz] = W(best[0], best[2]), [qx, qz] = W(look[0], look[2]), pW = new THREE.Vector3(bx, A.y + best[1], bz), lW = new THREE.Vector3(qx, A.y + look[1], qz);
+    if (fresh) { SC.pos = cam.position.clone(); SC.lookW = new THREE.Vector3(P.pos.x, P.pos.y + 1.5, P.pos.z).addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 1.5); SC.blend = 0.5; }
+    if (SC.turn > 0) SC.turn = Math.max(0, SC.turn - dt);
+    const kb = SC.blend > 0 ? 1 - Math.exp(-6 * dt) : 1;   // coming onto the stair the lens eases in from where the usual camera stood
+    if (SC.blend > 0) SC.blend = Math.max(0, SC.blend - dt);
+    SC.pos.lerp(pW, kb); SC.lookW.lerp(lW, SC.blend > 0 || SC.turn > 0 ? 1 - Math.exp(-6 * dt) : 1);
+    if (kb < 1) {   // easing in from a room's camera: kept inside the shaft and under the turn over it, so it never passes through stone
+      const [px_, pz_] = LO(SC.pos.x, SC.pos.z), rr = rOf(px_, pz_), lim = ST.rS - 0.15;
+      if (rr > lim) { const [qx_, qz_] = W(ST.c[0] + (px_ - ST.c[0]) / rr * lim, ST.c[1] + (pz_ - ST.c[1]) / rr * lim); SC.pos.x = qx_; SC.pos.z = qz_; }
+      const [cx_, cz_] = LO(SC.pos.x, SC.pos.z), ceil = A.y + Math.min(stairOver(cx_, cz_, py + 0.3) - 0.12, lcam);
+      if (SC.pos.y > ceil) SC.pos.y = ceil;
+      const [ex_, ez_] = LO(SC.pos.x, SC.pos.z);
+      if (!clearSeg([ex_, SC.pos.y - A.y, ez_], head)) { SC.pos.copy(pW); SC.blend = 0; }   // a turn of stone or the lantern's floor between: straight to the lens instead
+    }
+    cam.position.copy(SC.pos); cam.lookAt(SC.lookW);
+    return true;
+  }
+  function stairBlend(cam, dt) {   // just off the stair: the usual camera eases in from where the stair's stood (true while it does)
+    if (!(SC.out > 0) || !SC.outPos) return false;
+    SC.out = Math.max(0, SC.out - dt); const w = SC.out / 0.45;
+    const look = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(2));
+    cam.position.lerp(SC.outPos, w); cam.lookAt(look.lerp(SC.outLook, w));
+    return true;
+  }
+  // ---- v33: the stair walks her. A spiral is hard to steer with a thumb: on the stair she is walked up or down, and at each floor's
+  //      doorway it stops and asks: in (or out), on up, or down. Her stick does nothing on the stair; the buttons do.
+  const STOPS = [   // where it stops (stair angle), what is there, and the way through that doorway into the room (model frame, m)
+    { id: 'D3', phi: 8, room: 'Стражевата стая', ask: 'Излизаме ли?', door: '🚪 Излез', path: [[7.55, 1.0], [9.3, 1.0]] },
+    { id: 'E1', phi: 360, room: 'Горната стая', ask: 'Влизаме ли?', door: '🚪 Влез', path: [[7.6, 1.0], [8.9, 1.0]] },
+    { id: 'W1', phi: 568, room: 'Таванът', ask: 'Влизаме ли?', door: '🚪 Влез', path: [[4.72, 0.32], [3.3, 0.3]] },
+    { id: 'top', phi: 948, room: 'Наблюдателницата', ask: 'Излизаме ли?', door: '🚪 Излез', path: [[6.2, 0.1], [6.9, -0.4]] },
+  ];
+  const SG = { mode: 'off', dir: 0, target: null, stop: null, path: null, cool: 0, last: 0, still: 0, best: 1e9 };
+  const GSPEED = 1.5, GEXIT = 2.0;   // a steady climb on the treads (the whole tower in about ten seconds), an ordinary walk through a doorway
+  let gq = null;
+  function gPanel() {
+    if (gq) return gq;
+    gq = document.getElementById('stairq');
+    if (!gq) { gq = document.createElement('div'); gq.id = 'stairq'; gq.className = 'panel'; document.body.appendChild(gq); }
+    addEventListener('keydown', (e) => {   // a keyboard too: W or up, S or down, E or Enter for the doorway
+      if (!gq.classList.contains('on') || e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const k = e.code === 'KeyW' || e.code === 'ArrowUp' ? 'up' : e.code === 'KeyS' || e.code === 'ArrowDown' ? 'down' : e.code === 'KeyE' || e.code === 'Enter' || e.code === 'NumpadEnter' ? 'door' : null;
+      const b = k && gq.querySelector(`button[data-k="${k}"]`); if (b) { e.preventDefault(); b.click(); }
+    });
+    return gq;
+  }
+  function gShow(title, opts) {   // opts: [label, key, primary, fn]
+    const q = gPanel();
+    q.innerHTML = '';
+    const t = document.createElement('b'); t.textContent = title; q.appendChild(t);
+    const row = document.createElement('div'); row.className = 'row'; q.appendChild(row);
+    for (const [label, k, prim, fn] of opts) {
+      const b = document.createElement('button'); b.className = prim ? 'btn' : 'btn alt'; b.textContent = label; b.dataset.k = k;
+      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (P.state === 'play') { SFX.play('ui'); fn(); } });
+      row.appendChild(b);
+    }
+    q.classList.add('on');
+  }
+  function gHide() { if (gq) gq.classList.remove('on'); }
+  const stopNear = (ph, w = 30) => STOPS.find((t) => Math.abs(t.phi - ph) <= w || (t.id === 'D3' && ph < ST.ramps[0][0])) || null;   // anywhere on the foot is the guard room's doorway
+  function gAsk(stop, arrived) {
+    SG.mode = 'ask'; SG.stop = stop; SG.target = null;
+    const up = !stop || stop.id !== 'top', down = !stop || stop.id !== 'D3', o = [];
+    if (stop && arrived) {
+      o.push([stop.door, 'door', true, () => gExit(stop)]);
+      if (up) o.push(['⬆ Продължи нагоре', 'up', false, () => gMove(1)]);
+      if (down) o.push(['⬇ Надолу', 'down', false, () => gMove(-1)]);
+      gShow(stop.room + '. ' + stop.ask, o);
+    } else {
+      if (up) o.push(['⬆ Нагоре', 'up', true, () => gMove(1)]);
+      if (down) o.push(['⬇ Надолу', 'down', !up, () => gMove(-1)]);
+      if (stop) o.push(['🚪 Обратно', 'door', false, () => gExit(stop)]);
+      gShow(stop ? 'Стълбите. Накъде?' : 'Стълбите', o);
+    }
+  }
+  function gMove(dir) {   // on to the next doorway that way; standing at one (or in its doorway), that one is where she is, not where she goes
+    const ph = SC.phi, at = SG.stop || stopNear(ph, 30), base = at ? at.phi : ph, cand = STOPS.filter((t) => (dir > 0 ? t.phi > base + 1 : t.phi < base - 1));
+    const t = dir > 0 ? cand[0] : cand[cand.length - 1];
+    if (!t) { gAsk(stopNear(ph), true); return; }
+    SG.mode = 'move'; SG.dir = dir; SG.target = t; SG.last = ph; SG.still = 0; SC.s = SC.sIn = dir; SC.flip = 0;
+    gShow(dir > 0 ? 'Качваш се…' : 'Слизаш…', [['✋ Спри', 'stop', false, () => gAsk(stopNear(SC.phi, 12), true)]]);
+  }
+  function gExit(stop) { SG.mode = 'exit'; SG.stop = stop; SG.path = stop.path.map((q) => q.slice()); SG.still = 0; SG.best = 1e9; gHide(); }
+  function gOff(cool = 0) { SG.mode = 'off'; SG.cool = cool; SG.path = null; gHide(); }
+  function guideTick(dt) {
+    if (SG.cool > 0) SG.cool -= dt;
+    if (SG.mode === 'exit') return;   // walking out through a doorway: guideInput steers and ends it
+    if (!SC.on) { if (SG.mode !== 'off') gOff(); return; }
+    if (P.state !== 'play') return;
+    if (SG.mode === 'off') { if (SG.cool <= 0) gAsk(stopNear(SC.phi, 40), false); return; }
+    if (SG.mode === 'move') {
+      const t = SG.target, ph = SC.phi;
+      if (SG.dir > 0 ? ph >= t.phi - 3 : ph <= t.phi + 3) { gAsk(t, true); return; }
+      if (Math.abs(ph - SG.last) > 2) { SG.last = ph; SG.still = 0; } else if ((SG.still += dt) > 1.5) gAsk(stopNear(ph, 40), true);   // never walking into something forever
+    }
+  }
+  function guideInput() {   // [x, z] (world) she is walked, or null when she walks herself
+    if (SG.mode === 'off') return null;
+    if (SG.mode === 'ask') return [0, 0];
+    const [lx, lz] = LO(P.pos.x, P.pos.z);
+    if (SG.mode === 'move') {
+      const r = rOf(lx, lz) || 1, [ux, uz] = upT(thetaOf(lx, lz)), pull = clamp((r - 0.85) * 2.2, -0.7, 0.7);
+      const fx = ux * SG.dir + (ST.c[0] - lx) / r * pull, fz = uz * SG.dir + (ST.c[1] - lz) / r * pull, [wx, wz] = toW(fx, fz), m = Math.hypot(wx, wz) || 1;
+      return [wx / m, wz / m];
+    }
+    // out through the doorway: to each point of the way in turn
+    let q = SG.path[0], d = Math.hypot(q[0] - lx, q[1] - lz);
+    while (SG.path.length > 1 && d < 0.3) { SG.path.shift(); q = SG.path[0]; d = Math.hypot(q[0] - lx, q[1] - lz); SG.best = 1e9; }
+    if (SG.path.length === 1 && d < 0.4) { gOff(0.8); return null; }
+    if (d < SG.best - 0.02) { SG.best = d; SG.still = 0; } else if ((SG.still += 1 / 60) > 2.5) { gOff(0.8); return null; }
+    const [wx, wz] = toW((q[0] - lx) / (d || 1), (q[1] - lz) / (d || 1));
+    return [wx, wz];
   }
   function camTop(x, z, ty) {   // the highest the camera may go here (world y), with her eyes at ty
     if (!ready || !room) return 1e9;
@@ -872,8 +1123,12 @@ const GATEHOUSE = (() => {
     A.y = terrainH(A.x, A.z); ready = true;
     const cs = [[FOOT[0], FOOT[1]], [FOOT[2], FOOT[1]], [FOOT[2], FOOT[3]], [FOOT[0], FOOT[3]]].map(([x, z]) => W(x, z));
     TOWN.clear([[Math.min(...cs.map((q) => q[0])), Math.min(...cs.map((q) => q[1])), Math.max(...cs.map((q) => q[0])), Math.max(...cs.map((q) => q[1]))]]);   // no tree, rock, bush or flower in it
-    { const [bx, bz] = W((FOOT[0] + FOOT[2]) / 2, (FOOT[1] + FOOT[3]) / 2); BARE.push({ x: bx, z: bz, yaw: S.yaw, hw: (FOOT[2] - FOOT[0]) / 2, hd: (FOOT[3] - FOOT[1]) / 2 }); }   // v31: no grass through its floors
-    for (const n of near(A.x, A.z, 16, (n) => n.type === 'ground' && !n.removed && (inBox(n.x, n.z, 0.3) || on(n.x, n.z, -0.3)))) { n.dead = true; setGround(n); n.removed = true; n.respawn = 0; unindex(n); }   // nor a twig inside its walls or rooms
+    // v32: no grass through its floors, and only there: the floors on the ground and the stair's shaft (the grass mask adds 0.3 m round
+    // each, so each is taken in by that much; outside, the grass grows up to the walls again)
+    const IN_G = G.floors.filter((f) => f[4] < 0.5 && ['guard', 'D1', 'D2', 'D3'].includes(f[5])).map((f) => f.slice(0, 4)).concat([[ST.c[0] - ST.rS, ST.c[1] - ST.rS, ST.c[0] + ST.rS, ST.c[1] + ST.rS]]);
+    const inG = (x, z) => { const [lx, lz] = LO(x, z); return IN_G.some((q) => lx > q[0] && lx < q[2] && lz > q[1] && lz < q[3]); };
+    for (const q of IN_G) { const [bx, bz] = W((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); BARE.push({ x: bx, z: bz, yaw: S.yaw, hw: Math.max(0.05, (q[2] - q[0]) / 2 - 0.3), hd: Math.max(0.05, (q[3] - q[1]) / 2 - 0.3) }); }
+    for (const n of near(A.x, A.z, 16, (n) => n.type === 'ground' && !n.removed && (inBox(n.x, n.z, 0.3) || inG(n.x, n.z)))) { n.dead = true; setGround(n); n.removed = true; n.respawn = 0; unindex(n); }   // nor a twig inside its walls or rooms
     const mats = {}, refs = {};
     const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
     const mat = (k) => mats[k] || (mats[k] = (() => {
@@ -926,7 +1181,8 @@ const GATEHOUSE = (() => {
   function night(v) { if (glass) { glass.emissive.copy(GLASS_DAY).lerp(AMBER, v); glass.emissiveIntensity = 0.4 + v; } }   // its windows glow at night like her finished houses
   const roomOut = () => room;
   const lightAt = () => { if (!room) return null; if (!room.light) return { x: P.pos.x, y: P.pos.y + 1.9, z: P.pos.z }; const [x, z] = W(room.light[0], room.light[2]); return { x, y: A.y + room.light[1], z }; };
-  return { A, S, on, push, build, night, ground, tick, camClip, camTop, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null };
+  return { A, S, on, push, build, night, ground, tick, camClip, camTop, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null,
+    stairBasis, stairCam, stairBlend, stair: () => (SC.on ? { phi: SC.phi, s: SC.s, sIn: SC.sIn, rel: SC.rel } : null), guide: () => SG.mode, guideInput, guiding: () => SG.mode === 'move' || SG.mode === 'exit' || SG.mode === 'ask', guideSpeed: () => (SG.mode === 'move' ? GSPEED : SG.mode === 'exit' ? GEXIT : null), stairFov: (dt) => (SC.fov = lerp(SC.fov || 0, SC.fovT || 0, Math.min(1, 4 * dt))) };
 })();
 const TOWN_LANES = !INVALLEY ? [] : [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
   ...[-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14].map((z) => ({ w: 1.4, p: [[-10, z], [14, z]] }))];   // the paved square: no grass comes through
@@ -3861,7 +4117,7 @@ edgeMark.renderOrder = 10; edgeMark.visible = false; scene.add(edgeMark);
 const ptr = { p: new V3(), ok: false, t: 0, src: '', mx: -1, my: -1 };
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pickWorld(cx, cy) {   // march the ray over the height field; stop at a tree, a rock, a floor or the ground
-  ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  ndc.set(cx / SCR.W * 2 - 1, -(cy / SCR.H) * 2 + 1); ray.setFromCamera(ndc, camera);
   const o = ray.ray.origin, d = ray.ray.direction;
   for (let t = 0.5; t < 80; t += Math.max(0.2, t * 0.015)) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
@@ -3885,9 +4141,9 @@ function aimLabel(p) {
   if (near(p.x, p.z, 1.5, (n) => n.type === 'rock' && !n.dead).length) return 'камък';
   const h = terrainH(p.x, p.z); return h < WATER - 0.1 ? 'вода' : h < 1.3 ? 'пясък' : 'трева';
 }
-const aimXY = () => CAM.mode === 'first' || PL.on || TOUCH ? [innerWidth / 2, innerHeight / 2] : ptr.mx >= 0 ? [ptr.mx, ptr.my] : null;   // the dot in the middle aims, a free mouse aims where it points
+const aimXY = () => CAM.mode === 'first' || PL.on || TOUCH ? [SCR.W / 2, SCR.H / 2] : ptr.mx >= 0 ? [ptr.mx, ptr.my] : null;   // the dot in the middle aims, a free mouse aims where it points
 function pickAim() { const a = aimXY(), r = a && pickWorld(a[0], a[1]); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now();
-  if (CAM.mode !== 'first' && a[0] === innerWidth / 2) { const dx = ptr.p.x - P.pos.x, dz = ptr.p.z - P.pos.z, d = Math.hypot(dx, dz); if (d > 10) { ptr.p.x = P.pos.x + dx / d * 10; ptr.p.z = P.pos.z + dz / d * 10; ptr.p.y = groundY(ptr.p.x, ptr.p.z); } } } }   // from behind her the middle of the screen looks far over her head: keep the throw where she can see it
+  if (CAM.mode !== 'first' && a[0] === SCR.W / 2) { const dx = ptr.p.x - P.pos.x, dz = ptr.p.z - P.pos.z, d = Math.hypot(dx, dz); if (d > 10) { ptr.p.x = P.pos.x + dx / d * 10; ptr.p.z = P.pos.z + dz / d * 10; ptr.p.y = groundY(ptr.p.x, ptr.p.z); } } } }   // from behind her the middle of the screen looks far over her head: keep the throw where she can see it
 function updateAim(dt) {   // the circle and the arc exist only while she holds a spell ready to throw
   const sp = AIM.on ? HB.slots[AIM.slot] : null;
   if (AIM.on && (!sp || sp.k !== 'spell' || AIM.slot !== HB.i || BM.on || P.swim || panelOpen())) aimOff();
@@ -4960,7 +5216,7 @@ cvs.addEventListener('mousedown', (e) => {
   if (e.button === 2) { if (AIM.on) { aimOff(); dropG(); } else if (!BM.on && !BP.on) pressed.add('Use'); return; }   // right button: use, or "never mind" while aiming
   if (e.button !== 0) return;
   if (PL.on) { if (BP.on) return; if (BM.on) worldTap(); else { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); } return; }
-  dragging = true; lx = e.clientX; ly = e.clientY; cvs.style.cursor = 'grabbing'; downAt = [e.clientX, e.clientY, performance.now()];
+  dragging = true; lx = PX(e); ly = PY(e); cvs.style.cursor = 'grabbing'; downAt = [PX(e), PY(e), performance.now()];
   if (panelOpen()) return;
   if (!BP.on) lockTry();
   const s = hbSpell(); if (s && !BM.on && !BP.on && !SELF.has(spellKey(s.runes))) { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); }   // no lock: hold still to aim at the mouse; a drag is a look, not a throw
@@ -4969,11 +5225,11 @@ addEventListener('mouseup', (e) => {
   if (e.button !== 0) return;
   const d = downAt; dragging = false; downAt = null; cvs.style.cursor = 'grab';
   if (mouseG) { dropG(); return; }   // update() sees the key gone and throws
-  if (d && !TOUCH && !PL.on && !(lockAsk && performance.now() - lockAsk < 600) && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 6 && performance.now() - d[2] < 450) { if (BM.on || BP.on) worldTap(e.clientX, e.clientY); else if (!panelOpen()) pressed.add('KeyG'); }
+  if (d && !TOUCH && !PL.on && !(lockAsk && performance.now() - lockAsk < 600) && Math.hypot(PX(e) - d[0], PY(e) - d[1]) < 6 && performance.now() - d[2] < 450) { if (BM.on || BP.on) worldTap(PX(e), PY(e)); else if (!panelOpen()) pressed.add('KeyG'); }
 });
 cvs.addEventListener('mouseleave', () => { ptr.mx = -1; if (ptr.src === 'mouse' && !PL.on) ptr.ok = false; });
 function worldTap(x, y) {   // build mode: put the piece where she points (the screen centre while the pointer is locked)
-  if (PL.on || x === undefined) { x = innerWidth / 2; y = innerHeight / 2; }
+  if (PL.on || x === undefined) { x = SCR.W / 2; y = SCR.H / 2; }
   const r = pickWorld(x, y); if (!r || !(BM.on || BP.on)) return false;
   ptr.p.copy(r.p); ptr.ok = true; ptr.src = TOUCH ? 'tap' : 'mouse'; ptr.t = performance.now();
   if (BP.on) { if (!BP.pin) { BP.pt = { x: r.p.x, z: r.p.z }; BP.hold = true; } SFX.play('ui'); return true; }   // a blueprint is only ever aimed by a tap; its own button places it
@@ -4990,10 +5246,10 @@ function worldTap(x, y) {   // build mode: put the piece where she points (the s
 addEventListener('mousemove', (e) => {
   if (TOUCH) return;
   if (PL.on) { camYaw -= clamp(e.movementX, -300, 300) * 0.0025; camPitch = clamp(camPitch + clamp(e.movementY, -300, 300) * 0.002, pitchMin(), pitchMax()); lastMouse = performance.now(); return; }
-  if (e.target === cvs) { ptr.mx = e.clientX; ptr.my = e.clientY; if (BM.on || BP.on) { const r = pickWorld(e.clientX, e.clientY); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } } }
+  if (e.target === cvs) { ptr.mx = PX(e); ptr.my = PY(e); if (BM.on || BP.on) { const r = pickWorld(PX(e), PY(e)); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } } }
   if (!dragging) return;
-  if (mouseG && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) { aimOff(); dropG(); }
-  camYaw -= (e.clientX - lx) * 0.005; camPitch = clamp(camPitch + (e.clientY - ly) * 0.004, pitchMin(), pitchMax()); lx = e.clientX; ly = e.clientY; lastMouse = performance.now();
+  if (mouseG && downAt && Math.hypot(PX(e) - downAt[0], PY(e) - downAt[1]) > 8) { aimOff(); dropG(); }
+  camYaw -= (PX(e) - lx) * 0.005; camPitch = clamp(camPitch + (PY(e) - ly) * 0.004, pitchMin(), pitchMax()); lx = PX(e); ly = PY(e); lastMouse = performance.now();
 });
 cvs.addEventListener('wheel', (e) => {   // locked: the wheel walks the hotbar; free: it zooms
   e.preventDefault();
@@ -5033,35 +5289,35 @@ let joyMag = 0;
       document.querySelectorAll('.tb.on').forEach((b) => { if (!live.has(b._tid)) tbOff(b); }); }
     for (const t of e.changedTouches) {
       const el = t.target;
-      if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; if (b.classList.contains('wp')) wp = { id: t.identifier, x: t.clientX, y: t.clientY, lx: t.clientX, ly: t.clientY }; continue; }
+      if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; if (b.classList.contains('wp')) wp = { id: t.identifier, x: PX(t), y: PY(t), lx: PX(t), ly: PY(t) }; continue; }
       if (el.closest?.('.hs')) { const id = t.identifier, i = +el.closest('.hs').dataset.i; hsT[id] = { i, lp: setTimeout(() => { if (hsT[id]) { hsT[id].done = true; hbRemove(i); } }, 600) }; continue; }   // tap: select; long press: take the spell out
-      if (el.closest?.('.panel') || el.closest?.('#draw') || el.closest?.('#chat') || el.closest?.('#tut')) continue;
-      taps[t.identifier] = [t.clientX, t.clientY, performance.now()];
-      if (t.clientX < innerWidth * 0.45 && jid === null) { jid = t.identifier; j0 = [t.clientX, t.clientY]; joy.style.left = (t.clientX - 70) + 'px'; joy.style.top = (t.clientY - 70) + 'px'; joy.classList.add('live'); }
-      else if (cid === null) { cid = t.identifier; c0 = [t.clientX, t.clientY]; }
-      else if (pid === null) { pid = t.identifier; p0 = [t.clientX, t.clientY]; pinchD = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); }
+      if (el.closest?.('.panel') || el.closest?.('#draw') || el.closest?.('#chat') || el.closest?.('#tut') || el.closest?.('#turnb')) continue;
+      taps[t.identifier] = [PX(t), PY(t), performance.now()];
+      if (PX(t) < SCR.W * 0.45 && jid === null) { jid = t.identifier; j0 = [PX(t), PY(t)]; joy.style.left = (PX(t) - 70) + 'px'; joy.style.top = (PY(t) - 70) + 'px'; joy.classList.add('live'); }
+      else if (cid === null) { cid = t.identifier; c0 = [PX(t), PY(t)]; }
+      else if (pid === null) { pid = t.identifier; p0 = [PX(t), PY(t)]; pinchD = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); }
     }
-    if (!e.target.closest?.('.panel') && !e.target.closest?.('#draw') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut')) e.preventDefault();
+    if (!e.target.closest?.('.panel') && !e.target.closest?.('#draw') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut') && !e.target.closest?.('#turnb')) e.preventDefault();
   }, { passive: false });
   addEventListener('touchmove', (e) => {
     for (const t of e.changedTouches) {
-      if (t.identifier === jid) setDir(t.clientX - j0[0], t.clientY - j0[1]);
-      if (t.identifier === pid) p0 = [t.clientX, t.clientY];
-      { const tp = taps[t.identifier]; if (tp && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) > 12) tp[3] = true; }
-      if (t.identifier === cid) { if (pid === null) { camYaw -= (t.clientX - c0[0]) * 0.007; camPitch = clamp(camPitch + (t.clientY - c0[1]) * 0.005, pitchMin(), pitchMax()); } c0 = [t.clientX, t.clientY]; lastMouse = performance.now(); }
+      if (t.identifier === jid) setDir(PX(t) - j0[0], PY(t) - j0[1]);
+      if (t.identifier === pid) p0 = [PX(t), PY(t)];
+      { const tp = taps[t.identifier]; if (tp && Math.hypot(PX(t) - tp[0], PY(t) - tp[1]) > 12) tp[3] = true; }
+      if (t.identifier === cid) { if (pid === null) { camYaw -= (PX(t) - c0[0]) * 0.007; camPitch = clamp(camPitch + (PY(t) - c0[1]) * 0.005, pitchMin(), pitchMax()); } c0 = [PX(t), PY(t)]; lastMouse = performance.now(); }
       if (pid !== null && (t.identifier === pid || t.identifier === cid)) { const d = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); zoomBy((pinchD - d) * 0.025); pinchD = d; }
       if (wp && t.identifier === wp.id && AIM.on) {   // the thumb that holds the spell also turns the view a little; sliding well off the button is "never mind"
-        if (Math.hypot(t.clientX - wp.x, t.clientY - wp.y) > 60) aimOff();
-        else { camYaw -= (t.clientX - wp.lx) * 0.007; camPitch = clamp(camPitch + (t.clientY - wp.ly) * 0.005, pitchMin(), pitchMax()); lastMouse = performance.now(); }
-        wp.lx = t.clientX; wp.ly = t.clientY;
+        if (Math.hypot(PX(t) - wp.x, PY(t) - wp.y) > 60) aimOff();
+        else { camYaw -= (PX(t) - wp.lx) * 0.007; camPitch = clamp(camPitch + (PY(t) - wp.ly) * 0.005, pitchMin(), pitchMax()); lastMouse = performance.now(); }
+        wp.lx = PX(t); wp.ly = PY(t);
       }
     }
-    if (!e.target.closest?.('.panel') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut')) e.preventDefault();
+    if (!e.target.closest?.('.panel') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut') && !e.target.closest?.('#turnb')) e.preventDefault();
   }, { passive: false });
   const end = (e) => {
     for (const t of e.changedTouches) {
       const tp = taps[t.identifier]; delete taps[t.identifier];
-      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(t.clientX - tp[0], t.clientY - tp[1]) < 14 && performance.now() - tp[2] < 380 && !tp[3] && pid === null && (BM.on || BP.on)) worldTap(t.clientX, t.clientY);
+      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(PX(t) - tp[0], PY(t) - tp[1]) < 14 && performance.now() - tp[2] < 380 && !tp[3] && pid === null && (BM.on || BP.on)) worldTap(PX(t), PY(t));
       if (t.identifier === jid) { jid = null; setDir(0, 0); joy.classList.remove('live'); }
       if (t.identifier === cid) { cid = pid; c0 = p0; pid = null; }
       else if (t.identifier === pid) pid = null;
@@ -5091,7 +5347,7 @@ function toast(a, b = '', hold = 0) {
   $('toast').innerHTML = `${emoIc(a, 26)}${b ? `<small>${emoIc(b, 18)}</small>` : ''}`; toastT = 2.6; toastHold = hold; toastAt = performance.now() / 1000; toastNow = [a, b];
 }
 function renderInv(bump) {   // the top bar is only a glance: what she has, one row; the whole picture is the bag
-  const max = innerHeight < 520 ? 5 : 9, own = Object.keys(ITEMS).filter((k) => inv[k] > 0 && !k.startsWith('f_'));
+  const max = SCR.H < 520 ? 5 : 9, own = Object.keys(ITEMS).filter((k) => inv[k] > 0 && !k.startsWith('f_'));
   const top = own.length > max ? new Set([...own].sort((a, b) => (INVT[b] || 0) - (INVT[a] || 0)).slice(0, max)) : null;   // no room for all: the ones she touched last
   $('inv').innerHTML = (own.filter((k) => !top || top.has(k)).map((k) => `<span class="${k === bump ? 'bump' : ''}" title="${ITEMS[k][1]}">${ic(k, 18)} ${inv[k]}</span>`).join('') + (top ? `<span class="more">+${own.length - max}</span>` : '')) || `<span class="more">${TOUCH ? '🎒 раницата е празна' : 'E: раница'}</span>`;
 }
@@ -5181,7 +5437,7 @@ function drawGlyph(x, rune, cx, cy, size, col, w = 3) {
 }
 const DR = { on: false, pts: null, fades: [], idle: 0, fresh: true, power: 1, powers: {}, msgT: 0 };
 let drawCtx = null;
-function sizeDraw() { const c = $('drawc'), k = Math.min(2, devicePixelRatio || 1); c.width = innerWidth * k; c.height = innerHeight * k; drawCtx = c.getContext('2d'); drawCtx.setTransform(k, 0, 0, k, 0, 0); }
+function sizeDraw() { const c = $('drawc'), k = Math.min(2, devicePixelRatio || 1); c.width = SCR.W * k; c.height = SCR.H * k; drawCtx = c.getContext('2d'); drawCtx.setTransform(k, 0, 0, k, 0, 0); }
 function renderGuide() {
   $('guide').innerHTML = Object.keys(RUNES).map((r) => `<span class="${learned.has(r) ? '' : 'locked'}"><canvas data-g="${r}" width="68" height="68"></canvas>${learned.has(r) ? RUNES[r].name : '?'}</span>`).join('');
   $('guide').querySelectorAll('canvas').forEach((c) => { const x = c.getContext('2d'), r = c.dataset.g; if (learned.has(r)) { x.shadowColor = '#' + new THREE.Color(RUNES[r].col).getHexString(); x.shadowBlur = 8; drawGlyph(x, r, 34, 34, r === 'water' ? 18 : 24, '#' + new THREE.Color(RUNES[r].col).getHexString(), 4); } else { x.fillStyle = 'rgba(255,255,255,.5)'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 34, 36); } });
@@ -5218,7 +5474,7 @@ function updateDraw(dt) {
   if (!DR.pts) DR.idle += dt;
   if (sel.length && !DR.fresh && DR.idle > (sel.length === 2 ? 1.5 : 2.4)) { saveSpell(DR.power); openDraw(false); return; }   // left alone, the drawn runes save themselves
   DR.msgT -= dt; $('drawsel').style.opacity = clamp(DR.msgT, 0, 1);
-  const x = drawCtx; x.clearRect(0, 0, innerWidth, innerHeight);
+  const x = drawCtx; x.clearRect(0, 0, SCR.W, SCR.H);
   const line = (pts, col, a, w) => { if (pts.length < 2) return; x.globalAlpha = a; x.strokeStyle = col; x.shadowColor = col; x.shadowBlur = 18; x.lineWidth = w; x.lineJoin = x.lineCap = 'round'; x.beginPath(); pts.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](q[0], q[1])); x.stroke(); x.shadowBlur = 0; x.lineWidth = w * 0.35; x.strokeStyle = '#fff'; x.stroke(); };
   for (let k = DR.fades.length - 1; k >= 0; k--) { const f = DR.fades[k]; f.t += dt; const a = 1 - f.t / 1.1; if (a <= 0) { DR.fades.splice(k, 1); continue; } line(f.pts, f.col, a, f.glow ? 10 + f.t * 14 : 8); }
   if (DR.pts) line(DR.pts, '#fff6c8', 1, 9);
@@ -5226,8 +5482,8 @@ function updateDraw(dt) {
 }
 {
   const c = $('drawc');
-  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); DR.pts = [[e.clientX, e.clientY]]; DR.idle = 0; });
-  c.addEventListener('pointermove', (e) => { if (!DR.pts) return; const l = DR.pts[DR.pts.length - 1]; if (Math.hypot(e.clientX - l[0], e.clientY - l[1]) > 2) DR.pts.push([e.clientX, e.clientY]); if (rnd() < 0.3) SFX.play('ui'); });
+  c.addEventListener('pointerdown', (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); DR.pts = [[PX(e), PY(e)]]; DR.idle = 0; });
+  c.addEventListener('pointermove', (e) => { if (!DR.pts) return; const l = DR.pts[DR.pts.length - 1], x = PX(e), y = PY(e); if (Math.hypot(x - l[0], y - l[1]) > 2) DR.pts.push([x, y]); if (rnd() < 0.3) SFX.play('ui'); });
   const up = () => strokeDone();
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', () => { DR.pts = null; });
   $('dclose').onclick = () => { sel = []; openDraw(false); };
@@ -5438,7 +5694,7 @@ function endBlueprint() { if (!BP.on) return; BP.on = false; BP.pt = null; BP.pi
 function rotBlueprint() { if (!BP.on) return; if (BP.kind === 'ext') BP.alt = (BP.alt | 0) + 1; else BP.rot = (BP.rot + 1) % 4; SFX.play('ui'); updateBlueprint(); }   // an extension has no free turn: it goes to the next side of the house
 function updateBlueprint() {
   if (!BP.on || !BP.ghost) return;
-  if (!BP.pin && !BP.hold && !TOUCH && P.state === 'play' && (PL.on || ptr.mx >= 0)) { const r = PL.on ? pickWorld(innerWidth / 2, innerHeight / 2) : pickWorld(ptr.mx, ptr.my); if (r) BP.pt = { x: r.p.x, z: r.p.z }; }
+  if (!BP.pin && !BP.hold && !TOUCH && P.state === 'play' && (PL.on || ptr.mx >= 0)) { const r = PL.on ? pickWorld(SCR.W / 2, SCR.H / 2) : pickWorld(ptr.mx, ptr.my); if (r) BP.pt = { x: r.p.x, z: r.p.z }; }
   const f = fwdOf(P.yaw), a = BP.pt || { x: P.pos.x + f.x * 6, z: P.pos.z + f.z * 6 };
   let x = Math.round(a.x * 2) / 2, z = Math.round(a.z * 2) / 2, rot = BP.rot, par = null, sk = null;
   if (BP.kind === 'ext') {   // it jumps to the nearest free side of a house she looks at
@@ -5647,7 +5903,7 @@ function updateGhost() {
   updateBlueprint();
   if (!BM.on || !BM.ghost) return;
   if (!TOUCH && P.state === 'play' && (PL.on || ptr.mx >= 0)) {   // she or the camera may have moved under a still mouse: pick again every frame
-    const r = PL.on ? pickWorld(innerWidth / 2, innerHeight / 2) : pickWorld(ptr.mx, ptr.my);
+    const r = PL.on ? pickWorld(SCR.W / 2, SCR.H / 2) : pickWorld(ptr.mx, ptr.my);
     if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); } else if (PL.on) ptr.ok = false;
   }
   const t = buildTarget(); BM.target = t; BM.why = whyNot(t); BM.ok = !BM.why && (isFurn(BM.type) ? inv['f_' + BM.type] > 0 : has(PIECES[BM.type].cost));
@@ -6295,20 +6551,25 @@ function updateTut() {
 }
 let bigBtn = null;
 function moveInput() {
+  { const g = GATEHOUSE.guideInput(); if (g) return new V3(g[0], 0, g[1]); }   // v33: the tower's stair walks her (or holds her while it asks)
   const mv = moveInputRaw(); if (mv.lengthSq() > 0.01) { AUTO.moved = clock; return mv; }
   if (AUTO.walk) { const d = new V3(AUTO.walk.x - P.pos.x, 0, AUTO.walk.z - P.pos.z); if (d.lengthSq() > 1.4) return d.normalize().multiplyScalar(0.75); }
   return mv;
 }
+const MOVE_KEYS = ['KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight'];
 function moveInputRaw() {
-  const f = new V3(Math.sin(camYaw), 0, Math.cos(camYaw)).negate(), r = new V3(f.z, 0, -f.x);
-  if (CAM.mode === 'front') { f.negate(); r.negate(); }   // the camera looks back at her: forward is where she faces, not where the lens points
-  if (P.joy) return f.multiplyScalar(-P.joy[1]).add(r.multiplyScalar(-P.joy[0]));
+  const sb = GATEHOUSE.stairBasis(!!P.joy || MOVE_KEYS.some((k) => keys.has(k)));   // v32: on the gatehouse's stair, forward is along the flight
+  const f = sb ? new V3(sb[0], 0, sb[1]) : new V3(Math.sin(camYaw), 0, Math.cos(camYaw)).negate(), r = new V3(f.z, 0, -f.x);
+  if (CAM.mode === 'front' && !sb) { f.negate(); r.negate(); }   // the camera looks back at her: forward is where she faces, not where the lens points
+  const keep = (v, along) => sb ? v.addScaledVector(new V3(sb[2], 0, sb[3]), sb[4] * Math.abs(along)) : v;   // and back to the treads' walking line
+  if (P.joy) return keep(f.clone().multiplyScalar(-P.joy[1]).add(r.multiplyScalar(-P.joy[0])), P.joy[1]);
   const v = new V3();
   if (keys.has('KeyW') || keys.has('ArrowUp')) v.add(f);
   if (keys.has('KeyS') || keys.has('ArrowDown')) v.sub(f);
   if (keys.has('KeyA') || keys.has('ArrowLeft')) v.add(r);
   if (keys.has('KeyD') || keys.has('ArrowRight')) v.sub(r);
-  return v.lengthSq() ? v.normalize() : v;
+  if (v.lengthSq()) { keep(v, v.dot(f)); v.normalize(); }
+  return v;
 }
 function pushOut(p) {
   for (const n of near(p.x, p.z, 1.5, (n) => n.solid && !n.dead && (n.grow ?? 1) > 0.5 && !n.fall)) {
@@ -6579,7 +6840,7 @@ const PK = (() => {
     trailT -= dt;
     if (trailT < 0 && (st === 'wall' || st === 'vine' || flip || (st === 'slide' && hsNow() > 6))) { trailT = 0.028; burst(hips(), [0xf8ff9a, 0xd8ff6a, 0xfff0a0], 1, { up: 0, speed: 0.25, life: 0.55, g: 0, add: true, size: 0.8 }); }
     // speed: a wider lens, streaks at the edge, more wind
-    const sp = P.vel.length(), base = CAM.mode === 'first' ? 62 : 60, want = base + clamp((sp - 6.5) * 1.3, 0, 11) * (st || P.air || sp > 6.6 ? 1 : 0);
+    const sp = P.vel.length(), base = CAM.mode === 'first' ? 62 : 60, want = base + clamp((sp - 6.5) * 1.3, 0, 11) * (st || P.air || sp > 6.6 ? 1 : 0) + (CAM.mode === 'first' ? 0 : GATEHOUSE.stairFov(dt));   // v32: wider in the tower's cramped top flight
     fovNow = lerp(fovNow || base, want, Math.min(1, 6 * dt));
     if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
     const sf = $('spd'); if (sf) { const o = clamp((sp - 9) / 8, 0, 0.75); if (Math.abs((+sf.style.opacity || 0) - o) > 0.02) sf.style.opacity = o.toFixed(2); if (o > 0) sf.style.transform = `rotate(${(Math.random() * 6).toFixed(1)}deg) scale(1.1)`; }
@@ -6681,11 +6942,12 @@ function update(dt) {
   if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5 && (pressed.has('ShiftLeft') || pressed.has('ShiftRight') || pressed.has('Slide')) && PK.slide()) { endF(); return; }   // Shift on the run: slide
   const inp = P.act && !P.act.mob ? new V3() : moveInput();
   if ((!P.act || P.act.mob) && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
-  const mag = P.joy ? joyMag : inp.length();
+  const GUIDED = GATEHOUSE.guiding();   // v33: on the tower's stair the buttons walk her, the stick does not
+  const mag = P.joy && !GUIDED ? joyMag : inp.length();
   const sneak = P.sneak = !P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !P.swim && !P.ride && !P.air;
   const run = P.joy ? joyMag > 0.92 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
   const walk = P.joy && joyMag < 0.55;
-  const speed = (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : sneak ? 1.98 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
+  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : sneak ? 1.98 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
   if (P.act?.mob && !P.act.layer && (mag > 0.05 || P.ride) && actions[P.act.name + '@U']) { const t0 = cur?.time || 0, ts = cur?.timeScale ?? 1; P.act.layer = true; const ua = playUp(P.act.name, { speed: ts, fade: 0.12 }); if (ua) ua.time = Math.min(t0, ua.getClip().duration); }   // she starts moving mid-blow: the legs take over
   const k = P.air ? ((P.flyT || 0) > clock || mag < 0.05 ? 0.25 : 2.5) : 12;   // a kick off a wall or the vine's hop keeps its momentum for a moment
@@ -6693,7 +6955,7 @@ function update(dt) {
   if (P.dashT > clock) { P.vel.x = P.dashV.x; P.vel.z = P.dashV.z; }   // v23: a skill's dash carries her; walls still stop her
   if (P.act?.mob && P.act.lock && !P.act.lock.gone) P.yaw += angDiff(Math.atan2(P.act.lock.x - P.pos.x, P.act.lock.z - P.pos.z), P.yaw) * Math.min(1, 14 * dt);   // she keeps her eyes on the one she fights
   if (mag > 0.05 && (!P.act || (P.act.mob && !P.act.lock))) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
-  if (pressed.has('Space') && !P.air && !P.act && !P.subm) {
+  if (pressed.has('Space') && !P.air && !P.act && !P.subm && !GUIDED) {
     if (canPK && PK.groundSpace(Math.hypot(P.vel.x, P.vel.z), run)) { endF(); return; }   // a ledge, a wall to vault or to run along
     const wasSwim = P.swim; P.vel.y = wasSwim ? 4.5 : P.ride ? 8.5 : 6.2; P.air = true; P.swim = false; play('Jump_Start', { once: true, fade: 0.08, restart: true }); if (wasSwim) splash(P.pos, 4, true); else SFX.play('jump');   // the splash sound never played: swim was cleared first
   } else if (pressed.has('Space') && P.air && canPK && PK.airSpace()) { endF(); return; }   // in the air: the vine, a wall, one more jump
@@ -6703,6 +6965,7 @@ function update(dt) {
   const np = P.pos.clone().addScaledVector(P.vel, dt);
   pushOut(np);
   const g = groundAt(np.x, np.z, P.pos.y);
+  if (!P.air && !P.swim && P.vel.y <= 0 && np.y > g && np.y - g < 0.45 && GATEHOUSE.stair()) np.y = g;   // v32: running down the tower's stair her feet stay on the treads (she ran off them and hopped down in the jump pose)
   const floatY = WATER - 1.1;
   let landVy = 0;
   if (np.y <= Math.max(g, floatY)) {
@@ -6858,7 +7121,7 @@ const LIFE = (() => {
     x.font = 'bold 30px Nunito, sans-serif'; const w = Math.min(624, x.measureText(text).width + 44);
     x.fillStyle = 'rgba(255,252,244,.95)'; x.beginPath(); x.roundRect((640 - w) / 2, 6, w, 64, 28); x.fill(); x.beginPath(); x.moveTo(306, 68); x.lineTo(320, 90); x.lineTo(334, 68); x.fill();
     x.fillStyle = '#3a2a40'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 320, 39, 600); tex.needsUpdate = true;
-    const hy = Math.min(62, Math.max(44, innerHeight * 0.13)) / innerHeight * 2 / camera.projectionMatrix.elements[5];   // the same size on the screen near or far: easy to read on the phone
+    const hy = Math.min(62, Math.max(44, SCR.H * 0.13)) / SCR.H * 2 / camera.projectionMatrix.elements[5];   // the same size on the screen near or far: easy to read on the phone
     o.bub.scale.set(hy * 640 / 96, hy, 1); o.bubT = t; o.bub.visible = true;
   }
   let zzTex = null;
@@ -10130,7 +10393,7 @@ const ADV = (() => {
     cx.strokeStyle = 'rgba(255,255,255,.75)'; cx.lineWidth = 2; cx.beginPath(); cx.arc(s / 2, s / 2, s / 2 - 1, 0, 7); cx.stroke();
     cx.fillStyle = '#fff'; cx.font = 'bold 10px sans-serif'; cx.fillText('С', s / 2, 8);
   }
-  function placeSide() { const t = $('title').getBoundingClientRect(); $('side').style.top = (t.bottom + 6) + 'px'; }
+  function placeSide() { const t = rectView($('title')); $('side').style.top = (t.bottom + 6) + 'px'; }
 
   // ---- shadow-hill motes ----
   const motes = [];
@@ -10153,7 +10416,7 @@ const ADV = (() => {
   $('bmap').onclick = () => openMap(!mapOpen); $('minic').onclick = () => openMap(true);
   $('bmis').onclick = () => openMissions(!missionsOpen); $('barm').onclick = () => openArms(!$('arms').classList.contains('on'));
   $('mapc').addEventListener('click', (e) => {   // tap the map: the fireflies will lead you there
-    const c = $('mapc'), r = c.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width - 0.5) * MAPW, z = ((e.clientY - r.top) / r.height - 0.5) * MAPW;
+    const c = $('mapc'), r = rectView(c), x = ((PX(e) - r.left) / r.width - 0.5) * MAPW, z = ((PY(e) - r.top) / r.height - 0.5) * MAPW;
     if (GUIDE.pin && Math.hypot(GUIDE.pin.x - x, GUIDE.pin.z - z) < 6) { GUIDE.pin = null; toast('📍 Целта е махната'); drawBig(); return; }
     const pl = PLACES.find((q) => Math.hypot(q.x - x, q.z - z) < Math.max(8, q.r * 0.6));
     GUIDE.pin = { x, z, name: pl ? pl.name : 'Отбелязаното място' }; toast('📍 Светулките ще те водят', 'докосни пак, за да махнеш целта'); SFX.play('ui'); drawBig();
@@ -10827,14 +11090,14 @@ const PETS = (() => {
   { const b = document.createElement('button'); b.dataset.k = 'KeyH'; b.className = 'tb cl'; b.innerHTML = '<span>📯</span><span>Повикай</span>'; ($('touchui') || document.body).appendChild(b); }   // the horn on the phone: shown where „Яхни“ is, when the mount is not beside her
   {   // a tap on the mount itself (phone): near, she climbs on; farther, it is called over
     const rc = new THREE.Raycaster(), ndc = new THREE.Vector2(); let t0 = null;
-    addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; t0 = e.touches.length === 1 && !t.target.closest?.('.tb, .hs, .panel, #chat, #draw, #tut, button') ? [t.identifier, t.clientX, t.clientY, performance.now()] : null; }, { passive: true });
-    addEventListener('touchmove', (e) => { if (t0) for (const t of e.changedTouches) if (t.identifier === t0[0] && Math.hypot(t.clientX - t0[1], t.clientY - t0[2]) > 12) t0 = null; }, { passive: true });
-    addEventListener('touchend', (e) => { if (!t0) return; const s = t0, t = [...e.changedTouches].find((q) => q.identifier === s[0]); t0 = null; if (t && performance.now() - s[3] < 400) tapMount(t.clientX, t.clientY); }, { passive: true });
+    addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; t0 = e.touches.length === 1 && !t.target.closest?.('.tb, .hs, .panel, #chat, #draw, #tut, button') ? [t.identifier, PX(t), PY(t), performance.now()] : null; }, { passive: true });
+    addEventListener('touchmove', (e) => { if (t0) for (const t of e.changedTouches) if (t.identifier === t0[0] && Math.hypot(PX(t) - t0[1], PY(t) - t0[2]) > 12) t0 = null; }, { passive: true });
+    addEventListener('touchend', (e) => { if (!t0) return; const s = t0, t = [...e.changedTouches].find((q) => q.identifier === s[0]); t0 = null; if (t && performance.now() - s[3] < 400) tapMount(PX(t), PY(t)); }, { passive: true });
     var tapMount = (x, y) => {
       const c = mountC(); if (!c || ride || c.gone || c.fade > 0 || P.state !== 'play' || BM.on || BP.on || panelOpen()) return false;
-      ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); rc.setFromCamera(ndc, camera);
+      ndc.set(x / SCR.W * 2 - 1, -(y / SCR.H) * 2 + 1); rc.setFromCamera(ndc, camera);
       let hit = c.root.visible && rc.intersectObject(c.root, true).length > 0;
-      if (!hit) { const v = new V3(c.x, c.y + 1.1, c.z).project(camera); hit = v.z < 1 && Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y) < 40; }
+      if (!hit) { const v = new V3(c.x, c.y + 1.1, c.z).project(camera); hit = v.z < 1 && Math.hypot((v.x + 1) / 2 * SCR.W - x, (1 - v.y) / 2 * SCR.H - y) < 40; }
       if (!hit) return false;
       if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 3.6) toggleRide(true); else callMount();
       return true;
@@ -12004,7 +12267,7 @@ const WHEAT = (() => {
   let sig = '', bedT = 0, bedNear = false;
   function tick(dt) {
     if ((bedT -= dt) <= 0) { bedT = 0.2; bedNear = P.state === 'play' && !P.ride && pieces.some((p) => p.type === 'bed' && !p.crop && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4);
-      if (TOUCH && sig) { const r = $('hint').getBoundingClientRect(); tg.style.top = r.height ? `${Math.round(r.bottom + 6)}px` : ''; } }   // on the phone the hint moves (tutorial, building): sit just under it
+      if (TOUCH && sig) { const r = rectView($('hint')); tg.style.top = r.height ? `${Math.round(r.bottom + 6)}px` : ''; } }   // on the phone the hint moves (tutorial, building): sit just under it
     const show = bedNear && both() && !P.act, k = seedKind(), ks = show ? kinds() : [], s = show ? k + '|' + ks.join() : '';
     if (s === sig) return; sig = s; tg.classList.toggle('on', show);
     if (show) tg.innerHTML = KINDS().filter(([q]) => ks.includes(q)).map(([q, , nm]) => `<span data-k="${q}" class="${q === k ? 'sel' : ''}">${ic(q, 20)} ${nm}</span>`).join('') + (TOUCH ? '' : '<small>N</small>');   // v27: every kind she has seeds of
@@ -13770,7 +14033,7 @@ function frame(dt, draw = true) {
   const hs = Math.hypot(P.vel.x, P.vel.z);
   if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
   if (PL.on && panelOpen()) document.exitPointerLock();   // every panel needs the cursor back
-  if (CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, 0.9 * dt);
+  if (CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, (GATEHOUSE.room() ? 2.5 : 0.9) * dt);   // v32: in the gatehouse's small rooms it comes round behind her sooner
   if (DEMO.L && DEMO.phase === 'show' && DEMO.a && DEMO.t < 2 && performance.now() - lastMouse > 400) camYaw += angDiff(Math.atan2(P.pos.x - DEMO.a.x, P.pos.z - DEMO.a.z), camYaw) * Math.min(1, 3 * dt);   // a lesson starts: the view turns to the teacher, so the showing is not behind her back
   P.sneakK = lerp(P.sneakK || 0, P.sneak ? 1 : 0, Math.min(1, 10 * dt));   // sneaking: eyes and camera a quarter of a metre lower
   camTarget.lerp(new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : 1.5) - 0.25 * P.sneakK, P.pos.z), Math.min(1, 8 * dt));
@@ -13780,12 +14043,18 @@ function frame(dt, draw = true) {
   const pitch = P.subm && CAM.mode !== 'first' ? Math.min(camPitch, 0.12) : camPitch;   // level with her under the water, so the surface shows overhead
   const dir = new V3(Math.sin(camYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(camYaw) * Math.cos(pitch));
   if (CAM.mode === 'first') {   // through her eyes: the body turns with the view, the head is hidden
+    { const gi = GATEHOUSE.guideInput(); if (gi && (gi[0] || gi[1]) && performance.now() - lastMouse > 400) {
+      camYaw += angDiff(Math.atan2(-gi[0], -gi[1]), camYaw) * Math.min(1, 5 * dt);
+      const gd = GATEHOUSE.stair()?.s; if (GATEHOUSE.guide() === 'move' && gd) camPitch = lerp(camPitch, gd > 0 ? 0.02 : 0.5, Math.min(1, 3 * dt)); } }   // and down at the treads going down, along them going up   // v33: walked by the stair, the view looks the way she goes
+    { const st = GATEHOUSE.stair(); if (st && !GATEHOUSE.guiding() && (P.joy || MOVE_KEYS.some((k) => keys.has(k))) && performance.now() - lastMouse > 400) { const sb = GATEHOUSE.stairBasis(true); camYaw += angDiff(Math.atan2(-sb[0], -sb[1]), camYaw) * Math.min(1, 6 * dt); camPitch = lerp(camPitch, st.sIn > 0 ? 0.12 : 0.38, Math.min(1, 3 * dt)); } }   // v32: on the stair the view turns with the flight
     if (!P.act && !PK.on()) P.yaw = camYaw + Math.PI;
     camNear = 9; camArm = camDistNow;
     eyeY = lerp(eyeY ?? P.pos.y, P.pos.y, Math.min(1, 6 * dt));
     camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12);
     if (P.swim && Math.abs(camera.position.y - WATER) < 0.3) camera.position.y = WATER + (camera.position.y < WATER ? -0.3 : 0.3);   // never on the waterline
     camera.lookAt(camera.position.clone().sub(dir));
+  } else if (GATEHOUSE.stairCam(camera, dt)) {   // v32: on the gatehouse's stair the lens rides the flight behind her
+    camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.15; camArm = camNear;   // from her own head, not the lagging target: she shows unless the lens is truly at her head
   } else {
     if (CAM.mode === 'front' && !P.act && !PK.on()) P.yaw = camYaw;   // she faces the lens
     let dist = camDistNow;
@@ -13811,6 +14080,7 @@ function frame(dt, draw = true) {
     if (P.subm && th + 0.5 < WATER - 0.35) camera.position.y = clamp(camera.position.y, th + 0.5, WATER - 0.35);   // stay under, never on the waterline
     else { const gy = Math.max(th, WATER) + 0.5; if (camera.position.y < gy) camera.position.y = gy; }
     camera.lookAt(camTarget);
+    if (GATEHOUSE.stairBlend(camera, dt)) camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.15;   // v32: the eased lens's own distance
   }
   if (Math.abs(tilt.rotation.z) > 0.01) camera.rotateZ(-tilt.rotation.z * 0.32);   // the view leans with her on a wall
   for (const c of Object.values(PETS.C)) {   // a pet between the lens and her steps out of the picture
@@ -13826,7 +14096,7 @@ function frame(dt, draw = true) {
   }
   if (CAM.mode === 'first' || PL.on) {   // the dot in the middle aims: whatever is under it is her target
     if ((povT = (povT || 0) + 1) % 3 === 0) {
-      const r = pickWorld(innerWidth / 2, innerHeight / 2); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); }
+      const r = pickWorld(SCR.W / 2, SCR.H / 2); if (r) { ptr.p.copy(r.p); ptr.ok = true; ptr.src = 'mouse'; ptr.t = performance.now(); }
       ptr.obj = r?.obj || null; ptr.foe = null;
       const cd = camera.getWorldDirection(new V3()); let bt = 30;
       if (CAM.mode === 'first') for (const e of ADV.foes) { if (e.gone || ADV.wrongDummy(e)) continue; const a = ADV.foeAim(e).sub(camera.position), t = a.dot(cd); if (t < 0.3 || t > bt) continue; if (a.addScaledVector(cd, -t).length() < 0.55 * e.sc + 0.35) { bt = t; ptr.foe = e; ptr.p.copy(ADV.foeAim(e)); } }
