@@ -4209,6 +4209,93 @@ function bodyMat(suit, dark, skin, belt) {
   m.customProgramCacheKey = () => `body:${suit}|${dark}|${skin}|${belt}`;
   return m;
 }
+// ---- v35: the painted heroine: her sheet drawn in Higgsfield, made 3D in Tripo, bound to this game's own skeleton with her own
+// bone lengths (the mannequin stays every NPC's body). The clips are the mannequin's: her bones keep their lengths (only the root
+// and the hips move by position), the hips' path is scaled to her shorter legs, and a small curve baked for each clip lifts or
+// lowers her so she touches what the mannequin touched: the ground by her lowest point, the water by her head, a ledge by her hands.
+const HER = (() => {
+  const S = { on: false, ride: 0, hand: 1, mat: null, B: null };
+  const v = [new V3(), new V3(), new V3(), new V3()], qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+  function clips(src, ex, root) {
+    const k = ex.pelvisTrackScale || 1, dy = ex.contact || {};
+    // the clips stoop the mannequin's chest 15-20 degrees: on her painted face that reads as looking at her feet, so her neck and head nod up a little in every clip
+    const lift = {}; root.updateMatrixWorld(true);
+    for (const [n, deg] of [['neck_01', 4], ['Head', 6]]) { const b = root.getObjectByName(n); if (!b) continue; const ax = new V3(1, 0, 0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize(); lift[n] = new THREE.Quaternion().setFromAxisAngle(ax, -deg * Math.PI / 180); }
+    return src.map((c) => {
+      const d = dy[c.name], tracks = [];
+      for (const t of c.tracks) {
+        const i = t.name.lastIndexOf('.'), bone = t.name.slice(0, i), prop = t.name.slice(i + 1);
+        if (prop === 'quaternion' && lift[bone]) { const u = t.clone(), a = u.values, q = new THREE.Quaternion(); for (let j = 0; j < a.length; j += 4) { q.fromArray(a, j).multiply(lift[bone]).toArray(a, j); } tracks.push(u); continue; }
+        if (prop === 'position' && bone !== 'root' && bone !== 'pelvis') continue;   // her bones keep her own lengths
+        if (prop === 'position' && bone === 'pelvis') {
+          const u = t.clone(), a = u.values, n = a.length / 3, ok = d && d.length === n;
+          for (let j = 0; j < n; j++) { a[j * 3] *= k; a[j * 3 + 1] *= k; a[j * 3 + 2] = a[j * 3 + 2] * k + (ok ? d[j] : 0); }   // in the root's frame z is up
+          tracks.push(u);
+        } else tracks.push(t);
+      }
+      return new THREE.AnimationClip(c.name, c.duration, tracks);
+    });
+  }
+  function makeMat(map, ref) {   // her painted texture in the game's toon light; a costume re-dyes her blue clothes and her gold sash, keeping their light and seams
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: grad });
+    const U = { uDye: { value: 0 }, uSuit: { value: new THREE.Color() }, uBelt: { value: new THREE.Color() } };
+    m.userData.dye = U;
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float dye;\nvarying float vDye;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDye = dye;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDye;\nuniform float uDye;\nuniform vec3 uSuit;\nuniform vec3 uBelt;').replace('#include <map_fragment>', `#include <map_fragment>
+        if (uDye > 0.5 && vDye > 0.5) { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = vDye < 1.5 ? uSuit * (l / ${(ref.cloth || 0.05).toFixed(4)}) : uBelt * (l / ${(ref.sash || 0.2).toFixed(4)}); }`);
+    };
+    m.customProgramCacheKey = () => 'heroine2';
+    return m;
+  }
+  function dress(c) {   // a costume from the tailor: only uniforms change, no shader is rebuilt
+    const U = S.mat?.userData.dye; if (!U) return;
+    const lin = (t) => t.split(',').map((x) => Math.pow(+x, 2.2));
+    U.uDye.value = c ? 1 : 0;
+    if (c) { U.uSuit.value.setRGB(...lin(c.suit)); U.uBelt.value.setRGB(...lin(c.belt)); }
+  }
+  // her braid: three bones after the head; a soft chain that lags, sways and falls, pulled back to its shape and kept off her back
+  function braidInit(root) {
+    const bs = ['braid_01', 'braid_02', 'braid_03', 'braid_04_leaf'].map((n) => root.getObjectByName(n));
+    if (bs.some((b) => !b)) return;
+    S.B = { bs, rest: bs.slice(0, 3).map((b) => b.quaternion.clone()), len: [1, 2, 3].map((i) => bs[i].position.length()), p: [new V3(), new V3(), new V3()], o: [new V3(), new V3(), new V3()], last: new V3(), cold: true,
+      col: [['spine_03', 0.11], ['spine_02', 0.115], ['neck_01', 0.07]].map(([n, r]) => [root.getObjectByName(n), r]).filter((c) => c[0]) };
+  }
+  function braid(dt) {
+    const B = S.B; if (!B) return;
+    for (let i = 0; i < 3; i++) B.bs[i].quaternion.copy(B.rest[i]);
+    B.bs[0].updateMatrixWorld(true);
+    const a = B.bs[0].getWorldPosition(v[0]).clone(), hidden = !!headBone && headBone.scale.x < 0.01;
+    if (B.cold || hidden || a.distanceToSquared(B.last) > 1) { for (let i = 0; i < 3; i++) { B.bs[i + 1].getWorldPosition(B.p[i]); B.o[i].copy(B.p[i]); } B.cold = hidden; B.last.copy(a); return; }
+    B.last.copy(a);
+    const h = Math.min(dt, 1 / 30), damp = Math.pow(0.02, h), pull = 1 - Math.pow(0.0005, h), g = 9.8 * h * h * 0.6;
+    let prev = a;
+    for (let i = 0; i < 3; i++) {
+      const p = B.p[i], o = B.o[i], rest = B.bs[i + 1].getWorldPosition(v[1]);
+      const vx = (p.x - o.x) * damp, vy = (p.y - o.y) * damp, vz = (p.z - o.z) * damp; o.copy(p);
+      p.x += vx; p.y += vy - g; p.z += vz; p.lerp(rest, pull);
+      p.sub(prev).setLength(B.len[i]).add(prev);
+      for (const [b, r] of B.col) { const c = b.getWorldPosition(v[2]), e = v[3].subVectors(p, c), l = e.length(); if (l < r) p.copy(c).addScaledVector(e, r / (l || 1)); }
+      prev = p;
+    }
+    for (let i = 0; i < 3; i++) {   // turn each bone so its child lies on the simulated point
+      const b = B.bs[i], o = b.getWorldPosition(v[0]), c = B.bs[i + 1].getWorldPosition(v[1]).sub(o).normalize(), w = v[2].subVectors(B.p[i], o).normalize();
+      qa.setFromUnitVectors(c, w).multiply(b.getWorldQuaternion(qb)); b.parent.getWorldQuaternion(qb); b.quaternion.copy(qb.invert().multiply(qa)); b.updateMatrixWorld(true);
+    }
+  }
+  return {
+    get on() { return S.on; },
+    ride: () => S.ride, hand: () => S.hand, material: () => S.mat,
+    init(gl, map) {
+      const ex = gl.userData && Object.keys(gl.userData).length ? gl.userData : gl.parser?.json?.extras || {};
+      S.on = true; S.ride = ex.rideLift || 0; S.hand = ex.handScale || 1; S.mat = makeMat(map, ex.dyeRef || {});
+      return ex;
+    },
+    prep(o) { const g = o.geometry, d = g.getAttribute('_dye'); if (d) { g.setAttribute('dye', d); g.deleteAttribute('_dye'); } },
+    clips, dress, braidInit, braid,
+  };
+})();
 const P = { pos: new V3(0, 2, 6), vel: new V3(), yaw: Math.PI, state: 'load', act: null, air: false, swim: false, bubble: 0, cd: 0, glide: 0 };
 const player = new THREE.Group(); scene.add(player); player.rotation.order = 'YXZ';   // lean and bank about her own axes, whichever way she faces
 const tilt = new THREE.Group(); tilt.position.y = 0.95; player.add(tilt);   // the lean on a wall
@@ -7251,6 +7338,7 @@ function updateNPC(dt) {
 // ---------------- hair ----------------
 const tmpA = new V3(), tmpB = new V3();
 function updateHair(dt) {
+  HER.braid(dt);   // v35
   if (!hair.length) return;
   headBone.getWorldPosition(tmpA); neckBone.getWorldPosition(tmpB);
   const up = tmpA.clone().sub(tmpB).normalize(), fw = fwdOf(P.yaw);
@@ -9606,9 +9694,9 @@ function buildVillage() {   // v24: the new plan: houses round the square, the g
 
 // ---------------- loading ----------------
 const loader = new GLTFLoader();
-const prog = { a: 0, c: 0, b: 0 };
-const showProg = () => { const el = $('loadp'); if (el) el.textContent = `${Math.round((prog.b * 0.25 + prog.a * 0.25 + prog.c * 0.5) * 100)}%`; };
-const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 5546405 };
+const prog = { a: 0, c: 0, b: 0, h: 0 };
+const showProg = () => { const el = $('loadp'); if (el) el.textContent = `${Math.round((prog.b * 0.2 + prog.a * 0.15 + prog.h * 0.2 + prog.c * 0.45) * 100)}%`; };
+const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 5546405, 'assets/heroine2.gltf.json': 1381065 };
 async function loadJSON(url, k = 'c') {
   const r = await fetch(AV(url)); const n = +r.headers.get('content-length') || sizes[url] || 4000000;
   const rd = r.body.getReader(); const parts = []; let got = 0;
@@ -9658,7 +9746,8 @@ function placeProps() {
   window.__props = { list, objs };
 }
 // downloads start before the world is built, and the bar moves while it builds
-const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json')]);
+const herP = Promise.all([loadModel('assets/heroine2.gltf.json', 'h'), new THREE.TextureLoader().loadAsync(AV('assets/heroine2.jpg'))]).catch((e) => { console.warn('heroine2', e); prog.h = 1; return null; });   // v35: her painted body; if it cannot load, the mannequin plays her as before
+const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), herP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
 window.__czT.n0 = performance.now(); genNature(); window.__czT.n1 = performance.now();
@@ -9707,27 +9796,32 @@ GODS.build();   // v26: the zone's ruin and portal, the valley's sealed gate, or
 // placeProps();   // v17f: AI props off until the 4-view versions are ready (blurry, not enterable, rocks not minable)
 await buildStep(1);
 
-assetsP.then(async ([hero, mine]) => {
-  const model = hero.scene;
+assetsP.then(async ([hero, mine, her]) => {
+  const body = hero.scene;   // the mannequin: every NPC is made from it
   const clips = mine.clips.map((j) => { j.uuid = THREE.MathUtils.generateUUID(); return THREE.AnimationClip.parse(j); });
-  const npcModel = skClone(model);
-  model.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat(...HERO_LOOK); HERO_MESH.push(o); } });
+  let model = body, pclips = clips;
+  if (her) { const [gl, map] = her; map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const ex = HER.init(gl, map); model = gl.scene; pclips = HER.clips(clips, ex, model); }   // v35
+  const npcModel = skClone(body);
+  model.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; if (HER.on) HER.prep(o); o.material = HER.on ? HER.material() : bodyMat(...HERO_LOOK); HERO_MESH.push(o); } });
   { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
   anchor.add(model);
   handBone = model.getObjectByName('hand_r'); HANDS.init(model); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
   mixer = new THREE.AnimationMixer(model);
-  for (const c of clips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }
+  for (const c of pclips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }
   {   // v23: split copies of the clips: the legs of a walk, the chest and arms of a blow, so she can fight on the move
     const UPB = /^(spine_0[123]|neck_01|Head|clavicle_|upperarm_|lowerarm_|hand_)/, LOB = /^(root|pelvis|thigh_|calf_|foot_|ball_)/, LOCO = /^(Idle_Loop|Walk_Loop|Jog_Fwd_Loop|Sprint_Loop|Crouch_Idle_Loop|Crouch_Fwd_Loop|Jump_Loop)$/;
-    for (const c of clips) {
+    for (const c of pclips) {
       const part = (re, tag) => { const k = new THREE.AnimationClip(c.name + tag, c.duration, c.tracks.filter((t) => re.test(t.name.split('.')[0]))); actions[k.name] = mixer.clipAction(k); clipInfo[k.name] = k; };
       part(UPB, '@U'); if (LOCO.test(c.name)) part(LOB, '@L');
     }
   }
+  if (HER.on) HER.braidInit(model);   // v35: her own hair and braid; the cap and the bobbles were the mannequin's
+  else {
   const hm = toon(0xe8562a);
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12), hm); cap.scale.set(1, 0.9, 1.08); cap.castShadow = true; scene.add(cap);
   hair = [cap];
   for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.06 - i * 0.008, 12, 8), hm); s.castShadow = true; scene.add(s); hair.push({ mesh: s, p: new V3(), q: new V3() }); }
+  }
   if (INVALLEY) {   // Баба Роза lives in the valley (v25: a zone has its own people, ZT.spawn)
   npcModel.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; o.material = bodyMat('0.72,0.6,0.92', '0.35,0.25,0.22', '0.98,0.8,0.68', '0.95,0.95,0.95'); } });
   { const sk = []; npcModel.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); sk.forEach(inkOutline); }
@@ -9740,9 +9834,9 @@ assetsP.then(async ([hero, mine]) => {
   const shawl = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 6, 16), toon(0xff8fb0)); shawl.rotation.x = Math.PI / 2; const neck = npcModel.getObjectByName('neck_01'); neck.add(shawl);
   npc.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: 0xffd65a })); ng.add(npc.marker);
   npc.yaw = npc.home; ng.rotation.y = npc.yaw;
-  CRAFT.spawn(model, clips);
-  } else { npc.pos.set(9e5, 0, 9e5); ZT.spawn(model, clips); }
-  GODS.spawn(model, clips);   // v26: Елица by the gate; the teachers of the city at their temples
+  CRAFT.spawn(body, clips);
+  } else { npc.pos.set(9e5, 0, 9e5); ZT.spawn(body, clips); }
+  GODS.spawn(body, clips);   // v26: Елица by the gate; the teachers of the city at their temples
   $('mute').textContent = SFX.muted ? '🔇' : '🔊';
   $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
   loadSave(); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);
@@ -9797,7 +9891,7 @@ const HANDS = (() => {
   function mountOn(h, obj, side) {   // put an item (built in item space) in the fist of that hand
     if (!h) return false;
     h.add(obj); const sg = side === 'r' ? -1 : 1;
-    obj.position.set(0.033 * sg, 0.11, -0.004); obj.quaternion.copy(GRIP_Q);
+    const hk = HER.hand(); obj.position.set(0.033 * sg * hk, 0.11 * hk, -0.004 * hk); obj.quaternion.copy(GRIP_Q);   // v35: her hand is a little smaller
     h.getWorldScale(sc); obj.scale.setScalar(1 / (sc.x || 1)); return true;
   }
   // ---- world-space helpers for bones ----
@@ -11771,6 +11865,7 @@ const CRAFT = (() => {
   const glowL = new THREE.PointLight(0xffe08a, 0, 9, 1.6); scene.add(glowL);   // made at start with no light: putting the clothes on must not rebuild shaders
   function dress() {
     const c = CLOTHES[S.wear];
+    if (HER.on) { HER.dress(c); return; }   // v35: her painted clothes take the costume's colours
     const mat = bodyMat(c ? c.suit : HERO_LOOK[0], HERO_LOOK[1], HERO_LOOK[2], c ? c.belt : HERO_LOOK[3]);
     for (const o of HERO_MESH) o.material = mat;
   }
@@ -13992,7 +14087,7 @@ function frame(dt, draw = true) {
   try {
   HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
-  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; if (P.ride) player.position.y += PETS.saddle();
+  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; if (P.ride) player.position.y += PETS.saddle() + HER.ride();   // v35: her hips sit lower than the mannequin's
   {   // the rider leans with her animal; swimming she rolls with each stroke, noses down to dive and bobs; running she leans in and banks
     const m = P.ride ? PETS.rideFx() : null, turn = angDiff(P.yaw, P.lastYaw ?? P.yaw) / Math.max(dt, 1e-3); P.lastYaw = P.yaw;
     const wantX = m ? 0.18 + (m.gal || 0) * 0.22 + (m.ridePitch || 0) * 0.8 : 0, wantZ = m ? clamp(-turn * 0.08, -0.3, 0.3) : 0;
@@ -14161,4 +14256,5 @@ Object.assign(window.__cz, { ROADS, roadD, roadGrade, GRADE, PIERS, SIGNS, GATES
 Object.assign(window.__cz, { SV });   // v26: the services
 Object.assign(window.__cz, { LK, TK, LAND, DECO, LANDFX, ZNAT });   // v26: the lands' own look
 Object.assign(window.__cz, { GODS, GODS_T: GODS.test });   // v26
-Object.assign(window.__cz, { CATCH, HELD27, setCrop, PIECES, CROP27 });   // v27: fishing, bugs, the hive, the new furniture and crops
+Object.assign(window.__cz, { CATCH, HELD27, setCrop, PIECES, CROP27 });
+Object.assign(window.__cz, { HER, play: (n, o) => play(n, o), actions, model: () => anchor.children[0] });   // v35: her body and clips, for the tests   // v27: fishing, bugs, the hive, the new furniture and crops
