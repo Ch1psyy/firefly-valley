@@ -4255,7 +4255,7 @@ const HER = (() => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDye;\nuniform float uDye;\nuniform vec3 uSuit;\nuniform vec3 uBelt;').replace('#include <map_fragment>', `#include <map_fragment>
         if (uDye > 0.5 && vDye > 0.5) { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = vDye < 1.5 ? uSuit * (l / ${(ref.cloth || 0.05).toFixed(4)}) : uBelt * (l / ${(ref.sash || 0.2).toFixed(4)}); }`);
     };
-    m.customProgramCacheKey = () => 'heroine2';
+    m.customProgramCacheKey = () => 'heroine3';
     return m;
   }
   function dress(c) {   // a costume from the tailor: only uniforms change, no shader is rebuilt
@@ -4269,7 +4269,7 @@ const HER = (() => {
     const bs = ['braid_01', 'braid_02', 'braid_03', 'braid_04_leaf'].map((n) => root.getObjectByName(n));
     if (bs.some((b) => !b)) return;
     S.B = { bs, rest: bs.slice(0, 3).map((b) => b.quaternion.clone()), len: [1, 2, 3].map((i) => bs[i].position.length()), p: [new V3(), new V3(), new V3()], o: [new V3(), new V3(), new V3()], last: new V3(), cold: true,
-      col: [['spine_03', 0.11], ['spine_02', 0.115], ['neck_01', 0.07]].map(([n, r]) => [root.getObjectByName(n), r]).filter((c) => c[0]) };
+      col: [['spine_03', 0.11], ['spine_02', 0.115], ['spine_01', 0.12], ['neck_01', 0.07]].map(([n, r]) => [root.getObjectByName(n), r]).filter((c) => c[0]) };
   }
   function braid(dt) {
     const B = S.B; if (!B) return;
@@ -9716,7 +9716,7 @@ function buildVillage() {   // v24: the new plan: houses round the square, the g
 const loader = new GLTFLoader();
 const prog = { a: 0, c: 0, b: 0, h: 0 };
 const showProg = () => { const el = $('loadp'); if (el) el.textContent = `${Math.round((prog.b * 0.2 + prog.a * 0.15 + prog.h * 0.2 + prog.c * 0.45) * 100)}%`; };
-const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 5546405, 'assets/heroine2.gltf.json': 1381065 };
+const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 5546405, 'assets/heroine3.gltf.json': 543908 };
 async function loadJSON(url, k = 'c') {
   const r = await fetch(AV(url)); const n = +r.headers.get('content-length') || sizes[url] || 4000000;
   const rd = r.body.getReader(); const parts = []; let got = 0;
@@ -9766,7 +9766,7 @@ function placeProps() {
   window.__props = { list, objs };
 }
 // downloads start before the world is built, and the bar moves while it builds
-const herP = Promise.all([loadModel('assets/heroine2.gltf.json', 'h'), new THREE.TextureLoader().loadAsync(AV('assets/heroine2.jpg'))]).catch((e) => { console.warn('heroine2', e); prog.h = 1; return null; });   // v35: her painted body; if it cannot load, the mannequin plays her as before
+const herP = Promise.all([loadModel('assets/heroine3.gltf.json', 'h'), new THREE.TextureLoader().loadAsync(AV('assets/heroine3.jpg'))]).catch((e) => { console.warn('heroine3', e); prog.h = 1; return null; });   // v35: her painted body; if it cannot load, the mannequin plays her as before
 const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), herP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
