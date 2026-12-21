@@ -101,6 +101,7 @@ const SCR = { W: innerWidth, H: innerHeight, rot: 0, dw: innerWidth, dh: innerHe
 const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;   // a phone, not a tablet: tablets keep both ways
 const IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const HOMEAPP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+document.documentElement.classList.toggle('ioshome', IOS && HOMEAPP);   // v34: iOS's own status bar sits over a Home Screen app: turned, that is the game's left (or right) edge
 function toView(x, y) { return SCR.rot === 90 ? [y, SCR.dw - x] : SCR.rot === -90 ? [SCR.dh - y, x] : [x, y]; }   // a point on the glass -> the game's frame
 const PX = (e) => toView(e.clientX, e.clientY)[0], PY = (e) => toView(e.clientX, e.clientY)[1];
 function rectView(el) {   // an element's box in the game's frame
@@ -683,7 +684,8 @@ const ART = (() => {
           #else
             vGC = vec3(1.0);
           #endif
-          vPT = meadowTone(root.xz, vGC); vH = uv.y; vFl = aFl; vSeed = fract(root.x * 0.37 + root.z * 0.71);`);
+          vPT = meadowTone(root.xz, vGC); vH = uv.y; vFl = aFl; vSeed = fract(root.x * 0.37 + root.z * 0.71);
+          transformed *= smoothstep(0.3, 1.3, distance(root + vec3(0.0, 0.25, 0.0), cameraPosition));   // v34: a tuft at the lens sinks into the ground instead of filling the screen`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${MEADOW}\n${VAR}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           float fdot = 0.0;   // flower heads: a few round dots between the blades of tufts in a flower patch
@@ -699,7 +701,7 @@ const ART = (() => {
         .replace('#include <aomap_fragment>', SHADE);
       sh.fragmentShader = shadeOnce(sh.fragmentShader);
     };
-    m.customProgramCacheKey = () => 'grass-reel-1';
+    m.customProgramCacheKey = () => 'grass-reel-2';
     return m;
   })();
   // the ground: brush detail everywhere, dirt where the path mask says so, a damp darker rim along it
@@ -2330,8 +2332,13 @@ const DECO = !LK ? null : (() => {
   // so the whole tuft takes the light the ground under it takes, soft and even, instead of each blade lighting up or going dark on its own.
   // The material undoes three's back-face flip, so a blade seen from behind keeps the up normal too (as the meadow's leaves do)
   const GRASSM = (() => { const m = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide })), ob = m.onBeforeCompile;
-    m.onBeforeCompile = (sh) => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the up normal\n#endif'); };
-    m.customProgramCacheKey = () => 'deco-grass-1'; return m; })();
+    m.onBeforeCompile = (sh) => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the up normal\n#endif');
+      // v34: a tuft right at the lens (the camera low in a dry meadow) sinks into the ground: its blades were filling the screen as giant triangles
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          transformed *= smoothstep(0.35, 1.5, distance((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz + vec3(0.0, 0.3, 0.0), cameraPosition));
+        #endif`); };
+    m.customProgramCacheKey = () => 'deco-grass-2'; return m; })();
   const up = (g) => { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); n.needsUpdate = true; return g; };
   // blades fanning from a point, leaning with the wind (lean), from a root colour to a tip colour
   const tuft = (n, hgt, lean, w, root, tip, seed) => { const r = mulberry(seed), pts = [];

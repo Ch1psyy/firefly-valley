@@ -351,6 +351,10 @@ html{--d-sat:env(safe-area-inset-top,0px);--d-sar:env(safe-area-inset-right,0px)
 body{position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0;container-type:size;--sat:var(--d-sat);--sar:var(--d-sar);--sab:var(--d-sab);--sal:var(--d-sal)}
 html.turned90 body{--sal:var(--d-sat);--sar:var(--d-sab);--sat:var(--d-sar);--sab:var(--d-sal)}
 html.turned270 body{--sal:var(--d-sab);--sar:var(--d-sat);--sat:var(--d-sal);--sab:var(--d-sar)}
+html.ioshome.turned90 body{--sal:max(var(--d-sat),54px)}   /* v34: the status bar (time, battery) along that edge, even when iOS reports no inset */
+html.ioshome.turned270 body{--sar:max(var(--d-sat),54px)}
+html.ioshome #side,html.ioshome #clock,html.ioshome #hearts,html.ioshome #mute,html.ioshome #title,html.ioshome .tb.au,html.ioshome .tb.pv{translate:var(--sal) 0}   /* the Home Screen app's insets, also where iOS does not match display-mode */
+html.ioshome #inv,html.ioshome #quest,html.ioshome .tb:not(.au):not(.pv){translate:calc(-1 * var(--sar)) 0}
 #turnb{display:none;position:fixed;left:50%;top:calc(4px + var(--sat,0px));transform:translateX(-50%);z-index:13;width:34px;height:34px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(28,36,62,.62);color:#fff;font-size:18px;line-height:1;padding:0;pointer-events:auto}
 html.turned #turnb{display:block}
 /* v33: the tower's stair asks where to: in or out at a doorway, on up, or down */
@@ -417,7 +421,7 @@ html.turned #turnb{display:block}
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
 <script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"859954a6e4","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/kit/gatehouse.gltf.json":"be9b89bf8e","assets/kit/gatehouse_far.gltf.json":"30959c6b72","assets/kit/gatehouse_in.gltf.json":"0c9fc01d5a","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762"}</script>
-<script type="module" src="game.js?v=1797834344"></script>
+<script type="module" src="game.js?v=1797845757"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
