@@ -780,7 +780,7 @@ const GATEHOUSE = (() => {
       pal: { kit_stone: 0xeceae4, kit_plaster: 0xfdfcf8, kit_roof: 0x3a70b8, kit_timber: 0x1f5aa4, kit_iron: 0x1c2638 } },   // Морения's houses (ZB): stone and plaster white as foam, a blue roof, blue timber
   };
   const S = SPOTS[ZID];
-  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, stairBasis: () => null, stairCam: () => false, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
+  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, lightAt: () => null, stairBasis: () => null, stairCam: () => false, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
   const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), D2R = Math.PI / 180, HER = 1.81;
   const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
   const FOOT = [-4.7, -4.6, 14.7, 5.1];   // all of it, eaves and the tower's battered foot included
