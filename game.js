@@ -9803,10 +9803,11 @@ GODS.build();   // v26: the zone's ruin and portal, the valley's sealed gate, or
 // placeProps();   // v17f: AI props off until the 4-view versions are ready (blurry, not enterable, rocks not minable)
 await buildStep(1);
 
-// ---- v37: a body of her own, shaped from clay: a woman or a man, sliders like a creator, skin, eyes, hair (kept apart from the save) ----
+// ---- v38: a body of her own, shaped from clay: the painted Higgsfield turnarounds made 3D (Tripo), each with its own bone lengths on the game's
+// skeleton; sliders like a creator, skin, eyes, clothes and hair recoloured over the painted texture (kept apart from the save) ----
 const LOOK = (() => {
-  const KEY = 'ffv_look';
-  const HAIRS = { f: [['long', 'Дълга'], ['pony', 'Опашка'], ['bob', 'Каре'], ['braid', 'Плитка']], m: [['short', 'Къса'], ['swept', 'Назад'], ['long', 'Дълга']] };
+  const KEY = 'ffv_look', VER = 38;
+  const HAIRS = { f: [['long', 'Дълга'], ['pony', 'Опашка'], ['bob', 'Каре'], ['braid', 'Плитка']], m: [['short', 'Къса'], ['swept', 'Рошава'], ['long', 'Дълга']] };
   const SL = {
     f: [['w', 'Тегло', -1, 1, 'слаба', 'пълна'], ['mu', 'Мускули', 0, 1, '', 'спортна'], ['cu', 'Извивки', 0, 1, '', 'пищна'], ['bust', 'Гърди', -0.6, 1, 'малки', 'големи'], ['waist', 'Талия', -1, 1, 'тясна', 'широка'],
       ['hips', 'Ханш', -1, 1, 'тесен', 'широк'], ['shoulders', 'Рамене', -1, 1, 'тесни', 'широки'], ['legs', 'Крака', -1, 1, 'тънки', 'плътни'], ['arms', 'Ръце', -1, 1, 'тънки', 'плътни'], ['h', 'Ръст', -1, 1, 'ниска', 'висока']],
@@ -9815,6 +9816,9 @@ const LOOK = (() => {
   };
   const PRE = { f: [['Слаба', { w: -1 }], ['Средна', {}], ['С извивки', { cu: 1 }], ['Спортна', { mu: 1 }], ['Пълна', { w: 1 }]], m: [['Слаб', { w: -1 }], ['Среден', {}], ['Спортен', { mu: 0.5 }], ['Мускулест', { mu: 1 }], ['Едър', { w: 1 }]] };
   const SHAPE_KEYS = ['w', 'mu', 'cu', 'bust', 'chest', 'waist', 'hips', 'shoulders', 'legs', 'arms'];
+  // the colours as they were painted on the Higgsfield sheets: the first swatch of each row, and where a new body starts
+  const SILVER = '#c4c4ca';
+  const REF = { f: { skin: '#cfa28f', eye: '#072449', top: '#b9b4b5', bot: '#bab3b5', hairC: SILVER }, m: { skin: '#c0876f', eye: '#0e3e76', top: '#464346', bot: '#423f41', hairC: SILVER } };
   const PAL = {
     skin: ['#fbe6d8', '#f6d3bd', '#ecc0a0', '#dca883', '#c48a63', '#9e6646', '#774a31', '#523322'],
     eye: ['#3f8f5a', '#3e78b8', '#7a5232', '#a8762f', '#7d4fb0', '#c0423f', '#4fa8a0', '#3a3330'],
@@ -9822,90 +9826,93 @@ const LOOK = (() => {
     top: ['#d9d9de', '#3b3f48', '#4a7fc0', '#c2524a', '#e0b84a', '#5d8f5a', '#e6a0b4', '#7a5aa8'],
   };
   PAL.bot = PAL.top;
-  const base = (sex) => ({ w: 0, mu: 0, cu: 0, bust: 0, chest: 0, waist: 0, hips: 0, shoulders: 0, legs: 0, arms: 0, h: 0,
-    skin: sex === 'f' ? '#f6d3bd' : '#ecc0a0', eye: sex === 'f' ? '#3f8f5a' : '#7a5232', hair: sex === 'f' ? 'long' : 'short', hairC: sex === 'f' ? '#c0502a' : '#3a2418',
-    top: sex === 'f' ? '#d9d9de' : '#3b3f48', bot: sex === 'f' ? '#d9d9de' : '#3b3f48' });
-  let S = { mode: 'her', f: base('f'), m: base('m') };
-  try { const j = JSON.parse(lsGet(KEY) || 'null'); if (j && ['her', 'f', 'm'].includes(j.mode)) S = { mode: j.mode, f: Object.assign(base('f'), j.f), m: Object.assign(base('m'), j.m) }; } catch (e) { /* a broken look starts fresh */ }
+  const COLS = ['skin', 'eye', 'hairC', 'top', 'bot'];
+  const base = (sex) => ({ w: 0, mu: 0, cu: 0, bust: 0, chest: 0, waist: 0, hips: 0, shoulders: 0, legs: 0, arms: 0, h: 0, hair: sex === 'f' ? 'long' : 'short', ...REF[sex] });
+  let S = { v: VER, mode: 'her', f: base('f'), m: base('m') };
+  try {
+    const j = JSON.parse(lsGet(KEY) || 'null');
+    if (j && ['her', 'f', 'm'].includes(j.mode)) {
+      const keep = j.v === VER;   // a look from the clay bodies (v37) keeps its shape and hair; its colours were made for those bodies, so it starts painted
+      const one = (sx) => { const o = Object.assign(base(sx), j[sx]); if (!keep) for (const k of COLS) o[k] = REF[sx][k]; if (!HAIRS[sx].some((h) => h[0] === o.hair)) o.hair = base(sx).hair; return o; };
+      S = { v: VER, mode: j.mode, f: one('f'), m: one('m') };
+    }
+  } catch (e) { /* a broken look starts fresh */ }
   let saveT = 0; const store = () => { clearTimeout(saveT); saveT = setTimeout(() => lsSet(KEY, JSON.stringify(S)), 250); };
-  const KIT = {}; let ROOT = null, HERM = null, cur = null, open = false, step = 'pick', tab = 'body', anim = null, spin = 0, wear = null, rootS = 1;
-  // ---- materials: her soft toon light; clothes, face and clay are painted in the shader from the body's rest position
+  const KIT = {}, HOBJ = {}, HPOS = {}; let ROOT = null, HERM = null, cur = null, open = false, step = 'pick', tab = 'body', anim = null, spin = 0, wear = null, rootS = 1;
+  // ---- materials: her soft toon light over the painted texture. A mask says what is top (or brow, on the head), shorts and eyes:
+  // the skin keeps its painted shading scaled to the new tone, clothes, iris and brows take the new colour with the painted light
   const vRest = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;'); };
-  function bodyMat(U) {
-    const m = new THREE.MeshToonMaterial({ gradientMap: HER.soft });
+  function bodyMat(U, map) {
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U); vRest(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vRest; uniform vec3 uSkin, uTop, uBot, uEye, uBrow, uClayC; uniform float uClay, uSex; uniform sampler2D uFace;
-        float lb(float v, float a, float b, float w) { return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }`)
+        varying vec3 vRest; uniform sampler2D uMask; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-        { vec3 p = vRest; float ax = abs(p.x), w = 0.0035; vec3 c = uSkin;
-          float warm = max(max(1.0 - smoothstep(0.0, 0.07, length(vec2(ax - 0.089, p.y - 0.53))), 1.0 - smoothstep(0.0, 0.05, length(vec2(ax - 0.265, p.y - 1.145)))), smoothstep(0.86, 0.79, p.y) * step(0.31, ax));
-          c *= mix(vec3(1.0), vec3(1.0, 0.84, 0.82), warm * 0.5);
-          float top, bot;
-          if (uSex < 0.5) {
-            float neck = 1.392 - (p.z > 0.0 ? 0.062 : 0.028) * (1.0 - clamp(ax / 0.10, 0.0, 1.0));
-            float arm = p.y > 1.30 ? 0.165 - (p.y - 1.30) * 0.62 : 0.168;
-            top = lb(p.y, 1.196, neck, w) * (1.0 - smoothstep(arm - w, arm + w, ax));
-            bot = lb(p.y, 0.79, 1.0, w) * (1.0 - smoothstep(0.25, 0.26, ax));
-          } else {
-            float neck = 1.402 - (p.z > 0.0 ? 0.04 : 0.02) * (1.0 - clamp(ax / 0.075, 0.0, 1.0));
-            float arm = p.y > 1.22 ? 0.175 - (p.y - 1.22) * 0.4 : 0.176;
-            top = lb(p.y, 0.975, neck, w) * (1.0 - smoothstep(arm - w, arm + w, ax));
-            bot = lb(p.y, 0.74, 1.0, w) * (1.0 - smoothstep(0.26, 0.27, ax)) * (1.0 - top);
-          }
-          c = mix(c, uTop, top); c = mix(c, uBot, bot);
-          float fw = smoothstep(0.03, 0.055, p.z) * step(1.48, p.y) * step(p.y, 1.76) * step(ax, 0.16);
-          if (fw > 0.0) {
-            vec2 uv = vec2(p.x / 0.32 + 0.5, 1.0 - (p.y - 1.48) / 0.28);
-            vec4 F = texture2D(uFace, vec2(uv.x * 0.5, uv.y)), M = texture2D(uFace, vec2(0.5 + uv.x * 0.5, uv.y));
-            c = mix(c, vec3(0.86, 0.87, 0.93), M.r * fw);
-            c = mix(c, clamp(uEye * (0.35 + 0.95 * M.b), 0.0, 1.0), M.g * fw);
-            c = mix(c, uBrow, M.b * (1.0 - smoothstep(0.0, 0.03, M.g)) * fw);   // brows share the blue channel with the iris shading
-            c = mix(c, pow(F.rgb, vec3(2.2)), F.a * fw);
-          }
-          float n = 0.93 + 0.07 * sin(p.x * 95.0 + sin(p.y * 61.0)) * sin(p.y * 73.0 + p.z * 47.0);
-          diffuseColor.rgb = mix(c, uClayC * n, uClay); }`);
+        { vec3 c = diffuseColor.rgb, M = texture2D(uMask, vMapUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          float hd = step(uHeadY, vRest.y), top = M.r * (1.0 - hd), brow = M.r * hd, bot = M.g * (1.0 - hd), iris = clamp(M.b * 2.0 - 1.0, 0.0, 1.0) * hd, white = (clamp(M.b * 2.0, 0.0, 1.0) - clamp(M.b * 2.0 - 1.0, 0.0, 1.0)) * hd;   // eyes and brows only on the head, clothes only below it
+          vec3 o = c * uSkinK;
+          o = mix(o, uTop * pow(l / uRef.x, 0.85), top); o = mix(o, uBot * pow(l / uRef.y, 0.85), bot);
+          o = mix(o, uBrow, brow * clamp((uSkinL - l) / max(uSkinL - uRef.w, 0.02), 0.0, 1.0));   // a brow is paint on skin: its own colour where it is dark, the skin's at its soft edge
+          o = mix(o, uEye * (l / uRef.z), iris); o = mix(o, c, white);
+          float n = 0.93 + 0.07 * sin(vRest.x * 95.0 + sin(vRest.y * 61.0)) * sin(vRest.y * 73.0 + vRest.z * 47.0);
+          diffuseColor.rgb = mix(clamp(o, 0.0, 1.0), uClayC * n, uClay); }`);
     };
-    m.customProgramCacheKey = () => 'look-body';
+    m.customProgramCacheKey = () => 'look-body38';
     return m;
   }
-  function hairMat(U) {
-    const m = new THREE.MeshToonMaterial({ gradientMap: HER.soft });
+  function hairMat(U, map, refL) {   // the painted silver hair takes the chosen colour by its brightness
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft }), V = { ...U, uRefL: { value: refL } };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U); vRest(sh);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uHair, uClayC; uniform float uClay;')
+      Object.assign(sh.uniforms, V);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHair, uClayC; uniform float uClay, uRefL;')
         .replace('#include <map_fragment>', `#include <map_fragment>
-        { vec3 p = vRest; vec3 c = uHair * (0.74 + 0.34 * smoothstep(1.25, 1.74, p.y));
-          float ring = (1.0 - smoothstep(0.0, 0.014, abs(p.y - 1.69 + 0.05 * (1.0 - smoothstep(-0.12, 0.08, p.z))))) * smoothstep(-0.06, 0.05, p.z);
-          c = mix(c, min(uHair * 1.7 + 0.06, vec3(1.0)), ring * 0.55);
-          diffuseColor.rgb = mix(c, uClayC * 0.95, uClay); }`);
+        { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(clamp(uHair * (l / uRefL), 0.0, 1.0), uClayC * 0.95, uClay); }`);
     };
-    m.customProgramCacheKey = () => 'look-hair';
+    m.customProgramCacheKey = () => 'look-hair38';
     return m;
   }
-  // ---- the two bodies come once, on demand, and wear her skeleton (same bones, same bind pose)
+  const exOf = (gl) => gl.userData && Object.keys(gl.userData).length ? gl.userData : gl.parser?.json?.extras || {};
+  const tex = (t, srgb) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; if (!srgb) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t; };   // the mask is never blurred across its islands: no mip levels
+  function mk(k, geo, mat, name) {   // a mesh on her bones with this body's bind pose
+    const m = new THREE.SkinnedMesh(geo, mat); m.name = name; m.castShadow = true; m.frustumCulled = false;
+    HERM.parent.add(m); m.bind(k.skel, HERM.bindMatrix); m.visible = false; return m;
+  }
+  // ---- the two bodies come once, on demand: her bones, this body's bone lengths and bind pose; a hairstyle comes when it is picked
   async function kit(sex) {
     if (KIT[sex]) return KIT[sex];
-    const [gl, face] = await Promise.all([loadModel(`assets/body_${sex}.gltf.json`, 'x'), new THREE.TextureLoader().loadAsync(AV(`assets/face_${sex}.png`))]);
-    face.flipY = false; face.colorSpace = THREE.NoColorSpace; face.anisotropy = 4;
-    const src = { body: null, hair: {} };
-    gl.scene.traverse((o) => { if (!o.isSkinnedMesh) return; if (o.morphTargetDictionary && o.morphTargetDictionary.clay !== undefined) src.body = o; else src.hair[(o.name || '').replace(/^Hair_/, '')] = o; });
-    const U = { uSkin: { value: new THREE.Color() }, uTop: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uEye: { value: new THREE.Color() }, uBrow: { value: new THREE.Color() },
-      uClay: { value: 0 }, uClayC: { value: new THREE.Color('#b47e5e') }, uFace: { value: face }, uSex: { value: sex === 'm' ? 1 : 0 } };
-    const HU = { uHair: { value: new THREE.Color() }, uClay: U.uClay, uClayC: U.uClayC };
-    const bm = bodyMat(U), hm = hairMat(HU), sk = HERM.skeleton;
-    const mk = (o, mat) => {
-      const m = new THREE.SkinnedMesh(o.geometry, mat); m.name = 'look_' + o.name; m.castShadow = true; m.frustumCulled = false;
-      if (o.morphTargetDictionary) { m.morphTargetDictionary = { ...o.morphTargetDictionary }; m.morphTargetInfluences = o.morphTargetInfluences.map(() => 0); }
-      HERM.parent.add(m); m.bind(sk, HERM.bindMatrix); m.visible = false; return m;
-    };
-    const k = { sex, U, HU, body: mk(src.body, bm), hair: {} };
-    for (const [st, o] of Object.entries(src.hair)) k.hair[st] = mk(o, hm);
+    const tl = new THREE.TextureLoader();
+    const [gl, map, mask] = await Promise.all([loadModel(`assets/body_${sex}.gltf.json`, 'x'), tl.loadAsync(AV(`assets/body_${sex}.jpg`)), tl.loadAsync(AV(`assets/bodym_${sex}.png`))]);
+    let src = null; gl.scene.traverse((o) => { if (o.isSkinnedMesh) src = o; });
+    if (!src) throw new Error('look: no body');
+    const ex = exOf(gl), R = ex.ref, bones = src.skeleton.bones.map((b) => HOBJ[b.name]);
+    if (bones.some((b) => !b)) throw new Error('look: bones');
+    const T = {}, arm = gl.scene.getObjectByName('Armature');
+    arm.traverse((o) => { if (o !== arm && !o.isMesh && o.name) T[o.name] = o.position.clone(); });
+    const U = { uMask: { value: tex(mask, false) }, uSkinK: { value: new V3(1, 1, 1) }, uTop: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uEye: { value: new THREE.Color() },
+      uBrow: { value: new THREE.Color() }, uRef: { value: new THREE.Vector4(R.top, R.bot, R.iris, R.brow) }, uSkinL: { value: 0.2126 * R.skin[0] + 0.7152 * R.skin[1] + 0.0722 * R.skin[2] },
+      uHeadY: { value: ex.headY || 1.4 }, uClay: { value: 0 }, uClayC: { value: new THREE.Color('#b47e5e') } };
+    const k = { sex, ex, R, T, U, HU: { uHair: { value: new THREE.Color() }, uClay: U.uClay, uClayC: U.uClayC }, skel: new THREE.Skeleton(bones, src.skeleton.boneInverses.map((b) => b.clone())), hair: {}, hairP: {} };
+    k.body = mk(k, src.geometry, bodyMat(U, tex(map, true)), 'look_body_' + sex);
+    k.body.morphTargetDictionary = { ...src.morphTargetDictionary }; k.body.morphTargetInfluences = src.morphTargetInfluences.map(() => 0);
     KIT[sex] = k; return k;
   }
+  function hairOf(k, st) {
+    if (!k.hairP[st]) {
+      k.hairP[st] = Promise.all([loadModel(`assets/hair_${k.sex}_${st}.gltf.json`, 'x'), new THREE.TextureLoader().loadAsync(AV(`assets/hair_${k.sex}_${st}.jpg`))]).then(([gl, map]) => {
+        let o = null; gl.scene.traverse((x) => { if (x.isMesh) o = x; });
+        return (k.hair[st] = mk(k, o.geometry, hairMat(k.HU, tex(map, true), exOf(gl).refLum || 0.5), 'look_hair_' + st));
+      });
+      k.hairP[st].catch(() => { delete k.hairP[st]; });   // a failed download can be tried again
+    }
+    return k.hairP[st];
+  }
+  function bonesOf(k) {   // her bones take this body's lengths while she wears it, and her own again when she is the heroine (only the bodies' own bones)
+    const names = new Set(); for (const kk of Object.values(KIT)) for (const n in kk.T) names.add(n);
+    for (const n of names) { const o = HOBJ[n]; if (!o) continue; if (!HPOS[n]) HPOS[n] = o.position.clone(); o.position.copy((k && k.T[n]) || HPOS[n]); }
+  }
   const mw = (n, v) => { const m = cur.body, i = m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = v; };
-  function shape() {   // the sliders become the body's clay shapes
+  function shape() {   // the sliders become the body's shapes
     if (!cur) return; const L = S[cur.sex], f = cur.sex === 'f';
     for (const n of Object.keys(cur.body.morphTargetDictionary)) if (n !== 'clay' && n !== 'rough') mw(n, 0);
     if (L.w < 0) mw('slim', -L.w); else mw(f ? 'plump' : 'heavy', L.w);
@@ -9915,8 +9922,9 @@ const LOOK = (() => {
     ROOT.scale.setScalar(rootS * (1 + 0.05 * L.h));
   }
   function paint() {
-    if (!cur) return; const L = S[cur.sex], U = cur.U;
-    U.uSkin.value.set(L.skin); U.uEye.value.set(L.eye); U.uBrow.value.set(L.hairC).multiplyScalar(0.72); cur.HU.uHair.value.set(L.hairC);
+    if (!cur) return; const L = S[cur.sex], U = cur.U, R = cur.R, c = new THREE.Color(L.skin);
+    U.uSkinK.value.set(c.r / R.skin[0], c.g / R.skin[1], c.b / R.skin[2]);
+    U.uEye.value.set(L.eye); cur.HU.uHair.value.set(L.hairC); U.uBrow.value.set(L.hairC).multiplyScalar(0.6);
     if (wear && !open) { U.uTop.value.setRGB(...wear.suit.split(',').map(Number), THREE.SRGBColorSpace); U.uBot.value.setRGB(...wear.belt.split(',').map(Number), THREE.SRGBColorSpace); }
     else { U.uTop.value.set(L.top); U.uBot.value.set(L.bot); }
   }
@@ -9924,14 +9932,19 @@ const LOOK = (() => {
   function sync() {   // which meshes she is: the game's list of her meshes follows (hidden through her eyes, faded when veiled)
     for (const k of Object.values(KIT)) { k.body.visible = false; for (const m of Object.values(k.hair)) m.visible = false; }
     HERO_MESH.length = 0;
-    if (!cur) { HERM.visible = true; HERO_MESH.push(HERM); if (ROOT) ROOT.scale.setScalar(rootS); return; }
-    HERM.visible = false; cur.body.visible = true; HERO_MESH.push(cur.body);
-    const h = cur.hair[S[cur.sex].hair]; if (h && hairOn) { h.visible = true; HERO_MESH.push(h); }
+    if (!cur) { bonesOf(null); HERM.visible = true; HERO_MESH.push(HERM); if (ROOT) ROOT.scale.setScalar(rootS); return; }
+    bonesOf(cur); HERM.visible = false; cur.body.visible = true; HERO_MESH.push(cur.body);
+    const st = S[cur.sex].hair, h = cur.hair[st];
+    if (hairOn) {
+      if (h) { h.visible = true; HERO_MESH.push(h); }
+      else { const k = cur; hairOf(k, st).then(() => { if (cur === k && S[k.sex].hair === st) sync(); }).catch((e) => { console.warn('look hair', e); toast('Косата не се зареди', 'опитай пак'); }); }
+    }
     shape(); paint();
   }
   async function use(mode) {
     if (mode === 'her') { cur = null; S.mode = 'her'; sync(); store(); return true; }
-    const k = await kit(mode); cur = k; S.mode = mode; sync(); store(); CRAFT.dress(); return true;
+    const k = await kit(mode); cur = k; S.mode = mode; sync(); store(); CRAFT.dress(); hairOf(k, S[mode].hair).catch(() => {});
+    return true;
   }
   // ---- the clay: a lump, a rough figure, then her; fireflies while it takes shape
   function intro() {
@@ -9952,17 +9965,16 @@ const LOOK = (() => {
   const view = { d: 2.3, y: 0.95, s: 0.5 };   // eased: the whole body for the body, her face for hair and colours
   function cam(camera) {
     if (!open) return;
-    const face = step === 'edit' && tab !== 'body', wide = innerWidth > innerHeight, k = 0.12;
-    view.d += ((face ? 1.05 : wide ? 2.3 : 3.2) - view.d) * k; view.y += ((face ? 1.56 : 0.95) - view.y) * k; view.s += ((face ? 0.2 : wide ? 0.5 : 0) - view.s) * k;
+    const face = step === 'edit' && tab !== 'body', wide = innerWidth > innerHeight, k = 0.12, eye = cur && cur.ex.eyeY ? cur.ex.eyeY : 1.56;
+    view.d += ((face ? 1.05 : wide ? 2.3 : 3.2) - view.d) * k; view.y += ((face ? eye : 0.95) - view.y) * k; view.s += ((face ? 0.2 : wide ? 0.5 : 0) - view.s) * k;
     const c = new V3(P.pos.x, P.pos.y, P.pos.z), f = fwdOf(P.yaw + spin), sc = ROOT ? ROOT.scale.x / rootS : 1;
     camera.position.copy(c).addScaledVector(f, view.d); camera.position.y += view.y * sc + 0.04;
     const dir = c.clone().sub(camera.position).setY(0).normalize(), right = new V3().crossVectors(dir, new V3(0, 1, 0)).normalize();
     camera.lookAt(c.clone().setY(c.y + view.y * sc).addScaledVector(right, view.s));
   }
-  const pct = (v, lo, hi) => Math.round((v - lo) / (hi - lo) * 100);
-  function sw(key, list) {
-    const L = S[cur.sex];
-    return `<div class="lksw">${list.map((c) => `<button data-c="${key}" data-v="${c}" style="background:${c}" class="${L[key] === c ? 'on' : ''}"></button>`).join('')}<label class="lkcus" title="Друг цвят"><input type="color" data-cc="${key}" value="${L[key]}">🎨</label></div>`;
+  function sw(key) {
+    const L = S[cur.sex], p0 = REF[cur.sex][key], list = [p0, ...PAL[key].filter((c) => c !== p0)];
+    return `<div class="lksw">${list.map((c, i) => `<button data-c="${key}" data-v="${c}" style="background:${c}" class="${L[key] === c ? 'on' : ''}${i ? '' : ' lkp0'}"${i ? '' : ' title="Както е нарисувано"'}></button>`).join('')}<label class="lkcus" title="Друг цвят"><input type="color" data-cc="${key}" value="${L[key]}">🎨</label></div>`;
   }
   function render() {
     const el = $('lkbody'); if (!el) return;
@@ -9981,9 +9993,9 @@ const LOOK = (() => {
         inner = `<div class="lkpre">${PRE[sx].map(([n], i) => `<button class="btn alt" data-pre="${i}">${n}</button>`).join('')}</div>` +
           SL[sx].map(([k, n, lo, hi, a, b]) => `<div class="lksl"><span>${n}</span><input type="range" min="${lo}" max="${hi}" step="0.01" value="${L[k]}" data-k="${k}"><small>${a ? `${a} · ` : ''}${b}</small></div>`).join('');
       } else if (tab === 'hair') {
-        inner = `<div class="lkhair">${HAIRS[sx].map(([k, n]) => `<button class="btn alt ${L.hair === k ? 'on' : ''}" data-hair="${k}">${n}</button>`).join('')}</div><h3>Цвят на косата</h3>${sw('hairC', PAL.hairC)}`;
+        inner = `<div class="lkhair">${HAIRS[sx].map(([k, n]) => `<button class="btn alt ${L.hair === k ? 'on' : ''}" data-hair="${k}">${n}</button>`).join('')}</div><h3>Цвят на косата</h3>${sw('hairC')}`;
       } else {
-        inner = `<h3>Кожа</h3>${sw('skin', PAL.skin)}<h3>Очи</h3>${sw('eye', PAL.eye)}<h3>Горнище</h3>${sw('top', PAL.top)}<h3>Долнище</h3>${sw('bot', PAL.bot)}`;
+        inner = `<h3>Кожа</h3>${sw('skin')}<h3>Очи</h3>${sw('eye')}<h3>Горнище</h3>${sw('top')}<h3>Долнище</h3>${sw('bot')}`;
       }
       el.innerHTML = `<div class="lktabs">${tabs}</div><div class="lkin">${inner}</div><div class="lkfoot"><button class="btn alt" data-again="1">↺ Нова глина</button><button class="btn" data-done="1">✓ Готово</button></div>`;
     }
@@ -10019,8 +10031,11 @@ const LOOK = (() => {
   return {
     get open() { return open; },
     init(root, mesh) {
-      ROOT = root; HERM = mesh; rootS = root.scale.x; if (S.mode !== 'her') use(S.mode).catch((e) => { console.warn('look', e); cur = null; sync(); });
-      if (!lsGet('ffv_look_hint')) { lsSet('ffv_look_hint', '1'); setTimeout(() => toast('🪞 Ново: създай си герой от глина', '📊 Статус → Огледало'), 9000); }
+      ROOT = root; HERM = mesh; rootS = root.scale.x;
+      const arm = root.getObjectByName('Armature') || root;
+      arm.traverse((o) => { if (o !== arm && !o.isMesh && o.name) HOBJ[o.name] = o; });
+      if (S.mode !== 'her') use(S.mode).catch((e) => { console.warn('look', e); cur = null; sync(); });
+      if (!lsGet('ffv_look_hint38')) { lsSet('ffv_look_hint38', '1'); setTimeout(() => toast('🪞 Огледалото: телата и косите вече са като рисунките', '📊 Статус → Огледало'), 9000); }
     },
     show, tick, cam,
     dress(c) { if (!cur) return false; wear = c || null; paint(); return true; },
