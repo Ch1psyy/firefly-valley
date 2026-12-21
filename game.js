@@ -9861,7 +9861,7 @@ const LOOK = (() => {
             vec4 F = texture2D(uFace, vec2(uv.x * 0.5, uv.y)), M = texture2D(uFace, vec2(0.5 + uv.x * 0.5, uv.y));
             c = mix(c, vec3(0.86, 0.87, 0.93), M.r * fw);
             c = mix(c, clamp(uEye * (0.35 + 0.95 * M.b), 0.0, 1.0), M.g * fw);
-            c = mix(c, uBrow, M.a * fw);
+            c = mix(c, uBrow, M.b * (1.0 - smoothstep(0.0, 0.03, M.g)) * fw);   // brows share the blue channel with the iris shading
             c = mix(c, pow(F.rgb, vec3(2.2)), F.a * fw);
           }
           float n = 0.93 + 0.07 * sin(p.x * 95.0 + sin(p.y * 61.0)) * sin(p.y * 73.0 + p.z * 47.0);
