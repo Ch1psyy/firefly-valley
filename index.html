@@ -7,7 +7,25 @@
 <meta name="apple-mobile-web-app-title" content="Светулките">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
-<style>@media (display-mode: standalone){#side,#clock,#hearts,#mute,#title,.tb.au,.tb.pv{translate:var(--sal) 0}#inv,#quest,.tb:not(.au):not(.pv){translate:calc(-1 * var(--sar)) 0}}</style>
+<style>@media (display-mode: standalone){#side,#clock,#hearts,#mute,#title,.tb.au,.tb.pv{translate:var(--sal) 0}#inv,#quest,.tb:not(.au):not(.pv){translate:calc(-1 * var(--sar)) 0}}
+/* v37: the mirror: her on the left, the clay panel on the right */
+#look.dlg{left:auto!important;right:8px;top:8px;transform:none!important;width:min(340px,44cqw);max-height:calc(100cqh - 16px);background:rgba(22,16,30,.92);border:1.5px solid #ffd36a;box-shadow:0 0 22px rgba(255,211,106,.35);color:#fff6e6;padding:8px 10px;z-index:12}
+#look h2{color:#ffe08a;font-size:17px;margin:0 40px 6px 0}
+#lkdrag.panel{position:fixed;left:0;top:0;bottom:0;width:calc(100cqw - min(340px,44cqw) - 16px);z-index:11;display:none;touch-action:none;background:none;padding:0;border-radius:0}
+body.looking #lkdrag{display:block}
+body.looking :is(#title,#clock,#hearts,#needs,#side,#quest,#keys,#hint,#hotbar,#tut,#garrow,#xhair,#say,#chat,#joy,#spd,#places,#sysmsg,#workbar,.tb){display:none!important}
+.lkhint{font-size:13px;opacity:.9;margin:2px 0 10px}.lkwait{animation:lkp 1.2s ease-in-out infinite}@keyframes lkp{50%{opacity:.4}}
+.lkpick{display:flex;gap:8px;margin-bottom:8px}.lkpick .btn{flex:1;min-height:56px;font-size:17px}
+.lkher{width:100%;margin-top:6px}.lkher.on{outline:2px solid #ffd36a}
+.lktabs{display:flex;gap:4px;margin-bottom:6px}.lktab{flex:1;border:0;border-radius:9px;padding:6px 0;font-weight:800;background:rgba(255,255,255,.1);color:#fff6e6;cursor:pointer}.lktab.on{background:#ffd36a;color:#2a1d10}
+.lkpre{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.lkpre .btn{flex:1 1 30%;min-height:30px;padding:3px 6px;font-size:12px}
+.lksl{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:0 6px;margin:1px 0}.lksl span{font-size:12.5px;font-weight:700}.lksl input{width:100%;accent-color:#ffd36a}.lksl small{grid-column:2;font-size:10px;opacity:.55;margin-top:-5px}
+.lkhair{display:grid;grid-template-columns:1fr 1fr;gap:6px}.lkhair .btn.on{outline:2px solid #ffd36a}
+#look h3{font-size:13px;margin:8px 0 4px;color:#ffe08a}
+.lksw{display:flex;flex-wrap:wrap;gap:5px}.lksw button{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0}.lksw button.on{border-color:#ffd36a;box-shadow:0 0 0 2px #ffd36a}
+.lkcus{position:relative;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);font-size:15px;cursor:pointer;overflow:hidden}.lkcus input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.lkfoot{display:flex;gap:6px;margin-top:10px;position:sticky;bottom:-8px;background:rgba(22,16,30,.96);padding:6px 0}.lkfoot .btn{flex:1;min-height:38px}
+</style>
 <script>if('serviceWorker' in navigator){if(/nosw/.test(location.search))navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})});else addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
 
 <meta charset="utf-8">
@@ -376,6 +394,7 @@ html.turned #turnb{display:block}
 <div id="pets" class="panel dlg"><h2>Приятели</h2><p class="sub">Всяко диво същество има свой нрав. Спечели доверието му и то ще те следва.</p><ul id="plist"></ul><button class="btn alt x" id="petclose">✕</button></div>
 <div id="arms" class="panel dlg"><h2>Оръжия</h2><p class="sub">Сенките излизат нощем и живеят в Сенчестите хълмове. Победената сянка оставя 🔮.</p><ul id="alist"></ul><button class="btn alt x" id="armclose">✕</button></div>
 <div id="status" class="panel dlg"><h2>📊 Статус</h2><div id="stbody"></div><button class="btn alt x" id="stclose">✕</button></div>
+<div id="look" class="panel dlg"><h2>🪞 Огледало</h2><div id="lkbody"></div><button class="btn alt x" id="lkclose">✕</button></div><div id="lkdrag" class="panel"></div>
 <div id="workbar"><span></span><b><i></i></b></div><div id="sysmsg"></div><div id="drillhud"></div>
 <div id="shop" class="panel dlg"><h2 id="shopt"></h2><ul id="slist"></ul><button class="btn alt x" id="shopclose">✕</button></div>
 <div id="bag" class="panel dlg" role="dialog" aria-label="Раница"><div class="baghd"><h2>Раница</h2><button class="btn alt" id="bagclose">✕</button></div>
@@ -420,8 +439,8 @@ html.turned #turnb{display:block}
 <script type="importmap">
 {"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}
 </script>
-<script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"859954a6e4","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/kit/gatehouse.gltf.json":"be9b89bf8e","assets/kit/gatehouse_far.gltf.json":"30959c6b72","assets/kit/gatehouse_in.gltf.json":"0c9fc01d5a","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762","assets/heroine3.gltf.json":"553e4222bb","assets/heroine3.jpg":"c105ccd6eb"}</script>
-<script type="module" src="game.js?v=1797867526"></script>
+<script>window.FVH={"assets/heroine.gltf.json":"bfa39232bb","assets/cozy_anims.json":"859954a6e4","assets/kit/house_small_full.gltf.json":"4487f16c1e","assets/kit/ext_small_full.gltf.json":"cfc6320024","assets/kit/gatehouse.gltf.json":"be9b89bf8e","assets/kit/gatehouse_far.gltf.json":"30959c6b72","assets/kit/gatehouse_in.gltf.json":"0c9fc01d5a","assets/tex/leaf.png":"a510dfdc0e","assets/tex/pine.png":"a10911a0ee","assets/tex/blades.png":"889ab35117","assets/tex/grass.jpg":"20c0ede63d","assets/tex/dirt.jpg":"3a84252762","assets/heroine3.gltf.json":"553e4222bb","assets/heroine3.jpg":"c105ccd6eb","assets/body_f.gltf.json":"88e67b8d92","assets/body_m.gltf.json":"bffcaeb8ba","assets/face_f.png":"6a9960d1b8","assets/face_m.png":"7f03d45b40"}</script>
+<script type="module" src="game.js?v=1797880749"></script>
 <div id="xhair"></div><div id="spd"></div>
 <div id="tut"><b></b><span></span><button id="tutskip">Пропусни</button></div>
 <div id="garrow"><i>▲</i><small></small></div>
