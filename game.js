@@ -9887,7 +9887,7 @@ const LOOK = (() => {
       Object.assign(sh.uniforms, U); vRest(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHide; varying float vHide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHide = aHide;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying float vHide; varying vec3 vRest; uniform sampler2D uMask; uniform vec4 uEyeL, uEyeR; uniform vec3 uTopL, uBotL, uTopR, uBotR, uLid; uniform float uJoy; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL, uBlush;`)
+        varying float vHide; varying vec3 vRest; uniform sampler2D uMask; uniform vec4 uEyeL, uEyeR; uniform vec3 uTopL, uBotL, uTopR, uBotR, uLid; uniform float uJoy; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL, uBlush, uEyeS, uEyeH; uniform vec2 uGaze; uniform sampler2D uKit;`)
         .replace('#include <map_fragment>', `if (vHide > 0.5) discard;   // v40: skin under her clothes
         #include <map_fragment>
         float gm = 1.0, cl = 0.0;   // v42: how much the skin glosses; the catchlight in her eyes
@@ -9899,21 +9899,37 @@ const LOOK = (() => {
           o = mix(o, uEye * (l / uRef.z), iris); o = mix(o, c, white);
           if (hd > 0.5 && vRest.z > 0.02) {   // v42: a soft blush on each cheek, under the eye
             float bx = abs(vRest.x) - abs(uEyeL.x) * 1.04, by = vRest.y - (uEyeL.y - 0.024); o *= mix(vec3(1.0), vec3(1.0, 0.8, 0.83), uBlush * exp(-(bx * bx + by * by * 1.5) / 0.00026)); }
-          if (hd > 0.5 && vRest.z > 0.03) {   // v41: eyelids. Each eye's opening is two painted curves; the lid's edge sweeps from the top one
-            bool lf = vRest.x > 0.0; vec4 E = lf ? uEyeL : uEyeR;       // down to the bottom one, covers the painted lashes, and draws its own lash line
-            vec3 T = lf ? uTopL : uTopR, Bt = lf ? uBotL : uBotR; float x = vRest.x - E.x, u = x / E.z;
-            if (abs(u) < 1.2) {
-              float tp = (T.x * x + T.y) * x + T.z, bt = (Bt.x * x + Bt.y) * x + Bt.z, uu = min(abs(u), 1.0), edge = tp;
-              if (E.w > 0.01) {
-                edge = mix(tp, bt, E.w) + uJoy * E.w * (tp - bt) * 0.5 * (1.0 - uu * uu);   // a happy eye closes into an arch
-                float fade = 1.0 - smoothstep(0.92, 1.18, abs(u)), cover = tp + 0.0045;
-                if (vRest.y > edge && vRest.y < cover) o = mix(o, uLid * (0.88 + 0.12 * smoothstep(edge, edge + 0.004, vRest.y)), fade * smoothstep(0.0, 0.12, E.w));
-                float outer = lf ? u : -u, lw = 0.0008 + 0.0007 * smoothstep(-0.2, 1.0, outer);
-                o = mix(o, vec3(0.085, 0.06, 0.055), (1.0 - smoothstep(lw * 0.55, lw, abs(vRest.y - edge))) * fade * smoothstep(0.03, 0.2, E.w));
+          if (hd > 0.5 && vRest.z > 0.03) {   // v43: the eyes of her sheets, built in layers like a VRoid model: an almond white, a textured iris, glints
+            bool lf = vRest.x > 0.0; vec4 E = lf ? uEyeL : uEyeR;       // and lash lines cut from her eye sheet (uKit); v41's lids still blink over them
+            vec3 T = lf ? uTopL : uTopR, Bt = lf ? uBotL : uBotR;
+            float W = E.z * uEyeS, x = vRest.x - E.x, u = x / W, uo = lf ? u : -u, ym = 0.5 * (T.z + Bt.z), yv = (vRest.y - ym) / W;
+            if (abs(u) < 2.1) {
+              float er = (1.0 - smoothstep(0.8, 1.0, length(vec2(uo / (uo > 0.0 ? 2.0 : 1.45), (yv - 0.15) / 1.35)))) * (1.0 - brow * smoothstep(0.9, 1.1, yv));
+              o = mix(o, uLid * 0.82, er * max(smoothstep(0.78, 0.45, l / uSkinL), clamp(iris + white, 0.0, 1.0)));   // the old painted eye goes: its dark lines and its eye paint become lid skin, plain skin keeps its shading
+              if (abs(uo) <= 1.0) {
+                float u2 = uo * uo, u3 = u2 * uo, u4 = u2 * u2;   // her sheet's almond: the outer corner lifted, the top arched, the bottom flatter
+                float tp = ym + W * uEyeH * (-0.0774 * u4 + 0.1908 * u3 - 0.4171 * u2 + 0.0251 * uo + 0.4947);
+                float bt = ym + W * uEyeH * (-0.0289 * u4 + 0.1802 * u3 + 0.5314 * u2 + 0.049 * uo - 0.4976);
+                float h0 = 0.99 * W * uEyeH, edge = tp;
+                if (E.w > 0.01) edge = mix(tp, bt, E.w) + uJoy * E.w * (tp - bt) * 0.5 * (1.0 - u2);   // a happy eye closes into an arch
+                float inside = smoothstep(bt - 0.0003, bt + 0.0003, vRest.y) * (1.0 - smoothstep(edge - 0.0003, edge + 0.0003, vRest.y));
+                if (inside > 0.0) {
+                  float sh = smoothstep(0.0, 0.42, (edge - vRest.y) / max(tp - bt, 0.001));   // the lid's shadow on the eye
+                  vec3 sc = vec3(0.96, 0.95, 0.97) * (1.0 - 0.25 * smoothstep(0.55, 1.0, abs(uo))) * mix(0.68, 1.0, sh);
+                  float ri = 0.51 * h0;
+                  vec2 ic = vec2(uGaze.x * W * 0.3, ym + 0.04 * h0 + uGaze.y * h0 * 0.2), iu = (vec2(x, vRest.y) - ic) / (2.0 * ri) + 0.5;
+                  vec4 it = texture2D(uKit, vec2(iu.x * 0.5, 0.5 + iu.y * 0.5)); float ia = it.a * step(0.0, iu.x) * step(iu.x, 1.0) * step(0.0, iu.y) * step(iu.y, 1.0);
+                  vec3 ir = uEye * min(pow(it.r / 0.34, 1.6), 1.8) * mix(0.55, 1.0, sh);
+                  o = mix(o, mix(sc, ir, ia), inside); gm *= 1.0 - inside;
+                  float d1 = length(vec2(x - ic.x + 0.36 * ri, vRest.y - ic.y - 0.34 * ri)) / ri, d2 = length(vec2(x - ic.x - 0.3 * ri, vRest.y - ic.y + 0.36 * ri)) / ri;
+                  cl = (0.95 * (1.0 - smoothstep(0.2, 0.27, d1)) + 0.75 * (1.0 - smoothstep(0.07, 0.11, d2))) * inside;
+                }
+                if (E.w > 0.01 && vRest.y > edge && vRest.y < tp + 0.25 * W) o = mix(o, uLid * (0.88 + 0.12 * smoothstep(edge, edge + 0.004, vRest.y)), smoothstep(0.0, 0.12, E.w) * (1.0 - smoothstep(0.92, 1.0, abs(uo))));
+                float sl = (uo + 0.3) / 1.3, tl = (bt - vRest.y) / (0.315 * W);   // the lower lash line hangs from the eye's outer two thirds
+                if (sl > 0.0 && sl < 1.0 && tl > -0.05 && tl < 1.0) o = mix(o, vec3(0.12, 0.08, 0.07), 0.85 * (1.0 - E.w) * texture2D(uKit, vec2(sl, 0.25 - clamp(tl, 0.0, 1.0) * 0.123)).a);
+                float tu = (vRest.y - edge + 0.035 * W) / (0.572 * W);   // the upper lash line with its wing: its lower edge rides the lid's edge
+                if (tu > 0.0 && tu < 1.0) o = mix(o, vec3(0.06, 0.045, 0.045), texture2D(uKit, vec2((uo + 1.0) * 0.5, 0.252 + tu * 0.248)).a);
               }
-              float h = max(tp - bt, 0.002), ey = (vRest.y - 0.5 * (tp + bt)) / h, ar = h / E.z;   // v42: catchlights, a big one high and a small one low, on the same side in both eyes
-              float d1 = length(vec2(u + 0.16, (ey - 0.16) * ar)), d2 = length(vec2(u - 0.22, (ey + 0.2) * ar));
-              cl = (0.92 * (1.0 - smoothstep(0.12, 0.16, d1)) + 0.7 * (1.0 - smoothstep(0.045, 0.07, d2))) * clamp(iris + white, 0.0, 1.0) * step(vRest.y, edge - 0.0006);
             }
           }
           float n = 0.93 + 0.07 * sin(vRest.x * 95.0 + sin(vRest.y * 61.0)) * sin(vRest.y * 73.0 + vRest.z * 47.0);
@@ -9921,7 +9937,7 @@ const LOOK = (() => {
       STY(sh, { shade: U.uSkinShade.value, rim: new V3(0.16, 0.14, 0.13), gloss: 'outgoingLight += Lc * pow(max(dot(normal, Hv), 0.0), 22.0) * 0.1 * gm * smoothstep(-0.05, 0.3, nl);',
         post: 'outgoingLight = mix(outgoingLight, vec3(lb), cl * 0.92);' });
     };
-    m.customProgramCacheKey = () => 'look-body42';
+    m.customProgramCacheKey = () => 'look-body43';
     return m;
   }
   function hairMat(U, map, refL) {   // the painted silver hair takes the chosen colour by its brightness
@@ -10045,7 +10061,8 @@ const LOOK = (() => {
   async function kit(sex) {
     if (KIT[sex]) return KIT[sex];
     const tl = new THREE.TextureLoader();
-    const [gl, map, mask] = await Promise.all([loadModel(`assets/body_${sex}.gltf.json`, 'x'), tl.loadAsync(AV(`assets/body_${sex}.jpg`)), tl.loadAsync(AV(`assets/bodym_${sex}.png`))]);
+    const [gl, map, mask, kitT] = await Promise.all([loadModel(`assets/body_${sex}.gltf.json`, 'x'), tl.loadAsync(AV(`assets/body_${sex}.jpg`)), tl.loadAsync(AV(`assets/bodym_${sex}.png`)), tl.loadAsync(AV('assets/look/eyekit.png'))]);
+    kitT.colorSpace = THREE.NoColorSpace; kitT.anisotropy = 4;   // v43 eye kit: iris (grey light, the chosen colour paints it) and two lash strips, cut from her eye sheet
     const parts = []; gl.scene.traverse((o) => { if (o.isSkinnedMesh) parts.push(o); });
     const src = parts.find((o) => o.name === 'Body') || parts[0];
     if (!src) throw new Error('look: no body');
@@ -10061,7 +10078,8 @@ const LOOK = (() => {
       uHeadY: { value: ex.headY || 1.4 }, uClay: { value: 0 }, uClayC: { value: new THREE.Color('#b47e5e') },
       uEyeL: { value: new THREE.Vector4(0, 0, 1, 0) }, uEyeR: { value: new THREE.Vector4(0, 0, 1, 0) }, uTopL: { value: new V3() }, uBotL: { value: new V3() }, uTopR: { value: new V3() }, uBotR: { value: new V3() },
       uLid: { value: new THREE.Color() }, uJoy: { value: 0 }, uBlush: { value: sex === 'm' ? 0.16 : 0.34 },
-      uSkinShade: { value: sex === 'm' ? new V3(0.95, 0.85, 0.88) : new V3(0.97, 0.8, 0.86) } };   // v42: her shade blushes, his only warms a little
+      uSkinShade: { value: sex === 'm' ? new V3(0.95, 0.85, 0.88) : new V3(0.97, 0.8, 0.86) },
+      uEyeS: { value: sex === 'm' ? 1.0 : 1.12 }, uEyeH: { value: sex === 'm' ? 0.82 : 1.0 }, uGaze: { value: new THREE.Vector2() }, uKit: { value: kitT } };   // v43: her sheet's eyes (his a little narrower)   // v42: her shade blushes, his only warms a little
     if (ex.eyes) for (const [s, k] of [['l', 'L'], ['r', 'R']]) {   // v41: where her painted eyes open (bind pose)
       const e = ex.eyes[s]; if (!e) continue; U['uEye' + k].value.set(e.c[0], e.c[1], e.w, 0); U['uTop' + k].value.set(...e.top); U['uBot' + k].value.set(...e.bot);
     }
