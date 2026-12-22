@@ -9874,17 +9874,95 @@ const LOOK = (() => {
   }
   const exOf = (gl) => gl.userData && Object.keys(gl.userData).length ? gl.userData : gl.parser?.json?.extras || {};
   const tex = (t, srgb) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; if (!srgb) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t; };   // the mask is never blurred across its islands: no mip levels
-  function mk(k, geo, mat, name) {   // a mesh on her bones with this body's bind pose
+  function mk(k, geo, mat, name, skel) {   // a mesh on her bones with this body's bind pose
     const m = new THREE.SkinnedMesh(geo, mat); m.name = name; m.castShadow = true; m.frustumCulled = false;
-    HERM.parent.add(m); m.bind(k.skel, HERM.bindMatrix); m.visible = false; return m;
+    HERM.parent.add(m); m.bind(skel || k.skel, HERM.bindMatrix); m.visible = false; return m;
   }
+  // ---- v39: spring bones, the way a VTuber model or an anime game moves: her breasts, butt and thighs bounce, her hair strands swing,
+  // all from her own motion (VRM-style tails: momentum, a pull back to rest, fixed length, a soft limit, colliders for hair).
+  // Flesh rides with its own bone, so only a change of speed throws it (a step's bounce, a stop, a landing); hair rides with her
+  // body's travel, so it also swings when she turns and streams back a little in the air when she runs. Fixed 60 Hz steps.
+  const SPR = (() => {
+    const mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), h = new V3(), t = new V3(), d = new V3(), nx = new V3(), a = new V3(), c = new V3(), dh = new V3();
+    let list = [], cols = [], acc = 0, warm = false;
+    const rp = new V3(), rLast = new V3(), dl = new V3(), dLast = new V3(), vs = new V3(), vsP = new V3(), imp = new V3(), pc = new V3(), sA = new V3(), sB = new V3();
+    const hwP = new THREE.Matrix4(), cw = new THREE.Matrix4(); let hwOK = false;
+    const joint = (bone, tail, o) => ({ bone, tail: tail.clone(), axis: tail.clone().normalize(), q0: bone.quaternion.clone(), cur: new V3(), prev: new V3(), rest: new THREE.Matrix4(), restP: new THREE.Matrix4(), hP: new V3(), dhP: new V3(), len: 0,
+      k: o.stiffness ?? 1, drag: o.drag ?? 0.4, grav: o.gravity ?? 0, maxA: THREE.MathUtils.degToRad(o.maxAngle ?? 75), softA: THREE.MathUtils.degToRad(o.soft ?? o.maxAngle ?? 75), hit: o.radius ?? 0.015,
+      ride: !!o.ride, inertia: o.inertia ?? 1, air: o.air ?? 0, carry: o.carryI ?? 0, anchor: o.anchor || null });
+    const restOf = (j) => j.rest.compose(j.bone.position, j.q0, j.bone.scale).premultiply(j.bone.parent.matrixWorld);   // the bone at rest under its parent's pose now
+    function home(j) { j.bone.quaternion.copy(j.q0); j.bone.updateMatrixWorld(true); restOf(j); j.restP.copy(j.rest); j.hP.setFromMatrixPosition(j.rest); j.dhP.set(0, 0, 0); j.cur.copy(j.tail).applyMatrix4(j.rest); j.prev.copy(j.cur); j.len = 0; }
+    function set(js, cs) {   // the joints that move now (the old ones go back to rest)
+      for (const j of list) if (!js.includes(j)) { j.bone.quaternion.copy(j.q0); j.bone.updateMatrixWorld(true); }
+      list = js; cols = cs; for (const j of list) home(j); acc = 0; vs.set(0, 0, 0); vsP.set(0, 0, 0); hwOK = false;
+    }
+    function step(dt) {
+      for (const j of list) {
+        restOf(j); h.setFromMatrixPosition(j.rest); t.copy(j.tail).applyMatrix4(j.rest);
+        const len = t.distanceTo(h);
+        if (len < 1e-4 || (j.len && Math.abs(len - j.len) > 0.3 * j.len)) { home(j); j.len = len; continue; }   // a hidden head, a jump in scale: from rest
+        j.len = len; d.subVectors(t, h).normalize();
+        nx.subVectors(j.cur, j.prev).multiplyScalar(1 - j.drag).add(j.cur).addScaledVector(d, j.k * dt);
+        if (j.grav) nx.y -= j.grav * dt;
+        nx.sub(h).setLength(len).add(h);
+        if (!j.ride) for (const q of cols) {   // hair stays outside her head, neck, back and shoulders
+          c.copy(q.local).applyMatrix4(q.bone.matrixWorld); const r = (q.r + j.hit) * q.bone.matrixWorld.getMaxScaleOnAxis();
+          a.subVectors(nx, c); const l = a.length(); if (l < r && l > 1e-6) nx.copy(c).addScaledVector(a, r / l).sub(h).setLength(len).add(h);
+        }
+        a.subVectors(nx, h).normalize(); const ang = a.angleTo(d);
+        if (ang > j.softA) {   // past the soft limit it gets ever stiffer, and never passes the hard one
+          const lim = j.softA + (j.maxA - j.softA) * Math.tanh((ang - j.softA) / Math.max(j.maxA - j.softA, 1e-3));
+          qA.setFromUnitVectors(d, a); qB.identity().slerp(qA, lim / ang); a.copy(d).applyQuaternion(qB); nx.copy(h).addScaledVector(a, len);
+        }
+        j.prev.copy(j.cur); j.cur.copy(nx);
+        a.copy(nx).applyMatrix4(mA.copy(j.rest).invert()).normalize();
+        j.bone.quaternion.copy(j.q0).multiply(qA.setFromUnitVectors(j.axis, a)); j.bone.updateMatrixWorld(true);
+      }
+    }
+    function tick(dt) {
+      if (!list.length || !ROOT) return;
+      ROOT.getWorldPosition(rp);
+      if (!warm || dt > 0.25 || rp.distanceToSquared(rLast) > 2.25) { for (const j of list) home(j); warm = true; acc = 0; rLast.copy(rp); dLast.set(0, 0, 0); vs.set(0, 0, 0); vsP.set(0, 0, 0); hwOK = false; return; }   // a jump across the map or a long pause: from rest
+      dl.subVectors(rp, rLast); rLast.copy(rp);
+      // her travel speed, smoothed over a moment: starting or stopping throws the hair over a few frames, never in one jolt
+      vsP.copy(vs); vs.addScaledVector(pc.copy(dl).divideScalar(Math.max(dt, 1e-3)).sub(vs), 1 - Math.exp(-dt / 0.12));
+      imp.subVectors(vsP, vs).multiplyScalar(dt); if (imp.length() > 0.06) imp.setLength(0.06);
+      // the head's own move this frame (nods, turns, the bob of a run): near the scalp the hair goes with it, the ends less
+      const anc = list.find((j) => j.anchor)?.anchor; let carry = false;
+      if (anc) {
+        anc.matrixWorld.decompose(sA, qA, sB); const s1 = sB.x; hwP.decompose(sA, qA, sB);
+        if (hwOK && Math.abs(s1 / Math.max(sB.x, 1e-6) - 1) < 0.05) { cw.copy(hwP).invert().premultiply(anc.matrixWorld); carry = true; }
+        hwP.copy(anc.matrixWorld); hwOK = true;
+      }
+      for (const j of list) {
+        if (j.ride) {   // flesh rides with its bone; only the change in the bone's speed throws it
+          restOf(j);
+          mB.copy(j.restP).invert().premultiply(j.rest); j.cur.applyMatrix4(mB); j.prev.applyMatrix4(mB);
+          h.setFromMatrixPosition(j.rest); dh.subVectors(h, j.hP); j.cur.addScaledVector(j.dhP, j.inertia).addScaledVector(dh, -j.inertia);
+          j.dhP.copy(dh); j.hP.copy(h); j.restP.copy(j.rest);
+        } else {        // hair travels with her; a change of her speed throws it, and running streams it back a little
+          if (carry && j.carry > 0) for (const P of [j.cur, j.prev]) { pc.copy(P).applyMatrix4(cw).sub(P).sub(dl); P.addScaledVector(pc, j.carry); }
+          j.cur.add(dl).addScaledVector(imp, j.inertia).addScaledVector(vs, -j.air * dt); j.prev.add(dl);
+        }
+      }
+      dLast.copy(dl);
+      acc += dt; let n = 0;
+      while (acc >= 1 / 60 && n < 4) { step(1 / 60); acc -= 1 / 60; n++; }
+      if (n === 4) acc = 0;
+    }
+    return { joint, set, tick, cold: () => { warm = false; } };
+  })();
   // ---- the two bodies come once, on demand: her bones, this body's bone lengths and bind pose; a hairstyle comes when it is picked
   async function kit(sex) {
     if (KIT[sex]) return KIT[sex];
     const tl = new THREE.TextureLoader();
     const [gl, map, mask] = await Promise.all([loadModel(`assets/body_${sex}.gltf.json`, 'x'), tl.loadAsync(AV(`assets/body_${sex}.jpg`)), tl.loadAsync(AV(`assets/bodym_${sex}.png`))]);
-    let src = null; gl.scene.traverse((o) => { if (o.isSkinnedMesh) src = o; });
+    const parts = []; gl.scene.traverse((o) => { if (o.isSkinnedMesh) parts.push(o); });
+    const src = parts.find((o) => o.name === 'Body') || parts[0];
     if (!src) throw new Error('look: no body');
+    for (const b of src.skeleton.bones) if (!HOBJ[b.name] && b.parent && HOBJ[b.parent.name]) {   // v39: spring bones her skeleton lacks: the same place under the same host bone
+      const nb = new THREE.Bone(); nb.name = b.name; nb.position.copy(b.position); nb.quaternion.copy(b.quaternion); nb.scale.copy(b.scale); HOBJ[b.parent.name].add(nb); HOBJ[b.name] = nb;
+    }
     const ex = exOf(gl), R = ex.ref, bones = src.skeleton.bones.map((b) => HOBJ[b.name]);
     if (bones.some((b) => !b)) throw new Error('look: bones');
     const T = {}, arm = gl.scene.getObjectByName('Armature');
@@ -9893,15 +9971,39 @@ const LOOK = (() => {
       uBrow: { value: new THREE.Color() }, uRef: { value: new THREE.Vector4(R.top, R.bot, R.iris, R.brow) }, uSkinL: { value: 0.2126 * R.skin[0] + 0.7152 * R.skin[1] + 0.0722 * R.skin[2] },
       uHeadY: { value: ex.headY || 1.4 }, uClay: { value: 0 }, uClayC: { value: new THREE.Color('#b47e5e') } };
     const k = { sex, ex, R, T, U, HU: { uHair: { value: new THREE.Color() }, uClay: U.uClay, uClayC: U.uClayC }, skel: new THREE.Skeleton(bones, src.skeleton.boneInverses.map((b) => b.clone())), hair: {}, hairP: {} };
-    k.body = mk(k, src.geometry, bodyMat(U, tex(map, true)), 'look_body_' + sex);
-    k.body.morphTargetDictionary = { ...src.morphTargetDictionary }; k.body.morphTargetInfluences = src.morphTargetInfluences.map(() => 0);
+    const mat = bodyMat(U, tex(map, true));
+    k.parts = parts.map((p) => {   // v39: the body, her top and her bottom are separate meshes, like a VTuber model's, on the same bones and shapes
+      const m = mk(k, p.geometry, mat, `look_${p.name.toLowerCase()}_${sex}`);
+      m.morphTargetDictionary = { ...p.morphTargetDictionary }; m.morphTargetInfluences = p.morphTargetInfluences.map(() => 0); return m;
+    });
+    k.body = k.parts.find((m) => m.name === 'look_body_' + sex) || k.parts[0];
+    k.springs = (ex.springs || []).filter((o) => HOBJ[o.name]).map((o) => SPR.joint(HOBJ[o.name], new V3(...o.tail), o));
+    k.hairJ = {}; k.hairC = {};
     KIT[sex] = k; return k;
   }
   function hairOf(k, st) {
     if (!k.hairP[st]) {
       k.hairP[st] = Promise.all([loadModel(`assets/hair_${k.sex}_${st}.gltf.json`, 'x'), new THREE.TextureLoader().loadAsync(AV(`assets/hair_${k.sex}_${st}.jpg`))]).then(([gl, map]) => {
         let o = null; gl.scene.traverse((x) => { if (x.isMesh) o = x; });
-        return (k.hair[st] = mk(k, o.geometry, hairMat(k.HU, tex(map, true), exOf(gl).refLum || 0.5), 'look_hair_' + st));
+        const ex = exOf(gl), bi = {}; k.skel.bones.forEach((b, i) => { bi[b.name] = i; });
+        const ibm = (n) => k.skel.boneInverses[bi[n]], made = {}, inv = {}, js = [];
+        const headBind = ibm('Head').clone().invert(), Rh = new THREE.Quaternion(); headBind.decompose(new V3(), Rh, new V3());
+        for (const ch of ex.chains || []) {   // v39: each strand a chain of bones from her head, swung like spring bones
+          let parent = HOBJ.Head, pb = headBind;
+          ch.names.forEach((n, i) => {
+            const B = new THREE.Matrix4().compose(new V3(...ch.joints[i]), Rh, new V3(1, 1, 1));
+            let bone = HOBJ[n];
+            if (!bone) { bone = new THREE.Bone(); bone.name = n; pb.clone().invert().multiply(B).decompose(bone.position, bone.quaternion, bone.scale); parent.add(bone); HOBJ[n] = bone; }
+            made[n] = bone; inv[n] = B.clone().invert();
+            const cr = ch.carry || [0.6, 0.2], u = ch.names.length > 1 ? i / (ch.names.length - 1) : 0;   // stiffer at the scalp, freer to the ends
+            js.push(SPR.joint(bone, new V3(...ch.joints[i + 1]).applyMatrix4(inv[n]), { ...ch, carryI: cr[0] + (cr[1] - cr[0]) * u, anchor: HOBJ.Head })); parent = bone; pb = B;
+          });
+        }
+        const names = ex.joints || ['Head'];
+        const skel = new THREE.Skeleton(names.map((n) => made[n] || HOBJ[n]), names.map((n) => inv[n] || ibm(n).clone()));
+        k.hairJ[st] = js;
+        k.hairC[st] = (ex.colliders || []).filter((c) => HOBJ[c.bone] && bi[c.bone] !== undefined).map((c) => ({ bone: HOBJ[c.bone], local: new V3(...c.c).applyMatrix4(ibm(c.bone)), r: c.r }));
+        return (k.hair[st] = mk(k, o.geometry, hairMat(k.HU, tex(map, true), ex.refLum || 0.5), 'look_hair_' + st, skel));
       });
       k.hairP[st].catch(() => { delete k.hairP[st]; });   // a failed download can be tried again
     }
@@ -9911,7 +10013,7 @@ const LOOK = (() => {
     const names = new Set(); for (const kk of Object.values(KIT)) for (const n in kk.T) names.add(n);
     for (const n of names) { const o = HOBJ[n]; if (!o) continue; if (!HPOS[n]) HPOS[n] = o.position.clone(); o.position.copy((k && k.T[n]) || HPOS[n]); }
   }
-  const mw = (n, v) => { const m = cur.body, i = m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = v; };
+  const mw = (n, v) => { for (const m of cur.parts) { const i = m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
   function shape() {   // the sliders become the body's shapes
     if (!cur) return; const L = S[cur.sex], f = cur.sex === 'f';
     for (const n of Object.keys(cur.body.morphTargetDictionary)) if (n !== 'clay' && n !== 'rough') mw(n, 0);
@@ -9930,16 +10032,17 @@ const LOOK = (() => {
   }
   let hairOn = true;
   function sync() {   // which meshes she is: the game's list of her meshes follows (hidden through her eyes, faded when veiled)
-    for (const k of Object.values(KIT)) { k.body.visible = false; for (const m of Object.values(k.hair)) m.visible = false; }
+    for (const k of Object.values(KIT)) { for (const m of k.parts) m.visible = false; for (const m of Object.values(k.hair)) m.visible = false; }
     HERO_MESH.length = 0;
-    if (!cur) { bonesOf(null); HERM.visible = true; HERO_MESH.push(HERM); if (ROOT) ROOT.scale.setScalar(rootS); return; }
-    bonesOf(cur); HERM.visible = false; cur.body.visible = true; HERO_MESH.push(cur.body);
+    if (!cur) { SPR.set([], []); bonesOf(null); HERM.visible = true; HERO_MESH.push(HERM); if (ROOT) ROOT.scale.setScalar(rootS); return; }
+    bonesOf(cur); HERM.visible = false; for (const m of cur.parts) { m.visible = true; HERO_MESH.push(m); }
     const st = S[cur.sex].hair, h = cur.hair[st];
+    let js = cur.springs, cs = [];
     if (hairOn) {
-      if (h) { h.visible = true; HERO_MESH.push(h); }
+      if (h) { h.visible = true; HERO_MESH.push(h); js = js.concat(cur.hairJ[st] || []); cs = cur.hairC[st] || []; }
       else { const k = cur; hairOf(k, st).then(() => { if (cur === k && S[k.sex].hair === st) sync(); }).catch((e) => { console.warn('look hair', e); toast('Косата не се зареди', 'опитай пак'); }); }
     }
-    shape(); paint();
+    shape(); paint(); SPR.set(js, cs);
   }
   async function use(mode) {
     if (mode === 'her') { cur = null; S.mode = 'her'; sync(); store(); return true; }
@@ -9953,6 +10056,7 @@ const LOOK = (() => {
   }
   const ez = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
   function tick(dt) {
+    if (cur) SPR.tick(dt);   // v39: bounce and swing
     if (!anim || !cur) return;
     const a = anim; a.t += dt; const t = a.t, u = ez((t - 0.5) / 1.9), v = ez((t - 2.2) / 1.5);
     mw('clay', 1 - u); mw('rough', u * (1 - v)); cur.U.uClay.value = 1 - ez((t - 3.1) / 1.2);
