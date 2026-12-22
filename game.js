@@ -9852,7 +9852,7 @@ const LOOK = (() => {
         { vec3 c = diffuseColor.rgb, M = texture2D(uMask, vMapUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           float hd = step(uHeadY, vRest.y), top = M.r * (1.0 - hd), brow = M.r * hd, bot = M.g * (1.0 - hd), iris = clamp(M.b * 2.0 - 1.0, 0.0, 1.0) * hd, white = (clamp(M.b * 2.0, 0.0, 1.0) - clamp(M.b * 2.0 - 1.0, 0.0, 1.0)) * hd;   // eyes and brows only on the head, clothes only below it
           vec3 o = c * uSkinK;
-          o = mix(o, uTop * pow(l / uRef.x, 0.85), top); o = mix(o, uBot * pow(l / uRef.y, 0.85), bot);
+          o = mix(o, uTop * min(pow(l / uRef.x, 0.85), 1.35), top); o = mix(o, uBot * min(pow(l / uRef.y, 0.85), 1.35), bot);   // the cloth keeps its painted light; a stitch or a glint stays soft
           o = mix(o, uBrow, brow * clamp((uSkinL - l) / max(uSkinL - uRef.w, 0.02), 0.0, 1.0));   // a brow is paint on skin: its own colour where it is dark, the skin's at its soft edge
           o = mix(o, uEye * (l / uRef.z), iris); o = mix(o, c, white);
           float n = 0.93 + 0.07 * sin(vRest.x * 95.0 + sin(vRest.y * 61.0)) * sin(vRest.y * 73.0 + vRest.z * 47.0);
