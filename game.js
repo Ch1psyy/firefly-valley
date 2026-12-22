@@ -9808,6 +9808,17 @@ await buildStep(1);
 const LOOK = (() => {
   const KEY = 'ffv_look', VER = 38;
   const HAIRS = { f: [['long', 'Дълга'], ['pony', 'Опашка'], ['bob', 'Каре'], ['braid', 'Плитка']], m: [['short', 'Къса'], ['swept', 'Рошава'], ['long', 'Дълга']] };
+  // v40: the wardrobe. Every garment, shoe and trinket is its own model fitted to the base body (her bones and spring bones,
+  // every slider's shape, the skin under it hidden), painted with two colours she chooses. The painted base stays as underwear.
+  const WEARS = {
+    f: [['blouse', 'top', 'Блуза', '#f4ecdc', '#c2524a'], ['sweater', 'top', 'Пуловер', '#cdb68c', '#cdb68c'], ['skirt_long', 'bottom', 'Дълга пола', '#5d7f9a', '#efe3c6'],
+      ['skirt_short', 'bottom', 'Къса пола', '#e6a0b4', '#fff6ee'], ['pants', 'bottom', 'Панталон', '#6a5a7a', '#3a2a20'], ['boots', 'shoes', 'Ботуши', '#7a4a2a', '#5a3420'],
+      ['hat', 'hat', 'Сламена шапка', '#e8c98a', '#c2524a'], ['glasses', 'glasses', 'Очила', '#4a3428', '#4a3428'], ['earrings', 'ears', 'Обеци', '#e2b84a', '#e2b84a']],
+    m: [['shirt', 'top', 'Риза', '#e9e3d6', '#8a6a4a'], ['sweater', 'top', 'Пуловер', '#5f7d5a', '#5f7d5a'], ['pants', 'bottom', 'Панталон', '#4a5868', '#3a2a20'],
+      ['boots', 'shoes', 'Ботуши', '#6a4026', '#4a2e1c'], ['hat', 'hat', 'Сламена шапка', '#e8c98a', '#5a3a28'], ['glasses', 'glasses', 'Очила', '#2e2a28', '#2e2a28']],
+  };
+  const SLOTS = [['top', 'Горнище'], ['bottom', 'Долнище'], ['shoes', 'Обувки'], ['hat', 'Шапка'], ['glasses', 'Очила'], ['ears', 'Обеци']];
+  const WPAL = ['#f4ecdc', '#e9e3d6', '#cdb68c', '#e0b84a', '#c2524a', '#e6a0b4', '#9a8fd0', '#5f7d5a', '#5d7f9a', '#4a5868', '#6a5a7a', '#7a4a2a', '#3a2a20', '#2e2a28'];
   const SL = {
     f: [['w', 'Тегло', -1, 1, 'слаба', 'пълна'], ['mu', 'Мускули', 0, 1, '', 'спортна'], ['cu', 'Извивки', 0, 1, '', 'пищна'], ['bust', 'Гърди', -0.6, 1, 'малки', 'големи'], ['waist', 'Талия', -1, 1, 'тясна', 'широка'],
       ['hips', 'Ханш', -1, 1, 'тесен', 'широк'], ['shoulders', 'Рамене', -1, 1, 'тесни', 'широки'], ['legs', 'Крака', -1, 1, 'тънки', 'плътни'], ['arms', 'Ръце', -1, 1, 'тънки', 'плътни'], ['h', 'Ръст', -1, 1, 'ниска', 'висока']],
@@ -9827,18 +9838,19 @@ const LOOK = (() => {
   };
   PAL.bot = PAL.top;
   const COLS = ['skin', 'eye', 'hairC', 'top', 'bot'];
-  const base = (sex) => ({ w: 0, mu: 0, cu: 0, bust: 0, chest: 0, waist: 0, hips: 0, shoulders: 0, legs: 0, arms: 0, h: 0, hair: sex === 'f' ? 'long' : 'short', ...REF[sex] });
+  const base = (sex) => ({ w: 0, mu: 0, cu: 0, bust: 0, chest: 0, waist: 0, hips: 0, shoulders: 0, legs: 0, arms: 0, h: 0, hair: sex === 'f' ? 'long' : 'short', ...REF[sex], wear: {}, wc: {} });
   let S = { v: VER, mode: 'her', f: base('f'), m: base('m') };
   try {
     const j = JSON.parse(lsGet(KEY) || 'null');
     if (j && ['her', 'f', 'm'].includes(j.mode)) {
       const keep = j.v === VER;   // a look from the clay bodies (v37) keeps its shape and hair; its colours were made for those bodies, so it starts painted
-      const one = (sx) => { const o = Object.assign(base(sx), j[sx]); if (!keep) for (const k of COLS) o[k] = REF[sx][k]; if (!HAIRS[sx].some((h) => h[0] === o.hair)) o.hair = base(sx).hair; return o; };
+      const one = (sx) => { const o = Object.assign(base(sx), j[sx]); if (!keep) for (const k of COLS) o[k] = REF[sx][k]; if (!HAIRS[sx].some((h) => h[0] === o.hair)) o.hair = base(sx).hair;
+        o.wear = Object.fromEntries(Object.entries(o.wear || {}).filter(([sl, id]) => WEARS[sx].some((w) => w[0] === id && w[1] === sl))); o.wc = o.wc || {}; return o; };
       S = { v: VER, mode: j.mode, f: one('f'), m: one('m') };
     }
   } catch (e) { /* a broken look starts fresh */ }
   let saveT = 0; const store = () => { clearTimeout(saveT); saveT = setTimeout(() => lsSet(KEY, JSON.stringify(S)), 250); };
-  const KIT = {}, HOBJ = {}, HPOS = {}; let ROOT = null, HERM = null, cur = null, open = false, step = 'pick', tab = 'body', anim = null, spin = 0, wear = null, rootS = 1;
+  const KIT = {}, HOBJ = {}, HPOS = {}; let ROOT = null, HERM = null, cur = null, open = false, step = 'pick', tab = 'body', anim = null, spin = 0, wear = null, rootS = 1, wslot = 'top', onNow = [];
   // ---- materials: her soft toon light over the painted texture. A mask says what is top (or brow, on the head), shorts and eyes:
   // the skin keeps its painted shading scaled to the new tone, clothes, iris and brows take the new colour with the painted light
   const vRest = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;'); };
@@ -9846,9 +9858,11 @@ const LOOK = (() => {
     const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U); vRest(sh);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHide; varying float vHide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHide = aHide;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vRest; uniform sampler2D uMask; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL;`)
-        .replace('#include <map_fragment>', `#include <map_fragment>
+        varying float vHide; varying vec3 vRest; uniform sampler2D uMask; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL;`)
+        .replace('#include <map_fragment>', `if (vHide > 0.5) discard;   // v40: skin under her clothes
+        #include <map_fragment>
         { vec3 c = diffuseColor.rgb, M = texture2D(uMask, vMapUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           float hd = step(uHeadY, vRest.y), top = M.r * (1.0 - hd), brow = M.r * hd, bot = M.g * (1.0 - hd), iris = clamp(M.b * 2.0 - 1.0, 0.0, 1.0) * hd, white = (clamp(M.b * 2.0, 0.0, 1.0) - clamp(M.b * 2.0 - 1.0, 0.0, 1.0)) * hd;   // eyes and brows only on the head, clothes only below it
           vec3 o = c * uSkinK;
@@ -9858,19 +9872,33 @@ const LOOK = (() => {
           float n = 0.93 + 0.07 * sin(vRest.x * 95.0 + sin(vRest.y * 61.0)) * sin(vRest.y * 73.0 + vRest.z * 47.0);
           diffuseColor.rgb = mix(clamp(o, 0.0, 1.0), uClayC * n, uClay); }`);
     };
-    m.customProgramCacheKey = () => 'look-body38';
+    m.customProgramCacheKey = () => 'look-body40';
     return m;
   }
   function hairMat(U, map, refL) {   // the painted silver hair takes the chosen colour by its brightness
-    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft }), V = { ...U, uRefL: { value: refL } };
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft }), V = { ...U, uRefL: { value: refL }, uClipC: { value: new V3() }, uClipR: { value: new V3() } };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, V);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHair, uClayC; uniform float uClay, uRefL;')
-        .replace('#include <map_fragment>', `#include <map_fragment>
+      Object.assign(sh.uniforms, V); vRest(sh);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uHair, uClayC, uClipC, uClipR; uniform float uClay, uRefL;')
+        .replace('#include <map_fragment>', `if (uClipR.x > 0.0 && length((vRest - uClipC) / max(uClipR, vec3(1e-4))) < 1.0) discard;   // v40: under a hat's crown
+        #include <map_fragment>
         { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(clamp(uHair * (l / uRefL), 0.0, 1.0), uClayC * 0.95, uClay); }`);
     };
-    m.customProgramCacheKey = () => 'look-hair38';
-    return m;
+    m.customProgramCacheKey = () => 'look-hair40';
+    m.userData.U = V; return m;
+  }
+  function wearMat(map, ex) {   // v40: a garment's painted light (R), where its second colour goes (G) and its seams (B), in her two colours
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft, side: THREE.DoubleSide });
+    const V = { uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uRefL: { value: ex.refLum || 0.85 }, uCut: { value: new THREE.Vector2(-9, 9) } };
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, V); vRest(sh);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uC1, uC2; uniform float uRefL; uniform vec2 uCut;')
+        .replace('#include <map_fragment>', `if ((vRest.y < uCut.x && abs(vRest.x) < 0.2) || vRest.y > uCut.y) discard;   // tucked into a skirt, or under a sweater
+        #include <map_fragment>
+        { vec3 t = diffuseColor.rgb; diffuseColor.rgb = clamp(mix(uC1, uC2, t.g) * clamp(t.r / uRefL, 0.0, 1.4) * (1.0 - 0.35 * t.b), 0.0, 1.0); }`);
+    };
+    m.customProgramCacheKey = () => 'look-wear40';
+    m.userData.U = V; return m;
   }
   const exOf = (gl) => gl.userData && Object.keys(gl.userData).length ? gl.userData : gl.parser?.json?.extras || {};
   const tex = (t, srgb) => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; if (!srgb) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t; };   // the mask is never blurred across its islands: no mip levels
@@ -9886,7 +9914,7 @@ const LOOK = (() => {
     const mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), h = new V3(), t = new V3(), d = new V3(), nx = new V3(), a = new V3(), c = new V3(), dh = new V3();
     let list = [], cols = [], acc = 0, warm = false;
     const rp = new V3(), rLast = new V3(), dl = new V3(), dLast = new V3(), vs = new V3(), vsP = new V3(), imp = new V3(), pc = new V3(), sA = new V3(), sB = new V3();
-    const hwP = new THREE.Matrix4(), cw = new THREE.Matrix4(); let hwOK = false;
+    const AN = new Map();   // v40: each anchor bone (her head for hair and earrings, her pelvis for skirts): its last pose and this frame's move
     const joint = (bone, tail, o) => ({ bone, tail: tail.clone(), axis: tail.clone().normalize(), q0: bone.quaternion.clone(), cur: new V3(), prev: new V3(), rest: new THREE.Matrix4(), restP: new THREE.Matrix4(), hP: new V3(), dhP: new V3(), len: 0,
       k: o.stiffness ?? 1, drag: o.drag ?? 0.4, grav: o.gravity ?? 0, maxA: THREE.MathUtils.degToRad(o.maxAngle ?? 75), softA: THREE.MathUtils.degToRad(o.soft ?? o.maxAngle ?? 75), hit: o.radius ?? 0.015,
       ride: !!o.ride, inertia: o.inertia ?? 1, air: o.air ?? 0, carry: o.carryI ?? 0, anchor: o.anchor || null });
@@ -9894,7 +9922,7 @@ const LOOK = (() => {
     function home(j) { j.bone.quaternion.copy(j.q0); j.bone.updateMatrixWorld(true); restOf(j); j.restP.copy(j.rest); j.hP.setFromMatrixPosition(j.rest); j.dhP.set(0, 0, 0); j.cur.copy(j.tail).applyMatrix4(j.rest); j.prev.copy(j.cur); j.len = 0; }
     function set(js, cs) {   // the joints that move now (the old ones go back to rest)
       for (const j of list) if (!js.includes(j)) { j.bone.quaternion.copy(j.q0); j.bone.updateMatrixWorld(true); }
-      list = js; cols = cs; for (const j of list) home(j); acc = 0; vs.set(0, 0, 0); vsP.set(0, 0, 0); hwOK = false;
+      list = js; cols = cs; for (const j of list) home(j); acc = 0; vs.set(0, 0, 0); vsP.set(0, 0, 0); for (const A of AN.values()) A.ok = false;
     }
     function step(dt) {
       for (const j of list) {
@@ -9922,17 +9950,17 @@ const LOOK = (() => {
     function tick(dt) {
       if (!list.length || !ROOT) return;
       ROOT.getWorldPosition(rp);
-      if (!warm || dt > 0.25 || rp.distanceToSquared(rLast) > 2.25) { for (const j of list) home(j); warm = true; acc = 0; rLast.copy(rp); dLast.set(0, 0, 0); vs.set(0, 0, 0); vsP.set(0, 0, 0); hwOK = false; return; }   // a jump across the map or a long pause: from rest
+      if (!warm || dt > 0.25 || rp.distanceToSquared(rLast) > 2.25) { for (const j of list) home(j); warm = true; acc = 0; rLast.copy(rp); dLast.set(0, 0, 0); vs.set(0, 0, 0); vsP.set(0, 0, 0); for (const A of AN.values()) A.ok = false; return; }   // a jump across the map or a long pause: from rest
       dl.subVectors(rp, rLast); rLast.copy(rp);
       // her travel speed, smoothed over a moment: starting or stopping throws the hair over a few frames, never in one jolt
       vsP.copy(vs); vs.addScaledVector(pc.copy(dl).divideScalar(Math.max(dt, 1e-3)).sub(vs), 1 - Math.exp(-dt / 0.12));
       imp.subVectors(vsP, vs).multiplyScalar(dt); if (imp.length() > 0.06) imp.setLength(0.06);
       // the head's own move this frame (nods, turns, the bob of a run): near the scalp the hair goes with it, the ends less
-      const anc = list.find((j) => j.anchor)?.anchor; let carry = false;
-      if (anc) {
-        anc.matrixWorld.decompose(sA, qA, sB); const s1 = sB.x; hwP.decompose(sA, qA, sB);
-        if (hwOK && Math.abs(s1 / Math.max(sB.x, 1e-6) - 1) < 0.05) { cw.copy(hwP).invert().premultiply(anc.matrixWorld); carry = true; }
-        hwP.copy(anc.matrixWorld); hwOK = true;
+      for (const j of list) if (j.anchor && !AN.has(j.anchor)) AN.set(j.anchor, { p: new THREE.Matrix4(), cw: new THREE.Matrix4(), ok: false, on: false });
+      for (const [b, A] of AN) {
+        b.matrixWorld.decompose(sA, qA, sB); const s1 = sB.x; A.p.decompose(sA, qA, sB);
+        A.on = A.ok && Math.abs(s1 / Math.max(sB.x, 1e-6) - 1) < 0.05; if (A.on) A.cw.copy(A.p).invert().premultiply(b.matrixWorld);
+        A.p.copy(b.matrixWorld); A.ok = true;
       }
       for (const j of list) {
         if (j.ride) {   // flesh rides with its bone; only the change in the bone's speed throws it
@@ -9941,7 +9969,8 @@ const LOOK = (() => {
           h.setFromMatrixPosition(j.rest); dh.subVectors(h, j.hP); j.cur.addScaledVector(j.dhP, j.inertia).addScaledVector(dh, -j.inertia);
           j.dhP.copy(dh); j.hP.copy(h); j.restP.copy(j.rest);
         } else {        // hair travels with her; a change of her speed throws it, and running streams it back a little
-          if (carry && j.carry > 0) for (const P of [j.cur, j.prev]) { pc.copy(P).applyMatrix4(cw).sub(P).sub(dl); P.addScaledVector(pc, j.carry); }
+          const A = j.anchor && AN.get(j.anchor);
+          if (A && A.on && j.carry > 0) for (const P of [j.cur, j.prev]) { pc.copy(P).applyMatrix4(A.cw).sub(P).sub(dl); P.addScaledVector(pc, j.carry); }
           j.cur.add(dl).addScaledVector(imp, j.inertia).addScaledVector(vs, -j.air * dt); j.prev.add(dl);
         }
       }
@@ -9977,6 +10006,9 @@ const LOOK = (() => {
       m.morphTargetDictionary = { ...p.morphTargetDictionary }; m.morphTargetInfluences = p.morphTargetInfluences.map(() => 0); return m;
     });
     k.body = k.parts.find((m) => m.name === 'look_body_' + sex) || k.parts[0];
+    k.wid = ex.wid ? new Uint16Array(Uint8Array.from(atob(ex.wid), (c) => c.charCodeAt(0)).buffer) : null;   // v40: glTF vertex -> her own vertex
+    for (const m of k.parts) if (!m.geometry.getAttribute('aHide')) m.geometry.setAttribute('aHide', new THREE.BufferAttribute(new Float32Array(m.geometry.getAttribute('position').count), 1));
+    k.wear = {}; k.wearP = {};
     k.springs = (ex.springs || []).filter((o) => HOBJ[o.name]).map((o) => SPR.joint(HOBJ[o.name], new V3(...o.tail), o));
     k.hairJ = {}; k.hairC = {};
     KIT[sex] = k; return k;
@@ -10009,11 +10041,62 @@ const LOOK = (() => {
     }
     return k.hairP[st];
   }
+  function wearOf(k, id) {   // v40: one garment: its mesh on her bones, spring chains (skirts, earrings) and leg colliders, the skin it hides
+    if (!k.wearP[id]) {
+      k.wearP[id] = Promise.all([loadModel(`assets/wear/${k.sex}_${id}.gltf.json`, 'x'), new THREE.TextureLoader().loadAsync(AV(`assets/wear/${k.sex}_${id}.jpg`))]).then(([gl, map]) => {
+        let o = null; gl.scene.traverse((x) => { if (x.isMesh) o = x; });
+        const ex = exOf(gl), bi = {}; k.skel.bones.forEach((b, i) => { bi[b.name] = i; });
+        const ibm = (n) => k.skel.boneInverses[bi[n]], made = {}, inv = {}, js = [];
+        for (const ch of ex.chains || []) {
+          const pn = ch.parent || 'Head', par = HOBJ[pn], pBind = ibm(pn).clone().invert(), Rp = new THREE.Quaternion(); pBind.decompose(new V3(), Rp, new V3());
+          let parent = par, pb = pBind;
+          ch.names.forEach((n, i) => {
+            const B = new THREE.Matrix4().compose(new V3(...ch.joints[i]), Rp, new V3(1, 1, 1));
+            let bone = HOBJ[n];
+            if (!bone) { bone = new THREE.Bone(); bone.name = n; pb.clone().invert().multiply(B).decompose(bone.position, bone.quaternion, bone.scale); parent.add(bone); HOBJ[n] = bone; }
+            made[n] = bone; inv[n] = B.clone().invert();
+            const cr = ch.carry || [0.6, 0.2], u = ch.names.length > 1 ? i / (ch.names.length - 1) : 0;
+            js.push(SPR.joint(bone, new V3(...ch.joints[i + 1]).applyMatrix4(inv[n]), { ...ch, carryI: cr[0] + (cr[1] - cr[0]) * u, anchor: par })); parent = bone; pb = B;
+          });
+        }
+        const names = ex.joints || ['Head'];
+        const skel = new THREE.Skeleton(names.map((n) => made[n] || HOBJ[n]), names.map((n) => inv[n] || ibm(n).clone()));
+        const cs = (ex.colliders || []).filter((c) => HOBJ[c.bone] && bi[c.bone] !== undefined).map((c) => ({ bone: HOBJ[c.bone], local: new V3(...c.c).applyMatrix4(ibm(c.bone)), r: c.r, r0: c.r, dr: c.dr || {} }));
+        map.flipY = false; map.colorSpace = THREE.NoColorSpace; map.anisotropy = 4;
+        const m = mk(k, o.geometry, wearMat(map, ex), 'look_wear_' + id, skel);
+        if (o.morphTargetDictionary) { m.morphTargetDictionary = { ...o.morphTargetDictionary }; m.morphTargetInfluences = (o.morphTargetInfluences || []).map(() => 0); }
+        const hide = ex.hide ? Uint8Array.from(atob(ex.hide), (c) => c.charCodeAt(0)) : null;
+        return (k.wear[id] = { id, ex, mesh: m, js, cs, hide });
+      });
+      k.wearP[id].catch(() => { delete k.wearP[id]; });
+    }
+    return k.wearP[id];
+  }
+  const worn = (k) => Object.values(S[k.sex].wear || {});
+  function dressUp(k, on) {   // the skin under her clothes goes; a tucked top goes into the skirt; a skirt or trousers under a sweater; boots under trousers
+    const nW = k.ex.nWorld || 0, H = new Uint8Array(nW);
+    for (const w of on) if (w.hide) { const b = w.hide; for (let i = 0; i < nW; i++) if (b[i >> 3] & (1 << (i & 7))) H[i] = 1; }
+    if (k.wid) for (const m of k.parts) { const a = m.geometry.getAttribute('aHide'); if (!a) continue; for (let i = 0; i < a.count; i++) a.array[i] = H[k.wid[i]] || 0; a.needsUpdate = true; }
+    const by = {}; for (const w of on) { by[w.ex.slot] = w; w.mesh.material.userData.U.uCut.value.set(-9, 9); }
+    const top = by.top, bot = by.bottom, shoe = by.shoes;
+    if (top && bot) {
+      if ((top.ex.layer || 'tuck') === 'tuck') top.mesh.material.userData.U.uCut.value.x = (bot.ex.waist_top || 1) - 0.004;
+      else bot.mesh.material.userData.U.uCut.value.y = (top.ex.hem_y || 0) + 0.012;
+    }
+    if (bot && shoe && bot.ex.kind === 'pants') shoe.mesh.material.userData.U.uCut.value.y = (bot.ex.hem_y || 0) + 0.015;
+    const hm = k.hair[S[k.sex].hair], hat = by.hat;
+    if (hm && hm.material.userData.U) { const U = hm.material.userData.U; if (hat && hat.ex.clip) { U.uClipC.value.set(...hat.ex.clip.c); U.uClipR.value.set(...hat.ex.clip.r); } else U.uClipR.value.set(0, 0, 0); }
+    const wc = S[k.sex].wc || {};
+    for (const w of on) {
+      const d = WEARS[k.sex].find((x) => x[0] === w.id); if (!d) continue;
+      const c = wc[w.id] || [d[3], d[4]], U = w.mesh.material.userData.U; U.uC1.value.set(c[0]); U.uC2.value.set(c[1]);
+    }
+  }
   function bonesOf(k) {   // her bones take this body's lengths while she wears it, and her own again when she is the heroine (only the bodies' own bones)
     const names = new Set(); for (const kk of Object.values(KIT)) for (const n in kk.T) names.add(n);
     for (const n of names) { const o = HOBJ[n]; if (!o) continue; if (!HPOS[n]) HPOS[n] = o.position.clone(); o.position.copy((k && k.T[n]) || HPOS[n]); }
   }
-  const mw = (n, v) => { for (const m of cur.parts) { const i = m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
+  const mw = (n, v) => { for (const m of cur.parts.concat(Object.values(cur.wear).map((w) => w.mesh))) { const i = m.morphTargetDictionary && m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
   function shape() {   // the sliders become the body's shapes
     if (!cur) return; const L = S[cur.sex], f = cur.sex === 'f';
     for (const n of Object.keys(cur.body.morphTargetDictionary)) if (n !== 'clay' && n !== 'rough') mw(n, 0);
@@ -10022,6 +10105,8 @@ const LOOK = (() => {
     else { mw('athletic', L.mu < 0.5 ? L.mu * 2 : 2 - L.mu * 2); mw('muscular', Math.max(0, L.mu * 2 - 1)); mw('chest', L.chest); }
     mw('waist', -L.waist); mw('shoulders', L.shoulders); mw('legs', L.legs); mw('arms', L.arms);
     ROOT.scale.setScalar(rootS * (1 + 0.05 * L.h));
+    const bd = cur.body;   // v40: the legs that push a skirt are as thick as her sliders make them
+    for (const w of Object.values(cur.wear)) for (const c of w.cs) { let r = c.r0; for (const n in c.dr) { const i = bd.morphTargetDictionary[n]; if (i !== undefined) r += c.dr[n] * bd.morphTargetInfluences[i]; } c.r = Math.max(r, 0.02); }
   }
   function paint() {
     if (!cur) return; const L = S[cur.sex], U = cur.U, R = cur.R, c = new THREE.Color(L.skin);
@@ -10032,7 +10117,7 @@ const LOOK = (() => {
   }
   let hairOn = true;
   function sync() {   // which meshes she is: the game's list of her meshes follows (hidden through her eyes, faded when veiled)
-    for (const k of Object.values(KIT)) { for (const m of k.parts) m.visible = false; for (const m of Object.values(k.hair)) m.visible = false; }
+    for (const k of Object.values(KIT)) { for (const m of k.parts) m.visible = false; for (const m of Object.values(k.hair)) m.visible = false; for (const w of Object.values(k.wear || {})) w.mesh.visible = false; }
     HERO_MESH.length = 0;
     if (!cur) { SPR.set([], []); bonesOf(null); HERM.visible = true; HERO_MESH.push(HERM); if (ROOT) ROOT.scale.setScalar(rootS); return; }
     bonesOf(cur); HERM.visible = false; for (const m of cur.parts) { m.visible = true; HERO_MESH.push(m); }
@@ -10042,6 +10127,13 @@ const LOOK = (() => {
       if (h) { h.visible = true; HERO_MESH.push(h); js = js.concat(cur.hairJ[st] || []); cs = cur.hairC[st] || []; }
       else { const k = cur; hairOf(k, st).then(() => { if (cur === k && S[k.sex].hair === st) sync(); }).catch((e) => { console.warn('look hair', e); toast('Косата не се зареди', 'опитай пак'); }); }
     }
+    const k = cur; onNow = [];   // v40: her clothes, shoes and trinkets
+    if (hairOn) for (const id of worn(k)) {
+      const w = k.wear[id];
+      if (w) onNow.push(w); else wearOf(k, id).then(() => { if (cur === k && worn(k).includes(id)) sync(); }).catch((e) => { console.warn('look wear', e); toast('Дрехата не се зареди', 'опитай пак'); });
+    }
+    for (const w of onNow) { w.mesh.visible = true; HERO_MESH.push(w.mesh); js = js.concat(w.js); cs = cs.concat(w.cs); }
+    dressUp(k, onNow);
     shape(); paint(); SPR.set(js, cs);
   }
   async function use(mode) {
@@ -10069,7 +10161,7 @@ const LOOK = (() => {
   const view = { d: 2.3, y: 0.95, s: 0.5 };   // eased: the whole body for the body, her face for hair and colours
   function cam(camera) {
     if (!open) return;
-    const face = step === 'edit' && tab !== 'body', wide = innerWidth > innerHeight, k = 0.12, eye = cur && cur.ex.eyeY ? cur.ex.eyeY : 1.56;
+    const face = step === 'edit' && (tab === 'hair' || tab === 'col' || (tab === 'wear' && ['hat', 'glasses', 'ears'].includes(wslot))), wide = innerWidth > innerHeight, k = 0.12, eye = cur && cur.ex.eyeY ? cur.ex.eyeY : 1.56;
     view.d += ((face ? 1.05 : wide ? 2.3 : 3.2) - view.d) * k; view.y += ((face ? eye : 0.95) - view.y) * k; view.s += ((face ? 0.2 : wide ? 0.5 : 0) - view.s) * k;
     const c = new V3(P.pos.x, P.pos.y, P.pos.z), f = fwdOf(P.yaw + spin), sc = ROOT ? ROOT.scale.x / rootS : 1;
     camera.position.copy(c).addScaledVector(f, view.d); camera.position.y += view.y * sc + 0.04;
@@ -10079,6 +10171,15 @@ const LOOK = (() => {
   function sw(key) {
     const L = S[cur.sex], p0 = REF[cur.sex][key], list = [p0, ...PAL[key].filter((c) => c !== p0)];
     return `<div class="lksw">${list.map((c, i) => `<button data-c="${key}" data-v="${c}" style="background:${c}" class="${L[key] === c ? 'on' : ''}${i ? '' : ' lkp0'}"${i ? '' : ' title="Както е нарисувано"'}></button>`).join('')}<label class="lkcus" title="Друг цвят"><input type="color" data-cc="${key}" value="${L[key]}">🎨</label></div>`;
+  }
+  function wsw(id, i) {   // v40: a garment's two colours
+    const L = S[cur.sex], d = WEARS[cur.sex].find((w) => w[0] === id), c = (L.wc && L.wc[id]) || [d[3], d[4]], p0 = d[3 + i], list = [p0, ...WPAL.filter((x) => x !== p0)];
+    return `<div class="lksw">${list.map((x, j) => `<button data-wc="${i}" data-v="${x}" style="background:${x}" class="${c[i] === x ? 'on' : ''}${j ? '' : ' lkp0'}"${j ? '' : ' title="Както е ушита"'}></button>`).join('')}<label class="lkcus" title="Друг цвят"><input type="color" data-wcc="${i}" value="${c[i]}">🎨</label></div>`;
+  }
+  function setWC(i, v, again) {
+    const L = S[cur.sex], id = (L.wear || {})[wslot]; if (!id) return;
+    const d = WEARS[cur.sex].find((w) => w[0] === id); L.wc = { ...(L.wc || {}) }; const c = (L.wc[id] || [d[3], d[4]]).slice(); c[i] = v; L.wc[id] = c;
+    dressUp(cur, onNow); store(); if (again) { SFX.play('pick'); render(); }
   }
   function render() {
     const el = $('lkbody'); if (!el) return;
@@ -10091,13 +10192,20 @@ const LOOK = (() => {
       el.innerHTML = '<p class="lkhint lkwait">Глината се оформя…</p>';
     } else {
       const L = S[cur.sex], sx = cur.sex;
-      const tabs = [['body', 'Тяло'], ['hair', 'Коса'], ['col', 'Цветове']].map(([k, n]) => `<button class="lktab ${tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
+      const tabs = [['body', 'Тяло'], ['hair', 'Коса'], ['wear', 'Дрехи'], ['col', 'Цветове']].map(([k, n]) => `<button class="lktab ${tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
       let inner = '';
       if (tab === 'body') {
         inner = `<div class="lkpre">${PRE[sx].map(([n], i) => `<button class="btn alt" data-pre="${i}">${n}</button>`).join('')}</div>` +
           SL[sx].map(([k, n, lo, hi, a, b]) => `<div class="lksl"><span>${n}</span><input type="range" min="${lo}" max="${hi}" step="0.01" value="${L[k]}" data-k="${k}"><small>${a ? `${a} · ` : ''}${b}</small></div>`).join('');
       } else if (tab === 'hair') {
         inner = `<div class="lkhair">${HAIRS[sx].map(([k, n]) => `<button class="btn alt ${L.hair === k ? 'on' : ''}" data-hair="${k}">${n}</button>`).join('')}</div><h3>Цвят на косата</h3>${sw('hairC')}`;
+      } else if (tab === 'wear') {   // v40: a slot, what goes there (or nothing), its two colours
+        const list = WEARS[sx], slots = SLOTS.filter(([s]) => list.some((w) => w[1] === s)), on = L.wear || {};
+        if (!slots.some(([s]) => s === wslot)) wslot = slots[0][0];
+        const id = on[wslot];
+        inner = `<div class="lktabs lkslots">${slots.map(([s, n]) => `<button class="lktab ${wslot === s ? 'on' : ''}" data-ws="${s}">${n}${on[s] ? ' •' : ''}</button>`).join('')}</div>` +
+          `<div class="lkhair"><button class="btn alt ${!id ? 'on' : ''}" data-w="">Без</button>${list.filter((w) => w[1] === wslot).map((w) => `<button class="btn alt ${id === w[0] ? 'on' : ''}" data-w="${w[0]}">${w[2]}</button>`).join('')}</div>` +
+          (id ? `<h3>Цвят</h3>${wsw(id, 0)}<h3>Втори цвят</h3>${wsw(id, 1)}` : '<p class="lkhint">Всяка дреха е отделна и пасва на всяко тяло.</p>');
       } else {
         inner = `<h3>Кожа</h3>${sw('skin')}<h3>Очи</h3>${sw('eye')}<h3>Горнище</h3>${sw('top')}<h3>Долнище</h3>${sw('bot')}`;
       }
@@ -10114,6 +10222,14 @@ const LOOK = (() => {
     el.querySelectorAll('[data-pre]').forEach((b) => b.onclick = () => { const L = S[cur.sex]; for (const k of SHAPE_KEYS) L[k] = 0; Object.assign(L, PRE[cur.sex][+b.dataset.pre][1]); shape(); store(); SFX.play('pick'); render(); });
     el.querySelectorAll('input[type=range]').forEach((r) => r.oninput = () => { S[cur.sex][r.dataset.k] = +r.value; shape(); store(); });
     el.querySelectorAll('[data-hair]').forEach((b) => b.onclick = () => { S[cur.sex].hair = b.dataset.hair; sync(); store(); SFX.play('pick'); render(); });
+    el.querySelectorAll('[data-ws]').forEach((b) => b.onclick = () => { wslot = b.dataset.ws; SFX.play('ui'); render(); });
+    el.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => {
+      const L = S[cur.sex]; L.wear = { ...(L.wear || {}) };
+      if (b.dataset.w) L.wear[wslot] = b.dataset.w; else delete L.wear[wslot];
+      sync(); store(); SFX.play('pick'); render();
+    });
+    el.querySelectorAll('[data-wc]').forEach((b) => b.onclick = () => setWC(+b.dataset.wc, b.dataset.v, true));
+    el.querySelectorAll('[data-wcc]').forEach((i) => i.oninput = () => setWC(+i.dataset.wcc, i.value, false));
     el.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { S[cur.sex][b.dataset.c] = b.dataset.v; paint(); store(); SFX.play('pick'); render(); });
     el.querySelectorAll('[data-cc]').forEach((i) => i.oninput = () => { S[cur.sex][i.dataset.cc] = i.value; paint(); store(); });
     el.querySelectorAll('[data-again]').forEach((b) => b.onclick = () => { step = 'pick'; SFX.play('ui'); render(); });   // a new lump: woman, man or the heroine again
