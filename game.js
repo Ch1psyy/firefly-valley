@@ -10188,6 +10188,7 @@ const LOOK = (() => {
     if (f) { mw('athletic', L.mu); mw('curvy', L.cu); mw('bust', L.bust); mw('hips', L.hips); }
     else { mw('athletic', L.mu < 0.5 ? L.mu * 2 : 2 - L.mu * 2); mw('muscular', Math.max(0, L.mu * 2 - 1)); mw('chest', L.chest); }
     mw('waist', -L.waist); mw('shoulders', L.shoulders); mw('legs', L.legs); mw('arms', L.arms);
+    mw('sty_face', 1);   // v43: the face of her sheets: slimmer jaw, a pointed chin, higher cheekbones, a smaller nose, fuller lips
     ROOT.scale.setScalar(rootS * (1 + 0.05 * L.h));
     const bd = cur.body;   // v40: the legs that push a skirt are as thick as her sliders make them
     for (const w of Object.values(cur.wear)) for (const c of w.cs) { let r = c.r0; for (const n in c.dr) { const i = bd.morphTargetDictionary[n]; if (i !== undefined) r += c.dr[n] * bd.morphTargetInfluences[i]; } c.r = Math.max(r, 0.02); }
