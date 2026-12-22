@@ -9854,64 +9854,110 @@ const LOOK = (() => {
   // ---- materials: her soft toon light over the painted texture. A mask says what is top (or brow, on the head), shorts and eyes:
   // the skin keeps its painted shading scaled to the new tone, clothes, iris and brows take the new colour with the painted light
   const vRest = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;'); };
+  // ---- v42: the light of her character sheets instead of hard toon bands: a soft roll from light into a bright shade that blushes
+  // (skin) or cools (cloth, hair) instead of going orange-grey, a thin rim of light on the silhouette, and each material's own gloss
+  const SOFT42 = (() => {
+    const n = 64, d = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) { const x = i / (n - 1), s = Math.min(Math.max((x - 0.3) / 0.45, 0), 1), v = Math.round(255 * (0.64 + 0.36 * s * s * (3 - 2 * s))); d.set([v, v, v, 255], i * 4); }
+    const g = new THREE.DataTexture(d, n, 1); g.magFilter = g.minFilter = THREE.LinearFilter; g.needsUpdate = true; return g;
+  })();
+  const STY = (sh, P) => {   // P.gloss is GLSL that may use Vv (to the eye), Ld/Lc (the sun), Hv (half vector), nl, fr and normal
+    sh.uniforms.uShade = { value: P.shade }; sh.uniforms.uRim = { value: P.rim };   // the rim and the catchlights dim with the light (lb), so nothing glows at night
+    sh.fragmentShader = sh.fragmentShader.replace('#include <gradientmap_pars_fragment>', `uniform sampler2D gradientMap; uniform vec3 uShade, uRim;
+      vec3 getGradientIrradiance(vec3 normal, vec3 lightDirection) {
+        float t = texture2D(gradientMap, vec2(dot(normal, lightDirection) * 0.5 + 0.5, 0.0)).r;
+        return vec3(t) * mix(vec3(1.0), uShade, clamp((1.0 - t) / 0.36, 0.0, 1.0)); }`)
+      .replace('#include <opaque_fragment>', `{ vec3 Vv = normalize(vViewPosition); float fr = pow(1.0 - clamp(dot(normal, Vv), 0.0, 1.0), 3.0), lb = 0.4;
+#if NUM_DIR_LIGHTS > 0
+        vec3 Ld = directionalLights[0].direction, Lc = directionalLights[0].color, Hv = normalize(Ld + Vv); float nl = dot(normal, Ld); lb = clamp(dot(Lc, vec3(0.333)) + 0.2, 0.25, 1.0);
+        ${P.gloss}
+#endif
+        outgoingLight += uRim * fr * mix(vec3(1.0), diffuseColor.rgb, 0.5) * lb;
+        ${P.post || ''} }
+#include <opaque_fragment>`);
+  };
+  const FIN = {   // each garment's two finishes (its colour 1 and colour 2): gloss strength, gloss tightness, sheen at grazing angles, metal (tints the gloss)
+    blouse: [[0.05, 12, 0.1, 0], [0.05, 12, 0.1, 0]], shirt: [[0.05, 12, 0.1, 0], [0.3, 40, 0, 0]], sweater: [[0.02, 8, 0.22, 0], [0.02, 8, 0.22, 0]],
+    skirt_long: [[0.06, 14, 0.07, 0], [0.06, 14, 0.06, 0]], skirt_short: [[0.06, 14, 0.07, 0], [0.06, 14, 0.06, 0]], pants: [[0.05, 14, 0.08, 0], [0.35, 40, 0, 0]],
+    boots: [[0.45, 46, 0.02, 0], [0.18, 22, 0, 0]], hat: [[0.05, 10, 0.05, 0], [0.1, 16, 0.1, 0]], glasses: [[0.8, 80, 0, 0.3], [0.8, 80, 0, 0.3]], earrings: [[1.1, 70, 0, 1], [1.1, 70, 0, 1]],
+  };
   function bodyMat(U, map) {
-    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft });
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: SOFT42 });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U); vRest(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHide; varying float vHide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHide = aHide;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying float vHide; varying vec3 vRest; uniform sampler2D uMask; uniform vec4 uEyeL, uEyeR; uniform vec3 uTopL, uBotL, uTopR, uBotR, uLid; uniform float uJoy; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL;`)
+        varying float vHide; varying vec3 vRest; uniform sampler2D uMask; uniform vec4 uEyeL, uEyeR; uniform vec3 uTopL, uBotL, uTopR, uBotR, uLid; uniform float uJoy; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL, uBlush;`)
         .replace('#include <map_fragment>', `if (vHide > 0.5) discard;   // v40: skin under her clothes
         #include <map_fragment>
+        float gm = 1.0, cl = 0.0;   // v42: how much the skin glosses; the catchlight in her eyes
         { vec3 c = diffuseColor.rgb, M = texture2D(uMask, vMapUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           float hd = step(uHeadY, vRest.y), top = M.r * (1.0 - hd), brow = M.r * hd, bot = M.g * (1.0 - hd), iris = clamp(M.b * 2.0 - 1.0, 0.0, 1.0) * hd, white = (clamp(M.b * 2.0, 0.0, 1.0) - clamp(M.b * 2.0 - 1.0, 0.0, 1.0)) * hd;   // eyes and brows only on the head, clothes only below it
-          vec3 o = c * uSkinK;
+          vec3 o = c * uSkinK; gm = 1.0 - 0.6 * clamp(top + bot, 0.0, 1.0);
           o = mix(o, uTop * min(pow(l / uRef.x, 0.85), 1.35), top); o = mix(o, uBot * min(pow(l / uRef.y, 0.85), 1.35), bot);   // the cloth keeps its painted light; a stitch or a glint stays soft
-          o = mix(o, uBrow, brow * clamp((uSkinL - l) / max(uSkinL - uRef.w, 0.02), 0.0, 1.0));   // a brow is paint on skin: its own colour where it is dark, the skin's at its soft edge
+          o = mix(o, uBrow, brow * smoothstep(0.25, 0.9, clamp((uSkinL - l) / max(uSkinL - uRef.w, 0.02), 0.0, 1.0)));   // a brow is paint on skin: its own colour in its dark core, skin at its edge (v42: finer, as on her sheets)
           o = mix(o, uEye * (l / uRef.z), iris); o = mix(o, c, white);
+          if (hd > 0.5 && vRest.z > 0.02) {   // v42: a soft blush on each cheek, under the eye
+            float bx = abs(vRest.x) - abs(uEyeL.x) * 1.04, by = vRest.y - (uEyeL.y - 0.024); o *= mix(vec3(1.0), vec3(1.0, 0.8, 0.83), uBlush * exp(-(bx * bx + by * by * 1.5) / 0.00026)); }
           if (hd > 0.5 && vRest.z > 0.03) {   // v41: eyelids. Each eye's opening is two painted curves; the lid's edge sweeps from the top one
             bool lf = vRest.x > 0.0; vec4 E = lf ? uEyeL : uEyeR;       // down to the bottom one, covers the painted lashes, and draws its own lash line
-            if (E.w > 0.01) {
-              vec3 T = lf ? uTopL : uTopR, Bt = lf ? uBotL : uBotR; float x = vRest.x - E.x, u = x / E.z;
-              if (abs(u) < 1.2) {
-                float tp = (T.x * x + T.y) * x + T.z, bt = (Bt.x * x + Bt.y) * x + Bt.z, uu = min(abs(u), 1.0);
-                float edge = mix(tp, bt, E.w) + uJoy * E.w * (tp - bt) * 0.5 * (1.0 - uu * uu);   // a happy eye closes into an arch
+            vec3 T = lf ? uTopL : uTopR, Bt = lf ? uBotL : uBotR; float x = vRest.x - E.x, u = x / E.z;
+            if (abs(u) < 1.2) {
+              float tp = (T.x * x + T.y) * x + T.z, bt = (Bt.x * x + Bt.y) * x + Bt.z, uu = min(abs(u), 1.0), edge = tp;
+              if (E.w > 0.01) {
+                edge = mix(tp, bt, E.w) + uJoy * E.w * (tp - bt) * 0.5 * (1.0 - uu * uu);   // a happy eye closes into an arch
                 float fade = 1.0 - smoothstep(0.92, 1.18, abs(u)), cover = tp + 0.0045;
                 if (vRest.y > edge && vRest.y < cover) o = mix(o, uLid * (0.88 + 0.12 * smoothstep(edge, edge + 0.004, vRest.y)), fade * smoothstep(0.0, 0.12, E.w));
                 float outer = lf ? u : -u, lw = 0.0008 + 0.0007 * smoothstep(-0.2, 1.0, outer);
                 o = mix(o, vec3(0.085, 0.06, 0.055), (1.0 - smoothstep(lw * 0.55, lw, abs(vRest.y - edge))) * fade * smoothstep(0.03, 0.2, E.w));
               }
+              float h = max(tp - bt, 0.002), ey = (vRest.y - 0.5 * (tp + bt)) / h, ar = h / E.z;   // v42: catchlights, a big one high and a small one low, on the same side in both eyes
+              float d1 = length(vec2(u + 0.16, (ey - 0.16) * ar)), d2 = length(vec2(u - 0.22, (ey + 0.2) * ar));
+              cl = (0.92 * (1.0 - smoothstep(0.12, 0.16, d1)) + 0.7 * (1.0 - smoothstep(0.045, 0.07, d2))) * clamp(iris + white, 0.0, 1.0) * step(vRest.y, edge - 0.0006);
             }
           }
           float n = 0.93 + 0.07 * sin(vRest.x * 95.0 + sin(vRest.y * 61.0)) * sin(vRest.y * 73.0 + vRest.z * 47.0);
-          diffuseColor.rgb = mix(clamp(o, 0.0, 1.0), uClayC * n, uClay); }`);
+          diffuseColor.rgb = mix(clamp(o, 0.0, 1.0), uClayC * n, uClay); cl *= 1.0 - uClay; gm *= 1.0 - uClay; }`);
+      STY(sh, { shade: U.uSkinShade.value, rim: new V3(0.16, 0.14, 0.13), gloss: 'outgoingLight += Lc * pow(max(dot(normal, Hv), 0.0), 22.0) * 0.1 * gm * smoothstep(-0.05, 0.3, nl);',
+        post: 'outgoingLight = mix(outgoingLight, vec3(lb), cl * 0.92);' });
     };
-    m.customProgramCacheKey = () => 'look-body41';
+    m.customProgramCacheKey = () => 'look-body42';
     return m;
   }
   function hairMat(U, map, refL) {   // the painted silver hair takes the chosen colour by its brightness
-    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft }), V = { ...U, uRefL: { value: refL }, uClipC: { value: new V3() }, uClipR: { value: new V3() } };
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: SOFT42 }), V = { ...U, uRefL: { value: refL }, uClipC: { value: new V3() }, uClipR: { value: new V3() } };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, V); vRest(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uHair, uClayC, uClipC, uClipR; uniform float uClay, uRefL;')
         .replace('#include <map_fragment>', `if (uClipR.x > 0.0 && length((vRest - uClipC) / max(uClipR, vec3(1e-4))) < 1.0) discard;   // v40: under a hat's crown
         #include <map_fragment>
-        { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = mix(clamp(uHair * (l / uRefL), 0.0, 1.0), uClayC * 0.95, uClay); }`);
+        float hl = 0.0;
+        { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); hl = l; diffuseColor.rgb = mix(clamp(uHair * (l / uRefL), 0.0, 1.0), uClayC * 0.95, uClay); }`);
+      STY(sh, { shade: new V3(0.92, 0.9, 1.0), rim: new V3(0.13, 0.13, 0.14), gloss: `   // v42: a sheen band along the strands (Kajiya-Kay): white and tight, with a wider one in the hair's own colour
+        vec3 dn = normalize((viewMatrix * vec4(0.0, -1.0, 0.0, 0.0)).xyz), tt = dn - normal * dot(normal, dn); float tl = length(tt); vec3 Tt = tt / max(tl, 1e-4);
+        float s1 = dot(normalize(Tt + normal * 0.1), Hv), s2 = dot(normalize(Tt - normal * 0.2), Hv);
+        float k1 = pow(sqrt(max(1.0 - s1 * s1, 0.0)), 110.0), k2 = pow(sqrt(max(1.0 - s2 * s2, 0.0)), 30.0);
+        outgoingLight += Lc * (k1 * 0.3 + k2 * 0.2 * uHair) * clamp(hl / uRefL, 0.3, 1.4) * smoothstep(0.03, 0.3, tl) * smoothstep(-0.15, 0.35, nl) * (1.0 - uClay);` });
     };
-    m.customProgramCacheKey = () => 'look-hair40';
+    m.customProgramCacheKey = () => 'look-hair42';
     m.userData.U = V; return m;
   }
-  function wearMat(map, ex) {   // v40: a garment's painted light (R), where its second colour goes (G) and its seams (B), in her two colours
-    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft, side: THREE.DoubleSide });
-    const V = { uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uRefL: { value: ex.refLum || 0.85 }, uCut: { value: new THREE.Vector2(-9, 9) } };
+  function wearMat(map, ex, id) {   // v40: a garment's painted light (R), where its second colour goes (G) and its seams (B), in her two colours
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: SOFT42, side: THREE.DoubleSide }), F = FIN[id] || [[0.05, 14, 0.1, 0], [0.05, 14, 0.1, 0]];
+    const V = { uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uRefL: { value: ex.refLum || 0.85 }, uCut: { value: new THREE.Vector2(-9, 9) },
+      uF1: { value: new THREE.Vector4(...F[0]) }, uF2: { value: new THREE.Vector4(...F[1]) } };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, V); vRest(sh);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uC1, uC2; uniform float uRefL; uniform vec2 uCut;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform vec3 uC1, uC2; uniform float uRefL; uniform vec2 uCut; uniform vec4 uF1, uF2;')
         .replace('#include <map_fragment>', `if ((vRest.y < uCut.x && abs(vRest.x) < 0.2) || vRest.y > uCut.y) discard;   // tucked into a skirt, or under a sweater
         #include <map_fragment>
-        { vec3 t = diffuseColor.rgb; diffuseColor.rgb = clamp(mix(uC1, uC2, t.g) * clamp(t.r / uRefL, 0.0, 1.4) * (1.0 - 0.35 * t.b), 0.0, 1.0); }`);
+        float wg = 0.0;
+        { vec3 t = diffuseColor.rgb; wg = t.g; diffuseColor.rgb = clamp(mix(uC1, uC2, t.g) * clamp(t.r / uRefL, 0.0, 1.4) * (1.0 - 0.35 * t.b), 0.0, 1.0); }`);
+      STY(sh, { shade: new V3(0.9, 0.9, 1.0), rim: new V3(0.1, 0.1, 0.11), gloss: `vec4 F = mix(uF1, uF2, wg);   // v42: linen stays soft, leather and metal shine, knit and velvet glow at the edges
+        outgoingLight += Lc * pow(max(dot(normal, Hv), 0.0), F.y) * F.x * smoothstep(-0.05, 0.3, nl) * mix(vec3(1.0), diffuseColor.rgb * 1.7, F.w);
+        outgoingLight += diffuseColor.rgb * F.z * pow(1.0 - clamp(dot(normal, Vv), 0.0, 1.0), 2.0) * (0.45 + 0.35 * Lc);` });
     };
-    m.customProgramCacheKey = () => 'look-wear40';
+    m.customProgramCacheKey = () => 'look-wear42';
     m.userData.U = V; return m;
   }
   const exOf = (gl) => gl.userData && Object.keys(gl.userData).length ? gl.userData : gl.parser?.json?.extras || {};
@@ -10014,7 +10060,8 @@ const LOOK = (() => {
       uBrow: { value: new THREE.Color() }, uRef: { value: new THREE.Vector4(R.top, R.bot, R.iris, R.brow) }, uSkinL: { value: 0.2126 * R.skin[0] + 0.7152 * R.skin[1] + 0.0722 * R.skin[2] },
       uHeadY: { value: ex.headY || 1.4 }, uClay: { value: 0 }, uClayC: { value: new THREE.Color('#b47e5e') },
       uEyeL: { value: new THREE.Vector4(0, 0, 1, 0) }, uEyeR: { value: new THREE.Vector4(0, 0, 1, 0) }, uTopL: { value: new V3() }, uBotL: { value: new V3() }, uTopR: { value: new V3() }, uBotR: { value: new V3() },
-      uLid: { value: new THREE.Color() }, uJoy: { value: 0 } };
+      uLid: { value: new THREE.Color() }, uJoy: { value: 0 }, uBlush: { value: sex === 'm' ? 0.16 : 0.34 },
+      uSkinShade: { value: sex === 'm' ? new V3(0.95, 0.85, 0.88) : new V3(0.97, 0.8, 0.86) } };   // v42: her shade blushes, his only warms a little
     if (ex.eyes) for (const [s, k] of [['l', 'L'], ['r', 'R']]) {   // v41: where her painted eyes open (bind pose)
       const e = ex.eyes[s]; if (!e) continue; U['uEye' + k].value.set(e.c[0], e.c[1], e.w, 0); U['uTop' + k].value.set(...e.top); U['uBot' + k].value.set(...e.bot);
     }
@@ -10082,7 +10129,7 @@ const LOOK = (() => {
         const skel = new THREE.Skeleton(names.map((n) => made[n] || HOBJ[n]), names.map((n) => inv[n] || ibm(n).clone()));
         const cs = (ex.colliders || []).filter((c) => HOBJ[c.bone] && bi[c.bone] !== undefined).map((c) => ({ bone: HOBJ[c.bone], local: new V3(...c.c).applyMatrix4(ibm(c.bone)), r: c.r, r0: c.r, dr: c.dr || {} }));
         map.flipY = false; map.colorSpace = THREE.NoColorSpace; map.anisotropy = 4;
-        const m = mk(k, o.geometry, wearMat(map, ex), 'look_wear_' + id, skel);
+        const m = mk(k, o.geometry, wearMat(map, ex, id), 'look_wear_' + id, skel);
         if (o.morphTargetDictionary) { m.morphTargetDictionary = { ...o.morphTargetDictionary }; m.morphTargetInfluences = (o.morphTargetInfluences || []).map(() => 0); }
         const hide = ex.hide ? Uint8Array.from(atob(ex.hide), (c) => c.charCodeAt(0)) : null;
         return (k.wear[id] = { id, ex, mesh: m, js, cs, hide });
