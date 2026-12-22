@@ -9860,7 +9860,7 @@ const LOOK = (() => {
       Object.assign(sh.uniforms, U); vRest(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHide; varying float vHide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHide = aHide;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying float vHide; varying vec3 vRest; uniform sampler2D uMask; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL;`)
+        varying float vHide; varying vec3 vRest; uniform sampler2D uMask; uniform vec4 uEyeL, uEyeR; uniform vec3 uTopL, uBotL, uTopR, uBotR, uLid; uniform float uJoy; uniform vec3 uSkinK, uTop, uBot, uEye, uBrow, uClayC; uniform vec4 uRef; uniform float uClay, uHeadY, uSkinL;`)
         .replace('#include <map_fragment>', `if (vHide > 0.5) discard;   // v40: skin under her clothes
         #include <map_fragment>
         { vec3 c = diffuseColor.rgb, M = texture2D(uMask, vMapUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -9869,10 +9869,24 @@ const LOOK = (() => {
           o = mix(o, uTop * min(pow(l / uRef.x, 0.85), 1.35), top); o = mix(o, uBot * min(pow(l / uRef.y, 0.85), 1.35), bot);   // the cloth keeps its painted light; a stitch or a glint stays soft
           o = mix(o, uBrow, brow * clamp((uSkinL - l) / max(uSkinL - uRef.w, 0.02), 0.0, 1.0));   // a brow is paint on skin: its own colour where it is dark, the skin's at its soft edge
           o = mix(o, uEye * (l / uRef.z), iris); o = mix(o, c, white);
+          if (hd > 0.5 && vRest.z > 0.03) {   // v41: eyelids. Each eye's opening is two painted curves; the lid's edge sweeps from the top one
+            bool lf = vRest.x > 0.0; vec4 E = lf ? uEyeL : uEyeR;       // down to the bottom one, covers the painted lashes, and draws its own lash line
+            if (E.w > 0.01) {
+              vec3 T = lf ? uTopL : uTopR, Bt = lf ? uBotL : uBotR; float x = vRest.x - E.x, u = x / E.z;
+              if (abs(u) < 1.2) {
+                float tp = (T.x * x + T.y) * x + T.z, bt = (Bt.x * x + Bt.y) * x + Bt.z, uu = min(abs(u), 1.0);
+                float edge = mix(tp, bt, E.w) + uJoy * E.w * (tp - bt) * 0.5 * (1.0 - uu * uu);   // a happy eye closes into an arch
+                float fade = 1.0 - smoothstep(0.92, 1.18, abs(u)), cover = tp + 0.0045;
+                if (vRest.y > edge && vRest.y < cover) o = mix(o, uLid * (0.88 + 0.12 * smoothstep(edge, edge + 0.004, vRest.y)), fade * smoothstep(0.0, 0.12, E.w));
+                float outer = lf ? u : -u, lw = 0.0008 + 0.0007 * smoothstep(-0.2, 1.0, outer);
+                o = mix(o, vec3(0.085, 0.06, 0.055), (1.0 - smoothstep(lw * 0.55, lw, abs(vRest.y - edge))) * fade * smoothstep(0.03, 0.2, E.w));
+              }
+            }
+          }
           float n = 0.93 + 0.07 * sin(vRest.x * 95.0 + sin(vRest.y * 61.0)) * sin(vRest.y * 73.0 + vRest.z * 47.0);
           diffuseColor.rgb = mix(clamp(o, 0.0, 1.0), uClayC * n, uClay); }`);
     };
-    m.customProgramCacheKey = () => 'look-body40';
+    m.customProgramCacheKey = () => 'look-body41';
     return m;
   }
   function hairMat(U, map, refL) {   // the painted silver hair takes the chosen colour by its brightness
@@ -9998,7 +10012,12 @@ const LOOK = (() => {
     arm.traverse((o) => { if (o !== arm && !o.isMesh && o.name) T[o.name] = o.position.clone(); });
     const U = { uMask: { value: tex(mask, false) }, uSkinK: { value: new V3(1, 1, 1) }, uTop: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uEye: { value: new THREE.Color() },
       uBrow: { value: new THREE.Color() }, uRef: { value: new THREE.Vector4(R.top, R.bot, R.iris, R.brow) }, uSkinL: { value: 0.2126 * R.skin[0] + 0.7152 * R.skin[1] + 0.0722 * R.skin[2] },
-      uHeadY: { value: ex.headY || 1.4 }, uClay: { value: 0 }, uClayC: { value: new THREE.Color('#b47e5e') } };
+      uHeadY: { value: ex.headY || 1.4 }, uClay: { value: 0 }, uClayC: { value: new THREE.Color('#b47e5e') },
+      uEyeL: { value: new THREE.Vector4(0, 0, 1, 0) }, uEyeR: { value: new THREE.Vector4(0, 0, 1, 0) }, uTopL: { value: new V3() }, uBotL: { value: new V3() }, uTopR: { value: new V3() }, uBotR: { value: new V3() },
+      uLid: { value: new THREE.Color() }, uJoy: { value: 0 } };
+    if (ex.eyes) for (const [s, k] of [['l', 'L'], ['r', 'R']]) {   // v41: where her painted eyes open (bind pose)
+      const e = ex.eyes[s]; if (!e) continue; U['uEye' + k].value.set(e.c[0], e.c[1], e.w, 0); U['uTop' + k].value.set(...e.top); U['uBot' + k].value.set(...e.bot);
+    }
     const k = { sex, ex, R, T, U, HU: { uHair: { value: new THREE.Color() }, uClay: U.uClay, uClayC: U.uClayC }, skel: new THREE.Skeleton(bones, src.skeleton.boneInverses.map((b) => b.clone())), hair: {}, hairP: {} };
     const mat = bodyMat(U, tex(map, true));
     k.parts = parts.map((p) => {   // v39: the body, her top and her bottom are separate meshes, like a VTuber model's, on the same bones and shapes
@@ -10099,7 +10118,7 @@ const LOOK = (() => {
   const mw = (n, v) => { for (const m of cur.parts.concat(Object.values(cur.wear).map((w) => w.mesh))) { const i = m.morphTargetDictionary && m.morphTargetDictionary[n]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
   function shape() {   // the sliders become the body's shapes
     if (!cur) return; const L = S[cur.sex], f = cur.sex === 'f';
-    for (const n of Object.keys(cur.body.morphTargetDictionary)) if (n !== 'clay' && n !== 'rough') mw(n, 0);
+    for (const n of Object.keys(cur.body.morphTargetDictionary)) if (n !== 'clay' && n !== 'rough' && !n.startsWith('emo_')) mw(n, 0);
     if (L.w < 0) mw('slim', -L.w); else mw(f ? 'plump' : 'heavy', L.w);
     if (f) { mw('athletic', L.mu); mw('curvy', L.cu); mw('bust', L.bust); mw('hips', L.hips); }
     else { mw('athletic', L.mu < 0.5 ? L.mu * 2 : 2 - L.mu * 2); mw('muscular', Math.max(0, L.mu * 2 - 1)); mw('chest', L.chest); }
@@ -10111,7 +10130,7 @@ const LOOK = (() => {
   function paint() {
     if (!cur) return; const L = S[cur.sex], U = cur.U, R = cur.R, c = new THREE.Color(L.skin);
     U.uSkinK.value.set(c.r / R.skin[0], c.g / R.skin[1], c.b / R.skin[2]);
-    U.uEye.value.set(L.eye); cur.HU.uHair.value.set(L.hairC); U.uBrow.value.set(L.hairC).multiplyScalar(0.6);
+    U.uEye.value.set(L.eye); cur.HU.uHair.value.set(L.hairC); U.uBrow.value.set(L.hairC).multiplyScalar(0.6); U.uLid.value.copy(c).multiplyScalar(0.95);
     if (wear && !open) { U.uTop.value.setRGB(...wear.suit.split(',').map(Number), THREE.SRGBColorSpace); U.uBot.value.setRGB(...wear.belt.split(',').map(Number), THREE.SRGBColorSpace); }
     else { U.uTop.value.set(L.top); U.uBot.value.set(L.bot); }
   }
@@ -10147,8 +10166,29 @@ const LOOK = (() => {
     magicCircle(P.pos, 0xffd36a, 2.0, 1.6); SFX.play('discover');
   }
   const ez = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  // v41: her face. She blinks every few seconds (now and then twice); what happens shows on her face for a moment
+  const EMO = { calm: {}, happy: { emo_smile: 1 }, joy: { emo_smile: 1, joy: 0.9 }, sad: { emo_sad: 1, squint: 0.15 }, hurt: { emo_sad: 0.8, emo_angry: 0.35, squint: 0.5 },
+    angry: { emo_angry: 1, squint: 0.12 }, surprise: { emo_surprise: 1 }, focus: { emo_angry: 0.55, squint: 0.1 } };
+  const FACE = { blink: 0, bt: 0, next: 2.2, dbl: false, w: { emo_smile: 0, emo_sad: 0, emo_angry: 0, emo_surprise: 0, joy: 0, squint: 0 }, want: null, wT: 0 };
+  function emote(k, dur = 1.2) { if (!EMO[k]) return; if (FACE.wT > 0 && FACE.want === 'joy' && k !== 'joy' && k !== 'hurt') return; FACE.want = k; FACE.wT = dur; }
+  function face(dt) {
+    const F = FACE, U = cur.U; if (!U.uEyeL) return;
+    if (anim) { U.uEyeL.value.w = U.uEyeR.value.w = 0; return; }
+    F.next -= dt;
+    if (F.next <= 0 && F.bt <= 0) F.bt = 1e-4;
+    if (F.bt > 0) {
+      F.bt += dt; const t = F.bt; F.blink = t < 0.07 ? t / 0.07 : t < 0.1 ? 1 : Math.max(0, 1 - (t - 0.1) / 0.12);
+      if (t > 0.22) { F.bt = 0; F.blink = 0; if (F.dbl) { F.dbl = false; F.next = 1.6 + Math.random() * 3.6; } else if (Math.random() < 0.18) { F.dbl = true; F.next = 0.1; } else F.next = 1.6 + Math.random() * 3.6; }
+    }
+    F.wT -= dt; const tg = EMO[F.wT > 0 ? F.want : 'calm'], k = Math.min(1, dt * 10);
+    for (const n in F.w) F.w[n] += ((tg[n] || 0) - F.w[n]) * k;
+    for (const n of ['emo_smile', 'emo_sad', 'emo_angry', 'emo_surprise']) mw(n, F.w[n]);
+    const close = Math.min(1, Math.max(F.blink, F.w.squint, F.w.joy));
+    U.uEyeL.value.w = close; U.uEyeR.value.w = close; U.uJoy.value = F.w.joy > 0.05 && F.w.joy >= F.blink ? 1 : 0;
+  }
+  const REACT = { quest: ['joy', 2.4], discover: ['surprise', 0.9], pick: ['happy', 1.0], learn: ['happy', 1.5], hurt: ['hurt', 1.0], no: ['sad', 0.8], throw: ['focus', 0.7], charge: ['focus', 0.9], babble: ['happy', 1.4], catch: ['joy', 1.6], summon: ['focus', 0.8] };
   function tick(dt) {
-    if (cur) SPR.tick(dt);   // v39: bounce and swing
+    if (cur) { SPR.tick(dt); face(dt); }   // v39: bounce and swing; v41: blinks and a face
     if (!anim || !cur) return;
     const a = anim; a.t += dt; const t = a.t, u = ez((t - 0.5) / 1.9), v = ez((t - 2.2) / 1.5);
     mw('clay', 1 - u); mw('rough', u * (1 - v)); cur.U.uClay.value = 1 - ez((t - 3.1) / 1.2);
@@ -10226,7 +10266,7 @@ const LOOK = (() => {
     el.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => {
       const L = S[cur.sex]; L.wear = { ...(L.wear || {}) };
       if (b.dataset.w) L.wear[wslot] = b.dataset.w; else delete L.wear[wslot];
-      sync(); store(); SFX.play('pick'); render();
+      sync(); store(); SFX.play('pick'); render(); emote(b.dataset.w ? 'joy' : 'happy', 1.4);
     });
     el.querySelectorAll('[data-wc]').forEach((b) => b.onclick = () => setWC(+b.dataset.wc, b.dataset.v, true));
     el.querySelectorAll('[data-wcc]').forEach((i) => i.oninput = () => setWC(+i.dataset.wcc, i.value, false));
@@ -10252,12 +10292,13 @@ const LOOK = (() => {
     get open() { return open; },
     init(root, mesh) {
       ROOT = root; HERM = mesh; rootS = root.scale.x;
+      { const p0 = SFX.play.bind(SFX); SFX.play = (n, ...a) => { const r = REACT[n]; if (r && cur) emote(r[0], r[1]); return p0(n, ...a); }; }   // v41
       const arm = root.getObjectByName('Armature') || root;
       arm.traverse((o) => { if (o !== arm && !o.isMesh && o.name) HOBJ[o.name] = o; });
       if (S.mode !== 'her') use(S.mode).catch((e) => { console.warn('look', e); cur = null; sync(); });
       if (!lsGet('ffv_look_hint38')) { lsSet('ffv_look_hint38', '1'); setTimeout(() => toast('🪞 Огледалото: телата и косите вече са като рисунките', '📊 Статус → Огледало'), 9000); }
     },
-    show, tick, cam,
+    show, tick, cam, emote, faceState: () => ({ blink: FACE.blink, next: FACE.next, ...FACE.w }),
     dress(c) { if (!cur) return false; wear = c || null; paint(); return true; },
     state: () => JSON.parse(JSON.stringify(S)),
   };
