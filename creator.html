@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="bg"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Нов герой · Долината на светулките</title>
+<link rel="stylesheet" href="fonts/nunito.css">
+<style>
+:root{--ink:#4a3b35;--soft:#8a776c;--card:#fffaf3;--line:#ead9c8;--accent:#e07a5f;--accent2:#7aa58c;--bg1:#fdf1e4;--bg2:#e9e2f4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font-family:Nunito,system-ui,sans-serif;color:var(--ink);background:linear-gradient(170deg,var(--bg1),var(--bg2))}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:1fr min(46vw,430px);grid-template-rows:auto 1fr;grid-template-areas:"top top" "view panel"}
+@media (orientation:portrait){#app{grid-template-columns:1fr;grid-template-rows:auto 52vh 1fr;grid-template-areas:"top" "view" "panel"}}
+#top{grid-area:top;display:flex;align-items:center;gap:6px;padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left));overflow-x:auto;scrollbar-width:none}
+#top::-webkit-scrollbar{display:none}
+#back{flex:none;text-decoration:none;color:var(--soft);font-weight:800;font-size:14px;padding:6px 10px;border-radius:999px;background:#fff8;border:1px solid var(--line)}
+.step{flex:none;border:1px solid var(--line);background:#fff8;color:var(--soft);border-radius:999px;padding:6px 11px;font:800 13px Nunito,system-ui;white-space:nowrap}
+.step.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.step.done{color:var(--ink)}
+#view{grid-area:view;position:relative;min-height:0}
+#view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#hint{transition:opacity .6s;position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--soft);background:#fff9;padding:4px 9px;border-radius:999px;pointer-events:none}
+#panel{grid-area:panel;display:flex;flex-direction:column;min-height:0;background:#fffdf9e6;border-left:1px solid var(--line);padding-right:env(safe-area-inset-right)}
+@media (orientation:portrait){#panel{border-left:0;border-top:1px solid var(--line)}}
+#ph{padding:12px 16px 4px}#ph h2{margin:0;font-size:20px}#ph p{margin:2px 0 0;color:var(--soft);font-size:13px}
+#body{flex:1;overflow-y:auto;padding:6px 16px 12px;-webkit-overflow-scrolling:touch}
+#foot{display:flex;gap:8px;padding:8px 16px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.btn{flex:1;border:0;border-radius:14px;padding:12px;font:800 15px Nunito,system-ui;background:var(--accent);color:#fff}
+.btn.alt{background:#f1e6da;color:var(--ink)}
+.btn:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:6px 0 12px}
+.card{border:2px solid var(--line);background:var(--card);border-radius:16px;padding:10px 6px;text-align:center;font:800 13px Nunito,system-ui;color:var(--ink)}
+.card .e{font-size:26px;display:block;margin-bottom:2px}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 3px #e07a5f33}
+.card.soon{opacity:.45}
+.card small{display:block;font-weight:700;color:var(--soft);font-size:11px}
+.sec{margin:12px 0 4px;font-weight:900;font-size:13px;letter-spacing:.02em;color:var(--soft);text-transform:uppercase}
+.sl{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:0 8px;margin:2px 0 6px}
+.sl label{grid-column:1/3;font-weight:800;font-size:14px}.sl span{font-size:12px;font-weight:800;color:var(--accent);min-width:30px;text-align:right}
+.sl i{font-size:11px;color:var(--soft);font-style:normal;min-width:44px}.sl i+input+i{text-align:right}
+.sl input{width:100%;accent-color:var(--accent);height:28px;margin:0}
+.sw{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.sw button{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.sw button.on{box-shadow:0 0 0 3px var(--accent)}
+.sw input[type=color]{width:34px;height:34px;border:0;padding:0;background:none;border-radius:50%}
+.note{background:#fff3e6;border:1px dashed #e8c9a8;border-radius:14px;padding:12px;font-size:14px;line-height:1.4}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#4a3b35;color:#fff;padding:9px 16px;border-radius:999px;font-weight:800;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(170deg,var(--bg1),var(--bg2));font-weight:800;color:var(--soft);z-index:8}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head><body>
+<div id="app">
+  <div id="top"><a id="back" href="./">← Играта</a></div>
+  <div id="view"><div id="hint">Плъзни, за да я завъртиш</div></div>
+  <div id="panel"><div id="ph"><h2></h2><p></p></div><div id="body"></div>
+    <div id="foot"><button class="btn alt" id="prev">← Назад</button><button class="btn" id="next">Напред →</button></div></div>
+</div>
+<div id="toast"></div><div id="load">Зареждам основата…</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const MODEL = 'assets/char/base_f.glb?v=4b9d7af8c0';
+const KEY = 'ffv_char2';   // the new creator's own record: the game's saves and ffv_look are never touched
+
+// ---------- what she chooses ----------
+const RACES = [['human', '🙂', 'Човек', ''], ['cat', '🐱', 'Котка', ''], ['fox', '🦊', 'Лисица', 'скоро'], ['wolf', '🐺', 'Вълк', 'скоро'],
+  ['bear', '🐻', 'Мечка', 'скоро'], ['rabbit', '🐰', 'Заек', 'скоро'], ['mouse', '🐭', 'Мишка', 'скоро'], ['deer', '🦌', 'Елен', 'скоро']];
+const BODY = [['w', 'Тегло', 'слаба', 'пълна'], ['mu', 'Мускули', 'меки', 'изваяни'], ['bust', 'Гърди', 'малки', 'големи'], ['waist', 'Талия', 'тясна', 'широка'],
+  ['hips', 'Ханш', 'тесен', 'широк'], ['butt', 'Дупе', 'малко', 'кръгло'], ['shoulders', 'Рамене', 'тесни', 'широки'], ['arms', 'Ръце', 'тънки', 'плътни'],
+  ['legs', 'Крака', 'тънки', 'плътни'], ['belly', 'Корем', 'плосък', 'закръглен', 0, 1], ['h', 'Ръст', 'ниска', 'висока']];
+const BODYPRE = [['Слаба', { w: -0.8, mu: -0.2, bust: -0.3, hips: -0.3, butt: -0.3 }], ['Средна', {}], ['С извивки', { bust: 0.3, hips: 0.5, butt: 0.5, waist: -0.4 }],
+  ['Спортна', { mu: 0.8, w: -0.2, shoulders: 0.3, bust: -0.3 }], ['Пълна', { w: 0.8, belly: 0.4, arms: 0.3, legs: 0.3 }]];
+const FACE = [['eye_size', 'Очи · размер', 'малки', 'големи'], ['eye_round', 'Очи · форма', 'бадемови', 'кръгли'], ['eye_tilt', 'Очи · наклон', 'надолу', 'нагоре'],
+  ['eye_height', 'Очи · височина', 'ниско', 'високо'], ['eye_dist', 'Очи · разстояние', 'близо', 'далеч'], ['brow_height', 'Вежди', 'ниско', 'високо'],
+  ['nose_size', 'Нос · размер', 'малък', 'голям'], ['nose_up', 'Нос · връх', 'надолу', 'чипоносо'], ['mouth_width', 'Уста · ширина', 'малка', 'широка'],
+  ['mouth_height', 'Уста · височина', 'ниско', 'високо'], ['jaw_width', 'Челюст', 'остра', 'широка'], ['chin_len', 'Брадичка', 'къса', 'дълга'],
+  ['cheeks', 'Бузи', 'слаби', 'пухкави'], ['face_width', 'Лице · ширина', 'тясно', 'широко'], ['head_size', 'Глава · размер', 'малка', 'голяма']];
+const FACEPRE = [['😊', 'Твоето', {}], ['🌸', 'Кръгло', { face_width: 0.5, jaw_width: 0.6, cheeks: 0.7, eye_round: 0.5, chin_len: -0.5, eye_size: 0.3 }],
+  ['🗡️', 'Остро V', { jaw_width: -0.8, chin_len: 0.6, eye_tilt: 0.7, cheeks: -0.4, eye_round: -0.3 }], ['🍑', 'Мек овал', { jaw_width: -0.2, eye_tilt: -0.4, eye_round: 0.4, mouth_width: -0.2 }],
+  ['🌙', 'По-зряло', { eye_size: -0.5, eye_round: -0.4, nose_size: 0.5, chin_len: 0.4, jaw_width: 0.2, cheeks: -0.3 }], ['💗', 'Сърце', { jaw_width: -0.7, chin_len: 0.3, eye_size: 0.4, face_width: 0.2, cheeks: 0.2 }]];
+const PAL = {
+  skin: ['#f8e6d8', '#f3d3bd', '#eac0a0', '#d9a27c', '#bd8460', '#94603f', '#66412b', '#d6e6ff', '#d8f0dc', '#e6d9ff', '#ffd9e8', '#d2d2d6'],
+  fur: ['#f6f1ea', '#ead1a6', '#e3a868', '#c7743c', '#8a5a3a', '#4a3a34', '#2c2528', '#a7acb4', '#ffb3c9', '#b8d0ff'],
+  inner: ['#f6c0c0', '#f4cfc8', '#e9a8a8', '#d8909e', '#ffd8e2'],
+  eye: ['#5b8fd8', '#46a99c', '#77b654', '#c99a3a', '#9a6438', '#7a52d0', '#d0508a', '#3c3c4c'],
+  lash: ['#2a1f1f', '#4a3428', '#7a5232', '#b08a5a', '#e9dcc0', '#b0383e', '#3a4a8a'],
+  lip: ['#d98f8f', '#e5807d', '#c85e6c', '#b56f5d', '#f1a7a5', '#9c5a7a'],
+};
+const COLORS = [['skin', 'Кожа'], ['fur', 'Козина', 'cat'], ['inner', 'Вътрешност на ушите', 'cat'], ['eye', 'Очи'], ['lash', 'Мигли и вежди'], ['lip', 'Устни']];
+const STEPS = [['race', 'Раса', 'Каква е тя?'], ['body', 'Тяло', 'Готова форма или всяка част поотделно'], ['color', 'Цвят', 'Кожа, козина, очи'],
+  ['face', 'Лице', 'Избери основа за лицето'], ['prop', 'Пропорции', 'Очи, нос, уста, челюст — всичко поотделно'], ['deco', 'Коса и украси', 'Последната стъпка']];
+
+const DEF = { step: 0, race: 'human', body: {}, face: {}, col: { skin: PAL.skin[1], fur: PAL.fur[2], inner: PAL.inner[0], eye: PAL.eye[0], lash: PAL.lash[0], lip: PAL.lip[0] }, facePre: 0 };
+let S; try { S = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; S.col = { ...DEF.col, ...(S.col || {}) }; } catch { S = structuredClone(DEF); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+// ---------- 3D ----------
+const view = document.getElementById('view');
+const R = new THREE.WebGLRenderer({ antialias: true, alpha: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.outputColorSpace = THREE.SRGBColorSpace; view.prepend(R.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.05, 50);
+scene.add(new THREE.HemisphereLight(0xfff6ee, 0xb7a6b8, 1.25));
+const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(-1.5, 2.6, 2.4); scene.add(key);
+const rim = new THREE.DirectionalLight(0xffe4d4, 0.9); rim.position.set(2, 1.6, -2.2); scene.add(rim);
+const grad = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 205, 205, 205, 255, 240, 240, 240, 255, 255, 255, 255, 255]), 4, 1); grad.minFilter = grad.magFilter = THREE.LinearFilter; grad.needsUpdate = true;
+const floor = new THREE.Mesh(new THREE.CircleGeometry(0.55, 48), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.08 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const root = new THREE.Group(); scene.add(root);
+const MESH = {}, MORPH = [], OUT = [], PUSH = { value: 0.015 };
+const toon = (hex) => new THREE.MeshToonMaterial({ color: hex, gradientMap: grad });
+function outline(mesh, th = 1) {
+  const m = new THREE.MeshBasicMaterial({ color: 0x3b2a28, side: THREE.BackSide }); m.userData.t = { value: 0.0015 * th };
+  // inverted hull; its depth is pushed back (screen position kept), so it only shows at real silhouettes,
+  // never through small dents or where two pieces meet
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.thick = m.userData.t; sh.uniforms.push = PUSH;
+    sh.vertexShader = 'uniform float thick, push;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * thick;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 q = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - push, 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }`);
+  };
+  const o = new THREE.Mesh(mesh.geometry, m); o.morphTargetInfluences = mesh.morphTargetInfluences; o.morphTargetDictionary = mesh.morphTargetDictionary;
+  mesh.add(o); OUT.push([o, th]); return o;
+}
+const U = { iris: { value: new THREE.Color(S.col.eye) }, fur: { value: new THREE.Color(S.col.fur) }, inner: { value: new THREE.Color(S.col.inner) } };
+function eyeMat() {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uIris = U.iris;
+    sh.vertexShader = 'attribute vec2 _eyeuv; varying vec2 vE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vE = _eyeuv;');
+    sh.fragmentShader = 'uniform vec3 uIris; varying vec2 vE;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { vec2 p = vE; float r = length(p - vec2(0.0, -0.0006)); float R = 0.0098, pr = 0.0042, aa = 0.00035;
+        vec3 sc = vec3(0.985, 0.975, 0.98) * (1.0 - 0.22 * smoothstep(0.003, 0.012, p.y));
+        float t = clamp(r / R, 0.0, 1.0);
+        vec3 ic = mix(uIris * 1.45 + 0.06, uIris * 0.62, smoothstep(0.15, 0.95, t));
+        ic = mix(ic, uIris * 0.28, smoothstep(0.82, 1.0, t));
+        ic *= 1.0 - 0.45 * smoothstep(-0.002, 0.009, p.y);
+        vec3 c = mix(ic, sc, smoothstep(R - aa, R + aa, r));
+        c = mix(vec3(0.06, 0.045, 0.06), c, smoothstep(pr - aa, pr + aa, r));
+        c = mix(vec3(1.0), c, smoothstep(0.0016, 0.0016 + aa * 2.0, length(p - vec2(-0.0038, 0.0042))));
+        c = mix(vec3(1.0), c, smoothstep(0.0008, 0.0008 + aa * 2.0, length(p - vec2(0.0034, -0.0034))));
+        diffuseColor.rgb = c; }`);
+  };
+  return m;
+}
+function earMat() {
+  const m = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFur = U.fur; sh.uniforms.uInner = U.inner;
+    sh.vertexShader = 'attribute float _inner; varying float vIn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vIn = _inner;');
+    sh.fragmentShader = 'uniform vec3 uFur, uInner; varying float vIn;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(uFur, uInner, smoothstep(0.15, 0.6, vIn));');
+  };
+  return m;
+}
+const MAT = { skin: toon(S.col.skin), eye: eyeMat(), lash: new THREE.MeshBasicMaterial({ color: S.col.lash }), lowlash: new THREE.MeshBasicMaterial({ color: S.col.lash }),
+  brow: new THREE.MeshBasicMaterial({ color: S.col.lash }), lip: new THREE.MeshBasicMaterial({ color: S.col.lip }), catear: earMat(), tail: toon(S.col.fur) };
+let HEAD_Y = 1.57, TOP = 1.75;
+new GLTFLoader().load(MODEL, (g) => {
+  g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const part = o.name.replace(/_\d+$/, '');
+    const mat = part === 'body' ? MAT.skin : MAT[part]; if (!mat) return;
+    o.material = mat; MESH[part] = o; if (o.morphTargetDictionary) MORPH.push(o);
+    if (['body', 'skin', 'catear', 'tail'].includes(part)) outline(o, part === 'body' || part === 'skin' ? 1 : 0.8);
+  });
+  root.add(g.scene);
+  const b = new THREE.Box3().setFromObject(MESH.body); TOP = b.max.y;
+  document.getElementById('load').remove(); apply(); go(S.step || 0, true);
+}, undefined, (e) => { document.getElementById('load').textContent = 'Не успях да заредя основата 😢'; console.warn(e); });
+
+function setMorph(name, v) { for (const m of MORPH) { const i = m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = v; } }
+function apply() {
+  for (const [k] of BODY) {
+    const v = S.body[k] || 0;
+    if (k === 'h') { root.scale.setScalar(1 + v * 0.06); continue; }
+    if (k === 'belly') { setMorph('belly+', Math.max(0, v)); continue; }
+    setMorph(k + '+', Math.max(0, v)); setMorph(k + '-', Math.max(0, -v));
+  }
+  const pre = FACEPRE[S.facePre || 0][2];
+  for (const [k] of FACE) setMorph(k, (pre[k] || 0) + (S.face[k] || 0));
+  const cat = S.race === 'cat'; if (MESH.catear) MESH.catear.visible = cat; if (MESH.tail) MESH.tail.visible = cat;
+  MAT.skin.color.set(S.col.skin); U.fur.value.set(S.col.fur); MAT.tail.color.set(S.col.fur); U.inner.value.set(S.col.inner); U.iris.value.set(S.col.eye);
+  for (const k of ['lash', 'lowlash', 'brow']) MAT[k].color.set(S.col.lash); MAT.lowlash.color.multiplyScalar(1.25); MAT.lip.color.set(S.col.lip);
+  save();
+}
+
+// camera: full body for the body steps, the face for the face steps
+const camT = { y: 0.9, d: 4.6, ty: 0.88 }, camC = { ...camT };
+let yaw = 0.35, yawV = 0, drag = null;
+R.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: yaw }; R.domElement.setPointerCapture(e.pointerId); const h = document.getElementById('hint'); if (h) h.style.opacity = 0; });
+R.domElement.addEventListener('pointermove', (e) => { if (!drag) return; const ny = drag.y + (e.clientX - drag.x) * 0.012; yawV = ny - yaw; yaw = ny; });
+R.domElement.addEventListener('pointerup', () => { drag = null; });
+function frame(kind) {   // fit what the step is about: the head with ears, the upper body, or all of her
+  const s = root.scale.y, top = (S.race === 'cat' ? 1.755 : 1.712) * s, tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  const [lo, m, lift] = kind === 'face' ? [1.43 * s, 1.3, 0.02] : kind === 'upper' ? [0.86 * s, 1.12, 0.06] : [0, 1.12, 0.12];
+  const c = (top + lo) / 2, d = ((top - lo) * m) / 2 / tan;
+  Object.assign(camT, { y: c + lift, d, ty: c });
+}
+function size() { const r = view.getBoundingClientRect(); R.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); }
+addEventListener('resize', size); size();
+let t0 = performance.now();
+R.setAnimationLoop((t) => {
+  const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
+  if (!drag) { yaw += yawV; yawV *= 0.92; }
+  for (const k of ['y', 'd', 'ty']) camC[k] += (camT[k] - camC[k]) * Math.min(1, dt * 5);
+  root.rotation.y = yaw; root.position.y = Math.sin(t / 900) * 0.002;
+  cam.position.set(0, camC.y, camC.d); cam.lookAt(0, camC.ty, 0);
+  const wpp = (2 * camC.d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / Math.max(1, R.domElement.height / R.getPixelRatio());
+  for (const [o, th] of OUT) o.material.userData.t.value = 1.1 * th * wpp;
+  PUSH.value = 0.016 * camC.d;
+  R.render(scene, cam);
+});
+
+// ---------- panel ----------
+const $ = (s) => document.querySelector(s), body = $('#body');
+const top = $('#top');
+STEPS.forEach(([id, name], i) => { const b = document.createElement('button'); b.className = 'step'; b.textContent = `${i + 1} ${name}`; b.onclick = () => go(i); top.appendChild(b); });
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => (el.style.opacity = 0), 1800); }
+function slider(label, val, a, b, lo, hi, on) {
+  const d = document.createElement('div'); d.className = 'sl';
+  d.innerHTML = `<label>${label}</label><span></span><i>${a}</i><input type="range" min="${lo}" max="${hi}" step="0.01"><i>${b}</i>`;
+  const inp = d.querySelector('input'), sp = d.querySelector('span'); inp.value = val;
+  const show = () => { const v = Math.round(+inp.value * 100); sp.textContent = v === 0 ? '' : (v > 0 ? '+' : '−') + Math.abs(v); };
+  inp.oninput = () => { show(); on(+inp.value); }; inp.ondblclick = () => { inp.value = 0; show(); on(0); }; show(); return d;
+}
+function cards(list, isOn, onPick) {
+  const g = document.createElement('div'); g.className = 'grid';
+  list.forEach((it, i) => { const b = document.createElement('button'); b.className = 'card' + (isOn(it, i) ? ' on' : '') + (it.soon ? ' soon' : '');
+    b.innerHTML = `<span class="e">${it.e}</span>${it.n}${it.soon ? '<small>скоро</small>' : ''}`;
+    b.onclick = () => { if (it.soon) { toast(`${it.n}: идва скоро`); return; } onPick(it, i); render(); }; g.appendChild(b); });
+  return g;
+}
+function swatches(k) {
+  const d = document.createElement('div'); d.className = 'sw';
+  for (const c of PAL[k]) { const b = document.createElement('button'); b.style.background = c; if (c === S.col[k]) b.className = 'on'; b.onclick = () => { S.col[k] = c; apply(); render(); }; d.appendChild(b); }
+  const inp = document.createElement('input'); inp.type = 'color'; inp.value = S.col[k]; inp.oninput = () => { S.col[k] = inp.value; apply(); }; d.appendChild(inp);
+  return d;
+}
+const sec = (t) => { const h = document.createElement('div'); h.className = 'sec'; h.textContent = t; return h; };
+function render() {
+  const [id, name, sub] = STEPS[S.step]; $('#ph h2').textContent = name; $('#ph p').textContent = sub; body.innerHTML = '';
+  [...top.querySelectorAll('.step')].forEach((b, i) => { b.classList.toggle('on', i === S.step); b.classList.toggle('done', i < S.step); });
+  if (id === 'race') body.appendChild(cards(RACES.map(([k, e, n, s]) => ({ k, e, n, soon: !!s })), (it) => it.k === S.race, (it) => { S.race = it.k; apply(); }));
+  if (id === 'body') {
+    body.appendChild(cards(BODYPRE.map(([n, v], i) => ({ e: ['🌾', '🌷', '🍐', '🏃‍♀️', '🧁'][i], n, v })), () => false, (it) => { S.body = { h: S.body.h || 0, ...it.v }; apply(); }));
+    for (const [k, n, a, b, lo = -1, hi = 1] of BODY) body.appendChild(slider(n, S.body[k] || 0, a, b, lo, hi, (v) => { S.body[k] = v; apply(); }));
+  }
+  if (id === 'color') for (const [k, n, need] of COLORS) { if (need && S.race !== need) continue; body.appendChild(sec(n)); body.appendChild(swatches(k)); }
+  if (id === 'face') body.appendChild(cards(FACEPRE.map(([e, n]) => ({ e, n })), (it, i) => i === (S.facePre || 0), (it, i) => { S.facePre = i; apply(); }));
+  if (id === 'prop') { const p = document.createElement('p'); p.style.cssText = 'margin:0 0 4px;color:var(--soft);font-size:12px'; p.textContent = 'Двойно докосване на плъзгача го връща в средата.'; body.appendChild(p);
+    for (const [k, n, a, b] of FACE) body.appendChild(slider(n, S.face[k] || 0, a, b, -1, 1, (v) => { S.face[k] = v; apply(); })); }
+  if (id === 'deco') { const n = document.createElement('div'); n.className = 'note';
+    n.innerHTML = '<b>Коса и украси идват в следващата стъпка.</b><br>Прическите и украсите ще се правят по новата глава. Всичко, което избра досега, е запазено.'; body.appendChild(n); }
+  $('#prev').disabled = S.step === 0; $('#next').textContent = S.step === STEPS.length - 1 ? 'Готово ✓' : 'Напред →';
+  frame(id === 'face' || id === 'prop' ? 'face' : id === 'color' ? 'upper' : 'body');
+  save();
+}
+function go(i, first) { S.step = Math.max(0, Math.min(STEPS.length - 1, i)); render(); if (!first) body.scrollTop = 0; }
+$('#prev').onclick = () => go(S.step - 1);
+$('#next').onclick = () => { if (S.step === STEPS.length - 1) { save(); toast('Запазено ✓'); } else go(S.step + 1); };
+window.__C = { S, MESH, MORPH, OUT, cam, camT, setMorph, apply, go, settle: () => Object.assign(camC, camT), spin: (a) => { yaw = a; yawV = 0; } };
+</script>
+</body></html>
