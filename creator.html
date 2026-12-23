@@ -46,6 +46,11 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:Nunito,system-ui,sans
 #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#4a3b35;color:#fff;padding:9px 16px;border-radius:999px;font-weight:800;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(170deg,var(--bg1),var(--bg2));font-weight:800;color:var(--soft);z-index:8}
 </style>
+<script>   // if anything fails, say so on the screen instead of loading forever
+function ccFail(m){var l=document.getElementById('load');if(l)l.innerHTML='😢 Създателят не можа да се зареди<br><small style="font-weight:600;display:block;max-width:80vw;margin-top:6px">'+String(m||'').slice(0,180)+'</small><a href="./" style="color:#e07a5f;font-size:14px">← към играта</a>';}
+addEventListener('error',function(e){ccFail(e.message||'грешка');});addEventListener('unhandledrejection',function(e){ccFail(e.reason&&e.reason.message||e.reason);});
+setTimeout(function(){var l=document.getElementById('load');if(l&&!/😢/.test(l.innerHTML))l.innerHTML+='<br><small style="font-weight:600">още малко… (3 MB)</small>';},12000);
+</script>
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 </head><body>
 <div id="app">
@@ -95,7 +100,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 
 // ---------- 3D ----------
 const view = document.getElementById('view');
-const R = new THREE.WebGLRenderer({ antialias: true, alpha: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.outputColorSpace = THREE.SRGBColorSpace; view.prepend(R.domElement);
+let R; try { R = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { ccFail('3D (WebGL) не тръгна на това устройство'); throw e; } R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.outputColorSpace = THREE.SRGBColorSpace; view.prepend(R.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.05, 50);
 scene.add(new THREE.HemisphereLight(0xfff6ee, 0xb7a6b8, 1.25));
 const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(-1.5, 2.6, 2.4); scene.add(key);
@@ -163,7 +168,7 @@ new GLTFLoader().load(MODEL, (g) => {
   root.add(g.scene);
   const b = new THREE.Box3().setFromObject(MESH.body); TOP = b.max.y;
   document.getElementById('load').remove(); apply(); go(S.step || 0, true);
-}, undefined, (e) => { document.getElementById('load').textContent = 'Не успях да заредя основата 😢'; console.warn(e); });
+}, undefined, (e) => { ccFail('основата не се свали: ' + (e && e.message || e)); console.warn(e); });
 
 function setMorph(name, v) { for (const m of MORPH) { const i = m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = v; } }
 function apply() {
