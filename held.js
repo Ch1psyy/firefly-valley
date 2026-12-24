@@ -1,0 +1,41 @@
+// what she holds. Item space: the handle runs along +Y out of the thumb side of the fist, the edge looks along +Z, +X is the flat side; metres; the origin is the middle of the (right) fist
+export function make(THREE,mat){
+  const m=mat||((c,o={})=>new THREE.MeshStandardMaterial({color:c,metalness:o.m??0,roughness:o.r??.7}));
+  const STEEL=()=>m(0xd5dce4,{m:.3,r:.35}),LEATHER=()=>m(0x4a2d1c,{r:.8}),BRASS=()=>m(0xb98a3a,{m:.7,r:.4}),WOOD=()=>m(0x9a6a3c,{r:.8}),IRON=()=>m(0x8d96a3,{m:.4,r:.45}),STONE=()=>m(0xa9adba,{r:.95}),ROPE=()=>m(0xd9c08a,{r:.95});
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  const put=(g,geo,mt,x=0,y=0,z=0)=>{const o=new THREE.Mesh(geo,mt);o.position.set(x,y,z);g.add(o);return o};
+  const shaft=(g,y0,y1,r0,r1,mt)=>{   // a worked handle: a little belly, a swell at the end so it doesn't slip
+    const p=[],n=14;for(let i=0;i<=n;i++){const u=i/n;p.push(new THREE.Vector2(r0+(r1-r0)*u+.0004*Math.sin(u*Math.PI*2.2+.6)+(u<.03?.003*(1-u/.03):0),y0+(y1-y0)*u))}p.unshift(new THREE.Vector2(.0005,y0-.004));p.push(new THREE.Vector2(.0005,y1+.003));return put(g,new THREE.LatheGeometry(p,12),mt)};
+  const wrap=(g,y0,y1,r,mt)=>{const k=Math.max(3,Math.round((y1-y0)/.0095));for(let i=0;i<k;i++){const o=put(g,new THREE.TorusGeometry(r-.0012,.0020,6,18),mt,0,y0+(y1-y0)*(i+.5)/k);o.rotation.x=Math.PI/2+.10}};
+  // a blade cut from an outline in the (y,z) plane, bevelled so its rim is thin; t = half thickness
+  const plate=(pts,t,b,mt)=>{const s=new THREE.Shape();pts(s);const e=new THREE.ExtrudeGeometry(s,{depth:t*2,bevelEnabled:true,bevelThickness:b*.45,bevelSize:b,bevelSegments:2,curveSegments:10});e.translate(0,0,-t);e.rotateY(-Math.PI/2);return new THREE.Mesh(e,mt)};   // shape x -> +Z, shape y -> +Y
+  function sword(col){   // the sword from her page, the same measures at her height
+    const k=1.74,g=new THREE.Group(),st=col?m(col,{m:.2,r:.3}):STEEL();
+    put(g,new THREE.CylinderGeometry(.0117,.0112,.105*k,14),LEATHER(),0,-.008*k);put(g,new THREE.SphereGeometry(.0095*k,16,12),BRASS(),0,-.064*k);put(g,new THREE.BoxGeometry(.012*k,.009*k,.082*k),BRASS(),0,.047*k);for(const s of[-1,1])put(g,new THREE.SphereGeometry(.0075*k,10,8),BRASS(),0,.047*k,.041*k*s);
+    const b=plate(s=>{s.moveTo(-.0125*k,0);s.lineTo(-.0095*k,.40*k);s.lineTo(0,.445*k);s.lineTo(.0095*k,.40*k);s.lineTo(.0125*k,0);s.closePath()},.0006*k,.0035*k,st);b.position.y=.052*k;g.add(b);
+    const f=put(g,new THREE.BoxGeometry(.0050*k,.30*k,.0042*k),col?st:m(0xaeb8c4,{m:.3,r:.5}),0,.21*k);return g}
+  function axe(stone){const g=new THREE.Group();shaft(g,-.36,.43,  .0124,.0124,WOOD());wrap(g,-.345,-.23,.0124,LEATHER());
+    const h=stone?STONE():STEEL();const b=plate(s=>{s.moveTo(-.055,.012);s.lineTo(-.060,-.030);s.lineTo(.018,-.028);s.quadraticCurveTo(.075,-.040,.128,-.088);s.quadraticCurveTo(.168,-.010,.140,.078);s.quadraticCurveTo(.085,.030,.018,.026);s.closePath()},stone?.013:.0075,stone?.010:.007,h);b.position.y=.375;g.add(b);
+    if(stone){for(const y of[.335,.355,.395,.415]){const o=put(g,new THREE.TorusGeometry(.023,.006,6,14),ROPE(),0,y);o.rotation.x=Math.PI/2+.25}}else{put(g,new THREE.CylinderGeometry(.0245,.0245,.075,14),IRON(),0,.375);put(g,new THREE.CylinderGeometry(.013,.017,.02,10),BRASS(),0,.437)}return g}
+  function pick(stone){const g=new THREE.Group();shaft(g,-.34,.52,.0124,.0124,WOOD());wrap(g,-.325,-.21,.0124,LEATHER());const h=stone?STONE():STEEL();
+    const b=plate(s=>{s.moveTo(0,.036);s.quadraticCurveTo(.13,.030,.255,-.072);s.quadraticCurveTo(.12,-.016,0,-.018);s.quadraticCurveTo(-.11,-.014,-.205,-.050);s.lineTo(-.214,-.030);s.quadraticCurveTo(-.11,.030,0,.036)},stone?.014:.010,stone?.009:.006,h);b.position.y=.48;g.add(b);
+    if(stone){for(const y of[.44,.455,.515,.53]){const o=put(g,new THREE.TorusGeometry(.024,.006,6,14),ROPE(),0,y);o.rotation.x=Math.PI/2+.25}}else put(g,new THREE.CylinderGeometry(.026,.024,.085,14),IRON(),0,.488);return g}
+  function shovel(){const g=new THREE.Group();shaft(g,-.16,.80,.0124,.0124,WOOD());   
+    wrap(g,-.14,.06,.0124,LEATHER());put(g,new THREE.SphereGeometry(.018,12,10),BRASS(),0,-.165);
+    put(g,new THREE.CylinderGeometry(.0165,.0215,.16,12),IRON(),0,.80);
+    const n=12,k=12,ps=[],ix=[];for(const side of[1,-1])for(let i=0;i<=n;i++)for(let j=0;j<=k;j++){const u=i/n,v=j/k*2-1,w=.098*(u<.55?1-.06*u:Math.sqrt(Math.max(0,1-((u-.55)/.45)**2))*.967+.001),y=.86+.285*u;ps.push(-.030*(1-v*v)*(1-.55*u)+.012+side*.0022,y,v*w)}
+    const N=(n+1)*(k+1);for(let q=0;q<2;q++)for(let i=0;i<n;i++)for(let j=0;j<k;j++){const a=q*N+i*(k+1)+j,b=a+1,c2=a+k+1,e=c2+1;q?ix.push(a,b,c2,b,e,c2):ix.push(a,c2,b,b,c2,e)}
+    const ge=new THREE.BufferGeometry();ge.setAttribute('position',new THREE.Float32BufferAttribute(ps,3));ge.setIndex(ix);ge.computeVertexNormals();const st=STEEL();st.side=THREE.DoubleSide;put(g,ge,st);for(const s of[-1,1])put(g,new THREE.BoxGeometry(.014,.010,.066),IRON(),.006,.862,.060*s);g.userData.roll=Math.PI/2;return g}
+  function hoe(){const g=new THREE.Group();shaft(g,-.14,1.20,.0124,.0122,WOOD());wrap(g,-.08,.05,.0124,LEATHER());put(g,new THREE.CylinderGeometry(.0205,.0225,.075,12),IRON(),0,1.185);
+    const nk=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0,1.20,0),V(0,1.232,.03),V(0,1.222,.075)]),10,.0095,8);put(g,nk,IRON());
+    const b=plate(s=>{s.moveTo(-.052,.020);s.lineTo(-.082,-.118);s.quadraticCurveTo(0,-.130,.082,-.118);s.lineTo(.052,.020);s.quadraticCurveTo(0,.032,-.052,.020)},.0022,.005,STEEL());b.rotation.y=Math.PI/2;const h=new THREE.Group();h.add(b);h.position.set(0,1.215,.082);h.rotation.x=.0;g.add(h);return g}
+  function spear(){const g=new THREE.Group();shaft(g,-.62,1.10,.0122,.0118,WOOD());wrap(g,-.06,.08,.0122,LEATHER());wrap(g,.36,.50,.0120,LEATHER());put(g,new THREE.ConeGeometry(.016,.06,10),IRON(),0,-.65).rotation.x=Math.PI;put(g,new THREE.CylinderGeometry(.0135,.0195,.11,12),IRON(),0,1.13);put(g,new THREE.CylinderGeometry(.0225,.0225,.016,12),BRASS(),0,1.075);
+    const b=plate(s=>{s.moveTo(-.012,0);s.quadraticCurveTo(-.050,.070,0,.265);s.quadraticCurveTo(.050,.070,.012,0);s.closePath()},.0022,.004,STEEL());b.position.y=1.17;g.add(b);for(let i=0;i<7;i++){const a=i/7*6.28,o=put(g,new THREE.ConeGeometry(.008,.13,5),m(0xd94a3a,{r:.9}),Math.cos(a)*.021,1.01,Math.sin(a)*.021);o.rotation.x=Math.PI}return g}
+  function hammer(){const g=new THREE.Group();shaft(g,-.36,.66,.0126,.0126,WOOD());wrap(g,-.345,-.05,.0126,LEATHER());put(g,new THREE.SphereGeometry(.027,12,10),BRASS(),0,-.375);
+    const sh=new THREE.Shape(),a=.078,c=.022;sh.moveTo(-a+c,-a);sh.lineTo(a-c,-a);sh.lineTo(a,-a+c);sh.lineTo(a,a-c);sh.lineTo(a-c,a);sh.lineTo(-a+c,a);sh.lineTo(-a,a-c);sh.lineTo(-a,-a+c);sh.closePath();const h=new THREE.ExtrudeGeometry(sh,{depth:.28,bevelEnabled:true,bevelThickness:.012,bevelSize:.010,bevelSegments:2});h.translate(0,0,-.14);put(g,h,m(0x9aa1ad,{r:.8}),0,.60);
+    for(const z of[-.115,.115])put(g,new THREE.BoxGeometry(.186,.186,.026),IRON(),0,.60,z);put(g,new THREE.BoxGeometry(.176,.176,.05),BRASS(),0,.60,0);put(g,new THREE.ConeGeometry(.024,.06,8),IRON(),0,.715);return g}
+  function dagger(){const g=new THREE.Group();put(g,new THREE.CylinderGeometry(.0115,.0105,.115,10),LEATHER());wrap(g,-.05,.045,.0115,LEATHER());put(g,new THREE.SphereGeometry(.0165,12,10),BRASS(),0,-.066);put(g,new THREE.BoxGeometry(.018,.014,.096),BRASS(),0,.064);const b=plate(s=>{s.moveTo(-.015,0);s.quadraticCurveTo(-.021,.09,0,.245);s.quadraticCurveTo(.021,.09,.015,0);s.closePath()},.001,.0035,STEEL());b.position.y=.072;g.add(b);return g}
+  function staff(){const g=new THREE.Group();shaft(g,-.86,.70,.0122,.0128,WOOD());wrap(g,-.09,.10,.0124,LEATHER());put(g,new THREE.CylinderGeometry(.023,.019,.05,12),BRASS(),0,.70);for(let i=0;i<4;i++){const a=i/4*6.283+.4,c=new THREE.CatmullRomCurve3([V(Math.cos(a)*.015,.71,Math.sin(a)*.015),V(Math.cos(a)*.066,.78,Math.sin(a)*.066),V(Math.cos(a)*.058,.87,Math.sin(a)*.058),V(Math.cos(a)*.020,.915,Math.sin(a)*.020)]);put(g,new THREE.TubeGeometry(c,12,.0075,6),WOOD())}
+    const o=put(g,new THREE.OctahedronGeometry(.045),m(0x9ff0ff,{e:.9,r:.2}),0,.82);o.scale.y=1.35;g.userData.gem=o;return g}
+  return {sword:()=>sword(),crystal:()=>sword(0xb98cff),axe:()=>axe(false),axe0:()=>axe(true),pick:()=>pick(false),pick0:()=>pick(true),shovel,hoe,spear,hammer,dagger,staff};
+}

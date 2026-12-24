@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1797577611';
+import { icon } from './icons.js?v=1798129298';
+import { makeCat } from './cat.js?v=1798129298';   // v44: the cat girl: her own body, her own movements
+import { make as makeHeldModels } from './held.js?v=1798129298';   // v44: weapons and tools
 import * as WZ from './world.js?v=1797577611';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -4309,22 +4311,27 @@ const anchor = new THREE.Group(); unpiv.add(anchor);
 let handBone = null;
 let mixer, rootBone, headBone, neckBone, cur = null, curName = '';
 const actions = {}, clipInfo = {};
+let CAT = { on: false };   // v44: filled while loading
 const UPL = { a: null };   // v23: the arms and chest play a blow while the legs keep walking, running or sitting the saddle
 function playUp(name, o = {}) {
-  const a = actions[name + '@U']; if (!a) return null;
+  const a = actions[CAT.on ? CAT.pick(name + '@U', P.act, clock) : name + '@U']; if (!a) return null;
   if (UPL.a && UPL.a !== a) UPL.a.fadeOut(0.08);
-  a.reset(); a.timeScale = o.speed ?? 1; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.setEffectiveWeight(1); a.play(); a.fadeIn(o.fade ?? 0.08);
+  a.reset(); a.timeScale = catPace(a, o.speed ?? 1); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.setEffectiveWeight(1); a.play(); a.fadeIn(o.fade ?? 0.08);
   UPL.a = a; return a;
 }
 function stopUp(fade = 0.25) { if (UPL.a) { UPL.a.fadeOut(fade); UPL.a = null; } }
+function catPace(a, sp) {   // v44: the blow of her clip lands in the very moment the game counts it
+  if (!CAT.on) return sp; const nm = a.getClip().name.replace(/@[UL]$/, ''), h = CAT.HIT[nm]; CAT.now = nm;
+  return P.act && P.act.hit && h ? clamp(h[0] / (P.act.dur * P.act.at), 0.45, 3.4) : sp;
+}
 function play(name, o = {}) {
-  const a = actions[name]; if (!a) return null;
-  a.timeScale = o.speed ?? 1;
+  const a = actions[CAT.on ? CAT.pick(name, P.act, clock) : name]; if (!a) return null;
+  a.timeScale = catPace(a, o.speed ?? 1);
   if (cur === a && !o.restart) return a;
   a.reset(); a.setLoop(o.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!o.once;
   a.setEffectiveWeight(1); a.play();
   if (cur && cur !== a) a.crossFadeFrom(cur, o.fade ?? 0.2, false); else a.fadeIn(o.fade ?? 0.2);
-  cur = a; curName = name; return a;
+  cur = a; curName = name; CAT.once = !!o.once; return a;
 }
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.visible = !renderer.shadowMap.enabled; scene.add(blob);
@@ -4681,6 +4688,8 @@ function hbSync() {   // every owned weapon has a slot, nothing she does not own
     if (e >= 0) HB.slots[e] = { k: 'weapon', id };
   }
   // v23: one "element" slot: its blow and its three skills; tapping it again switches to the next element she knows
+  HB.slots.forEach((s, i) => { if (s && s.k === 'tool' && !CRAFT.has(s.id)) HB.slots[i] = null; });   // v44: the shovel and the hoe are taken in hand from the bar
+  for (const id of ['shovel', 'hoe']) if (CRAFT.has(id) && !HB.slots.some((s) => s && s.k === 'tool' && s.id === id)) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'tool', id }; }
   const els = schoolsKnown(); let seenS = false;
   HB.slots.forEach((s, i) => { if (s && s.k === 'school') { if (seenS || !els.length) HB.slots[i] = null; else { seenS = true; if (!els.includes(s.id)) s.id = els[0]; } } });
   if (els.length && !seenS) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'school', id: els[0] }; }
@@ -4695,6 +4704,7 @@ function hbLoad(hb) {   // old saves have no hotbar: they get the default one wi
       const s = hb.slots[i]; if (!s || typeof s !== 'object') return null;
       if (s.k === 'hand') return { k: 'hand' };
       if (s.k === 'weapon' && typeof s.id === 'string') return { k: 'weapon', id: s.id };
+      if (s.k === 'tool' && ['shovel', 'hoe'].includes(s.id)) return { k: 'tool', id: s.id };
       if (s.k === 'school' && SCHOOL_RUNE[s.id]) return { k: 'school', id: s.id };
       if (s.k === 'spell' && Array.isArray(s.runes)) { const r = [...new Set(s.runes.filter((x) => RUNES[x]))].slice(0, 2); return r.length ? { k: 'spell', runes: r, power: clamp(+s.power || 1, 0.8, 1.3) } : null; }
       return null;
@@ -4710,7 +4720,7 @@ function hbSelect(i, quiet) {
   { const c = HB.slots[i]; if (!quiet && i === HB.i && c && c.k === 'school') {   // v23: the element slot again: the next element she knows
     const els = schoolsKnown(); if (els.length > 1) { c.id = els[(els.indexOf(c.id) + 1) % els.length]; toast(`${ic('r_' + SCHOOL_RUNE[c.id], 26)} ${SCHOOL_NAME[c.id]}`, TOUCH ? 'докосни слота пак за следващата магия' : 'натисни цифрата пак за следващата магия'); save(); } } }
   HB.i = i; const s = HB.slots[i], S = ADV.S;
-  if (!s || s.k === 'hand') S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell or element slot leaves what she holds alone, so the staff keeps helping
+  HB.tool = s && s.k === 'tool' ? s.id : null; if (!s || s.k === 'hand' || s.k === 'tool') S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell or element slot leaves what she holds alone, so the staff keeps helping
   SK.renderBtns(true);
   HB.eq = S.eq; renderHotbar(); if (!quiet) SFX.play('ui');
 }
@@ -4720,7 +4730,7 @@ function hbRemove(i) {
   HB.slots[i] = null; renderHotbar(); SFX.play('remove'); toast(`${spellIcons(s.runes)} махната`, 'магията вече не е в лентата'); save();
 }
 function hbTick() {   // weapons bought, taken or put away elsewhere show up in the bar
-  const S = ADV.S, sig = S.owned.join() + '|' + schoolsKnown().join();   // v23: a new element brings the element slot
+  const S = ADV.S, sig = S.owned.join() + '|' + schoolsKnown().join() + '|' + CRAFT.has('shovel') + CRAFT.has('hoe');   // v23: a new element brings the element slot
   if (sig !== HB.own) { HB.own = sig; hbSync(); renderHotbar(); }
   if (S.eq !== HB.eq) {
     HB.eq = S.eq; const k = HB.slots.findIndex((s) => s && (S.eq ? s.k === 'weapon' && s.id === S.eq : s.k === 'hand')), c = HB.slots[HB.i];
@@ -4731,13 +4741,13 @@ function hbTick() {   // weapons bought, taken or put away elsewhere show up in 
 function renderHotbar() {
   const el = $('hotbar'); if (!el) return;
   el.innerHTML = HB.slots.map((s, i) => {
-    const pic = !s ? '' : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
-    const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'school' ? SCHOOL_NAME[s.id] : s.runes.map((r) => RUNES[r].name).join(' + ');
+    const pic = !s ? '' : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'tool' ? ic('tool_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
+    const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'tool' ? CRAFT.TOOLS[s.id].name : s.k === 'school' ? SCHOOL_NAME[s.id] : s.runes.map((r) => RUNES[r].name).join(' + ');
     const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
     return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ''}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i></button>`;
   }).join('');
   const b = document.querySelector('.tb.wp'), s = HB.slots[HB.i];   // the touch button does what the selected slot does
-  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : 'Удар';
+  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'tool' ? `${ic('tool_' + s.id, 18)}${s.id === 'hoe' ? 'Прекопай' : 'Копай'}` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : 'Удар';
 }
 function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same pair never takes two slots
   if (!sel.length) return -1;
@@ -4762,11 +4772,34 @@ function primary(down) {   // the main action of the selected slot: a blow, or h
   const s = hbSpell();
   if (!down) { if (AIM.on) { const ok = s && AIM.slot === HB.i; pickAim(); const t = reticleTarget(); aimOff(); if (ok) startCast(t); } return; }
   if (P.state !== 'play' || BM.on || panelOpen()) return;
+  if (HB.tool) { useTool(HB.tool); return; }   // v44
   if (!s) { if (!SK.basic()) ADV.attack(); return; }
   if (P.swim) return;
   if (SELF.has(spellKey(s.runes))) { startCast(); return; }
   AIM.on = true; AIM.slot = HB.i; document.body.classList.add('aiming'); pickAim();
 }
+const DUG = [];   // v44: where she has dug lately
+function useTool(k) {   // the shovel turns the earth and finds what lies in it; the hoe makes a garden bed out of grass
+  if (P.act || P.air || P.swim || P.ride || P.cd > 0) return;
+  const f = fwdOf(P.yaw), x = P.pos.x + f.x * 0.85, z = P.pos.z + f.z * 0.85, y = groundAt(x, z, P.pos.y + 0.4), dirt = [0x7a5230, 0x5a3c22, 0x9a7044], soil = Math.abs(y - terrainH(x, z)) < 0.12 && y > WATER + 0.12;
+  if (!soil) { toast('Тук не се копае', 'трябва ти земя: трева, пясък или пръст'); SFX.play('no'); P.cd = 0.4; return; }
+  if (k === 'hoe') {
+    const i = Math.round((P.pos.x + f.x * 1.5) / CELL), j = Math.round((P.pos.z + f.z * 1.5) / CELL), t0 = BM.type, t = { i, j, r: 0, er: 0, tx: i * CELL, tz: j * CELL, k: `bed|${i}|${j}|` };
+    BM.type = 'bed'; const why = whyNot(t); BM.type = t0;
+    if (why) { toast('Тук не може леха', why === TOWN.WHY || why === TOWN.ZWHY ? 'в селото се копае само на твоята земя' : why); SFX.play('no'); P.cd = 0.4; return; }
+    startAct(CAT.on ? 'Hoe_Till' : 'Farm_Harvest', 1.25, { tool: 'hoe', at: 0.5, face: Math.atan2(t.tx - P.pos.x, t.tz - P.pos.z), hit: () => { burst(new V3(t.tx, y + 0.15, t.tz), dirt, 14, { up: 1.8, speed: 1.6, life: 0.6, g: 12 }); SFX.play('earth', { x, z }); shake(0.05); if (whyNotBed(t)) return; makePiece('bed', i, j, 0, true); toast('Нова леха', 'посади семена в нея'); renderQuest(); save(); } });
+    return;
+  }
+  startAct(CAT.on ? 'Shovel_Dig' : 'Farm_Harvest', 1.75, { tool: 'shovel', at: 0.26, hit: () => {
+    burst(new V3(x, y + 0.1, z), dirt, 12, { up: 2.2, speed: 1.3, life: 0.6, g: 12 }); SFX.play('earth', { x, z });
+    later(0.55, () => burst(new V3(x, y + 0.9, z).addScaledVector(f, 0.5), dirt, 10, { up: 1.4, speed: 2, life: 0.6, g: 13 }));
+    for (let n = DUG.length - 1; n >= 0; n--) if (clock - DUG[n].t > 150) { scene.remove(DUG[n].m); DUG[n].m.geometry.dispose(); DUG.splice(n, 1); }
+    if (DUG.some((d) => Math.hypot(d.x - x, d.z - z) < 0.9)) { toast('Тук вече е копано', 'опитай малко по-нататък'); return; }
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 6, 0, 6.283, 0, 1.45).scale(1, 0.24, 0.85), toon(0x6a4628)); m.position.set(x, y - 0.03, z); m.rotation.y = P.yaw; m.receiveShadow = true; scene.add(m); DUG.push({ x, z, t: clock, m });
+    const r = rnd(), g = r < 0.32 ? ['clay', 1] : r < 0.6 ? ['pebble', 2] : r < 0.75 ? ['seeds', 1] : r < 0.88 ? ['stone', 1] : r < 0.94 ? ['coal', 1] : null; if (g) { give(g[0], g[1]); toast(`${ic(g[0], 26)} +${g[1]} ${ITEMS[g[0]][1]}`, 'изкопано с лопатата'); } save();
+  } });
+}
+function whyNotBed(t) { const t0 = BM.type; BM.type = 'bed'; const w = whyNot(t); BM.type = t0; return w; }
 const proj = { m: null, on: false, p: new V3(), v: new V3(), runes: [], t: 0 };
 {
   proj.m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -6050,8 +6083,8 @@ function startAct(name, dur, o = {}) {
   if (o.face !== undefined) P.yaw = o.face;
   if (!o.mob) { P.vel.x = P.vel.z = 0; stopUp(0.1); }
   const moving = P.ride || Math.hypot(P.vel.x, P.vel.z) > 0.8;   // v23: on the move or in the saddle the blow is only in her arms; the legs go on
-  if (o.mob && moving && actions[name + '@U']) { P.act.layer = true; playUp(name, { speed: o.speed ?? 1 }); }
-  else { stopUp(0.1); play(name, { once: !o.loop, fade: 0.15, restart: true, speed: o.speed ?? 1 }); }
+  if (o.mob && moving && (CAT.on || actions[name + '@U'])) { P.act.layer = true; playUp(name, { speed: o.speed ?? 1 }); }
+  else { stopUp(0.1); play(name, { once: !o.loop, fade: CAT.on && o.atk ? 0.09 : 0.15, restart: true, speed: o.speed ?? 1 }); }
 }
 function interactTarget(skipLocked) {   // skipLocked: the auto mode does not stand in front of a tree she has no axe for
   const fw = fwdOf(P.yaw); let best = null, bs = 1e9;
@@ -6101,14 +6134,14 @@ function refuse(what, n) {   // no tool: nothing is chopped; she is told exactly
 }
 function chop(n) {
   const tool = CRAFT.axe(), iron = tool === 'axe'; if (!tool) return refuse('axe', n);
-  startAct('TreeChopping_Loop', 1.15, { tool, at: 0.55, face: faceTo(n.x, n.z), loop: true, hit: () => {
+  startAct('TreeChopping_Loop', 1.15, { tool, at: CAT.on ? 0.7 : 0.55, face: faceTo(n.x, n.z), loop: true, hit: () => {
     n.hp -= (iron ? 1.5 : 1) * TIERS.hit(n, iron && 'axe'); n.shake = 1; hitstop(0.035); SFX.play('chop', n); burst(new V3(n.x, n.y + 1.0, n.z), [0xd59a62, 0x8a5d3b, 0x7ccc62], 8, { up: 2, life: 0.6 });
     if (n.hp <= 0) { const w = (iron ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0); fell(n, P.yaw); give('wood', w, TIERS.of(n)); SYS.mast('chop', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`, TIERS.sub(n)); }
   } });
 }
 function mine(n) {
   const tool = CRAFT.pick(), iron = tool === 'pick'; if (!tool) return refuse('pick', n);
-  startAct('Melee_Hook', 0.95, { tool, at: 0.45, face: faceTo(n.x, n.z), hit: () => {
+  startAct('Melee_Hook', CAT.on ? 1.15 : 0.95, { tool, at: CAT.on ? 0.8 : 0.45, face: faceTo(n.x, n.z), hit: () => {
     n.hp -= (iron ? 1.5 : 1) * TIERS.hit(n, iron && 'pick'); n.shake = 1; hitstop(0.035); SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
     if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = iron ? 3 : 2; give('stone', st, TIERS.of(n)); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give(n.ore || 'ore', ore, TIERS.of(n)); SYS.mast('mine', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, TIERS.sub(n, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : '')); }   // v25: a zone's rock gives its own ore
   } });
@@ -7040,6 +7073,7 @@ function update(dt) {
   }
   const canPK = !P.act && !P.swim && !P.ride && !(P.bubble > 0) && !BM.on && !BP.on && !DR.on && !AIM.on;
   if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5 && (pressed.has('ShiftLeft') || pressed.has('ShiftRight') || pressed.has('Slide')) && PK.slide()) { endF(); return; }   // Shift on the run: slide
+  if (P.act?.demo && moveInputRaw().lengthSq() > 0.05) catDemo(null);   // v44: a step ends the showing
   const inp = P.act && !P.act.mob ? new V3() : moveInput();
   if ((!P.act || P.act.mob) && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
   const GUIDED = GATEHOUSE.guiding();   // v33: on the tower's stair the buttons walk her, the stick does not
@@ -7093,19 +7127,22 @@ function update(dt) {
         if (!P.swim && hs > 4) { const gh = terrainH(np.x, np.z); if (gh > 0.9 && ART.pathAt(np.x, np.z) < 0.3 && Math.abs(np.y - gh) < 0.1) { groundCol(cA, np.x, np.z); burst(np.clone().setY(np.y + 0.15), [cA.getHex(), 0x4a7a4a], 3, { up: 1.6, speed: 1.4, life: 0.45, g: 10, size: 0.3 }); } } } } }   // grass bits kicked up on the run
   P.pos.copy(np);
   P.subm = P.swim && P.pos.y < (P.subm ? WATER - 1.25 : WATER - 1.45);   // her head is under the water
-  if (landVy) { PK.landed(); if (canPK && PK.land(landVy, Math.hypot(P.vel.x, P.vel.z))) { endF(); return; } }   // a hard landing: roll, or land like a heroine
+  if (landVy) { PK.landed(); if (canPK && PK.land(landVy, Math.hypot(P.vel.x, P.vel.z))) { endF(); return; }
+    if (CAT.on && !P.act && landVy < -2.5 && Math.hypot(P.vel.x, P.vel.z) < 0.6) play('Jump_Land', { once: true, fade: 0.05, restart: true, speed: 1.25 }); }   // a hard landing: roll, or land like a heroine
   if (canPK && P.air && PK.airAuto()) { endF(); return; }   // a ledge in reach, a wall alongside
   if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5.5 && PK.autoGround(Math.hypot(P.vel.x, P.vel.z))) { endF(); return; }   // running into something low: over it
   // animation
-  if (!P.act || P.act.layer) {
+  if (CAT.on) { CAT.eq = ADV.S.eq; CAT.tool = HB.tool; CAT.sneak = P.sneak; CAT.fight = !!ADV.S.eq && (clock - ADV.lastBlow() < 5 || ADV.foes.some((e) => !e.gone && !e.dummy && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 9)); }
+  if (CAT.on && !P.act && CAT.once && cur && !cur.paused && !P.air && !P.swim && !P.ride && Math.hypot(P.vel.x, P.vel.z) < 0.35 && cur.time < cur.getClip().duration - 0.14) { /* v44: standing still she finishes the swing and comes back on guard */ }
+  else if (!P.act || P.act.layer) {
     const hs = Math.hypot(P.vel.x, P.vel.z), L = P.act?.layer ? '@L' : '', pl = (n, o) => play(L && actions[n + L] ? n + L : n, o);   // during a blow on the move only the legs follow the walk
     if (P.ride) pl('Crouch_Idle_Loop', { fade: 0.2 });
     else if (P.swim) play(hs > 0.4 ? 'Swim_Fwd_Loop' : 'Swim_Idle_Loop', { fade: 0.3 });
     else if (P.air) { if (L || curName !== 'Jump_Start' || cur.time > 0.25) pl('Jump_Loop', { fade: 0.2 }); }
     else if (hs < 0.3) pl(P.sneak && actions.Crouch_Idle_Loop ? 'Crouch_Idle_Loop' : 'Idle_Loop', { fade: 0.25 });
-    else if (hs < 2.8) pl('Walk_Loop', { speed: hs / 1.6, fade: 0.25 });
-    else if (hs < 5.6) pl('Jog_Fwd_Loop', { speed: hs / 4.2, fade: 0.25 });
-    else pl('Sprint_Loop', { speed: hs / 6.5, fade: 0.25 });
+    else if (hs < 2.8) pl('Walk_Loop', { speed: hs / (CAT.on ? P.sneak ? 0.95 : 1.3 : 1.6), fade: 0.25 });
+    else if (hs < 5.6) pl('Jog_Fwd_Loop', { speed: hs / (CAT.on ? 4.7 : 4.2), fade: 0.25 });
+    else pl('Sprint_Loop', { speed: hs / (CAT.on ? 6.8 : 6.5), fade: 0.25 });
   }
   // hint
   let h = '', verb = '';
@@ -9753,8 +9790,12 @@ function placeProps() {
   window.__props = { list, objs };
 }
 // downloads start before the world is built, and the bar moves while it builds
-const herP = Promise.all([loadModel('assets/heroine3.gltf.json', 'h'), new THREE.TextureLoader().loadAsync(AV('assets/heroine3.jpg'))]).catch((e) => { console.warn('heroine3', e); prog.h = 1; return null; });   // v35: her painted body; if it cannot load, the mannequin plays her as before
-const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), herP]);
+const CATWANT = lsGet('ffv_hero') !== 'her';   // v44: the cat girl plays unless the old heroine was chosen in the status window
+const catK = makeCat(THREE, { AV, loadModel, grad });
+const catP = CATWANT ? catK.load().catch((e) => { console.warn('cat', e); catK.on = false; return null; }) : Promise.resolve(null);
+const herP = CATWANT ? catP.then((c) => (c ? null : loadHer())) : loadHer();
+function loadHer() { return Promise.all([loadModel('assets/heroine3.gltf.json', 'h'), new THREE.TextureLoader().loadAsync(AV('assets/heroine3.jpg'))]).catch((e) => { console.warn('heroine3', e); prog.h = 1; return null; }); }   // v35: her painted body; if it cannot load, the mannequin plays her as before
+const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), herP, catP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
 window.__czT.n0 = performance.now(); genNature(); window.__czT.n1 = performance.now();
@@ -10371,19 +10412,20 @@ const LOOK = (() => {
   };
 })();
 
-assetsP.then(async ([hero, mine, her]) => {
+assetsP.then(async ([hero, mine, her, cat]) => {
   const body = hero.scene;   // the mannequin: every NPC is made from it
   const clips = mine.clips.map((j) => { j.uuid = THREE.MathUtils.generateUUID(); return THREE.AnimationClip.parse(j); });
   let model = body, pclips = clips;
   if (her) { const [gl, map] = her; map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const ex = HER.init(gl, map); model = gl.scene; pclips = HER.clips(clips, ex, model); }   // v35
+  if (cat) { CAT = catK; model = cat.scene; }   // v44
   const npcModel = skClone(body);
-  model.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; if (HER.on) HER.prep(o); o.material = HER.on ? HER.material() : bodyMat(...HERO_LOOK); HERO_MESH.push(o); } });
-  { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); if (!HER.on) sk.forEach(inkOutline); }   // v36b: the painted heroine has no ink line
+  model.traverse((o) => { if (o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; if (CAT.on) CAT.dress(o); else { if (HER.on) HER.prep(o); o.material = HER.on ? HER.material() : bodyMat(...HERO_LOOK); } HERO_MESH.push(o); } });
+  { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); if (!HER.on && !CAT.on) sk.forEach(inkOutline); }   // v36b: the painted heroine has no ink line
   anchor.add(model);
   handBone = model.getObjectByName('hand_r'); HANDS.init(model); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
   mixer = new THREE.AnimationMixer(model);
-  for (const c of pclips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }
-  {   // v23: split copies of the clips: the legs of a walk, the chest and arms of a blow, so she can fight on the move
+  if (CAT.on) CAT.actionsOf(mixer, actions, clipInfo);
+  else { for (const c of pclips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }   // v23: split copies of the clips: the legs of a walk, the chest and arms of a blow, so she can fight on the move
     const UPB = /^(spine_0[123]|neck_01|Head|clavicle_|upperarm_|lowerarm_|hand_)/, LOB = /^(root|pelvis|thigh_|calf_|foot_|ball_)/, LOCO = /^(Idle_Loop|Walk_Loop|Jog_Fwd_Loop|Sprint_Loop|Crouch_Idle_Loop|Crouch_Fwd_Loop|Jump_Loop)$/;
     for (const c of pclips) {
       const part = (re, tag) => { const k = new THREE.AnimationClip(c.name + tag, c.duration, c.tracks.filter((t) => re.test(t.name.split('.')[0]))); actions[k.name] = mixer.clipAction(k); clipInfo[k.name] = k; };
@@ -10392,7 +10434,7 @@ assetsP.then(async ([hero, mine, her]) => {
   }
   if (HER.on) HER.braidInit(model);   // v35: her own hair and braid; the cap and the bobbles were the mannequin's
   if (HER.on) LOOK.init(model, HERO_MESH[0]);   // v37: her own body from clay, if she made one
-  else {
+  else if (!CAT.on) {
   const hm = toon(0xe8562a);
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 12), hm); cap.scale.set(1, 0.9, 1.08); cap.castShadow = true; scene.add(cap);
   hair = [cap];
@@ -10415,7 +10457,7 @@ assetsP.then(async ([hero, mine, her]) => {
   GODS.spawn(body, clips);   // v26: Елица by the gate; the teachers of the city at their temples
   $('mute').textContent = SFX.muted ? '🔇' : '🔊';
   $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
-  loadSave(); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);
+  loadSave(); if (CAT.on) for (const k of ['shovel', 'hoe']) CRAFT.grant(k); CRAFT.dress();   // v44: the shovel and the hoe are hers from the start hbSync(); hbSelect(HB.i, true);
   streamGround(true); streamNature(true); tuftRing(true);
   if (INVALLEY && !QUESTS[qi]?.started && qi === 0 && TUT.i === 0) toast('Добре дошла в долината!', !GUIDED() ? 'разходи се и се огледай' : TOUCH ? 'иди при Баба Роза и натисни „Говори“' : 'иди при Баба Роза: десен бутон или F');
   else if (qi > 0) { const r = bedRecap(); if (r) toast('Добре дошла отново', r); }
@@ -10430,6 +10472,24 @@ assetsP.then(async ([hero, mine, her]) => {
   requestAnimationFrame(loop);
 }).catch((e) => { $('load').textContent = 'Грешка при зареждане: ' + e.message; console.error(e); });
 
+
+// ---- v44: every movement of hers, one after another, with the right thing in her hands
+const CATMOVES = [['Спокойна', 'Idle_Loop'], ['Любопитна', 'Curious_Loop'], ['Маха', 'Wave'], ['Ходи', 'Walk_Loop'], ['Тича', 'Jog_Fwd_Loop'], ['Спринт', 'Sprint_Loop'], ['Клекнала', 'Crouch_Idle_Loop'], ['Промъква се', 'Crouch_Fwd_Loop'], ['Скок', 'Jump'], ['Плъзгане', 'Slide_Loop'], ['Кълбо', 'Roll'], ['Плува', 'Swim_Fwd_Loop'], ['Прескача', 'PK_Vault'], ['Издърпва се', 'PK_PullUp'],
+  ['Меч: държи', 'Hold_sword', 'sword'], ['Меч: на пост', 'Sword_Idle', 'sword'], ['Меч: удар 1', 'Sword_1', 'sword'], ['Меч: удар 2', 'Sword_2', 'sword'], ['Меч: удар 3', 'Sword_3', 'sword'], ['Меч: серия', 'Sword_Regular_Combo', 'sword'], ['Меч: тежка серия', 'Sword_Heavy_Combo', 'sword'], ['Меч: голям замах', 'Slash', 'sword'], ['Меч: блок', 'Sword_Block', 'sword'], ['Меч: скок напред', 'Sword_Dash', 'sword'],
+  ['Копие: държи', 'Hold_long', 'spear'], ['Копие: на пост', 'Stance_Spear', 'spear'], ['Копие: пробождане', 'Spear_1', 'spear'], ['Копие: дълбоко пробождане', 'Spear_2', 'spear'], ['Копие: завъртане', 'Spear_3', 'spear'],
+  ['Чук: на рамо', 'Hold_hammer', 'hammer'], ['Чук: на пост', 'Stance_Hammer', 'hammer'], ['Чук: удар 1', 'Hammer_1', 'hammer'], ['Чук: удар 2', 'Hammer_2', 'hammer'], ['Чук: отгоре', 'Hammer_3', 'hammer'], ['Кинжали: на пост', 'Stance_Dagger', 'dagger'], ['Кинжали: ляв', 'Dagger_1', 'dagger'], ['Кинжали: десен', 'Dagger_2', 'dagger'], ['Кинжали: замах', 'Dagger_3', 'dagger'],
+  ['Лък: държи', 'Hold_bow', 'bow'], ['Лък: стрелба', 'Bow_Shoot', 'bow'], ['Брадва: сече', 'Axe_Chop', 'T:axe'], ['Кирка: копае камък', 'Pick_Swing', 'T:pick'], ['Лопата: копае', 'Shovel_Dig', 'T:shovel'], ['Мотика: прекопава', 'Hoe_Till', 'T:hoe'], ['Тича с меч', 'Jog_Fwd_sword_Loop', 'sword'], ['Тича с копие', 'Jog_Fwd_long_Loop', 'spear'], ['Тича с чук', 'Jog_Fwd_hammer_Loop', 'hammer'],
+  ['Сади', 'Farm_PlantSeed'], ['Бере', 'Farm_Harvest'], ['Полива', 'Farm_Watering'], ['Яде', 'Consume']];
+function catDemo(i) {
+  let el = $('catbar');
+  if (i === null) { CAT.demo = null; if (P.act?.demo) P.act = null; el?.remove(); play('Idle_Loop', { fade: 0.2 }); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'catbar'; el.style.cssText = 'position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;background:#fff8ecf2;border:2px solid #b98a5a;border-radius:16px;padding:7px 9px;font:700 15px Nunito,sans-serif;color:#4a3220;touch-action:manipulation'; document.body.append(el);
+    for (const t of ['pointerdown', 'touchstart', 'mousedown', 'click']) el.addEventListener(t, (e) => e.stopPropagation()); }
+  const n = CATMOVES.length, k = (i + n) % n, [nm, cl, item] = CATMOVES[k]; CAT.demo = { item: item || null };
+  P.vel.set(0, 0, 0); P.act = { name: cl, t: 0, dur: 1e6, at: 1, hits: 1, n: 0, demo: true }; stopUp(0.1); play(cl, { fade: 0.2, restart: true });
+  const B = (t, f) => { const b = document.createElement('button'); b.className = 'btn'; b.style.cssText = 'min-width:44px;min-height:44px;margin:0'; b.textContent = t; b.onclick = f; return b; }, sp = document.createElement('span'); sp.style.cssText = 'min-width:150px;text-align:center'; sp.textContent = `${nm} · ${k + 1}/${n}`;
+  el.replaceChildren(B('◀', () => catDemo(k - 1)), sp, B('▶', () => catDemo(k + 1)), B('✕', () => catDemo(null)));
+}
 
 // ---------------- hands: a real fist around what she holds, and a bow drawn with both hands ----------------
 // Item space for everything held: the handle runs along +Y (the head or blade up, out of the thumb side of the fist),
@@ -10457,6 +10517,7 @@ const HANDS = (() => {
         else sg = palm < 0 ? 1 : -1;
         f.push({ b, rest, i, th: n === 'thumb', sg, base: new THREE.Quaternion() });
       }
+      if (CAT.on) { f.length = 0; for (const [n, fq] of Object.entries(CAT.fist)) if (n.endsWith('_' + s) || n.startsWith(s.toUpperCase() + '_')) { const b = root.getObjectByName(n); if (b) f.push({ b, fq, base: new THREE.Quaternion() }); } }   // v44: a fist fitted to her own fingers
       H[s] = { hand, f, w: 0, pose: 'fist' };
       A[s] = { up: root.getObjectByName('upperarm_' + s), lo: root.getObjectByName('lowerarm_' + s), hand };
     }
@@ -10467,6 +10528,7 @@ const HANDS = (() => {
   function mountOn(h, obj, side) {   // put an item (built in item space) in the fist of that hand
     if (!h) return false;
     h.add(obj); const sg = side === 'r' ? -1 : 1;
+    if (CAT.on && h === H[side]?.hand) { obj.position.set(...CAT.grip[side]); obj.quaternion.copy(GRIP_Q); h.getWorldScale(sc); obj.scale.setScalar(1 / (sc.x || 1)); return true; }
     const hk = HER.hand(); obj.position.set(0.033 * sg * hk, 0.11 * hk, -0.004 * hk); obj.quaternion.copy(GRIP_Q);   // v35: her hand is a little smaller
     h.getWorldScale(sc); obj.scale.setScalar(1 / (sc.x || 1)); return true;
   }
@@ -10508,13 +10570,13 @@ const HANDS = (() => {
       const h = H[s], wp = want[s]; h.w += ((wp ? 1 : 0) - h.w) * Math.min(1, 14 * dt); if (wp) h.pose = wp;
       if (h.w < 0.01) continue;
       const P6 = POSE[h.pose];
-      for (const f of h.f) { f.base.copy(f.b.quaternion); f.dirty = true; const ang = (f.th ? P6[2 + f.i] : P6[f.i - 1]) * f.sg; q1.setFromAxisAngle(X, ang); q2.copy(f.rest).multiply(q1); f.b.quaternion.slerp(q2, h.w); }
+      for (const f of h.f) { f.base.copy(f.b.quaternion); f.dirty = true; if (f.fq) { f.b.quaternion.slerp(f.fq, h.w); continue; } const ang = (f.th ? P6[2 + f.i] : P6[f.i - 1]) * f.sg; q1.setFromAxisAngle(X, ang); q2.copy(f.rest).multiply(q1); f.b.quaternion.slerp(q2, h.w); }
     }
     // the archer's stance: left side to the target, bow arm out, the string to the cheek
     const bs = bowState();
-    yawOff += ((bs ? -0.85 * bs.w : 0) - yawOff) * Math.min(1, 14 * dt);
+    yawOff += ((bs && !CAT.on ? -0.85 * bs.w : 0) - yawOff) * Math.min(1, 14 * dt);
     B.w = bs ? bs.w : 0; B.draw = bs ? bs.draw : 0;
-    if (bs && bs.w > 0.01) {
+    if (bs && bs.w > 0.01 && !CAT.on) {   // v44: the cat girl draws in her own clip
       const w = bs.w, D = B.aim.clone().normalize();
       const turn = (rad, b) => { q1.setFromAxisAngle(UP, rad); setWorldQuat(b, q1.multiply(wquat(b, new THREE.Quaternion()))); };
       turn(0.35 * w, A.spine); turn(0.5 * w, A.neck);   // chest and head come back round to look along the arrow
@@ -10535,7 +10597,7 @@ const HANDS = (() => {
       const st = held.userData.string, bow = held, pos = st.geometry.attributes.position;
       bow.updateMatrixWorld(true);
       if (B.draw > 0.01 && A.r) {
-        A.r.hand.localToWorld(B.nockW.set(0, 0.105, 0));   // between the hooked fingers
+        A.r.hand.localToWorld(CAT.on ? B.nockW.set(...CAT.grip.r) : B.nockW.set(0, 0.105, 0));   // between the hooked fingers
         const loc = bow.worldToLocal(B.nockW.clone()), rest = new V3(0, 0.02, -0.15);
         loc.lerp(rest, 1 - B.draw); pos.setXYZ(1, loc.x, loc.y, loc.z);
       } else pos.setXYZ(1, 0, 0.02, -0.15);
@@ -10551,8 +10613,8 @@ const HANDS = (() => {
   function makeBow(m) {   // a recurve: limbs curl back toward the archer, a leather grip, a string and an arrow on it
     const g = new THREE.Group(), wood = m(0x9a6a3a), dark = m(0x5a3a22);
     const curve = new THREE.CatmullRomCurve3([new V3(0, -0.62, -0.11), new V3(0, -0.5, -0.15), new V3(0, -0.25, -0.06), new V3(0, 0, 0), new V3(0, 0.25, -0.06), new V3(0, 0.5, -0.15), new V3(0, 0.62, -0.11)]);
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.017, 6, false), wood));
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.14, 8), dark); g.add(grip);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, CAT.on ? 0.0118 : 0.017, 8, false), wood));
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(CAT.on ? 0.0135 : 0.026, CAT.on ? 0.0135 : 0.026, 0.13, 12), dark); g.add(grip);
     const sg = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0.62, -0.11, 0, 0.02, -0.15, 0, -0.62, -0.11]), 3));
     const str = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xf4ecd8 })); str.frustumCulled = false; g.add(str);
     const ar = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.72, 5).rotateX(Math.PI / 2).translate(0, 0, 0.36), m(0xd9b98a));
@@ -10633,18 +10695,21 @@ const ADV = (() => {
 
   // ---- weapon in her hand ----
   let held = null, heldK = null;
+  const HELDM = makeHeldModels(THREE, (c, o = {}) => new THREE.MeshToonMaterial({ color: c, gradientMap: HER.soft, emissive: o.e ? c : 0x000000, emissiveIntensity: o.e || 0, side: o.side || THREE.FrontSide }));
   function makeHeld(k) {
     const g = new THREE.Group();
     const m = (c, e = 0) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad, emissive: e ? c : 0x000000, emissiveIntensity: e });
+    const hm = HELDM[k.replace('T:', '')];   // v44: the new weapons and tools
+    if (hm) { const one = () => { const o = hm(), w = new THREE.Group(); o.rotation.y = o.userData.roll || 0; w.add(o); w.traverse((q) => { if (q.isMesh) q.castShadow = true; }); return w; }; const w = one(); if (k === 'dagger') w.userData.twin = one(); return w; }
     if (k === 'T:rod') {   // v27: a bamboo rod held by its cork grip, tipped up away from the knuckles; the line hangs from the tip (HELD27.tip)
       const r = new THREE.Group(); r.rotation.x = -0.1; g.add(r);
-      const gr = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.32, 8), m(0xc98a52)); gr.position.y = 0.02; r.add(gr);
+      const gr = new THREE.Mesh(new THREE.CylinderGeometry(CAT.on ? 0.013 : 0.024, CAT.on ? 0.0125 : 0.022, 0.32, 10), m(0xc98a52)); gr.position.y = 0.02; r.add(gr);
       const bl = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.014, 1.42, 6), m(0xe8c86a)); bl.position.y = 0.89; r.add(bl);
       for (const y of [0.55, 0.95, 1.3]) { const ri = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.004, 4, 8), m(0x6a6c78)); ri.position.set(0, y, 0.02); ri.rotation.y = Math.PI / 2; r.add(ri); }
       const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.035, 12).rotateZ(Math.PI / 2), m(0x9aa1ad)); rl.position.set(0, 0.12, 0.055); r.add(rl);
       const tip = new THREE.Object3D(); tip.position.y = 1.6; r.add(tip); HELD27.tip = tip;
     } else if (k === 'T:net') {   // v27: a long handle, a ring and a soft white bag that trails behind the sweep
-      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.021, 0.95, 7), m(0x8a5a32)); h.position.y = 0.3; g.add(h);
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(CAT.on ? 0.012 : 0.018, CAT.on ? 0.0128 : 0.021, 0.95, 10), m(0x8a5a32)); h.position.y = 0.3; g.add(h);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.012, 6, 18), m(0xe8c86a)); ring.position.y = 0.94; g.add(ring);
       const bag = new THREE.Mesh(new THREE.ConeGeometry(0.165, 0.34, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0.94, -0.17), new THREE.MeshToonMaterial({ color: 0xf4f8ff, gradientMap: grad, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }));
       g.add(bag);
@@ -10695,16 +10760,18 @@ const ADV = (() => {
   }
   function updateHeld() {
     if (!handBone) return;
-    const want = P.act?.tool ? 'T:' + P.act.tool : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
+    const want = CAT.demo ? CAT.demo.item : P.act?.tool ? 'T:' + P.act.tool : HB.tool ? 'T:' + HB.tool : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
     if (heldK !== want && held?.userData.twin) held.userData.twin.parent?.remove(held.userData.twin);   // v24: the left dagger goes with the right
     if (heldK !== want) { if (held) held.parent?.remove(held); held = want ? makeHeld(want) : null; heldK = want; if (held) HANDS.mount(held, want === 'bow' ? 'l' : 'r'); }
     if (held?.userData.twin && !held.userData.twin.parent) HANDS.mount(held.userData.twin, 'l');
-    if (held) held.visible = !P.swim;
+    if (held) held.visible = !P.swim && !(CAT.on && CAT.away(P.act));
     if (held?.userData.twin) held.userData.twin.visible = held.visible;
     document.body.classList.toggle('armed', !!S.eq);
   }
   function handsWant() {   // which hand closes, and how
     const a = P.act, punch = a && /Punch|Melee_Hook/.test(a.name), k = heldK;
+    if (CAT.on && !punch && held && !held.visible) return { r: null, l: null };
+    if (CAT.on) { const both = /^(Pick|Axe|Shovel|Hoe|Hammer|Spear|Stance_(Spear|Hammer|Bow)|Bow)/.test(CAT.now || '') && (!!a || /^Stance/.test(CAT.now)); return { r: (k && k !== 'bow') || (both && k === 'bow') || punch ? 'fist' : null, l: both || punch || k === 'bow' || k === 'dagger' ? 'fist' : null }; }
     return { r: a?.bow ? 'pinch' : punch || (k && k !== 'bow') ? 'fist' : null, l: punch || k === 'bow' || k === 'dagger' ? 'fist' : null };
   }
 
@@ -10855,7 +10922,7 @@ const ADV = (() => {
     return best;
   }
   const foeAim = (e) => new V3(e.x, e.y + (e.dummy ? e.hy : 0.45 * e.sc), e.z);
-  let combo = 0, lastAtk = -9, buffered = 0;
+  let combo = 0, lastAtk = -9, buffered = 0; const lastBlow = () => lastAtk;
   function attack() {
     if (BM.on || P.swim) return;
     if (P.act || P.cd > 0) { if (!P.act || P.act.atk) buffered = 0.7; return; }
@@ -10875,7 +10942,8 @@ const ADV = (() => {
         : k === 'dagger' ? (fin ? ['Sword_Regular_A', 0.4, 0.45, 1.3] : combo === 1 ? ['Punch_Cross', 0.34, 0.4, 2.4] : ['Punch_Jab', 0.3, 0.4, 2.5])   // v24: quick jabs left and right, a slash to end
         : fin ? ['Sword_Attack', 0.85, 0.42, 1.8] : combo === 1 ? ['Sword_Regular_B', 0.5, 0.5, 1.05] : ['Sword_Regular_A', 0.45, 0.5, 1.0];
       const reachB = P.ride ? 1.2 : 0;
-      startAct(an, dur, { at, speed: sp, face, atk: true, mob: true, lock: tgt, hit: () => {
+      const cb = CAT.on && (fist ? [an] : CAT.BLOW[k]), cn = cb && (fist ? an : cb[combo]), ch = cn && CAT.HIT[cn], cp = CAT.on && (CAT.PACE[k] || 1.5);   // v44: her own three-blow combos: a short coil, the strike, and the next blow may start before she has come back
+      startAct(cn || an, ch ? ch[1] / cp : dur, { at: ch ? ch[0] / ch[1] : at, speed: sp, face, atk: true, mob: true, lock: tgt, hit: () => {
         if (tgt && !tgt.gone && !P.ride && !P.act?.layer) {   // step in: a short dash so the blow lands
           const dx = tgt.x - P.pos.x, dz = tgt.z - P.pos.z, d = Math.hypot(dx, dz), want = w.range * 0.75 + 0.3 * tgt.sc;
           if (d > want) { const m = Math.min(d - want, 2.4); P.pos.x += dx / d * m; P.pos.z += dz / d * m; P.pos.y = Math.max(P.pos.y, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5)); burst(P.pos.clone().add(new V3(0, 0.6, 0)), 0xffffff, 6, { up: 0.3, speed: 2, life: 0.3, add: true }); }
@@ -10890,7 +10958,7 @@ const ADV = (() => {
       } });
     } else if (k === 'bow') {   // left arm out, the right hand draws the string to her cheek, the arrow leaves the bow
       const aim = () => tgt && !tgt.gone ? foeAim(tgt) : CAM.mode === 'first' && ptr.ok ? ptr.p.clone() : P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 20).setY(P.pos.y + 1.1);
-      startAct('Idle_Loop', 0.78, { at: 0.55, face, atk: true, bow: true, aim, mob: true, lock: tgt, hit: () => {
+      startAct('Idle_Loop', CAT.on ? 0.85 : 0.78, { at: CAT.on ? 0.66 : 0.55, face, atk: true, bow: true, aim, mob: true, lock: tgt, hit: () => {
         const bow = held; let from;
         if (bow && bow.userData.bow) { bow.updateMatrixWorld(true); from = bow.localToWorld(new V3(0, 0.03, 0.1)); } else from = P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 0.5);
         const to = aim(), v = to.clone().sub(from).normalize().multiplyScalar(30);
@@ -11102,7 +11170,7 @@ const ADV = (() => {
   addEventListener('resize', placeSide);
   renderHearts();
   return {
-    S, WEAP, renderArms: () => renderArms(), damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
+    S, WEAP, lastBlow, renderArms: () => renderArms(), damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
     PLACES, state: () => S, held: () => held, handsWant,
     load: (s) => { if (!s) return; Object.assign(S, s); S.hp = clamp(S.hp, 1, S.max); renderHearts(); },
   };
@@ -11960,6 +12028,8 @@ const CRAFT = (() => {
     axe: { icon: '🪓', name: 'Желязна брадва', desc: 'дървото пада с 2 удара и дава +1 🪵', cost: { plank: 2, ingot: 2 }, shop: 'smith' },
     pick: { icon: '⛏️', name: 'Кирка', desc: 'камъкът се троши по-бързо и дава +1 🪨', cost: { plank: 2, ingot: 2 }, shop: 'smith' },
     can: { icon: '🚿', name: 'Голяма лейка', desc: 'полива и лехите до теб', cost: { plank: 2, glass: 1 }, shop: 'carp' },
+    shovel: { icon: '⚒️', name: 'Лопата', desc: 'копаеш земята: глина, камъчета, семена', cost: { plank: 2, ingot: 1 }, shop: 'smith' },   // v44
+    hoe: { icon: '⛏️', name: 'Мотика', desc: 'прекопаваш трева в леха за садене', cost: { plank: 2, ingot: 1 }, shop: 'smith' },
     saddle: { icon: '🐴', name: 'Меко седло', desc: 'еленът ти тича с 25% по-бързо', cost: { plank: 2, cloth: 2 }, shop: 'carp' },
   };
   const CLOTHES = {
@@ -12007,6 +12077,7 @@ const CRAFT = (() => {
   const qTag = (q) => `<span style="color:${QC[q]}">${QN[q]}</span>`;
   const V = [];
   const ownedT = (k) => S.tools.includes(k);
+  const grant = (k) => { if (!ownedT(k)) S.tools.push(k); KNOWN.add('t_' + k); };   // v44
   const toolMesh = (kind) => {
     const g = new THREE.Group(), wd = toon(0x8a5a32), ir = toon(0x55565e);
     const h = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.5, 6), wd); h.position.y = 0.18; g.add(h);
@@ -12441,6 +12512,7 @@ const CRAFT = (() => {
   const glowL = new THREE.PointLight(0xffe08a, 0, 9, 1.6); scene.add(glowL);   // made at start with no light: putting the clothes on must not rebuild shaders
   function dress() {
     const c = CLOTHES[S.wear];
+    if (CAT.on) return;   // v44: her skin stays her own
     if (LOOK.dress(c)) return;   // v37: her own body: the costume's colours go to her top and shorts
     if (HER.on) { HER.dress(c); return; }   // v35: her painted clothes take the costume's colours
     const mat = bodyMat(c ? c.suit : HERO_LOOK[0], HERO_LOOK[1], HERO_LOOK[2], c ? c.belt : HERO_LOOK[3]);
@@ -12448,7 +12520,7 @@ const CRAFT = (() => {
   }
   function tick() { if (glowL) { glowL.intensity = S.wear === 'glow' || FOOD.buffOn('glow') ? W.night * 14 : 0; glowL.position.set(P.pos.x, P.pos.y + 1.4, P.pos.z); } }
   return {
-    SHOPS, TOOLS, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); LIFE.tick(dt); tick(); tickStations(dt); if (BAG.on && BAG.dirty) renderBag(); }, STK, STN, allStations, openStation, stationGone, enqueue, collect, startWork, WK, settle, stOf, consider, openShop, dress, has: ownedT,
+    SHOPS, TOOLS, grant, CLOTHES, V, spawn, gearMul, gearOf, QN, update: (dt) => { update(dt); LIFE.tick(dt); tick(); tickStations(dt); if (BAG.on && BAG.dirty) renderBag(); }, STK, STN, allStations, openStation, stationGone, enqueue, collect, startWork, WK, settle, stOf, consider, openShop, dress, has: ownedT,
     RECIPES, TEACH, BASIC, axe, pick, migrate, testAll, openInv, renderBag, make, learnRecipe, src, USE, SRC, renderDetail: () => renderDetail(), get shopK() { return shopK; },
     locked: (type) => STATIONS_T.includes(type) ? !KNOWN.has('s_' + type) : isFurn(type) ? !KNOWN.has('f_' + type) && !(inv['f_' + type] > 0) : type === 'chimney' ? !KNOWN.has('fl_market') : false,
     walkMul: () => S.wear === 'forest' ? 1.15 : 1, swimMul: () => S.wear === 'sea' ? 1.6 : 1, rideMul: () => ownedT('saddle') ? 1.25 : 1, regen: () => S.wear === 'warm' ? 3 : 6,
@@ -12616,7 +12688,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `<button class="btn" id="svlook" style="width:100%;margin:0 0 8px;background:#ffd36a">🪞 Огледало · създай си герой от глина</button><a class="btn" href="creator.html" style="display:block;box-sizing:border-box;width:100%;margin:0 0 8px;background:#f6b8c8;text-align:center;text-decoration:none;line-height:24px">🐾 Нов създател на герои · проба</a><div style="display:flex;gap:6px;margin:2px 0 8px"><button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<button class="btn" id="catswap" style="width:100%;margin:0 0 8px;background:#f3d9c4">${CAT.on ? '👑 Смени с предишната героиня' : '🐱 Играй с котешкото момиче'}</button><button class="btn" id="svlook"${CAT.on ? ' hidden' : ''} style="width:100%;margin:0 0 8px;background:#ffd36a">🪞 Огледало · създай си герой от глина</button><a class="btn" href="creator.html" style="display:block;box-sizing:border-box;width:100%;margin:0 0 8px;background:#f6b8c8;text-align:center;text-decoration:none;line-height:24px">🐾 Нов създател на герои · проба</a><div style="display:flex;gap:6px;margin:2px 0 8px"><button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -12626,6 +12698,7 @@ const SYS = (() => {
       <ul class="dq">${DQ.map(([k, t, n]) => `<li class="${d[k] >= n ? 'ok' : ''}">${d[k] >= n ? '☑' : '☐'} ${t}<b>${Math.min(n, Math.floor(d[k]))}/${n}</b></li>`).join('')}</ul>
       <h3>Майсторство</h3>
       <ul class="msl">${Object.entries(MAST).map(([k, [ic, nm]]) => { const m = s.m[k] || { l: 1, x: 0 }; return `<li><span>${ic} ${nm}</span><b>ур. ${m.l}</b>${pr(m.x, mneed(m.l))}</li>`; }).join('')}</ul>`;
+    $('catswap').onclick = () => { lsSet('ffv_hero', CAT.on ? 'her' : 'cat'); save(); location.reload(); }; if ($('catmoves')) $('catmoves').onclick = () => { openStatus(false); catDemo(0); };   // v44
     { const lb = $('svlook'); if (lb) lb.onclick = () => { openStatus(false); LOOK.show(true); }; }   // v37
     $('stbody').querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { const s2 = sys(); if (s2.pts < 1) return; s2.st[b.dataset.st]++; s2.pts--; apply(); SFX.play('pick'); renderStatus(); save(); });
   }
@@ -14836,4 +14909,5 @@ Object.assign(window.__cz, { SV });   // v26: the services
 Object.assign(window.__cz, { LK, TK, LAND, DECO, LANDFX, ZNAT });   // v26: the lands' own look
 Object.assign(window.__cz, { GODS, GODS_T: GODS.test });   // v26
 Object.assign(window.__cz, { CATCH, HELD27, setCrop, PIECES, CROP27 });
+Object.assign(window.__cz, { catDemo: (i) => catDemo(i), CATMOVES, cat: () => CAT, useTool, curA: () => cur });   // v44
 Object.assign(window.__cz, { HER, play: (n, o) => play(n, o), actions, model: () => anchor.children[0] });   // v35: her body and clips, for the tests   // v27: fishing, bugs, the hive, the new furniture and crops
