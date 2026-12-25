@@ -4,15 +4,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798200156';
-import { makeCat } from './cat.js?v=1798200156';
-import { makeFightCam } from './fcam.js?v=1798200156';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798200156';
-import { makeHud } from './hud.js?v=1798200156';
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798200156';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798200156';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798200156';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798200156';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798203199';
+import { makeCat } from './cat.js?v=1798203199';
+import { makeFightCam } from './fcam.js?v=1798203199';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798203199';
+import { makeHud } from './hud.js?v=1798203199';
+import { makeMusic } from './music.js?v=1798203199';   // v53: the hero tune in every land
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798203199';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798203199';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798203199';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798203199';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -3296,6 +3297,12 @@ const SFX = (() => {
   };
 })();
 
+const MUS = makeMusic({ url: AV, ctx: () => SFX.dbg.ctx, out: () => SFX.dbg.master });
+function musNow() {   // where she is and what is after her, for the music
+  let n = 0, big = false; for (const e of ADV.foes) if (!e.gone && !e.dummy && !e.tut && e.chased && !(e.sleep > 0)) { n++; big ||= !!e.big; }
+  const x = P.pos.x, z = P.pos.z; return { muted: SFX.muted, zone: ZID, land: INVALLEY ? 'valley' : ZN.land, kind: INVALLEY ? 'hub' : ZN.kind, town: TOWN.inTown(x, z), home: !!(INVALLEY && TOWN.onPlot(x, z)), night: W.night, chase: n, big, kills: MUSK.n, down: P.state !== 'play' };
+}
+const MUSK = { n: 0 };   // shadows beaten
 // ---------------- big magic: circles, rings, pillars, stone spikes, whirlwinds, flashes ----------------
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const glowTex = canvasTex(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.22, 'rgba(255,255,255,.8)'); g.addColorStop(0.55, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
@@ -5597,7 +5604,7 @@ let joyMag = 0;
 
 const HUD = makeHud({   // v45: the clear phone screen
   press: (k) => pressed.add(k), sound: () => SFX.play('ui'), closeOthers: () => closeOthers('menu'),
-  moveName: () => MOVE === 'stick' ? 'Джойстик' : 'Стрелки', moveNext: () => { setMove(MOVE === 'stick' ? 'arrows' : 'stick'); tutShow(); },
+  mus: MUS, moveName: () => MOVE === 'stick' ? 'Джойстик' : 'Стрелки', moveNext: () => { setMove(MOVE === 'stick' ? 'arrows' : 'stick'); tutShow(); },
   state: () => { const n = FOOD.need?.() || { food: 100, drink: 100 }, s = HB.slots[HB.i], st = TUT_STEPS[TUT.i]; return { hp: ADV.S.hp, max: ADV.S.max, food: n.food, drink: n.drink, buff: !!document.querySelector('#needs .bf'), coin: inv.coin || 0, held: !!s && s.k !== 'hand', spell: !!s && (s.k === 'spell' || s.k === 'school'), slots: HB.slots.filter(Boolean).length,
     act: HUDACT, fight: foeNear(), rune: learned.size > 0, auto: AUTO.on, foe: foeNear() || ADV.foes.some((e) => e.dummy && !e.gone && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 7), wantMenu: ['Строене', 'Авто', 'Камера'].includes(st?.title) && !document.body.classList.contains('tutwait') && !BM.on }; },
 });
@@ -11114,7 +11121,7 @@ const ADV = (() => {
     e.wob = Math.max(0, e.wob - dt * 2.5); e.g.rotation.x = Math.sin(e.t * 22) * 0.14 * e.wob;
     if (e.dummy === 'crystal') { e.body.rotation.y += dt * 1.2; e.body.position.y = 1.7 + Math.sin(e.t * 2) * 0.12; }
   }
-  function kill(e, kind) {
+  function kill(e, kind) { if (kind !== 'peace' && !e.dummy) MUSK.n++;
     e.gone = true; if (hitStop <= 0) hitstop(e.big ? 0.12 : 0.06); S.kills++; SYS.gain((e.big ? 30 : 6) * TIERS.foeXp(e)); if (e.big) S.big++; if (kind === 'fire') S.fireKills++;
     const p = new V3(e.x, e.y + 0.6 * e.sc, e.z);
     burst(p, 0x7a3cff, e.big ? 40 : 18, { up: 2, speed: 5, life: 0.9, add: true }); burst(p, 0xfff1a6, 6, { up: 2, speed: 3, life: 0.7, add: true });
@@ -15223,7 +15230,7 @@ function frame(dt, draw = true) {
   GATEHOUSE.tick(dt);   // v31: the room she is in, the wing doors
   updateGhost(); updateSites(dt); updateAim(dt);
   if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
-  { let fd = 0; for (const q of pieces) if ((q.type === 'fire' || q.type === 'hearth') && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1), spd: P.vel.length(), wild: STRANGEN || ZN?.biome === 'desert' ? 0 : ZN?.biome === 'snow' ? 0.35 : 1 }); }
+  { let fd = 0; for (const q of pieces) if ((q.type === 'fire' || q.type === 'hearth') && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); MUS.tick(dt, musNow()); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1), spd: P.vel.length(), wild: STRANGEN || ZN?.biome === 'desert' ? 0 : ZN?.biome === 'snow' ? 0.35 : 1 }); }
   // camera: follow behind her when she moves and nobody is turning the camera
   const hs = Math.hypot(P.vel.x, P.vel.z);
   if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
@@ -15330,7 +15337,7 @@ function frame(dt, draw = true) {
 // debug handle for automated checks
 window.__cz = { TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
-  get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
+  get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, MUS, musNow, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
   setCam(y, p, d) { if (d) camDist = d; camYaw = y; if (p !== undefined) camPitch = p; },
   hold: false,
