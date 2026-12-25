@@ -4,14 +4,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798188840';
-import { makeCat } from './cat.js?v=1798188840';
-import { makeFightCam } from './fcam.js?v=1798188840';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798188840';
-import { makeHud } from './hud.js?v=1798188840';
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798188840';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798188840';   // v49: the rocks and ores modelled in Blender
-import { make as makeHeldModels } from './held.js?v=1798188840';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798190652';
+import { makeCat } from './cat.js?v=1798190652';
+import { makeFightCam } from './fcam.js?v=1798190652';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798190652';
+import { makeHud } from './hud.js?v=1798190652';
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798190652';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798190652';   // v49: the rocks and ores modelled in Blender
+import { make as makeHeldModels } from './held.js?v=1798190652';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -64,6 +64,12 @@ const LS = (k) => TEST ? k + '_test' : k;   // the test world keeps its own tuto
 // ---------------- v25: which place this load builds: the valley, or one of the lands beyond its four passes ----------------
 const SAVE = TEST ? 'firefly-valley-test' : 'firefly-valley-v1';   // read before anything is built: the save names the zone
 const SAVE0 = (() => { try { return WZ.migrateSave(JSON.parse(localStorage.getItem(SAVE))); } catch (e) { return null; } })();
+const SAVE_BAD = !SAVE0 && lsGet(SAVE);   // v48: a save that is there but cannot be read is put aside, never written over
+if (SAVE_BAD && !TEST) lsSet('ffv_rescue', SAVE_BAD);
+if (SAVE0 && !TEST) try {   // v48: a copy of her world on each day she plays, the last three days kept
+  const day = new Date().toISOString().slice(0, 10), B = JSON.parse(lsGet('ffv_baks') || '[]');
+  if (!B.length || B[0].d !== day) { const raw = localStorage.getItem(SAVE), k = 'ffv_bak' + (B.length ? (B[0].k.slice(-1) * 1 + 1) % 3 : 0); localStorage.setItem(k, raw); lsSet('ffv_baks', JSON.stringify([{ d: day, k, day: SAVE0.day }, ...B.filter((b) => b.k !== k)].slice(0, 3))); }
+} catch (e) { /* full: the world itself comes first */ }
 const ZQ = TEST ? new URLSearchParams(location.search).get('zone') : null;   // ?test=1&zone=<id> jumps straight there
 const START = SAVE0 ? null : (() => { const z = TEST ? new URLSearchParams(location.search).get('start') : lsGet('cozy_start'); return WZ.ZONES[z]?.kind === 'start' ? z : null; })();   // a new world begun in a start village (?test=1 starts in the valley unless &start=<id>)
 const [ZID, ZL, ZNAT] = (() => {   // a zone that cannot be laid out falls back to the valley: she is never stuck on a black screen
@@ -7182,7 +7188,14 @@ function update(dt) {
   const sneak = P.sneak = ((!P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || (TOUCH && !!PAD.sneak)) && !P.swim && !P.ride && !P.air;
   const run = P.joy ? PAD.gait === 3 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
   const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1);
+  const beastly = P.ride && !!PETS.seat();
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
+  if (beastly) {   // v48: a heavy animal: it walks, trots, then gallops; it goes where it looks and needs room to turn and to stop
+    const v0 = P.rideV ?? 0, top = (P.sprint || run ? 13 : PAD.sneak || (P.joy && PAD.gait === 1) ? 2.1 : 6.6) * PETS.pace() * CRAFT.rideMul() * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1) * SK.speedMul();
+    const da = mag > 0.05 ? angDiff(Math.atan2(inp.x, inp.z), P.yaw) : 0, free = !(P.act?.lock && !P.act.lock.gone), rate = lerp(3.4, 1.9, clamp(v0 / 12, 0, 1)); if (free && mag > 0.05 && !P.air) P.yaw += clamp(da * 6, -rate, rate) * dt; else if (P.air) P.yaw += clamp(da * 3, -1, 1) * dt;
+    const goal = mag > 0.05 ? top * clamp(1.25 - Math.abs(da) * 0.62, 0.1, 1) : 0; if (!P.air) P.rideV = v0 + clamp(goal - v0, -(goal < 0.5 ? 9 : 7) * dt, (v0 < 3 ? 5.5 : 4.6) * dt);
+    want.copy(fwdOf(P.yaw)).multiplyScalar(P.rideV); if (!P.air) { P.vel.x = want.x; P.vel.z = want.z; }
+  } else P.rideV = Math.hypot(P.vel.x, P.vel.z);
   if (P.act?.mob && !P.act.layer && (mag > 0.05 || P.ride) && actions[P.act.name + '@U']) { const t0 = cur?.time || 0, ts = cur?.timeScale ?? 1; P.act.layer = true; const ua = playUp(P.act.name, { speed: ts, fade: 0.12 }); if (ua) ua.time = Math.min(t0, ua.getClip().duration); }   // she starts moving mid-blow: the legs take over
   const k = P.air ? ((P.flyT || 0) > clock || mag < 0.05 ? 0.25 : 2.5) : 12;   // a kick off a wall or the vine's hop keeps its momentum for a moment
   P.vel.x = lerp(P.vel.x, want.x, Math.min(1, k * dt)); P.vel.z = lerp(P.vel.z, want.z, Math.min(1, k * dt));
@@ -7190,7 +7203,7 @@ function update(dt) {
   { const a = P.act, L = a?.lunge, t1 = a ? a.dur * a.at : 0;   // v45: she steps in while the blade is on its way, instead of being put there at the moment of the hit
     if (L && !a.layer && !P.air && !L.e.gone && a.t < t1 && a.t > t1 * 0.3) { const dx = L.e.x - P.pos.x, dz = L.e.z - P.pos.z, d = Math.hypot(dx, dz), m = Math.min(d - L.want, 2.6); if (m > 0.02) { const v = Math.min(9, m / Math.max(t1 - a.t, dt)); P.vel.x = dx / d * v; P.vel.z = dz / d * v; } } }
   if (P.act?.mob && P.act.lock && !P.act.lock.gone) P.yaw += angDiff(Math.atan2(P.act.lock.x - P.pos.x, P.act.lock.z - P.pos.z), P.yaw) * Math.min(1, 14 * dt);   // she keeps her eyes on the one she fights
-  if (mag > 0.05 && (!P.act || (P.act.mob && !P.act.lock))) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
+  if (mag > 0.05 && !beastly && (!P.act || (P.act.mob && !P.act.lock))) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
   if (pressed.has('Space') && !P.air && !P.act && !P.subm && !GUIDED) {
     if (canPK && PK.groundSpace(Math.hypot(P.vel.x, P.vel.z), run)) { endF(); return; }   // a ledge, a wall to vault or to run along
     const wasSwim = P.swim; P.vel.y = wasSwim ? 4.5 : P.ride ? 8.5 : 6.2; P.air = true; P.swim = false; play('Jump_Start', { once: true, fade: 0.08, restart: true }); if (wasSwim) splash(P.pos, 4, true); else SFX.play('jump');   // the splash sound never played: swim was cleared first
@@ -10704,10 +10717,11 @@ const HANDS = (() => {
     const st = P.ride && CAT.on && RD.leg ? PETS.seat() : null; RD.w += ((st ? 1 : 0) - RD.w) * Math.min(1, 10 * dt); if (!st || RD.w < 0.01) return;
     const F = new V3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), R = new V3().crossVectors(F, UP), hip = wpos(RD.leg.r.up, new V3()).add(wpos(RD.leg.l.up, new V3())).multiplyScalar(0.5);
     RD.h = hip.y - player.position.y; RD.f = hip.clone().sub(player.position).dot(F);
-    { const pt = new THREE.Quaternion().setFromAxisAngle(R, -(0.1 + 0.3 * st.gal - st.pitch * 0.5) * RD.w); setWorldQuat(RD.sp, pt.multiply(wquat(RD.sp, new THREE.Quaternion()))); }   // a forward seat when it runs
+    if (st.roll) { keep(RD.pel); setWorldQuat(RD.pel, new THREE.Quaternion().setFromAxisAngle(F, st.roll * RD.w).multiply(wquat(RD.pel, new THREE.Quaternion()))); }   // v48: she leans into the turn with it
+    { const pt = new THREE.Quaternion().setFromAxisAngle(R, -(0.05 + 0.34 * st.gal + 0.05 * Math.sin((st.ph + 0.1) * 6.283) * st.gal - st.pitch * 0.55) * RD.w); setWorldQuat(RD.sp, pt.multiply(wquat(RD.sp, new THREE.Quaternion()))); }   // a forward seat when it runs
     for (const s of ['r', 'l']) {
-      const L = RD.leg[s], k = s === 'r' ? 1 : -1, w = RD.w, S = wpos(L.up, new V3()), out = Math.max(0.17, st.half + 0.075);
-      const T = hip.clone().addScaledVector(R, k * out).addScaledVector(F, -0.02).addScaledVector(UP, -0.6), foot = wquat(L.hand, new THREE.Quaternion());
+      const L = RD.leg[s], k = s === 'r' ? 1 : -1, w = RD.w, S = wpos(L.up, new V3()), out = Math.min(0.5, Math.max(0.17, st.half + 0.06));
+      const T = hip.clone().addScaledVector(R, k * out).addScaledVector(F, 0.02 + Math.max(0, out - 0.4) * 0.8).addScaledVector(UP, -0.62 + Math.max(0, out - 0.35) * 0.8), foot = wquat(L.hand, new THREE.Quaternion());
       ik(L, wpos(L.hand, new V3()).lerp(T, w), F.clone().addScaledVector(R, k * (0.55 + st.half)).addScaledVector(UP, 0.25));
       setWorldQuat(L.hand, new THREE.Quaternion().setFromAxisAngle(R, 0.12).multiply(foot));
     }
@@ -11366,7 +11380,7 @@ const ADV = (() => {
 const PETS = (() => {
   // species: each wild animal is one of these, in one of three colourings (the third is rare)
   const KINDS = {
-    fox: { what: 'светулкова лисица', icon: '🦊', beast: 'fox', mini: 0.36, food: { berries: 3 }, mount: false, len: 0.62, h: 0.42, speed: 7.5, follow: 2.6, scale: 1.25, shy: 1.0, night: true,
+    fox: { what: 'светулкова лисица', icon: '🦊', beast: 'fox', mini: 0.3, food: { berries: 3 }, mount: false, len: 0.62, h: 0.42, speed: 7.5, follow: 2.6, scale: 1.25, shy: 1.0, night: true,
       names: ['Искрица', 'Пламъчко', 'Лунка', 'Жарчо', 'Мъгла', 'Звездичка'], gift: ['fluff', 1],
       hint: 'Лисиците живеят край езерото и в горите. Тичането ги плаши: приближи се бавно и спри.', perk: 'хапе сенките и надушва съкровища',
       vars: [[0xf08a4c, 0xf6dfbd, 0xffe27a, 'огнена', 0xffffff], [0xb9c3d6, 0xf4f6ff, 0x9fe6ff, 'сребърна', 0xc4d0e6], [0x6a58b0, 0xd9ccff, 0xb18cff, 'нощна', 0x8a74dc]] },
@@ -11374,19 +11388,19 @@ const PETS = (() => {
       names: ['Мъхчо', 'Детелинка', 'Кокиче', 'Пъпчо', 'Росица', 'Боровинка'], gift: ['fiber', 3],
       hint: 'Мъхестите топчета са любопитни. Стой мирно и ще дойдат сами да те подушат.', perk: 'полива лехите ти и те лекува; откъдето мине, никнат цветя',
       vars: [[0x86c86a, 0x5c9d55, 0xffa6c8, 'зелено'], [0xf2a8c8, 0xd07aa5, 0xfff1a6, 'цъфнало'], [0xe8c35a, 0xc0952f, 0xffffff, 'златно']] },
-deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pumpkin: 1, berries: 3 }, mount: true, pace: 1, len: 2.1, h: 1.5, speed: 6, follow: 5, saddle: 1.43, scale: 1, shy: 1.4,
+deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pumpkin: 1, berries: 3 }, mount: true, pace: 1, len: 2.3, h: 2.2, speed: 6, follow: 6, saddle: 1.83, scale: 1, shy: 1.4,
       names: ['Облачко', 'Пухчо', 'Зорница', 'Снежко', 'Мечтан'], gift: ['fluff', 3],
       hint: 'Облачните елени пасат на големите поляни. Много са плашливи: никакво тичане наблизо.', perk: 'носи те по пътищата и до знака на картата; усеща сенките',
       vars: [[0xffffff, 0xd9ccff, 0, 'облачен'], [0xc9b4ff, 0xb89cff, 0, 'люляков'], [0xffd59a, 0xffc27a, 0, 'зорен']] },
-    horse: { what: 'златен кон', icon: '🐴', beast: 'horse', food: { flowers: 2, berries: 2 }, mount: true, pace: 1.15, len: 2.3, h: 1.5, speed: 7, follow: 5, saddle: 1.53, scale: 1, shy: 1.1,
+    horse: { what: 'златен кон', icon: '🐴', beast: 'horse', food: { flowers: 2, berries: 2 }, mount: true, pace: 1.15, len: 2.4, h: 2.3, speed: 7, follow: 6, saddle: 1.93, scale: 1, shy: 1.1,
       names: ['Златка', 'Маргаритка', 'Слънчо', 'Вихрогон', 'Медена'], gift: ['fluff', 2],
       hint: 'Златните коне препускат по южните поляни. Остави ги първо да те подушат.', perk: 'най-бързото: препуска с 15% по-бързо',
       vars: [[0xffffff, 0xf6e6c0, 0, 'златен'], [0xb9a08c, 0xe8dcc8, 0, 'кафяв'], [0xcfd4de, 0xffffff, 0, 'сив']] },
-    gfox: { what: 'голяма светулкова лисица', icon: '🦊', beast: 'fox', food: { berries: 5 }, mount: true, pace: 1.08, len: 2.2, h: 1.3, speed: 7.5, follow: 5, saddle: 1.25, scale: 1, shy: 1.2, night: true,
+    gfox: { what: 'голяма светулкова лисица', icon: '🦊', beast: 'fox', food: { berries: 5 }, mount: true, pace: 1.08, len: 2.3, h: 1.9, speed: 7.5, follow: 6, saddle: 1.65, scale: 1, shy: 1.2, night: true,
       names: ['Зарница', 'Кехлибар', 'Искра', 'Полунощ', 'Лумина'], gift: ['fluff', 2],
       hint: 'Голямата лисица излиза край гората. Обича боровинки и тихи стъпки.', perk: 'лека и пъргава; опашката ѝ свети нощем',
       vars: [[0xffffff, 0xf6dfbd, 0xffe27a, 'огнена'], [0xc4d0e6, 0xf4f6ff, 0x9fe6ff, 'сребърна'], [0x8a74dc, 0xd9ccff, 0xb18cff, 'нощна']] },
-    bear: { what: 'мъхеста мечка', icon: '🐻', beast: 'bear', food: { berries: 4, mushroom: 2 }, mount: true, pace: 0.92, len: 2.4, h: 1.5, speed: 5.5, follow: 5.5, saddle: 1.51, scale: 1, shy: 0.7,
+    bear: { what: 'мъхеста мечка', icon: '🐻', beast: 'bear', food: { berries: 4, mushroom: 2 }, mount: true, pace: 0.92, len: 2.5, h: 2.1, speed: 5.5, follow: 6.5, saddle: 1.98, scale: 1, shy: 0.7,
       names: ['Мецана', 'Дъбчо', 'Папрат', 'Горан', 'Мъхеста'], gift: ['fiber', 4],
       hint: 'Мъхестата мечка живее в гората на запад. Бавна е, но не се плаши лесно.', perk: 'силна и спокойна; сенките не я плашат',
       vars: [[0xffffff, 0x5c9d55, 0, 'мъхеста'], [0xd8c0a8, 0x5c9d55, 0, 'светла'], [0x8a8fa0, 0x5c9d55, 0, 'тъмна']] },
@@ -11676,8 +11690,8 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
       const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (dc < 95) beastLoad(c);
       const b = c.beast, mine = ride && c === mountC(); if (b) { b.root.visible = dc < 150;
         const dy = angDiff(c.yaw, c.byaw ?? c.yaw) / Math.max(dt, 1e-3); c.byaw = c.yaw;
-        if (dc < 95 || mine) { const s = b.update(dt, { speed: speed / (K.mini || 1) * (K.mini ? 0.62 : 1), sit: c.sleep ? 1 : c.sitK || 0, air: mine ? P.air : c.air, vy: mine ? P.vel.y : c.vy, sniff: c.sniff > 0 || c.digT > 0 ? 1 : 0, alert: c.state === 'alert' || c.state === 'flee' ? 1 : 0, happy: c.happy > 0, turn: clamp(dy * 0.35, -0.8, 0.8) });
-          c.rideBob = s.seatY - K.saddle; c.ridePitch = 0; c.gal = s.gallop; c.seat = { fwd: s.seatX, pitch: s.pitch, half: b.halfWidth, gal: s.gallop }; }
+        if (dc < 95 || mine) { const s = b.update(dt, { speed: speed / (K.mini || 1) * (K.mini ? 0.62 : 1), ridden: mine, ground: dc < 45 ? c.gnd ||= (lx, lz) => { const s = Math.sin(c.yaw), q = Math.cos(c.yaw), X = lx * b.size * (K.mini || 1), Z = lz * b.size * (K.mini || 1), wx = c.x + s * X - q * Z, wz = c.z + q * X + s * Z; return ((c === mountC() && ride ? groundAt(wx, wz, c.y + 0.9) : terrainH(wx, wz)) - c.y) / (K.mini || 1); } : null, sit: c.sleep ? 1 : c.sitK || 0, air: mine ? P.air : c.air, vy: mine ? P.vel.y : c.vy, sniff: c.sniff > 0 || c.digT > 0 ? 1 : 0, alert: c.state === 'alert' || c.state === 'flee' ? 1 : 0, happy: c.happy > 0, turn: clamp(dy * 0.35, -0.8, 0.8) });
+          c.rideBob = s.seatY - K.saddle; c.ridePitch = 0; c.gal = s.gallop; c.seat = { fwd: s.seatX, pitch: s.pitch, half: b.halfWidth, gal: s.gallop, roll: s.roll, gait: s.gait, ph: s.phase }; }
         if (c.bglow) { const n = W.night; c.bglow.material.opacity = 0.25 + n * 0.65 + Math.sin(performance.now() / 260) * 0.08; c.bglow.scale.setScalar(0.24 + n * 0.22); } }
       c.pv.copy(c.vel); c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.yaw; return;
     }
@@ -12137,7 +12151,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
     }
     pathAssist(dt); tickPaws(dt);
     if (mc && !mc.gone && (!S.mountAt || Math.hypot(S.mountAt[0] - mc.x, S.mountAt[1] - mc.z) > 1.5)) S.mountAt = [+mc.x.toFixed(1), +mc.z.toFixed(1)];   // saved: where it waits
-    const near = !!mc && !mc.gone && !(mc.fade > 0) && !(mc.summonT > 0) && Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 3.5;
+    const near = !!mc && !mc.gone && !(mc.fade > 0) && !(mc.summonT > 0) && Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 4.2;
     const see = ride || (near && mc.root.visible && onScreen(mc.x, mc.y, mc.z));   // v24: „Яхни“ only for a mount she can see beside her; otherwise the horn
     document.body.classList.toggle('canride', see); document.body.classList.toggle('cancall', !!mc && !see && !ROOMIN.on); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
     { const ab = document.querySelector('.tb.au'); if (ab && ab.dataset.r !== String(ride)) { ab.dataset.r = String(ride); ab.textContent = ride ? '🧭 Накъде' : '🤖 Авто'; } }
@@ -12969,7 +12983,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<button class="btn" id="catswap" style="width:100%;margin:0 0 8px;background:#f3d9c4">${CAT.on ? '👑 Смени с предишната героиня' : '🐱 Играй с котешкото момиче'}</button><button class="btn" id="svlook"${CAT.on ? ' hidden' : ''} style="width:100%;margin:0 0 8px;background:#ffd36a">🪞 Огледало · създай си герой от глина</button><a class="btn" href="creator.html" style="display:block;box-sizing:border-box;width:100%;margin:0 0 8px;background:#f6b8c8;text-align:center;text-decoration:none;line-height:24px">🐾 Нов създател на герои · проба</a><div style="display:flex;gap:6px;margin:2px 0 8px"><button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<button class="btn" id="catswap" style="width:100%;margin:0 0 8px;background:#f3d9c4">${CAT.on ? '👑 Смени с предишната героиня' : '🐱 Играй с котешкото момиче'}</button><button class="btn" id="svlook"${CAT.on ? ' hidden' : ''} style="width:100%;margin:0 0 8px;background:#ffd36a">🪞 Огледало · създай си герой от глина</button><a class="btn" href="creator.html" style="display:block;box-sizing:border-box;width:100%;margin:0 0 8px;background:#f6b8c8;text-align:center;text-decoration:none;line-height:24px">🐾 Нов създател на герои · проба</a><div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -12987,7 +13001,21 @@ const SYS = (() => {
   function openStatus(on) { $('status').classList.toggle('on', on); if (on) { closeOthers('status'); renderStatus(); SFX.play('ui'); } }
   // carry your village to another device or browser: a code with the whole save
   document.addEventListener('click', async (ev) => {
-    const b = ev.target.closest?.('#svout,#svin,#svnew,#svprev,#svdiag,[data-start]'); if (!b) return;
+    const b = ev.target.closest?.('#svout,#svin,#svnew,#svprev,#svdiag,#svfile,#svopen,[data-bak],[data-start]'); if (!b) return;
+    if (b.id === 'svfile') {   // v48: the world as a file: into Files, iCloud or a message to herself
+      save(); const all = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith('ffv_bak') && k !== 'ff-diag') all[k] = localStorage.getItem(k); }
+      const nm = `svetulki-den-${W.day}-${new Date().toISOString().slice(0, 10)}.txt`, fl = new File(['FV1:' + btoa(unescape(encodeURIComponent(JSON.stringify(all))))], nm, { type: 'text/plain' });
+      try { if (navigator.canShare?.({ files: [fl] })) { await navigator.share({ files: [fl] }); toast('💾 Светът е запазен във файл', 'пази го: с него се връща всичко'); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(fl); a.download = nm; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); toast('💾 Светът е запазен във файл', nm); return;
+    }
+    if (b.id === 'svopen') {
+      const i = document.createElement('input'); i.type = 'file'; i.accept = '.txt,text/plain'; i.onchange = async () => { const t = (await i.files[0]?.text() || '').trim(); if (!t.startsWith('FV1:')) { toast('Това не е запис от играта', ''); return; } const ta = $('svcode'); ta.value = t; $('svin').click(); }; i.click(); return;
+    }
+    if (b.dataset.bak) {   // an older day of this world
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '↩ Натисни пак, за да върнеш този ден'; return; }
+      const raw = lsGet(b.dataset.bak); if (!raw) return; save(); const now = localStorage.getItem(SAVE); SAVE_OFF = true; try { localStorage.setItem(SAVE, raw); lsSet('ffv_rescue', now); } catch (e) { SAVE_OFF = false; toast('Не стана', 'няма място за запис'); return; }
+      toast('↩ Връщам записа', ''); setTimeout(() => leave(() => location.reload()), 700); return;
+    }
     if (b.id === 'svdiag') {   // a short report she can paste to Claude: version, phone, each error with what she did just before
       let d = []; try { d = JSON.parse(lsGet('ff-diag') || '[]'); } catch (e) {}
       const txt = `Светулките · версия ${VER} · ${navigator.userAgent}\n` + d.map((r) => `${r.n}× [${r.where}] ${r.m}\n  ${r.at}\n  преди това: ${(r.crumbs || []).join(', ')}`).join('\n');
@@ -13030,6 +13058,10 @@ const SYS = (() => {
       catch { toast('Кодът не става', 'копирай го пак'); }
     }
   });
+  if (!TEST) setTimeout(() => {   // v48: a world just begun, and an old one put aside: offer it at once
+    let old = null; try { const p = JSON.parse(lsGet(PREVW) || 'null'); old = p && JSON.parse(p[SAVE]); } catch (e) {} if (!old || !(old.qi > qi || (old.day || 0) > W.day + 1)) return;
+    const d = document.createElement('div'); d.id = 'oldw'; d.innerHTML = `<b>Имаш и по-стар свят: ден ${old.day}</b><div><button id="svprev" data-sure="1" class="btn">↩ Върни стария свят</button><button class="btn alt" onclick="this.closest('#oldw').remove()">Оставам тук</button></div>`; document.body.appendChild(d);
+  }, 3500);
   $('bst').onclick = () => openStatus(!$('status').classList.contains('on')); $('stclose').onclick = () => openStatus(false);
   let lastDay = -1;
   function update(dt) {
@@ -15047,7 +15079,7 @@ function frame(dt, draw = true) {
   try {
   HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
-  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; { const st = P.ride && CAT.on ? PETS.seat() : null; if (st) { player.position.y += PETS.saddle() + 0.085 - HANDS.RD.h; player.position.addScaledVector(fwdOf(P.yaw), st.fwd - HANDS.RD.f); } else if (P.ride) player.position.y += PETS.saddle() + HER.ride(); }   // v35: her hips sit lower than the mannequin's
+  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; { const st = P.ride && CAT.on ? PETS.seat() : null; if (st) { player.position.y += PETS.saddle() + 0.085 - HANDS.RD.h; { const fw = fwdOf(P.yaw); player.position.addScaledVector(fw, st.fwd - HANDS.RD.f); const s = PETS.saddle() * Math.sin(st.roll || 0); player.position.x -= fw.z * s; player.position.z += fw.x * s; } } else if (P.ride) player.position.y += PETS.saddle() + HER.ride(); }   // v35: her hips sit lower than the mannequin's
   {   // the rider leans with her animal; swimming she rolls with each stroke, noses down to dive and bobs; running she leans in and banks
     const m = P.ride ? PETS.rideFx() : null, turn = angDiff(P.yaw, P.lastYaw ?? P.yaw) / Math.max(dt, 1e-3); P.lastYaw = P.yaw;
     const wantX = m && CAT.on && PETS.seat() ? 0 : m ? 0.18 + (m.gal || 0) * 0.22 + (m.ridePitch || 0) * 0.8 : 0, wantZ = m ? clamp(-turn * 0.08, -0.3, 0.3) : 0;
@@ -15102,10 +15134,10 @@ function frame(dt, draw = true) {
   { const plain = CAM.mode !== 'third' || BM.on || BP.on || P.ride || P.swim || SITE.room || GATEHOUSE.room() || GATEHOUSE.stair(), on = CAM.mode === 'third' && !BM.on && !BP.on && !P.ride && !P.swim && !GATEHOUSE.stair() && P.state === 'play';   // v45: the fight camera
     const e = on ? FC.choose(P, ADV.foes, clock, ADV.lastBlow()) : (FC.foe = null), aim = e ? ADV.foeAim(e) : P.pos;
     [camYaw, camPitch] = FC.update(dt, { P, on, free: PL.on || dragging ? 0 : (performance.now() - lastMouse) / 1000 * FC.rate, yaw: camYaw, pitch: camPitch, zoom: camDist, aim, touch: TOUCH, far: e ? camera.position.distanceTo(aim) : 1, plain }); }
-  { const g0 = new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : CAM.mode === 'third' ? FC.h : 1.5) - 0.25 * P.sneakK, P.pos.z), L = CAM.mode === 'third' ? FC.off.length() : 0;
+  { const g0 = new V3(P.pos.x, P.pos.y + (P.ride ? (PETS.seat() ? PETS.saddle() + 0.45 : 2.4) : CAM.mode === 'third' ? FC.h : 1.5) - 0.25 * P.sneakK, P.pos.z), L = CAM.mode === 'third' ? FC.off.length() : 0;
     if (L > 0.03) { const d = FC.off.clone().divideScalar(L); g0.addScaledVector(d, Math.min(L, camSweep(g0, d, L + 0.3, 0))); }   // the point she is seen round never lies behind a wall
     camTarget.lerp(g0, Math.min(1, (CAM.mode === 'third' ? 13 : 8) * dt)); }
-  const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist, 6.5) : CAM.mode === 'third' && FC.want ? FC.want : camDist;
+  const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist * 1.5, 7.2) + (PETS.seat()?.gal || 0) * 1.2 : CAM.mode === 'third' && FC.want ? FC.want : camDist;
   if (BM.on && !dragging && performance.now() - lastMouse > 1500) camPitch = lerp(camPitch, Math.max(camPitch, 0.62), Math.min(1, 2 * dt));
   camDistNow = lerp(camDistNow, want, Math.min(1, 4 * dt));
   const pitch = P.subm && CAM.mode !== 'first' ? Math.min(camPitch, 0.12) : CAM.mode === 'third' ? clamp(camPitch + FC.pitch, -0.2, 1.25) : camPitch;   // level with her under the water, so the surface shows overhead
