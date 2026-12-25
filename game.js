@@ -4,9 +4,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798129298';
-import { makeCat } from './cat.js?v=1798129298';   // v44: the cat girl: her own body, her own movements
-import { make as makeHeldModels } from './held.js?v=1798129298';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798163507';
+import { makeCat } from './cat.js?v=1798163507';
+import { makeFightCam } from './fcam.js?v=1798163507';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798163507';
+import { makeHud } from './hud.js?v=1798163507';
+import { make as makeHeldModels } from './held.js?v=1798163507';   // v44: weapons and tools
 import * as WZ from './world.js?v=1797577611';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -4604,7 +4607,7 @@ window.__tiers = Object.assign(TIERS, { give: (k, n, tq) => give(k, n, tq), have
 { const g0 = gatherNode; gatherNode = (n) => { if (TIERS.can(n) !== 0) return null; const r = TIERS.at(TIERS.of(n), () => g0(n)); if (r) TIERS.picked(n); return r; }; }   // the spell picks only what her hands could, in its tier
 { const rq0 = renderQuest; renderQuest = () => { rq0(); if (!INVALLEY) $('quest').insertAdjacentHTML('beforeend', `<div class="prog tql">${TIERS.line()}</div>`); }; }   // in a land: what her level lets her gather
 
-function give(k, n, tq) { const q = TIERS.which(k, tq); inv[k] = Math.max(0, (inv[k] || 0) + n); if (q && q !== '1.0') TIERS.add(k, n, q); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (BAG.on) BAG.dirty = true; }   // v26: tq '3.2' = Т3.2; none = Т1.0, or a workshop's tier while she works there
+function give(k, n, tq) { const q = TIERS.which(k, tq); inv[k] = Math.max(0, (inv[k] || 0) + n); if (q && q !== '1.0') TIERS.add(k, n, q); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (n > 0) HUD.picked(); if (BAG.on) BAG.dirty = true; }   // v26: tq '3.2' = Т3.2; none = Т1.0, or a workshop's tier while she works there
 const INVT = {}, BAG = { on: false, dirty: false, sel: null }; let invN = 0;
 const has = (cost) => TIERS.on(cost, () => Object.entries(cost).every(([k, n]) => TIERS.num(k) >= n));
 const pay = (cost) => TIERS.on(cost, () => Object.entries(cost).forEach(([k, n]) => give(k, -n)));
@@ -4617,6 +4620,7 @@ const reqHTML = (cost, size = 18) => TIERS.on(cost, () => Object.entries(cost).m
 const KB = (key, btn) => TOUCH ? btn : key;
 document.querySelectorAll('.dlg > .x').forEach((x) => x.parentNode.prepend(x));   // ✕ first, so it stays pinned while the list scrolls
 function closeOthers(keep) {   // one dialog at a time
+  if (keep !== 'menu') HUD.open(false);
   if (keep !== 'mapp') ADV.openMap(false); if (keep !== 'missions') ADV.openMissions(false); if (keep !== 'arms') ADV.openArms(false);
   if (keep !== 'look' && LOOK.open) LOOK.show(false);
   if (keep !== 'pets') PETS.openPets(false); if (keep !== 'status') SYS.openStatus(false); if (keep !== 'shop') CRAFT.openShop(null); if (keep !== 'bag' && BAG.on) CRAFT.openInv(false); if (keep !== 'site') openSite(null);
@@ -4628,7 +4632,7 @@ const QUESTS = [
     done: 'Благодаря! Ето ти семена за тикви. Цветята по поляните също дават семена.', reward: () => give('seeds', 4) },
   { title: 'Светещите камъни', say: 'В четирите краища на долината и на най-високия хълм свети по един камък. Казват, че който ги докосне, научава стара руна. Намери поне един!', goal: 'Намери и докосни светещ камък', need: () => learned.size >= 1, prog: () => `${learned.size}/1 руна`,
     get done() { return 'Научи руна! Натисни ' + KB('Z', '„Руна“') + ', нарисувай руната и я запази в лентата (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.'; } },
-  { title: 'Първа градина', get say() { return 'Време е за градина. Влез в строене (' + KB('B', '„Строй“') + '), сложи леха и засади семената в нея с ' + KB('десен бутон или F', '„Засади“') + '.'; }, goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
+  { title: 'Първа градина', get say() { return 'Време е за градина. Влез в строене (' + KB('B', '☰ → „Строй“') + '), сложи леха и засади семената в нея с ' + KB('десен бутон или F', '„Засади“') + '.'; }, goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
     get done() { return 'Прекрасно! Поливай я (' + KB('десен бутон или F', '„Полей“') + ') и тиквата ще порасне по-бързо.'; } },
   { title: 'Голямата тиква', say: 'Донеси ми една тиква, когато узрее. Ще ти дам нещо, което ще ти трябва за прозорци.', goal: 'Донеси 1 тиква на Баба Роза', need: () => inv.pumpkin >= 1, prog: () => `${Math.min(inv.pumpkin, 1)}/1 🎃`, take: { pumpkin: 1 },
     done: 'Каква тиква! Вземи две парчета стъкло. Стъкло се прави и от пясък, ако знаеш как…', reward: () => give('glass', 2) },
@@ -4744,10 +4748,10 @@ function renderHotbar() {
     const pic = !s ? '' : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'tool' ? ic('tool_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
     const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'tool' ? CRAFT.TOOLS[s.id].name : s.k === 'school' ? SCHOOL_NAME[s.id] : s.runes.map((r) => RUNES[r].name).join(' + ');
     const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
-    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ''}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i></button>`;
+    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ' none'}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i></button>`;
   }).join('');
   const b = document.querySelector('.tb.wp'), s = HB.slots[HB.i];   // the touch button does what the selected slot does
-  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'tool' ? `${ic('tool_' + s.id, 18)}${s.id === 'hoe' ? 'Прекопай' : 'Копай'}` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : 'Удар';
+  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'tool' ? `${ic('tool_' + s.id, 18)}${s.id === 'hoe' ? 'Прекопай' : 'Копай'}` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : `${ic('hand', 18)}Удар`;
 }
 function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same pair never takes two slots
   if (!sel.length) return -1;
@@ -5310,14 +5314,15 @@ const UPD = (() => {
 addEventListener('beforeunload', (e) => { if (P.state === 'play' && (keys.has('ControlLeft') || keys.has('ControlRight'))) { save(); e.preventDefault(); e.returnValue = ''; } });   // the browser cannot be stopped from closing on Ctrl+W, only made to ask
 function setTouch(on) {   // one device at a time: the last finger, mouse or key decides which controls and texts she sees
   if (on === TOUCH) return; TOUCH = on; document.body.classList.toggle('touch', on);
-  if (on) { if (PL.on) document.exitPointerLock(); } else { P.joy = null; joyMag = 0; }
+  if (on) { if (PL.on) document.exitPointerLock(); } else touchReset();   // a mouse takes over: every finger is let go, the knob goes home
   if (P.state === 'play') { tutShow(); renderQuest(); }
 }
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') setTouch(false); }, true);
 addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') setTouch(false); }, true);
 const cvs = renderer.domElement;
 const CAMS = ['first', 'third', 'front'];   // her eyes, behind her, in front of her looking back; F5 or 👁 goes round
-const CAM = { mode: CAMS.includes(lsGet(LS('cozy_cam'))) ? lsGet(LS('cozy_cam')) : 'first' };   // a new player starts through her eyes
+if (lsGet(LS('ffv_cam45')) !== '1') { lsSet(LS('ffv_cam45'), '1'); lsSet(LS('cozy_cam'), 'third'); }   // v45: the new camera behind her is shown to everyone once; 👁 still changes it
+const CAM = { mode: CAMS.includes(lsGet(LS('cozy_cam'))) ? lsGet(LS('cozy_cam')) : 'third' };
 const PL = { on: false, bad: !cvs.requestPointerLock };   // pointer lock: the mouse turns the view without dragging
 const panelOpen = () => DR.on || $('book').classList.contains('on') || !!document.querySelector('.dlg.on');
 const pitchMin = () => CAM.mode === 'first' ? -1.2 : -0.2, pitchMax = () => CAM.mode === 'first' ? 1.2 : 1.25;
@@ -5326,12 +5331,12 @@ function setCamMode(m) {
   if (m !== 'third' && (BM.on || P.ride)) m = 'third';
   if (m === CAM.mode) return; const was = CAM.mode; CAM.mode = m; lsSet(LS('cozy_cam'), m); camLook();
   if (m === 'front') camYaw = P.yaw; else if (was === 'front') camYaw = P.yaw + Math.PI;   // she keeps facing the way she did, the camera goes round her
-  if (m === 'first') camPitch = 0.05; else { camDist = Math.max(camDist, 4); if (was === 'first') camPitch = 0.32; }
+  if (m === 'first') camPitch = 0.05; else { camDist = Math.max(camDist, 3.6); if (was === 'first') camPitch = 0.2; }
   toast(m === 'first' ? '👁 През нейните очи' : m === 'front' ? '🙂 Камера отпред' : '🎥 Камера отзад', '');
 }
 const camNext = () => setCamMode(CAMS[(CAMS.indexOf(CAM.mode) + 1) % 3]);
 camLook();
-let camYaw = 0, camPitch = CAM.mode === 'first' ? 0.05 : TOUCH ? 0.4 : 0.32, camDist = TOUCH ? 4.8 : 6, camDistNow = TOUCH ? 4.8 : 6, dragging = false, lastMouse = 0, lx = 0, ly = 0;
+let camYaw = 0, camPitch = CAM.mode === 'first' ? 0.05 : 0.2, camDist = TOUCH ? 3.6 : 4.4, camDistNow = camDist, dragging = false, lastMouse = 0, lx = 0, ly = 0;
 let downAt = null, mouseG = false, wheelT = 0, lockAsk = 0, lockFail = 0;   // mouseG: the left button is holding the primary action (KeyG)
 const dropG = () => { if (mouseG) { mouseG = false; keys.delete('KeyG'); } };
 function lockTry() {   // where the lock is refused (no API, a sandboxed frame) nothing happens and drag-to-look stays
@@ -5394,46 +5399,68 @@ function zoomBy(d) {   // zoom in close enough and you are looking through her e
   if (CAM.mode === 'first') { if (d > 0.15) { setCamMode('third'); camDist = 2.5; } return; }
   camDist = clamp(camDist + d, 1.2, 14); if (camDist < 1.6 && d < 0) setCamMode('first');
 }
+const PADS = { arrows: makeArrows(), stick: makePad() };   // v45: Minecraft's two ways to walk on a phone, arrows or the square joystick; she chooses in 📊. Their rules live in pad.js
+let MOVE = lsGet('ffv_move') === 'stick' ? 'stick' : 'arrows', PAD = PADS[MOVE], setMove = () => {};
 let joyMag = 0;
 {   // the touch controls always exist and always listen; body.touch decides whether they show
   document.body.classList.toggle('touch', TOUCH);
   const ui = document.createElement('div'); ui.id = 'touchui';
-  ui.innerHTML = `<div id="joy"><div id="knob"></div></div>
+  ui.innerHTML = `<div id="joy"><div id="knob"></div></div><div id="dpad">${['ul', 'u', 'ur', 'l', 'mid', 'r', 'dl', 'd', 'dr'].map((d) => `<i class="dp ${d}"><b></b></i>`).join('')}</div>
     <button data-k="Use" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
     <button data-k="Draw" class="tb">Руна</button><button data-k="KeyB" class="tb">Строй</button>
     <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="Slide" class="tb sld">Плъзни</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
   document.body.appendChild(ui);
-  const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob');
-  let jid = null, j0 = null, cid = null, c0 = null, pid = null, p0 = null, pinchD = 0, wp = null; const taps = {}, hsT = {};
+  const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob'), dpad = ui.querySelector('#dpad'), dps = Object.fromEntries([...DIRS, 'mid'].map((d) => [d, dpad.querySelector('.' + d)]));
+  let cid = null, c0 = null, pid = null, p0 = null, pinchD = 0, wp = null; const taps = {}, hsT = {};
   const tbOff = (b) => { keys.delete(b.dataset.k); b.classList.remove('on'); };
-  const setDir = (dx, dy) => {
-    const m = Math.hypot(dx, dy), r = 55, k = Math.min(1, m / r), ax = m ? dx / m : 0, ay = m ? dy / m : 0;
-    knob.style.transform = `translate(${ax * k * r}px,${ay * k * r}px)`;
-    joyMag = k < 0.2 ? 0 : k; P.joy = k < 0.2 ? null : [ax, ay];
+  const joyShow = () => {   // rules -> the game and the picture
+    const c = (MOVE === 'stick' ? joy : dpad).classList; joyMag = PAD.mag; P.joy = PAD.gait ? [PAD.x, PAD.y] : null;
+    c.toggle('live', PAD.id !== null); c.toggle('walk', PAD.gait === 1); c.toggle('jog', PAD.gait === 2); c.toggle('run', PAD.run);
+    if (MOVE === 'arrows') {
+      const d = PAD.dir < 0 ? '' : DIRS[PAD.dir]; c.toggle('sneak', PAD.sneak);
+      for (const k in dps) { dps[k].classList.toggle('on', k === d || (k === 'mid' && (PAD.onMid || PAD.sneak))); dps[k].classList.toggle('show', !!d && k.length === 2 && [...d].some((q) => k.includes(q))); }
+      return;
+    }
+    joy.style.setProperty('--ox', PAD.ox.toFixed(1) + 'px'); joy.style.setProperty('--oy', PAD.oy.toFixed(1) + 'px');
+    knob.style.transform = `translate(${(PAD.kx * PAD.T).toFixed(1)}px,${(PAD.ky * PAD.T).toFixed(1)}px)`;
   };
-  touchReset = () => { for (const k in taps) delete taps[k]; for (const k in hsT) { clearTimeout(hsT[k].lp); delete hsT[k]; } jid = cid = pid = null; wp = null; setDir(0, 0); joy.classList.remove('live'); document.querySelectorAll('.tb.on').forEach(tbOff); };
+  const joyEnd = (lifted) => { PAD.end(lifted === true); joyShow(); };
+  const padBox = () => rectView(MOVE === 'stick' ? joy : dpad);
+  setMove = (m) => { joyEnd(); PADS.arrows.sneak = false; joyShow(); MOVE = m; PAD = PADS[m]; lsSet('ffv_move', m); document.body.classList.toggle('stick', m === 'stick'); joyShow(); };
+  document.body.classList.toggle('stick', MOVE === 'stick');
+  const heal = (live) => {   // fingers the browser no longer reports (an app switch can swallow their touchend)
+    if (PAD.id !== null && !live.has(PAD.id)) joyEnd();
+    if (pid !== null && !live.has(pid)) pid = null;
+    if (cid !== null && !live.has(cid)) { cid = pid; c0 = p0; pid = null; }
+    if (wp && !live.has(wp.id)) { aimOff(); wp = null; }
+    for (const k in taps) if (!live.has(+k)) delete taps[k];
+    document.querySelectorAll('.tb.on').forEach((b) => { if (!live.has(b._tid)) tbOff(b); });
+  };
+  const liveOf = (e) => new Set(Array.from(e.touches, (t) => t.identifier));
+  touchReset = () => { for (const k in taps) delete taps[k]; for (const k in hsT) { clearTimeout(hsT[k].lp); delete hsT[k]; } cid = pid = null; wp = null; joyEnd(); document.querySelectorAll('.tb.on').forEach(tbOff); };
   addEventListener('touchstart', (e) => {
     setTouch(true);
-    { const live = new Set(Array.from(e.touches, (t) => t.identifier));   // heal fingers the browser no longer reports (an app switch can swallow their touchend)
-      if (jid !== null && !live.has(jid)) { jid = null; setDir(0, 0); joy.classList.remove('live'); }
-      if (pid !== null && !live.has(pid)) pid = null;
-      if (cid !== null && !live.has(cid)) { cid = pid; c0 = p0; pid = null; }
-      document.querySelectorAll('.tb.on').forEach((b) => { if (!live.has(b._tid)) tbOff(b); }); }
+    { const live = liveOf(e); for (const t of e.changedTouches) live.delete(t.identifier); heal(live); }   // a finger that lands now is new, even when the browser hands it an old number
+    for (const t of e.changedTouches) if (t.target !== cvs && !t.target._own) {   // a finger belongs to what it landed on: when that is redrawn meanwhile, its moves and its end never reach the window
+      t.target._own = true;
+      for (const [n, f] of [['touchmove', move], ['touchend', end], ['touchcancel', end]]) t.target.addEventListener(n, (ev) => { if (!ev.currentTarget.isConnected) f(ev); }, { passive: false });
+    }
     for (const t of e.changedTouches) {
       const el = t.target;
       if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; if (b.classList.contains('wp')) wp = { id: t.identifier, x: PX(t), y: PY(t), lx: PX(t), ly: PY(t) }; continue; }
       if (el.closest?.('.hs')) { const id = t.identifier, i = +el.closest('.hs').dataset.i; hsT[id] = { i, lp: setTimeout(() => { if (hsT[id]) { hsT[id].done = true; hbRemove(i); } }, 600) }; continue; }   // tap: select; long press: take the spell out
-      if (el.closest?.('.panel') || el.closest?.('#draw') || el.closest?.('#chat') || el.closest?.('#tut') || el.closest?.('#turnb')) continue;
+      if (el.closest?.('.panel') || el.closest?.('#draw') || el.closest?.('#chat') || el.closest?.('#tut') || el.closest?.('#turnb,#menub')) continue;
       taps[t.identifier] = [PX(t), PY(t), performance.now()];
-      if (PX(t) < SCR.W * 0.45 && jid === null) { jid = t.identifier; j0 = [PX(t), PY(t)]; joy.style.left = (PX(t) - 70) + 'px'; joy.style.top = (PY(t) - 70) + 'px'; joy.classList.add('live'); }
+      if (PAD.id === null && PAD.hit(PX(t), PY(t), padBox())) { PAD.start(t.identifier, PX(t), PY(t), padBox()); delete taps[t.identifier]; joyShow(); }   // the rest of the glass turns the view
       else if (cid === null) { cid = t.identifier; c0 = [PX(t), PY(t)]; }
       else if (pid === null) { pid = t.identifier; p0 = [PX(t), PY(t)]; pinchD = Math.hypot(p0[0] - c0[0], p0[1] - c0[1]); }
     }
-    if (!e.target.closest?.('.panel') && !e.target.closest?.('#draw') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut') && !e.target.closest?.('#turnb')) e.preventDefault();
+    if (!e.target.closest?.('.panel') && !e.target.closest?.('#draw') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut') && !e.target.closest?.('#turnb,#menub')) e.preventDefault();
   }, { passive: false });
-  addEventListener('touchmove', (e) => {
+  const move = (e) => {
+    heal(liveOf(e));
     for (const t of e.changedTouches) {
-      if (t.identifier === jid) setDir(PX(t) - j0[0], PY(t) - j0[1]);
+      if (t.identifier === PAD.id) { PAD.move(PX(t), PY(t)); joyShow(); }
       if (t.identifier === pid) p0 = [PX(t), PY(t)];
       { const tp = taps[t.identifier]; if (tp && Math.hypot(PX(t) - tp[0], PY(t) - tp[1]) > 12) tp[3] = true; }
       if (t.identifier === cid) { if (pid === null) { camYaw -= (PX(t) - c0[0]) * 0.007; camPitch = clamp(camPitch + (PY(t) - c0[1]) * 0.005, pitchMin(), pitchMax()); } c0 = [PX(t), PY(t)]; lastMouse = performance.now(); }
@@ -5444,20 +5471,24 @@ let joyMag = 0;
         wp.lx = PX(t); wp.ly = PY(t);
       }
     }
-    if (!e.target.closest?.('.panel') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut') && !e.target.closest?.('#turnb')) e.preventDefault();
-  }, { passive: false });
+    if (!e.target.closest?.('.panel') && !e.target.closest?.('#chat') && !e.target.closest?.('#tut') && !e.target.closest?.('#turnb,#menub')) e.preventDefault();
+  };
+  addEventListener('touchmove', move, { passive: false });
   const end = (e) => {
     for (const t of e.changedTouches) {
       const tp = taps[t.identifier]; delete taps[t.identifier];
-      if (tp && e.type === 'touchend' && (t.identifier === jid || t.identifier === cid) && Math.hypot(PX(t) - tp[0], PY(t) - tp[1]) < 14 && performance.now() - tp[2] < 380 && !tp[3] && pid === null && (BM.on || BP.on)) worldTap(PX(t), PY(t));
-      if (t.identifier === jid) { jid = null; setDir(0, 0); joy.classList.remove('live'); }
+      if (tp && e.type === 'touchend' && t.identifier === cid && Math.hypot(PX(t) - tp[0], PY(t) - tp[1]) < 14 && performance.now() - tp[2] < 380 && !tp[3] && pid === null && (BM.on || BP.on)) worldTap(PX(t), PY(t));
+      if (t.identifier === PAD.id) joyEnd(e.type === 'touchend');
       if (t.identifier === cid) { cid = pid; c0 = p0; pid = null; }
       else if (t.identifier === pid) pid = null;
       if (wp && t.identifier === wp.id) { if (e.type === 'touchcancel') aimOff(); wp = null; }
       const h = hsT[t.identifier]; if (h) { clearTimeout(h.lp); delete hsT[t.identifier]; if (!h.done && e.type === 'touchend' && P.state === 'play') hbSelect(h.i); }
       document.querySelectorAll('.tb.on').forEach((b) => { if (b._tid === t.identifier) { keys.delete(b.dataset.k); b.classList.remove('on'); } });
     }
+    heal(liveOf(e));
   };
+  { let was = SCR.rot + '|' + (SCR.W > SCR.H); addEventListener('viewchange', () => { const n = SCR.rot + '|' + (SCR.W > SCR.H); if (n !== was) { was = n; touchReset(); } }); }   // the phone was turned: the old places on the glass mean nothing now
+  addEventListener('pagehide', () => touchReset());
   addEventListener('touchend', end); addEventListener('touchcancel', end);
   const hb = $('hotbar');
   if (hb) {
@@ -5468,6 +5499,14 @@ let joyMag = 0;
   if (TEST) { const l = document.createElement('div'); l.id = 'testlab'; l.textContent = 'ТЕСТОВ СВЯТ'; document.body.appendChild(l); }
 }
 
+const HUD = makeHud({   // v45: the clear phone screen
+  press: (k) => pressed.add(k), sound: () => SFX.play('ui'), closeOthers: () => closeOthers('menu'),
+  moveName: () => MOVE === 'stick' ? 'Джойстик' : 'Стрелки', moveNext: () => { setMove(MOVE === 'stick' ? 'arrows' : 'stick'); tutShow(); },
+  state: () => { const n = FOOD.need?.() || { food: 100, drink: 100 }, s = HB.slots[HB.i], st = TUT_STEPS[TUT.i]; return { hp: ADV.S.hp, max: ADV.S.max, food: n.food, drink: n.drink, buff: !!document.querySelector('#needs .bf'), coin: inv.coin || 0, held: !!s && s.k !== 'hand', spell: !!s && (s.k === 'spell' || s.k === 'school'), slots: HB.slots.filter(Boolean).length,
+    act: HUDACT, fight: foeNear(), rune: learned.size > 0, auto: AUTO.on, foe: foeNear() || ADV.foes.some((e) => e.dummy && !e.gone && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 7), wantMenu: ['Строене', 'Авто', 'Камера'].includes(st?.title) && !document.body.classList.contains('tutwait') && !BM.on }; },
+});
+let HUDACT = false;
+function foeNear(d = 18) { return ADV.foes.some((e) => !e.gone && !e.dummy && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < d); }
 // ---------------- UI ----------------
 let toastT = 0, toastHold = 0, toastAt = -9, toastNow = ['', ''];
 const TQ = [];
@@ -6079,7 +6118,7 @@ function removeAtTarget() {   // the selected kind first, then what stands on th
 
 // ---------------- interaction ----------------
 function startAct(name, dur, o = {}) {
-  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk, tool: o.tool, bow: o.bow, aim: o.aim, mob: !!o.mob, lock: o.lock, layer: false, tick: o.tick };
+  P.act = { name, t: 0, dur, at: o.at ?? 0.5, hit: o.hit, hits: o.hits || 1, n: 0, end: o.end, face: o.face, atk: o.atk, tool: o.tool, bow: o.bow, aim: o.aim, mob: !!o.mob, lock: o.lock, layer: false, tick: o.tick, lunge: o.lunge };
   if (o.face !== undefined) P.yaw = o.face;
   if (!o.mob) { P.vel.x = P.vel.z = 0; stopUp(0.1); }
   const moving = P.ride || Math.hypot(P.vel.x, P.vel.z) > 0.8;   // v23: on the move or in the saddle the blow is only in her arms; the legs go on
@@ -6297,7 +6336,7 @@ function closeChat() { document.body.classList.remove('chatting'); CHAT.id = nul
 function npcContext(id) {
   const q = QUESTS[qi];
   return `Ти си ${PERSONA[id].who}, ${PERSONA[id].role}, в уютната игра „Долината на светулките“. Говори САМО на български, топло и кратко (най-много 2 изречения), като герой от приказка – никога не казвай, че си изкуствен интелект. Играчката е момиче, пазителка на долината.
-Какво знаеш: Действие = сечене (трябва брадва), копаене (трябва кирка), бране, говорене; каменна брадва и кирка се правят в раницата от 3 клонки и 2 камъчета, събрани от земята; рецептите за всичко друго се учат при майсторите; Удар = бой; трите кръгли бутона до него = умения на оръжието или стихията; Руна = рисуваш руна; Котлето на Роза = готвене; вода се пие от кладенеца, езерото и реката; Строй = строене на къща; 🤖 Авто = тя сама се бие и събира; 👁 = през нейните очи; сенките излизат нощем; светещите камъни учат руни; Мирко кове оръжия, Деси шие дрехи, Тошо прави лъкове и жезли, Яра учи в Залата.
+Какво знаеш: Действие = сечене (трябва брадва), копаене (трябва кирка), бране, говорене; каменна брадва и кирка се правят в раницата от 3 клонки и 2 камъчета, събрани от земята; рецептите за всичко друго се учат при майсторите; Удар = бой; трите кръгли бутона до него = умения на оръжието или стихията; Руна = рисуваш руна; Котлето на Роза = готвене; вода се пие от кладенеца, езерото и реката; ☰ горе вдясно = менюто; в него Строй = строене на къща; Авто = тя сама се бие и събира; Камера = през нейните очи; сенките излизат нощем; светещите камъни учат руни; Мирко кове оръжия, Деси шие дрехи, Тошо прави лъкове и жезли, Яра учи в Залата.
 Сега: ден ${W.day}, ${W.night > 0.5 ? 'нощ' : 'ден'}. Задача: ${q ? `${q.title} – ${q.goal || q.say}` : 'няма, свободна игра'}.${q && !GUIDED() && id === 'rosa' && HINTS[qi] ? ` Намек, който можеш да дадеш сега, и нищо повече: ${hintFor(false)}` : ''}${GUIDED() ? '' : ' Не казваш точно къде са камъните и не издаваш какво правят смесите на руните – тя ги открива сама.'} Има: брадва ${CRAFT.axe() ? 'да' : 'не'}, кирка ${CRAFT.pick() ? 'да' : 'не'}, клонки ${inv.twig}, камъчета ${inv.pebble}, дърва ${inv.wood}, камъни ${inv.stone ?? 0}, тикви ${inv.pumpkin ?? 0}, руни ${learned.size}/${Object.keys(RUNES).length}.${PERSONA[id].lead ? `\nМожеш да я заведеш до: ${destinations().map((d) => `${d.k}=${d.name}`).join(', ')}. Ако тя иска да отиде някъде, завърши отговора с [ВОДИ:ключ].` : ''}`;
 }
 async function askNpc(text, kind) {
@@ -6498,7 +6537,7 @@ function questLesson(i) {
       go: 'Хайде с мен – ще те заведа до светещ камък.', show: 'Слагаш ръка на камъка ето така… и той ти шепне руната.', turn: 'Твой ред – докосни камъка с ' + KB('десен бутон или F', '„Докосни“') + '.', base: () => learned.size, done: (b) => learned.size > b,
       fx: () => { magicCircle(new V3(n.x, terrainH(n.x, n.z) + 0.05, n.z), 0x9ad8ff, 2.2, 1.2); SFX.play('learn'); } }; },
     2: () => { const s = TOWN.spot('garden'); return { tgt: { ...s, name: 'Леха' }, lead: true, stand: 0.9, anim: 'Farm_PlantSeed', dur: 3.6, anim2: 'Farm_Watering',
-      go: 'Ела – ще ти покажа как се прави градина.', show: 'Копаеш дупчица, слагаш семенце… и поливаш. Ето, поникна!', turn: 'Сега ти: влез в ' + KB('строене (B)', '„Строй“') + ', сложи леха и засади семена с ' + KB('десен бутон или F', '„Засади“') + '.', base: () => 0, done: () => QUESTS[2].need(),
+      go: 'Ела – ще ти покажа как се прави градина.', show: 'Копаеш дупчица, слагаш семенце… и поливаш. Ето, поникна!', turn: 'Сега ти: влез в ' + KB('строене (B)', '☰ → „Строй“') + ', сложи леха и засади семена с ' + KB('десен бутон или F', '„Засади“') + '.', base: () => 0, done: () => QUESTS[2].need(),
       fx: (t, a) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.2, s.z);
         if (t < 1.8) burst(g, [0x8a5a2a, 0x6a4020], 4, { up: 1.2, life: 0.4 }); else { if (!DEMO.sprout) { DEMO.sprout = demoProp(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 6), toon(0x6fcf5a)), s.x, s.z, terrainH(s.x, s.z) + 0.12); DEMO.sprout.scale.setScalar(0.1); } burst(g.setY(g.y + 0.6), 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } } }; },
     3: () => { const s = TOWN.spot('garden'); return { tgt: { ...s, name: 'Лехата' }, lead: true, stand: 0.9, anim: 'Farm_Watering', dur: 3.2, anim2: 'Farm_Harvest',
@@ -6508,7 +6547,7 @@ function questLesson(i) {
       go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни ' + KB('Z', '„Руна“') + ', нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
       fx: (t, a) => { const f = fwdOf(a.o.yaw), p = new V3(a.x + f.x * 1.6, terrainH(a.x, a.z) + 1.1, a.z + f.z * 1.6); magicCircle(p.clone().setY(p.y - 1.05), t < 1.7 ? 0xff8ad8 : 0x8ad8ff, 1.6, 0.8); burst(p, [0xff8ad8, 0x8ad8ff, 0xfff27a], 6, { up: 1.5, life: 0.6, add: true }); SFX.play(t < 1.7 ? 'charge' : 'discover'); } }),
     5: () => { const s = TOWN.spot('house'); return { tgt: { ...s, name: 'Твоят парцел' }, lead: true, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
-      go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни ' + KB('B', '„Строй“') + ' и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
+      go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни ' + KB('B', '☰ → „Строй“') + ' и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
       fx: (t) => { burst(new V3(s.x, terrainH(s.x, s.z) + 0.8, s.z), [0xc98a4a, 0xe8c090], 5, { up: 1.6, life: 0.45 }); SFX.play('place');
         if (!DEMO.wall) { DEMO.wall = demoProp(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.55 })), s.x, s.z); } DEMO.wall.scale.y = Math.min(22, DEMO.wall.scale.y + 4); DEMO.wall.position.y = terrainH(s.x, s.z) + DEMO.wall.scale.y * 0.05; } }; },
     6: () => { const s = TOWN.spot('fire'); return { tgt: { ...s, name: 'Твоят парцел' }, lead: true, stand: 1.8, anim: 'Spell_Simple_Shoot', dur: 3,
@@ -6631,13 +6670,13 @@ function updateGuide(dt) {
 // ---------------- tutorial: learn by playing ----------------
 const TUT = { i: (() => { const v = parseInt(lsGet(LS('cozy_tut')) || '0', 10); return v >= 0 && v <= 99 ? v : 0; })(), s0: null, yaw0: 0, look: 0, w0: 0, foe: null, a0: null };   // the step she reached is kept, so opening the game again does not start the lessons over
 const TUT_STEPS = [
-  { title: 'Разходка', touch: 'Плъзни левия кръг, за да вървиш.', keys: 'Ходи с W A S D.', start: () => { TUT.s0 = P.pos.clone(); }, done: () => P.pos.distanceTo(TUT.s0) > 6 },
-  { title: 'Огледай се', touch: 'Плъзни с пръст по дясната половина, за да завъртиш камерата.', keys: 'Кликни в играта и мърдай мишката, за да се огледаш. Esc пуска мишката.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { if (performance.now() - lastMouse < 250) TUT.look += Math.abs(angDiff(camYaw, TUT.yaw0)); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
+  { title: 'Разходка', get touch() { return MOVE === 'stick' ? 'Дръпни джойстика вляво, за да вървиш. Докрай нагоре: тичаш.' : 'Дръж стрелките вляво, за да вървиш. Две бързи докосвания напред: тичаш.'; }, keys: 'Ходи с W A S D.', start: () => { TUT.s0 = P.pos.clone(); }, done: () => P.pos.distanceTo(TUT.s0) > 6 },
+  { title: 'Огледай се', touch: 'Плъзни с пръст по екрана встрани от копчетата, за да завъртиш камерата.', keys: 'Кликни в играта и мърдай мишката, за да се огледаш. Esc пуска мишката.', start: () => { TUT.yaw0 = camYaw; TUT.look = 0; }, done: () => { if (performance.now() - lastMouse < 250) TUT.look += Math.abs(angDiff(camYaw, TUT.yaw0)); TUT.yaw0 = camYaw; return TUT.look > 1.5; } },
   { title: 'Брадва и дърва', live: true, get touch() { return tutAxe('„Вземи“', '🎒', '„Отсечи“'); }, get keys() { return tutAxe('десен бутон или F', 'E', 'десен бутон или F'); }, start: () => { TUT.w0 = inv.wood; }, done: () => inv.wood >= TUT.w0 + 2 || (!!CRAFT.axe() && (inv.wood >= 2 || qi > 0)),
     target: () => { if (!GUIDED()) return null; const k = CRAFT.axe() ? null : inv.twig < 3 ? 'twig' : inv.pebble < 2 ? 'pebble' : 'bag'; if (k === 'bag') return null;
       const n = nearestNode(k ? (n) => n.type === 'ground' && n.kind === k && !n.dead : (n) => n.type === 'tree' && !n.dead && !n.fall && (n.grow ?? 1) > 0.9); return n && { x: n.x, z: n.z, name: k ? Cap(ITEMS[k][1]) : 'Дърво' }; } },
   { title: 'Баба Роза', get touch() { return GUIDED() ? 'Иди при Баба Роза и натисни „Говори“. Тя ще ти даде задачи.' : 'Някой идва към теб… Изчакай я.'; }, get keys() { return GUIDED() ? 'Иди при Баба Роза и натисни десен бутон или F.' : 'Някой идва към теб… Изчакай я.'; }, done: () => QUESTS[0].started || qi > 0, target: () => GUIDED() ? { x: npc.pos.x, z: npc.pos.z, name: 'Баба Роза' } : null },
-  { title: 'Строене', touch: 'На открито място натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“. „Готово“ излиза.', keys: 'На открито място натисни B, избери с колелцето и кликни на земята. B пак излиза.', start: () => { if (lsGet(LS('cozy_tutw')) !== '1') { give('wood', 2); lsSet(LS('cozy_tutw'), '1'); toast('+2 🪵', 'за първото ти строене – дървата за Роза си остават'); } }, done: () => pieces.some((p) => p.mine) || SITES.length > 0, end: () => { if (BP.on) endBlueprint(); if (BM.on) setBuild(false); } },
+  { title: 'Строене', touch: 'На открито място натисни ☰ и „Строй“, избери нещо, докосни земята и натисни „Сложи“. „Готово“ излиза.', keys: 'На открито място натисни B, избери с колелцето и кликни на земята. B пак излиза.', start: () => { if (lsGet(LS('cozy_tutw')) !== '1') { give('wood', 2); lsSet(LS('cozy_tutw'), '1'); toast('+2 🪵', 'за първото ти строене – дървата за Роза си остават'); } }, done: () => pieces.some((p) => p.mine) || SITES.length > 0, end: () => { if (BP.on) endBlueprint(); if (BM.on) setBuild(false); } },
   { title: 'Битка', touch: 'Сянка! Натисни „Удар“ – тя сама се цели в най-близката.', keys: 'Сянка! Удряй с ляв бутон – тя сама се цели в най-близката.',
     start: () => { TUT.foe = null; TUT.foeT = 0; }, done: () => TUT.foeT > 0 && (!TUT.foe || TUT.foe.hp <= 0),
     tick: (dt) => {   // the first shadow is a gentle one: it waits until she is not busy, stays in the day and inside the village, and dies in two blows
@@ -6648,11 +6687,11 @@ const TUT_STEPS = [
       if (TUT.foe) { Object.assign(TUT.foe, { born: 1, tut: true, hp: 1.6, max: 1.6, cd: 1.6 }); TUT.foeT++; }
     },
     target: () => TUT.foe && !TUT.foe.gone ? { x: TUT.foe.x, z: TUT.foe.z, name: 'Сянка' } : null },
-  { title: 'Авто', touch: 'Натисни „🤖 Авто“ – тя сама ще събира и ще се бие. Натисни пак, за да спре.', keys: 'Натисни T – тя сама ще събира и ще се бие. Пак T, за да спре.', start: () => { TUT.a0 = AUTO.on; }, done: () => AUTO.on !== TUT.a0 },
-  { title: 'Камера', touch: 'Натисни 👁: през очите ѝ, отзад, отпред. Точката в средата цели.', keys: 'Натисни F5 (или C): през очите ѝ, отзад, отпред. Точката в средата цели.', start: () => { TUT.c0 = CAM.mode; }, done: () => CAM.mode !== TUT.c0 },
+  { title: 'Авто', touch: 'Натисни ☰ и „Авто“: тя сама ще събира и ще се бие. Копчето горе я спира.', keys: 'Натисни T – тя сама ще събира и ще се бие. Пак T, за да спре.', start: () => { TUT.a0 = AUTO.on; }, done: () => AUTO.on !== TUT.a0 },
+  { title: 'Камера', touch: 'Натисни ☰ и „Камера“: през очите ѝ, отзад, отпред. Точката в средата цели.', keys: 'Натисни F5 (или C): през очите ѝ, отзад, отпред. Точката в средата цели.', start: () => { TUT.c0 = CAM.mode; }, done: () => CAM.mode !== TUT.c0 },
 ];
 // v24: in the village she does not build: the step sends her to her plot by the south gate, and the fireflies show the way while she is in the village
-Object.assign(TUT_STEPS.find((q) => q.title === 'Строене'), { touch: 'Твоят парцел е до южната порта: следвай светулките. Там натисни „Строй“, избери нещо, докосни земята и натисни „Сложи“. „Готово“ излиза.',
+Object.assign(TUT_STEPS.find((q) => q.title === 'Строене'), { touch: 'Твоят парцел е до южната порта: следвай светулките. Там натисни ☰ и „Строй“, избери нещо, докосни земята и натисни „Сложи“. „Готово“ излиза.',
   keys: 'Твоят парцел е до южната порта: следвай светулките. Там натисни B, избери с колелцето и кликни на земята. B пак излиза.', target: () => TOWN.why(P.pos.x, P.pos.z) ? TOWN.plotDest() : null });
 function tutAxe(use, bag, cut) {   // the wood step walks her through her first tool
   if (CRAFT.axe()) return GUIDED() ? `Имаш брадва! Светулките водят до дърво. Застани до него и натисни ${cut}.` : `Имаш брадва! Застани до някое дърво и натисни ${cut}.`;
@@ -6890,7 +6929,7 @@ const PK = (() => {
     if (!still || w.time > (w.up > 0.3 ? 1.1 : 1.45)) { P.vel.addScaledVector(w.n, 1.8); off(); return; }
     const g = groundAt(P.pos.x, P.pos.z, Math.max(wy, P.pos.y));
     if (P.pos.y <= g) { P.pos.y = g; w = null; st = null; P.air = false; P.vel.y = 0; }
-    hint = TOUCH ? 'Скок: отскочи · джойстик към стената: нагоре' : 'Space: отскочи · натисни към стената: нагоре';
+    hint = TOUCH ? `Скок: отскочи · ${MOVE === 'stick' ? 'джойстик' : 'стрелка'} към стената: нагоре` : 'Space: отскочи · натисни към стената: нагоре';
   }
   // ---- slide: low and fast, keeps the run's speed, faster downhill ----
   function slide() {
@@ -6973,7 +7012,7 @@ const PK = (() => {
     trailT -= dt;
     if (trailT < 0 && (st === 'wall' || st === 'vine' || flip || (st === 'slide' && hsNow() > 6))) { trailT = 0.028; burst(hips(), [0xf8ff9a, 0xd8ff6a, 0xfff0a0], 1, { up: 0, speed: 0.25, life: 0.55, g: 0, add: true, size: 0.8 }); }
     // speed: a wider lens, streaks at the edge, more wind
-    const sp = P.vel.length(), base = CAM.mode === 'first' ? 62 : 60, want = base + clamp((sp - 6.5) * 1.3, 0, 11) * (st || P.air || sp > 6.6 ? 1 : 0) + (CAM.mode === 'first' ? 0 : GATEHOUSE.stairFov(dt));   // v32: wider in the tower's cramped top flight
+    const sp = P.vel.length(), base = CAM.mode === 'first' ? 62 : 60, want = base + clamp((sp - 6.5) * 1.3, 0, 11) * (st || P.air || sp > 6.6 ? 1 : 0) + (CAM.mode === 'first' ? 0 : GATEHOUSE.stairFov(dt) + (CAM.mode === 'third' ? FC.fov : 0));   // v32: wider in the tower's cramped top flight
     fovNow = lerp(fovNow || base, want, Math.min(1, 6 * dt));
     if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
     const sf = $('spd'); if (sf) { const o = clamp((sp - 9) / 8, 0, 0.75); if (Math.abs((+sf.style.opacity || 0) - o) > 0.02) sf.style.opacity = o.toFixed(2); if (o > 0) sf.style.transform = `rotate(${(Math.random() * 6).toFixed(1)}deg) scale(1.1)`; }
@@ -7054,7 +7093,7 @@ function update(dt) {
   if (pressed.has('KeyG') || pressed.has('Use')) AUTO.manual = clock;
   updateAuto(dt);
   if (pressed.has('KeyK')) openBook(!$('book').classList.contains('on'));
-  if (pressed.has('KeyB')) { if (BP.on) endBlueprint(); else setBuild(!BM.on); }
+  if (pressed.has('KeyB')) { if (BP.on) endBlueprint(); else if (TOUCH && !BM.on && foeNear()) { toast('Сянка наблизо', 'първо се бий, после строй'); SFX.play('no'); } else setBuild(!BM.on); }   // v45: never by accident in a fight
   if (pressed.has('Escape')) { openBook(false); if (BP.on) endBlueprint(); if (BM.on) setBuild(false); openSite(null); aimOff(); if (BAG.on) CRAFT.openInv(false); }
   if (BM.on && pressed.has('KeyR')) BM.rot = (BM.rot + 1) % 16;
   if (BP.on) { if (pressed.has('KeyR')) rotBlueprint(); if (pressed.has('Enter') || pressed.has('NumpadEnter')) confirmSite(); }
@@ -7078,15 +7117,16 @@ function update(dt) {
   if ((!P.act || P.act.mob) && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
   const GUIDED = GATEHOUSE.guiding();   // v33: on the tower's stair the buttons walk her, the stick does not
   const mag = P.joy && !GUIDED ? joyMag : inp.length();
-  const sneak = P.sneak = !P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !P.swim && !P.ride && !P.air;
-  const run = P.joy ? joyMag > 0.92 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
-  const walk = P.joy && joyMag < 0.55;
-  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (run ? 7 : sneak ? 1.98 : walk ? 2.0 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
+  const sneak = P.sneak = ((!P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || (TOUCH && !!PAD.sneak)) && !P.swim && !P.ride && !P.air;
+  const run = P.joy ? PAD.gait === 3 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
+  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
   if (P.act?.mob && !P.act.layer && (mag > 0.05 || P.ride) && actions[P.act.name + '@U']) { const t0 = cur?.time || 0, ts = cur?.timeScale ?? 1; P.act.layer = true; const ua = playUp(P.act.name, { speed: ts, fade: 0.12 }); if (ua) ua.time = Math.min(t0, ua.getClip().duration); }   // she starts moving mid-blow: the legs take over
   const k = P.air ? ((P.flyT || 0) > clock || mag < 0.05 ? 0.25 : 2.5) : 12;   // a kick off a wall or the vine's hop keeps its momentum for a moment
   P.vel.x = lerp(P.vel.x, want.x, Math.min(1, k * dt)); P.vel.z = lerp(P.vel.z, want.z, Math.min(1, k * dt));
   if (P.dashT > clock) { P.vel.x = P.dashV.x; P.vel.z = P.dashV.z; }   // v23: a skill's dash carries her; walls still stop her
+  { const a = P.act, L = a?.lunge, t1 = a ? a.dur * a.at : 0;   // v45: she steps in while the blade is on its way, instead of being put there at the moment of the hit
+    if (L && !a.layer && !P.air && !L.e.gone && a.t < t1 && a.t > t1 * 0.3) { const dx = L.e.x - P.pos.x, dz = L.e.z - P.pos.z, d = Math.hypot(dx, dz), m = Math.min(d - L.want, 2.6); if (m > 0.02) { const v = Math.min(9, m / Math.max(t1 - a.t, dt)); P.vel.x = dx / d * v; P.vel.z = dz / d * v; } } }
   if (P.act?.mob && P.act.lock && !P.act.lock.gone) P.yaw += angDiff(Math.atan2(P.act.lock.x - P.pos.x, P.act.lock.z - P.pos.z), P.yaw) * Math.min(1, 14 * dt);   // she keeps her eyes on the one she fights
   if (mag > 0.05 && (!P.act || (P.act.mob && !P.act.lock))) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
   if (pressed.has('Space') && !P.air && !P.act && !P.subm && !GUIDED) {
@@ -7154,7 +7194,7 @@ function update(dt) {
   else if (!P.act && !P.air && !P.swim) { const t = interactTarget(); if (t) h = `${TOUCH ? '' : 'десен бутон / F: '}${t.label}`; verb = t ? (t.label.startsWith('🧭 ') ? t.label.slice(3) : t.label.split(' ')[0].replace(/[^\p{L}]/gu, '')) : ''; }   // v25: a gate says where: „Към Ветрило“
   if (!h && !BM.on && !BP.on && !AIM.on && canPK) h = PK.lookHint();
   if ($('hint').textContent !== h) $('hint').textContent = h;
-  if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = CATCH.verb() || (verb && (verb.length <= 9 || verb.startsWith('Към ')) ? verb : 'Действие'); if (big && big.textContent !== tx) { big.textContent = tx; big.classList.toggle('two', tx.length > 9); } }   // the big button says what it will do
+  if (TOUCH && !BM.on && !BP.on) { const big = bigBtn || (bigBtn = document.querySelector('.tb.big')), tx = CATCH.verb() || (verb && (verb.length <= 9 || verb.startsWith('Към ')) ? verb : 'Действие'); HUDACT = tx !== 'Действие'; if (big && big.textContent !== tx) { big.textContent = tx; big.classList.toggle('two', tx.length > 9); } }   // the big button says what it will do
   for (const k of pressed) tapped.add(k); pressed.clear();
 }
 
@@ -10943,10 +10983,10 @@ const ADV = (() => {
         : fin ? ['Sword_Attack', 0.85, 0.42, 1.8] : combo === 1 ? ['Sword_Regular_B', 0.5, 0.5, 1.05] : ['Sword_Regular_A', 0.45, 0.5, 1.0];
       const reachB = P.ride ? 1.2 : 0;
       const cb = CAT.on && (fist ? [an] : CAT.BLOW[k]), cn = cb && (fist ? an : cb[combo]), ch = cn && CAT.HIT[cn], cp = CAT.on && (CAT.PACE[k] || 1.5);   // v44: her own three-blow combos: a short coil, the strike, and the next blow may start before she has come back
-      startAct(cn || an, ch ? ch[1] / cp : dur, { at: ch ? ch[0] / ch[1] : at, speed: sp, face, atk: true, mob: true, lock: tgt, hit: () => {
+      startAct(cn || an, ch ? ch[1] / cp : dur, { at: ch ? ch[0] / ch[1] : at, speed: sp, face, atk: true, mob: true, lock: tgt, lunge: tgt && !P.ride ? { e: tgt, want: w.range * 0.75 + 0.3 * tgt.sc } : null, hit: () => {
         if (tgt && !tgt.gone && !P.ride && !P.act?.layer) {   // step in: a short dash so the blow lands
           const dx = tgt.x - P.pos.x, dz = tgt.z - P.pos.z, d = Math.hypot(dx, dz), want = w.range * 0.75 + 0.3 * tgt.sc;
-          if (d > want) { const m = Math.min(d - want, 2.4); P.pos.x += dx / d * m; P.pos.z += dz / d * m; P.pos.y = Math.max(P.pos.y, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5)); burst(P.pos.clone().add(new V3(0, 0.6, 0)), 0xffffff, 6, { up: 0.3, speed: 2, life: 0.3, add: true }); }
+          if (d > want) { const m = Math.min(d - want, 0.3); P.pos.x += dx / d * m; P.pos.z += dz / d * m; P.pos.y = Math.max(P.pos.y, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5)); burst(P.pos.clone().add(new V3(0, 0.6, 0)), 0xffffff, 6, { up: 0.3, speed: 2, life: 0.3, add: true }); }
           P.yaw = Math.atan2(tgt.x - P.pos.x, tgt.z - P.pos.z);
         }
         if (spear && !fin) SK.thrust(w.col, w.range + 0.4); else slash(w.col, k === 'crystal' || (fin && !fist)); SFX.play('throw');
@@ -10956,6 +10996,7 @@ const ADV = (() => {
         if (n) { shake(fin || ham ? 0.2 : 0.12); flash(P.pos.clone().addScaledVector(f, 1.5), w.col, 8); hitstop(fin ? 0.09 : ham ? 0.08 : 0.05); }   // a tiny freeze on every blow, a longer one on the last of the combo
         if (k === 'crystal') burst(P.pos.clone().add(new V3(0, 1, 0)).addScaledVector(f, 1.4), 0xc59bff, 10, { up: 0.6, speed: 3, life: 0.4, add: true });
       } });
+      FC.blow(fin, P.act?.dur || 0.8);
     } else if (k === 'bow') {   // left arm out, the right hand draws the string to her cheek, the arrow leaves the bow
       const aim = () => tgt && !tgt.gone ? foeAim(tgt) : CAM.mode === 'first' && ptr.ok ? ptr.p.clone() : P.pos.clone().add(new V3(0, 1.35, 0)).addScaledVector(fwdOf(P.yaw), 20).setY(P.pos.y + 1.1);
       startAct('Idle_Loop', CAT.on ? 0.85 : 0.78, { at: CAT.on ? 0.66 : 0.55, face, atk: true, bow: true, aim, mob: true, lock: tgt, hit: () => {
@@ -11379,7 +11420,7 @@ const PETS = (() => {
     if (!r.length || Math.hypot(r[r.length - 1].x - gx, r[r.length - 1].z - gz) > 0.5) r.push({ x: gx, z: gz });
     TRIP.r = r;
     TRIP.name = d.name; TRIP.pin = d.k === 'pin'; TRIP.stuck = 0; TRIP.lost = 0; TRIP.left = TRIP.r.length; TRIP.dmin = 1e9; TRIP.nav = {}; document.body.classList.add('trip');
-    toast(`🧭 Към ${TRIP.pin ? 'знака' : d.name}`, `по пътищата, сам · ${Math.round(Math.hypot(gx - P.pos.x, gz - P.pos.z))} м · ${TOUCH ? 'пипни джойстика' : 'натисни W A S D'}, за да поемеш юздите`); SFX.play('quest'); return true;
+    toast(`🧭 Към ${TRIP.pin ? 'знака' : d.name}`, `по пътищата, сам · ${Math.round(Math.hypot(gx - P.pos.x, gz - P.pos.z))} м · ${TOUCH ? MOVE === 'stick' ? 'пипни джойстика' : 'пипни стрелките' : 'натисни W A S D'}, за да поемеш юздите`); SFX.play('quest'); return true;
   }
   function endTrip(msg, arrived) { if (!TRIP.r) return; TRIP.r = null; TRIP.pin = false; P.autoRun = false; P.autoDir = null; document.body.classList.remove('trip'); if (msg) toast(arrived ? '📍 ' + msg : '🐴 ' + msg, ''); if (arrived) SFX.play('discover'); }
   function tripMenu() {   // the places she can ride to, as chips; a pin on the map comes first
@@ -12688,7 +12729,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<button class="btn" id="catswap" style="width:100%;margin:0 0 8px;background:#f3d9c4">${CAT.on ? '👑 Смени с предишната героиня' : '🐱 Играй с котешкото момиче'}</button><button class="btn" id="svlook"${CAT.on ? ' hidden' : ''} style="width:100%;margin:0 0 8px;background:#ffd36a">🪞 Огледало · създай си герой от глина</button><a class="btn" href="creator.html" style="display:block;box-sizing:border-box;width:100%;margin:0 0 8px;background:#f6b8c8;text-align:center;text-decoration:none;line-height:24px">🐾 Нов създател на герои · проба</a><div style="display:flex;gap:6px;margin:2px 0 8px"><button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<button class="btn" id="catswap" style="width:100%;margin:0 0 8px;background:#f3d9c4">${CAT.on ? '👑 Смени с предишната героиня' : '🐱 Играй с котешкото момиче'}</button><button class="btn" id="svlook"${CAT.on ? ' hidden' : ''} style="width:100%;margin:0 0 8px;background:#ffd36a">🪞 Огледало · създай си герой от глина</button><a class="btn" href="creator.html" style="display:block;box-sizing:border-box;width:100%;margin:0 0 8px;background:#f6b8c8;text-align:center;text-decoration:none;line-height:24px">🐾 Нов създател на герои · проба</a><div style="display:flex;gap:6px;margin:2px 0 8px"><button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -12700,6 +12741,7 @@ const SYS = (() => {
       <ul class="msl">${Object.entries(MAST).map(([k, [ic, nm]]) => { const m = s.m[k] || { l: 1, x: 0 }; return `<li><span>${ic} ${nm}</span><b>ур. ${m.l}</b>${pr(m.x, mneed(m.l))}</li>`; }).join('')}</ul>`;
     $('catswap').onclick = () => { lsSet('ffv_hero', CAT.on ? 'her' : 'cat'); save(); location.reload(); }; if ($('catmoves')) $('catmoves').onclick = () => { openStatus(false); catDemo(0); };   // v44
     { const lb = $('svlook'); if (lb) lb.onclick = () => { openStatus(false); LOOK.show(true); }; }   // v37
+    $('stbody').querySelectorAll('[data-mv]').forEach((b) => b.onclick = () => { setMove(b.dataset.mv); SFX.play('pick'); renderStatus(); tutShow(); });   // v45
     $('stbody').querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { const s2 = sys(); if (s2.pts < 1) return; s2.st[b.dataset.st]++; s2.pts--; apply(); SFX.play('pick'); renderStatus(); save(); });
   }
   function openStatus(on) { $('status').classList.toggle('on', on); if (on) { closeOthers('status'); renderStatus(); SFX.play('ui'); } }
@@ -12927,7 +12969,7 @@ const FOOD = (() => {
     if ((t0 -= dt) <= 0) { t0 = 0.5; renderNeeds(); }
   }
   function morning() { const s = need(); s.food = Math.max(0, s.food - 12); s.drink = Math.max(0, s.drink - 12); renderNeeds(true); }   // a night's sleep makes her hungry for breakfast
-  return { DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL, buffOn: on, waterNear };   // v27: buffOn, waterNear
+  return { need, DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL, buffOn: on, waterNear };   // v27: buffOn, waterNear
 })();
 
 // ---------------- v24 wheat: reaping the field at Вятърната могила, Роза's quern, bread, wheat in her own beds ----------------
@@ -14702,6 +14744,20 @@ const CATCH = (() => {
 
 // ---------------- camera, loop ----------------
 const camTarget = new V3();
+const FC = makeFightCam(THREE, { clamp, lerp, angDiff, glowTex }); FC.rate = 1; scene.add(FC.dot);
+function camSweep(from, dir, dist, floor) {   // how far the lens may go from a point before walls, ruins and her houses
+  const hit = (b) => { const t = segT(from, from.clone().addScaledVector(dir, dist), b); if (t !== null) dist = Math.max(floor, dist * t - 0.25); };
+  for (const p of pieces) {   // indoors the camera slides in front of walls instead of going through them
+    if (!p.boxes.length || Math.abs(p.x - from.x) > dist + 2 || Math.abs(p.z - from.z) > dist + 2) continue;
+    for (const b of p.boxes) hit(b);
+  }
+  for (const b of ruinBoxes(from.x, from.z, dist + 1)) hit(b);
+  for (const st of SITES) {   // her blueprint houses: walls and roof, open while she is inside
+    if (!st.boxes || Math.abs(st.x - from.x) > dist + 6 || Math.abs(st.z - from.z) > dist + 6) continue;
+    for (const b of st.boxes) hit(b); if (st.roofBox) hit(st.roofBox);
+  }
+  return dist;
+}
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
 let last = performance.now(), clock = 0;
 const perf = { sum: 0, n: 0 };
@@ -14786,14 +14842,19 @@ function frame(dt, draw = true) {
   const hs = Math.hypot(P.vel.x, P.vel.z);
   if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
   if (PL.on && panelOpen()) document.exitPointerLock();   // every panel needs the cursor back
-  if (CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, (GATEHOUSE.room() ? 2.5 : 0.9) * dt);   // v32: in the gatehouse's small rooms it comes round behind her sooner
+  if (CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act && !FC.foe) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, (GATEHOUSE.room() ? 2.5 : 1.4) * dt);   // v32: in the gatehouse's small rooms it comes round behind her sooner
   if (DEMO.L && DEMO.phase === 'show' && DEMO.a && DEMO.t < 2 && performance.now() - lastMouse > 400) camYaw += angDiff(Math.atan2(P.pos.x - DEMO.a.x, P.pos.z - DEMO.a.z), camYaw) * Math.min(1, 3 * dt);   // a lesson starts: the view turns to the teacher, so the showing is not behind her back
   P.sneakK = lerp(P.sneakK || 0, P.sneak ? 1 : 0, Math.min(1, 10 * dt));   // sneaking: eyes and camera a quarter of a metre lower
-  camTarget.lerp(new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : 1.5) - 0.25 * P.sneakK, P.pos.z), Math.min(1, 8 * dt));
-  const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist, 6.5) : camDist;
+  { const plain = CAM.mode !== 'third' || BM.on || BP.on || P.ride || P.swim || SITE.room || GATEHOUSE.room() || GATEHOUSE.stair(), on = CAM.mode === 'third' && !BM.on && !BP.on && !P.ride && !P.swim && !GATEHOUSE.stair() && P.state === 'play';   // v45: the fight camera
+    const e = on ? FC.choose(P, ADV.foes, clock, ADV.lastBlow()) : (FC.foe = null), aim = e ? ADV.foeAim(e) : P.pos;
+    [camYaw, camPitch] = FC.update(dt, { P, on, free: PL.on || dragging ? 0 : (performance.now() - lastMouse) / 1000 * FC.rate, yaw: camYaw, pitch: camPitch, zoom: camDist, aim, touch: TOUCH, far: e ? camera.position.distanceTo(aim) : 1, plain }); }
+  { const g0 = new V3(P.pos.x, P.pos.y + (P.ride ? 2.4 : CAM.mode === 'third' ? FC.h : 1.5) - 0.25 * P.sneakK, P.pos.z), L = CAM.mode === 'third' ? FC.off.length() : 0;
+    if (L > 0.03) { const d = FC.off.clone().divideScalar(L); g0.addScaledVector(d, Math.min(L, camSweep(g0, d, L + 0.3, 0))); }   // the point she is seen round never lies behind a wall
+    camTarget.lerp(g0, Math.min(1, (CAM.mode === 'third' ? 13 : 8) * dt)); }
+  const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist, 6.5) : CAM.mode === 'third' && FC.want ? FC.want : camDist;
   if (BM.on && !dragging && performance.now() - lastMouse > 1500) camPitch = lerp(camPitch, Math.max(camPitch, 0.62), Math.min(1, 2 * dt));
   camDistNow = lerp(camDistNow, want, Math.min(1, 4 * dt));
-  const pitch = P.subm && CAM.mode !== 'first' ? Math.min(camPitch, 0.12) : camPitch;   // level with her under the water, so the surface shows overhead
+  const pitch = P.subm && CAM.mode !== 'first' ? Math.min(camPitch, 0.12) : CAM.mode === 'third' ? clamp(camPitch + FC.pitch, -0.2, 1.25) : camPitch;   // level with her under the water, so the surface shows overhead
   const dir = new V3(Math.sin(camYaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(camYaw) * Math.cos(pitch));
   if (CAM.mode === 'first') {   // through her eyes: the body turns with the view, the head is hidden
     { const gi = GATEHOUSE.guideInput(); if (gi && (gi[0] || gi[1]) && performance.now() - lastMouse > 400) {
@@ -14811,23 +14872,14 @@ function frame(dt, draw = true) {
   } else {
     if (CAM.mode === 'front' && !P.act && !PK.on()) P.yaw = camYaw;   // she faces the lens
     let dist = camDistNow;
-    const floor = BM.on || BP.on ? 0.8 : 0.25, hit = (b) => { const t = segT(camTarget, camTarget.clone().addScaledVector(dir, dist), b); if (t !== null) dist = Math.max(floor, dist * t - 0.25); };
     const hk = Math.round(P.pos.x / CELL) + ',' + Math.round(P.pos.z / CELL); let inH = null;
     for (const h of houses) if (h.cells.has(hk) && P.pos.y < h.base + 2.4) inH = h;   // decided before the sweep: only the house she stands in lets the lens through
-    for (const p of pieces) {   // indoors the camera slides in front of walls instead of going through them
-      if (!p.boxes.length || Math.abs(p.x - camTarget.x) > dist + 2 || Math.abs(p.z - camTarget.z) > dist + 2) continue;
-      for (const b of p.boxes) hit(b);
-    }
-    for (const b of ruinBoxes(camTarget.x, camTarget.z, dist + 1)) hit(b);
-    for (const st of SITES) {   // her blueprint houses: walls and roof, open while she is inside
-      if (!st.boxes || Math.abs(st.x - camTarget.x) > dist + 6 || Math.abs(st.z - camTarget.z) > dist + 6) continue;
-      for (const b of st.boxes) hit(b); if (st.roofBox) hit(st.roofBox);
-    }
+    dist = camSweep(camTarget, dir, dist, BM.on || BP.on ? 0.8 : 0.25);
     dist = GATEHOUSE.camClip(camTarget, dir, dist);   // v31: in front of the gatehouse's walls and furniture, inside its stair
     const gRoom = GATEHOUSE.room(), roomIn = inH || SITE.room || gRoom;   // indoors: a short arm under the ceiling, the room around her, never above the roof
     if (roomIn) dist = Math.min(dist, 2.9);
-    camArm = dist < camArm ? dist : camArm + (dist - camArm) * (1 - Math.exp(-5 * dt));   // snap in at once, ease back out
-    camera.position.copy(camTarget).addScaledVector(dir, camArm); camNear = camArm;
+    camArm += (dist - camArm) * (1 - Math.exp((dist < camArm ? -28 : -5) * dt));   // in within a blink, not in one jump; back out gently
+    camera.position.copy(camTarget).addScaledVector(dir, camArm); camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.1;
     if (roomIn) { const ceil = inH || SITE.room ? (inH ? inH.base : SITE.room.y) + 2.45 : GATEHOUSE.camTop(camera.position.x, camera.position.z, camTarget.y); if (camera.position.y > ceil) camera.position.y = ceil; }
     const th = terrainH(camera.position.x, camera.position.z);
     if (P.subm && th + 0.5 < WATER - 0.35) camera.position.y = clamp(camera.position.y, th + 0.5, WATER - 0.35);   // stay under, never on the waterline
@@ -14875,6 +14927,7 @@ function frame(dt, draw = true) {
   guard('cull', TOWN.cull);   // v24: villagers she cannot see are not drawn
   blob.position.set(P.pos.x, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.2) + 0.03, P.pos.z); blob.visible = !renderer.shadowMap.enabled && !P.swim;
   // ui timers
+  if (TOUCH) guard('hud', HUD.update, dt);
   toastT -= dt; if (toastT < 0 && $('toast').innerHTML) $('toast').innerHTML = '';
   toastHold -= dt; if (toastHold <= 0 && TQ.length) { const [a, b] = TQ.shift(); toast(a, b); }
   sayT -= dt; if (sayT < 0) $('say').classList.remove('on');
@@ -14889,9 +14942,9 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
-  terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
+  get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
   setCam(y, p, d) { if (d) camDist = d; camYaw = y; if (p !== undefined) camPitch = p; },
   hold: false,
