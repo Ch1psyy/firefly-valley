@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798165224';
-import { makeCat } from './cat.js?v=1798165224';
-import { makeFightCam } from './fcam.js?v=1798165224';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798165224';
-import { makeHud } from './hud.js?v=1798165224';
-import { make as makeHeldModels } from './held.js?v=1798165224';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798167548';
+import { makeCat } from './cat.js?v=1798167548';
+import { makeFightCam } from './fcam.js?v=1798167548';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798167548';
+import { makeHud } from './hud.js?v=1798167548';
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798167548';   // v47: deer, fox, horse and bear
+import { make as makeHeldModels } from './held.js?v=1798167548';   // v44: weapons and tools
 import * as WZ from './world.js?v=1797577611';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -4173,13 +4174,14 @@ function updateAim(dt) {   // the circle and the arc exist only while she holds 
 }
 
 // fireflies at night
+const ROOMIN = { on: false };   // v47: she is in a room: no fireflies there, and no horn
 const FF = 140, ffPos = new Float32Array(FF * 3), ffSeed = [];
 for (let k = 0; k < FF; k++) ffSeed.push([rnd() * 60 - 30, rnd() * 60 - 30, rnd() * 6.28, 0.6 + rnd() * 1.6]);
 const ffGeo = new THREE.BufferGeometry(); ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
 const ffMat = new THREE.PointsMaterial({ map: glowTex, color: 0xeaff8a, size: 0.42, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
 const fireflies = new THREE.Points(ffGeo, ffMat); fireflies.frustumCulled = false; scene.add(fireflies);
 function updateFireflies(t) {
-  ffMat.opacity = W.night * 0.95; fireflies.visible = W.night > 0.05;
+  ffMat.opacity = W.night * 0.95; fireflies.visible = W.night > 0.05 && !(typeof SITE !== 'undefined' && SITE.room) && !(typeof ROOMIN !== 'undefined' && ROOMIN.on);
   if (!fireflies.visible) return;
   for (let k = 0; k < FF; k++) {
     const s = ffSeed[k];
@@ -4708,7 +4710,9 @@ function hbSync() {   // every owned weapon has a slot, nothing she does not own
   if (els.length && !seenS) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'school', id: els[0] }; }
   if (ADV.S.flask === undefined) ADV.S.flask = FLASK;
   HB.slots.forEach((s, i) => { if (s && s.k === 'food' && !(inv[s.id] > 0)) HB.slots[i] = null; });
-  if (!barOff().includes('k:flask') && !HB.slots.some((s) => s && s.k === 'flask')) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'flask' }; }
+  if (!barOff().includes('k:flask') && !HB.slots.some((s) => s && s.k === 'flask')) { let e = HB.slots.indexOf(null);
+    if (e < 0) { e = HB.slots.findLastIndex((s, i) => s && s.k === 'weapon' && i !== HB.i && s.id !== ADV.S.eq); if (e >= 0) { const w = HB.slots[e].id; barOffSet('w:' + w, true); setTimeout(() => toast('💧 Манерката е в лентата', `${ADV.WEAP[w]?.name || 'оръжието'} те чака в раницата`, 2.5), 2500); } }   // v47: a full bar: her last weapon makes room, water comes first
+    if (e >= 0) HB.slots[e] = { k: 'flask' }; }
 }
 const SCHOOL_RUNE = { fire: 'fire', water: 'water', earth: 'earth', air: 'wind' }, SCHOOL_NAME = { fire: 'Огън', water: 'Вода', earth: 'Земя', air: 'Въздух' };
 Object.assign(SCHOOL_RUNE, { life: 'growth', lightning: 'lightning', ice: 'ice', light: 'light', shadow: 'shadow', space: 'space', time: 'time', summon: 'summon', beast: 'beast' }); Object.assign(SCHOOL_NAME, { life: 'Живот', lightning: 'Мълния', ice: 'Лед', light: 'Светлина', shadow: 'Сянка', space: 'Космос', time: 'Време', summon: 'Призоваване', beast: 'Зверове' });   // v24: nine more schools; summoning and the beasts are taught in the world, not found on a rune stone
@@ -7160,7 +7164,7 @@ function update(dt) {
   const mag = P.joy && !GUIDED ? joyMag : inp.length();
   const sneak = P.sneak = ((!P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || (TOUCH && !!PAD.sneak)) && !P.swim && !P.ride && !P.air;
   const run = P.joy ? PAD.gait === 3 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
-  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
+  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1);
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
   if (P.act?.mob && !P.act.layer && (mag > 0.05 || P.ride) && actions[P.act.name + '@U']) { const t0 = cur?.time || 0, ts = cur?.timeScale ?? 1; P.act.layer = true; const ua = playUp(P.act.name, { speed: ts, fade: 0.12 }); if (ua) ua.time = Math.min(t0, ua.getClip().duration); }   // she starts moving mid-blow: the legs take over
   const k = P.air ? ((P.flyT || 0) > clock || mag < 0.05 ? 0.25 : 2.5) : 12;   // a kick off a wall or the vine's hop keeps its momentum for a moment
@@ -7217,7 +7221,7 @@ function update(dt) {
   if (CAT.on && !P.act && CAT.once && cur && !cur.paused && !P.air && !P.swim && !P.ride && Math.hypot(P.vel.x, P.vel.z) < 0.35 && cur.time < cur.getClip().duration - 0.14) { /* v44: standing still she finishes the swing and comes back on guard */ }
   else if (!P.act || P.act.layer) {
     const hs = Math.hypot(P.vel.x, P.vel.z), L = P.act?.layer ? '@L' : '', pl = (n, o) => play(L && actions[n + L] ? n + L : n, o);   // during a blow on the move only the legs follow the walk
-    if (P.ride) pl('Crouch_Idle_Loop', { fade: 0.2 });
+    if (P.ride) pl(CAT.on && PETS.seat() ? 'Idle_Loop' : 'Crouch_Idle_Loop', { fade: 0.2 });   // v47: astride, her legs are placed by HANDS.astride
     else if (P.swim) play(hs > 0.4 ? 'Swim_Fwd_Loop' : 'Swim_Idle_Loop', { fade: 0.3 });
     else if (P.air) { if (L || curName !== 'Jump_Start' || cur.time > 0.25) pl('Jump_Loop', { fade: 0.2 }); }
     else if (hs < 0.3) pl(P.sneak && actions.Crouch_Idle_Loop ? 'Crouch_Idle_Loop' : 'Idle_Loop', { fade: 0.25 });
@@ -8354,6 +8358,9 @@ const ZB = (() => {
     return o;
   }
   // ---- the rooms: one plan per kind of house, run twice: first only what stays (what she bumps into, beds, seats, where the owner works), then the things to see, when she comes near ----
+  const wallGap = (len, near, taken = [], every = 2.5) => {   // v47: a free place on a wall, halfway between two of its windows
+    const n = Math.max(1, Math.floor((len - 0.8) / every)), P0 = []; for (let k = 0; k <= n; k++) { const x = -len / 2 + k * len / n; if (Math.abs(x) < len / 2 - 0.5 && !taken.includes(x)) P0.push(x); }
+    P0.sort((a, b) => Math.abs(a - near) - Math.abs(b - near)); return P0.length ? P0[0] : null; };
   const QUILTS = [0xf28fa8, 0xa8452e, 0xb38ad6, 0x6aa84a, 0x3a7ad0, 0xe8b84a, 0x5fb3a8, 0xd86a4a];
   function kit(o, g) {
     const yw = (ly) => ly + o.yaw;
@@ -8438,8 +8445,8 @@ const ZB = (() => {
     }
     if (f === 'elder' || f === 'hall' || f === 'command') {   // a desk to receive her, books, a big rug, banners; the master's bed at the back
       K.rug(0, 0, Math.min(2.2, iw - 0.6), Math.min(1.5, id - 0.8), f === 'command' ? 0x8a3a2a : 0x8a5ac8, 0xffe9a6);
-      workset(K, 'desk', 0, -id + 1.5, 0); K.books(-iw + 0.28, -0.2, R2); if (o.W > 9) K.books(iw - 0.28, -0.2, -R2);
-      K.banner(-1.4, -id + 0.06, 0, o.acc); K.banner(1.4, -id + 0.06, 0, o.acc);
+      workset(K, 'desk', 0, -id + 1.5, 0); { const bz = wallGap(o.D - 2 * (o.tW || T), -0.2) ?? -0.2; K.books(-iw + 0.28, bz, R2); if (o.W > 9) K.books(iw - 0.28, bz, -R2); }
+      { const b1 = wallGap(o.W, -1.4), b2 = wallGap(o.W, 1.4, [b1]); for (const bx of [b1, b2]) if (bx !== null) K.banner(bx, -id + 0.06, 0, o.acc); }
       if (f === 'hall') K.deco((q) => { cyl(0.32, 0.4, 1.0, 0, 0.5, 0, STONE, q, 8); const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: 0xffe08a })); c.position.y = 1.35; q.add(c); halo(q, 0, 1.35, 0, 1.3); }, iw - 1.0, id - 1.4, 0, 0.45);   // the seal
       if (f === 'command') { K.table(iw - 1.3, id - 1.6, 0, null); K.deco((q) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), toon(0xe8d8a8)); m.rotation.x = -Math.PI / 2; m.position.y = 0.91; q.add(m); }, iw - 1.3, id - 1.6, 0); rack(K, -iw + 0.3, id - 1.6, R2); }
       bedBack(who, iw > 3.6 ? 1 : -1); if (iw <= 3.6) K.solid(-iw + 0.58, -id + 1.02, 0.01); lampFront(-1); return;
@@ -10603,7 +10610,7 @@ const HANDS = (() => {
       A[s] = { up: root.getObjectByName('upperarm_' + s), lo: root.getObjectByName('lowerarm_' + s), hand };
     }
     A.spine = root.getObjectByName('spine_03'); A.neck = root.getObjectByName('neck_01'); A.head = root.getObjectByName('Head');
-    ready = !!(A.r?.up && A.l?.up && A.spine);
+    ready = !!(A.r?.up && A.l?.up && A.spine); rideInit(root);
   }
   function mount(obj, side) { return mountOn(H[side]?.hand, obj, side); }
   function mountOn(h, obj, side) {   // put an item (built in item space) in the fist of that hand
@@ -10637,6 +10644,33 @@ const HANDS = (() => {
   }
   const smooth = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   // ---- the bow ----
+  // v47: astride. Her seat is on the saddle, a thigh on each side of the animal's back, knees bent, toes forward; the hands on the pommel when they are free
+  const RD = { w: 0, h: 0.95, f: 0, leg: null, rest: {} };
+  function rideInit(root) {
+    root.updateMatrixWorld(true); RD.pel = root.getObjectByName('pelvis'); RD.sp = root.getObjectByName('spine_01'); RD.leg = {};
+    for (const s of ['r', 'l']) { RD.leg[s] = { up: root.getObjectByName('thigh_' + s), lo: root.getObjectByName('calf_' + s), hand: root.getObjectByName('foot_' + s) }; }
+    if (!RD.pel || !RD.leg.r.hand) RD.leg = null;
+  }
+  function astride(dt) {
+    const st = P.ride && CAT.on && RD.leg ? PETS.seat() : null; RD.w += ((st ? 1 : 0) - RD.w) * Math.min(1, 10 * dt); if (!st || RD.w < 0.01) return;
+    const F = new V3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), R = new V3().crossVectors(F, UP), hip = wpos(RD.leg.r.up, new V3()).add(wpos(RD.leg.l.up, new V3())).multiplyScalar(0.5);
+    RD.h = hip.y - player.position.y; RD.f = hip.clone().sub(player.position).dot(F);
+    { const pt = new THREE.Quaternion().setFromAxisAngle(R, -(0.1 + 0.3 * st.gal - st.pitch * 0.5) * RD.w); setWorldQuat(RD.sp, pt.multiply(wquat(RD.sp, new THREE.Quaternion()))); }   // a forward seat when it runs
+    for (const s of ['r', 'l']) {
+      const L = RD.leg[s], k = s === 'r' ? 1 : -1, w = RD.w, S = wpos(L.up, new V3()), out = Math.max(0.17, st.half + 0.075);
+      const T = hip.clone().addScaledVector(R, k * out).addScaledVector(F, -0.02).addScaledVector(UP, -0.6), foot = wquat(L.hand, new THREE.Quaternion());
+      ik(L, wpos(L.hand, new V3()).lerp(T, w), F.clone().addScaledVector(R, k * (0.55 + st.half)).addScaledVector(UP, 0.25));
+      setWorldQuat(L.hand, new THREE.Quaternion().setFromAxisAngle(R, 0.12).multiply(foot));
+    }
+    if (P.act || FD.w > 0.05) return; const hs = ADV.heldKey();
+    if (hs && hs !== 'bow' && !hs.startsWith('F:') && ADV.held()) {   // a blade or a spear stands upright at her side, clear of the animal's neck
+      const a = A.r, it = ADV.held(), T = hip.clone().addScaledVector(F, 0.2).addScaledVector(UP, 0.13).addScaledVector(R, 0.3); keep(a.hand); ik(a, wpos(a.hand, new V3()).lerp(T, RD.w), UP.clone().negate().addScaledVector(R, 0.5).addScaledVector(F, -0.8));
+      const hq = wquat(a.hand, new THREE.Quaternion()), d0 = UP.clone().applyQuaternion(hq.clone().multiply(it.quaternion)), d1 = UP.clone().addScaledVector(F, 0.12).addScaledVector(R, 0.28).normalize();
+      setWorldQuat(a.hand, new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(d0, d1), RD.w).multiply(hq));
+    }
+    for (const s of ['r', 'l']) { if (hs && (s === 'r' || hs === 'bow')) continue; const k = s === 'r' ? 1 : -1, a = A[s];
+      const T = hip.clone().addScaledVector(F, 0.27).addScaledVector(UP, 0.17).addScaledVector(R, k * 0.055); keep(a.hand); ik(a, wpos(a.hand, new V3()).lerp(T, RD.w), UP.clone().negate().addScaledVector(R, k * 0.55).addScaledVector(F, -0.3)); }
+  }
   const FD = { w: 0, up: 0, bob: 0, rest: null };
   const B = { on: false, w: 0, draw: 0, aim: new V3(0, 0, 1), arrow: null, nockW: new V3(), loosed: false };
   function bowState() {   // what the current shot is doing, from P.act
@@ -10674,6 +10708,7 @@ const HANDS = (() => {
       q1.copy(wquat(A.l.hand, new THREE.Quaternion())); setWorldQuat(A.l.hand, q1.slerp(handFrame(D, UP), w));
       q1.copy(wquat(A.r.hand, new THREE.Quaternion())); setWorldQuat(A.r.hand, q1.slerp(handFrame(D.clone().addScaledVector(right, -0.25), UP), w));
     }
+    astride(dt);
     if (FD.w > 0.01) {   // v46: food in her hand: carried before her, forearm level; to the mouth when she eats. The wrist stays in line with the forearm
       const F = new V3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), R = new V3().crossVectors(F, UP), S = wpos(A.r.up, new V3()), M = wpos(A.head, new V3());
       const T = S.clone().addScaledVector(F, 0.25).addScaledVector(UP, -0.2).addScaledVector(R, -0.03).lerp(M.addScaledVector(F, 0.17).addScaledVector(UP, -0.055 + FD.bob).addScaledVector(R, 0.035), FD.up);
@@ -10710,7 +10745,7 @@ const HANDS = (() => {
     g.userData = { bow: true, string: str, arrow: ar };
     return g;
   }
-  return { init, mount, mountOn, apply, restore, makeBow, B, FD, get yawOff() { return yawOff; }, GRIP_Q, wpos };
+  return { init, mount, mountOn, apply, restore, makeBow, B, FD, RD, get yawOff() { return yawOff; }, GRIP_Q, wpos };
 })();
 
 // ---------------- adventure: hearts, weapons, shadows to fight, side missions, places, map ----------------
@@ -10747,7 +10782,7 @@ const ADV = (() => {
     { k: 'hunt', title: 'Лов на сенки', text: 'Победи 5 сенки. Нощем излизат и извън хълмовете.', need: () => S.kills >= 5, prog: () => `${Math.min(S.kills, 5)}/5`, reward: { shard: 2, berries: 4 } },
     { k: 'fire', title: 'Огън срещу мрака', text: 'Победи 3 сенки с огнена магия.', need: () => S.fireKills >= 3, prog: () => `${Math.min(S.fireKills, 3)}/3`, reward: { glass: 2 } },
     { k: 'crystal', title: 'Кристален меч', text: 'Събери сенчести кристали 🔮 и изкови Кристален меч.', need: () => owned('crystal'), prog: () => owned('crystal') ? '1/1' : `🔮 ${inv.shard || 0}/5`, reward: { clay: 3 } },
-    { k: 'pet', title: 'Пухкав приятел', text: 'Опитоми някое от пухкавите същества: приближи се бавно, нахрани го и стой мирно. Виж 🐾.', need: () => Object.entries(S.pets || {}).some(([k, p]) => (p.kind || k) !== 'deer'), prog: () => Object.entries(S.pets || {}).some(([k, p]) => (p.kind || k) !== 'deer') ? '1/1' : '0/1', reward: { seeds: 3 } },
+    { k: 'pet', title: 'Пухкав приятел', text: 'Опитоми някое от пухкавите същества: приближи се бавно, нахрани го и стой мирно. Виж 🐾.', need: () => Object.entries(S.pets || {}).some(([k, p]) => !['deer', 'horse', 'bear', 'gfox'].includes(p.kind || k)), prog: () => Object.entries(S.pets || {}).some(([k, p]) => !['deer', 'horse', 'bear', 'gfox'].includes(p.kind || k)) ? '1/1' : '0/1', reward: { seeds: 3 } },
     { k: 'ride', title: 'Облачна езда', text: 'Опитоми облачен елен и го язди 300 м.', need: () => (S.rode || 0) >= 300, prog: () => `${Math.min(300, Math.round(S.rode || 0))}/300 м`, reward: { glass: 2, shard: 2 } },
     { k: 'big', title: 'Голямата сянка', text: 'В Сенчестите хълмове живее Голяма сянка. Победи я.', need: () => S.big >= 1, prog: () => `${Math.min(S.big, 1)}/1`, reward: { shard: 4, pumpkin: 2 }, where: () => GUIDED() && S.visited.includes('shadow') && PLACES[4] },
   ];
@@ -10852,9 +10887,10 @@ const ADV = (() => {
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     return g;
   }
+  const runeHeld = (s) => !s ? null : s.k === 'spell' ? 'F:r_' + s.runes[0] : s.k === 'school' ? 'F:r_' + SCHOOL_RUNE[s.id] : null;   // v47: a spell chosen: the rune floats over her palm, not the last weapon
   function updateHeld() {
     if (!handBone) return;
-    const want = CAT.demo ? CAT.demo.item : P.act?.tool ? 'T:' + P.act.tool : HB.tool ? 'T:' + HB.tool : isUse(HB.slots[HB.i]) ? 'F:' + (HB.slots[HB.i].id || 'flask') : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
+    const want = CAT.demo ? CAT.demo.item : P.act?.tool ? 'T:' + P.act.tool : HB.tool ? 'T:' + HB.tool : isUse(HB.slots[HB.i]) ? 'F:' + (HB.slots[HB.i].id || 'flask') : P.act ? S.eq : runeHeld(HB.slots[HB.i]) || S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
     if (heldK !== want && held?.userData.twin) held.userData.twin.parent?.remove(held.userData.twin);   // v24: the left dagger goes with the right
     if (heldK !== want) { if (held) held.parent?.remove(held); held = want ? makeHeld(want) : null; heldK = want; if (held) HANDS.mount(held, want === 'bow' ? 'l' : 'r'); }
     if (held?.userData.twin && !held.userData.twin.parent) HANDS.mount(held.userData.twin, 'l');
@@ -11280,21 +11316,34 @@ const ADV = (() => {
 const PETS = (() => {
   // species: each wild animal is one of these, in one of three colourings (the third is rare)
   const KINDS = {
-    fox: { what: 'светулкова лисица', icon: '🦊', food: { berries: 3 }, mount: false, len: 0.62, h: 0.42, speed: 7.5, follow: 2.6, scale: 1.25, shy: 1.0, night: true,
+    fox: { what: 'светулкова лисица', icon: '🦊', beast: 'fox', mini: 0.36, food: { berries: 3 }, mount: false, len: 0.62, h: 0.42, speed: 7.5, follow: 2.6, scale: 1.25, shy: 1.0, night: true,
       names: ['Искрица', 'Пламъчко', 'Лунка', 'Жарчо', 'Мъгла', 'Звездичка'], gift: ['fluff', 1],
       hint: 'Лисиците живеят край езерото и в горите. Тичането ги плаши: приближи се бавно и спри.', perk: 'хапе сенките и надушва съкровища',
-      vars: [[0xf08a4c, 0xf6dfbd, 0xffe27a, 'огнена'], [0xb9c3d6, 0xf4f6ff, 0x9fe6ff, 'сребърна'], [0x6a58b0, 0xd9ccff, 0xb18cff, 'нощна']] },
+      vars: [[0xf08a4c, 0xf6dfbd, 0xffe27a, 'огнена', 0xffffff], [0xb9c3d6, 0xf4f6ff, 0x9fe6ff, 'сребърна', 0xc4d0e6], [0x6a58b0, 0xd9ccff, 0xb18cff, 'нощна', 0x8a74dc]] },
     moss: { what: 'мъхесто топче', icon: '🌿', food: { flowers: 2 }, mount: false, len: 0.5, h: 0.45, speed: 6.5, follow: 2.2, scale: 1.15, shy: 0.6,
       names: ['Мъхчо', 'Детелинка', 'Кокиче', 'Пъпчо', 'Росица', 'Боровинка'], gift: ['fiber', 3],
       hint: 'Мъхестите топчета са любопитни. Стой мирно и ще дойдат сами да те подушат.', perk: 'полива лехите ти и те лекува; откъдето мине, никнат цветя',
       vars: [[0x86c86a, 0x5c9d55, 0xffa6c8, 'зелено'], [0xf2a8c8, 0xd07aa5, 0xfff1a6, 'цъфнало'], [0xe8c35a, 0xc0952f, 0xffffff, 'златно']] },
-    deer: { what: 'облачен елен', icon: '🦌', food: { pumpkin: 1, berries: 3 }, mount: true, len: 2.1, h: 1.5, speed: 6, follow: 5, saddle: 1.86, scale: 1.45, shy: 1.4,
+deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pumpkin: 1, berries: 3 }, mount: true, pace: 1, len: 2.1, h: 1.5, speed: 6, follow: 5, saddle: 1.43, scale: 1, shy: 1.4,
       names: ['Облачко', 'Пухчо', 'Зорница', 'Снежко', 'Мечтан'], gift: ['fluff', 3],
       hint: 'Облачните елени пасат на големите поляни. Много са плашливи: никакво тичане наблизо.', perk: 'носи те по пътищата и до знака на картата; усеща сенките',
-      vars: [[0xf1ecff, 0xd9ccff, 0, 'облачен'], [0xd9c4ff, 0xb89cff, 0, 'люляков'], [0xffe6b8, 0xffc27a, 0, 'зорен']] },
+      vars: [[0xffffff, 0xd9ccff, 0, 'облачен'], [0xc9b4ff, 0xb89cff, 0, 'люляков'], [0xffd59a, 0xffc27a, 0, 'зорен']] },
+    horse: { what: 'златен кон', icon: '🐴', beast: 'horse', food: { flowers: 2, berries: 2 }, mount: true, pace: 1.15, len: 2.3, h: 1.5, speed: 7, follow: 5, saddle: 1.53, scale: 1, shy: 1.1,
+      names: ['Златка', 'Маргаритка', 'Слънчо', 'Вихрогон', 'Медена'], gift: ['fluff', 2],
+      hint: 'Златните коне препускат по южните поляни. Остави ги първо да те подушат.', perk: 'най-бързото: препуска с 15% по-бързо',
+      vars: [[0xffffff, 0xf6e6c0, 0, 'златен'], [0xb9a08c, 0xe8dcc8, 0, 'кафяв'], [0xcfd4de, 0xffffff, 0, 'сив']] },
+    gfox: { what: 'голяма светулкова лисица', icon: '🦊', beast: 'fox', food: { berries: 5 }, mount: true, pace: 1.08, len: 2.2, h: 1.3, speed: 7.5, follow: 5, saddle: 1.25, scale: 1, shy: 1.2, night: true,
+      names: ['Зарница', 'Кехлибар', 'Искра', 'Полунощ', 'Лумина'], gift: ['fluff', 2],
+      hint: 'Голямата лисица излиза край гората. Обича боровинки и тихи стъпки.', perk: 'лека и пъргава; опашката ѝ свети нощем',
+      vars: [[0xffffff, 0xf6dfbd, 0xffe27a, 'огнена'], [0xc4d0e6, 0xf4f6ff, 0x9fe6ff, 'сребърна'], [0x8a74dc, 0xd9ccff, 0xb18cff, 'нощна']] },
+    bear: { what: 'мъхеста мечка', icon: '🐻', beast: 'bear', food: { berries: 4, mushroom: 2 }, mount: true, pace: 0.92, len: 2.4, h: 1.5, speed: 5.5, follow: 5.5, saddle: 1.51, scale: 1, shy: 0.7,
+      names: ['Мецана', 'Дъбчо', 'Папрат', 'Горан', 'Мъхеста'], gift: ['fiber', 4],
+      hint: 'Мъхестата мечка живее в гората на запад. Бавна е, но не се плаши лесно.', perk: 'силна и спокойна; сенките не я плашат',
+      vars: [[0xffffff, 0x5c9d55, 0, 'мъхеста'], [0xd8c0a8, 0x5c9d55, 0, 'светла'], [0x8a8fa0, 0x5c9d55, 0, 'тъмна']] },
   };
   // where the wild ones live: id, species, home, colouring
-  const SPAWN = [['fox', 'fox', 60, -40, 0], ['fox2', 'fox', -90, 60, 1], ['fox3', 'fox', 150, 20, 2], ['moss', 'moss', -260, -180, 0], ['moss2', 'moss', -320, -300, 1], ['moss3', 'moss', -200, -240, 2], ['deer', 'deer', -220, 200, 0], ['deer2', 'deer', 180, 200, 1]];
+  const SPAWN = [['fox', 'fox', 60, -40, 0], ['fox2', 'fox', -90, 60, 1], ['fox3', 'fox', 150, 20, 2], ['moss', 'moss', -260, -180, 0], ['moss2', 'moss', -320, -300, 1], ['moss3', 'moss', -200, -240, 2], ['deer', 'deer', -220, 200, 0], ['deer2', 'deer', 180, 200, 1], ['horse', 'horse', -70, 130, 0], ['bear', 'bear', -150, -110, 0], ['gfox', 'gfox', 110, -90, 0]];
+  const GIFTED = ['deer', 'horse', 'gfox', 'bear'];   // v47: her four mounts, hers from the start
   const S = ADV.S; S.pets = S.pets || {}; S.pet = S.pet ?? null; S.trust = S.trust || {};
   const rimU = { uRim: { value: new THREE.Color(0xfff2d6) }, uRimK: { value: 0.55 } };
   function furMat(color) {
@@ -11324,8 +11373,38 @@ const PETS = (() => {
   }
   function leg(parent, x, z, len, r, mat) { const pv = new THREE.Group(); pv.position.set(x, 0, z); const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); m.position.y = -len / 2; m.castShadow = true; pv.add(m); parent.add(pv); return pv; }
 
+  // v47: the real animals. The file comes when she is near for the first time; until then nothing stands there
+  const FILES = {}, beastFile = (k) => FILES[k] ||= new GLTFLoader().loadAsync(`assets/mount/${k}.glb?h=${(window.FVH || {})[`assets/mount/${k}.glb`] || 1}`).catch((e) => { console.warn('mount', k, e); delete FILES[k]; throw e; });
+  const near130 = new V3();
+  function beastMat(map, tint) {   // her fur: the painted coat, soft light, a warm rim; another colouring turns the coat grey first and then dyes it
+    const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft || grad }), dye = tint !== 0xffffff;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uRim = rimU.uRim; sh.uniforms.uTint = { value: new THREE.Color(tint) }; sh.uniforms.uDye = { value: dye ? 0.82 : 0 };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim, uTint; uniform float uDye;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n{ float gy = dot(diffuseColor.rgb, vec3(0.45, 0.42, 0.13)); diffuseColor.rgb = mix(diffuseColor.rgb, min(vec3(1.0), pow(gy, 0.75) * 1.25 * uTint), uDye); }')
+        .replace('#include <dithering_fragment>', 'float fr = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0);\ngl_FragColor.rgb += gl_FragColor.rgb * uRim * fr * 0.55;\n#include <dithering_fragment>');
+    };
+    return m;
+  }
+  function beastLoad(c) {
+    if (c.beast || c.bLoad) return; c.bLoad = true; const K = KINDS[c.kind];
+    beastFile(K.beast).then((gl) => {
+      const b = makeBeast(THREE, gl, K.beast, skClone), VC = K.vars[c.bv]; b.root.scale.multiplyScalar(K.mini || 1); b.root.scale.divideScalar(K.scale || 1);
+      const mp = b.body.material.map; mp.anisotropy = 4; b.body.material = beastMat(mp, VC[4] ?? VC[0]); b.body.receiveShadow = true;
+      if (b.saddle) { b.saddle.material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: HER.soft || grad, side: THREE.DoubleSide }); b.saddle.visible = c.saddle.visible; }
+      for (const q of [b.body, b.saddle]) if (q) { q.userData.critter = c; q.boundingSphere = new THREE.Sphere(new V3(0, 0.45, 0), 1); q.frustumCulled = true; }
+      if (VC[2]) { const t = b.B[Object.keys(b.B).filter((n) => n.startsWith('tail')).pop()], gw = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: VC[2], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gw.scale.setScalar(0.34); gw.position.set(-0.05, 0.02, 0); t.add(gw); c.bglow = gw; }
+      if (!K.mount) b.saddle.visible = false;
+      c.root.add(b.root); c.beast = b;
+    }).catch(() => { setTimeout(() => { c.bLoad = false; }, 8000); });
+  }
   function build(kind, v = 0) {
     const VC = KINDS[kind].vars[v];
+    if (KINDS[kind].beast) {
+      const root = new THREE.Group(), body = new THREE.Group(), fur = new THREE.Group(); body.add(fur); root.add(body); let sv = false;
+      const c = { kind, root, body, fur, legs: [], ears: [], tail: null, head: null, glow: null, baseY: 0, legLen: 0.9, bv: v }; c.saddle = { get visible() { return sv; }, set visible(q) { sv = q; if (c.beast?.saddle) c.beast.saddle.visible = q; } };
+      scene.add(root); return c;
+    }
     const root = new THREE.Group(), body = new THREE.Group(), fur = new THREE.Group(); root.add(body); body.add(fur);
     const c = { kind, root, body, fur, legs: [], ears: [], tail: null, head: null, glow: null };
     if (kind === 'fox') {
@@ -11391,7 +11470,7 @@ const PETS = (() => {
 
 
   const C = {};
-  const TAMED0 = new Set(Object.keys(SAVE0?.adv?.pets || {}));   // v25: beyond the passes only her own animals come along, and wait by the square
+  const TAMED0 = new Set([...Object.keys(SAVE0?.adv?.pets || {}), 'deer', 'horse', 'gfox', 'bear']);   // v25: beyond the passes only her own animals come along, and wait by the square
   for (const [id, kind, hx0, hz0, v] of INVALLEY ? SPAWN : SPAWN.filter(([id]) => TAMED0.has(id)).map(([id, k, , , v], i) => [id, k, HOME.x + ZL.plaza.r + 3 + i * 2.5, HOME.z + 4, v])) {
     const K = KINDS[kind], rad = Math.max(0.3, K.len * 0.45); let [hx, hz] = findLand(hx0, hz0, 1.3);
     for (let t = 0; t < 30 && blocked(hx, hz, terrainH(hx, hz), rad + 0.4); t++) [hx, hz] = findLand(hx0 + (rnd() - 0.5) * (4 + t), hz0 + (rnd() - 0.5) * (4 + t), 1.3);
@@ -11410,6 +11489,13 @@ const PETS = (() => {
   const following = (id) => tamed(id) && id === S.pet;   // v24: the mount no longer trails her: it waits where she got off (stay)
   let ride = false;
   const riding = () => ride;
+  function gift() {
+    if (!S.m47) {   // v47: her four mounts come to her, once
+      S.m47 = true; const n = GIFTED.filter((id) => C[id] && !S.pets[id]); for (const id of n) S.pets[id] = { t: Date.now(), kind: C[id].kind, name: C[id].K.names[0], bond: 0 };
+      if (!S.pets[S.mount]) S.mount = 'horse'; S.mountGone = false; S.mountOut = true; S.mountAt = null; for (const c of Object.values(C)) if (S.pets[c.id]) c.tsp.visible = false; placeMount(); renderPets(); save();
+      setTimeout(() => toast('🐴🦌🦊🐻 Четири ездитни животни вече са твои', TOUCH ? '☰ → Приятели → „Повикай“ и избери кое да яздиш' : 'P: избери кое да яздиш', 5), 6000);
+    }
+  }
   let fixed = false;
   function normalize() {   // older saves knew only one fox, one moss ball and one deer
     fixed = true;
@@ -11536,6 +11622,15 @@ const PETS = (() => {
 
   function animate(c, dt, speed) {
     const K = c.K;
+    if (K.beast) {   // v47
+      const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (dc < 95) beastLoad(c);
+      const b = c.beast, mine = ride && c === mountC(); if (b) { b.root.visible = dc < 150;
+        const dy = angDiff(c.yaw, c.byaw ?? c.yaw) / Math.max(dt, 1e-3); c.byaw = c.yaw;
+        if (dc < 95 || mine) { const s = b.update(dt, { speed: speed / (K.mini || 1) * (K.mini ? 0.62 : 1), sit: c.sleep ? 1 : c.sitK || 0, air: mine ? P.air : c.air, vy: mine ? P.vel.y : c.vy, sniff: c.sniff > 0 || c.digT > 0 ? 1 : 0, alert: c.state === 'alert' || c.state === 'flee' ? 1 : 0, happy: c.happy > 0, turn: clamp(dy * 0.35, -0.8, 0.8) });
+          c.rideBob = s.seatY - K.saddle; c.ridePitch = 0; c.gal = s.gallop; c.seat = { fwd: s.seatX, pitch: s.pitch, half: b.halfWidth, gal: s.gallop }; }
+        if (c.bglow) { const n = W.night; c.bglow.material.opacity = 0.25 + n * 0.65 + Math.sin(performance.now() / 260) * 0.08; c.bglow.scale.setScalar(0.24 + n * 0.22); } }
+      c.pv.copy(c.vel); c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.yaw; return;
+    }
     c.phase += dt * (speed > 0.2 ? 3 + speed * (K.mount ? 1.1 : 2.2) : 0);
     const amp = clamp(speed / K.speed, 0, 1) * (K.mount ? 0.7 : 0.9);
     c.legs.forEach((l, i) => { const ph = c.phase + (i === 0 || i === 3 ? 0 : Math.PI) + (speed > K.speed * 0.8 ? (i < 2 ? 0 : 0.6) : 0); l.rotation.x = Math.sin(ph) * amp; });
@@ -11994,7 +12089,7 @@ const PETS = (() => {
     if (mc && !mc.gone && (!S.mountAt || Math.hypot(S.mountAt[0] - mc.x, S.mountAt[1] - mc.z) > 1.5)) S.mountAt = [+mc.x.toFixed(1), +mc.z.toFixed(1)];   // saved: where it waits
     const near = !!mc && !mc.gone && !(mc.fade > 0) && !(mc.summonT > 0) && Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 3.5;
     const see = ride || (near && mc.root.visible && onScreen(mc.x, mc.y, mc.z));   // v24: „Яхни“ only for a mount she can see beside her; otherwise the horn
-    document.body.classList.toggle('canride', see); document.body.classList.toggle('cancall', !!mc && !see); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
+    document.body.classList.toggle('canride', see); document.body.classList.toggle('cancall', !!mc && !see && !ROOMIN.on); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
     { const ab = document.querySelector('.tb.au'); if (ab && ab.dataset.r !== String(ride)) { ab.dataset.r = String(ride); ab.textContent = ride ? '🧭 Накъде' : '🤖 Авто'; } }
     if (tapped.has('KeyV') && !PK.on()) { if (ride || near) toggleRide(); else if (mc) callMount(); }
     if (tapped.has('KeyH') && !PK.on()) callMount();
@@ -12007,6 +12102,7 @@ const PETS = (() => {
     if (TRIP.go && !document.querySelector('.dlg.on')) { TRIP.go = false; if (CHAT.id === 'trip') closeChat(); travel(pinDest()); }
     if ($('pets').classList.contains('on') && (stT -= dt) <= 0) { stT = 0.4; $('plist').querySelectorAll('[data-s]').forEach((e) => { const t = statusOf(e.dataset.s); if (e.textContent !== t) e.textContent = t; }); }
     if (ride && !P.swim && !P.air && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.6)) lastDry = [P.pos.x, P.pos.z];
+    if (!S.m47 && fixed && P.state === 'play') gift();
     if (ride && (P.swim || BM.on)) toggleRide(false);
     if (ride) { S.rode = (S.rode || 0) + Math.hypot(P.vel.x, P.vel.z) * dt; }
     if (tapped.has('KeyP')) openPets(!$('pets').classList.contains('on'));
@@ -12111,7 +12207,7 @@ const PETS = (() => {
   function openPets(on) { $('pets').classList.toggle('on', on); if (on) { closeOthers('pets'); renderPets(); SFX.play('ui'); } }
   $('bpet').onclick = () => openPets(!$('pets').classList.contains('on')); $('petclose').onclick = () => openPets(false);
   const adopt = (id) => { const c = C[id]; if (c && !tamed(id)) { c.trust = 100; tame(c); } };
-  return { C, KINDS, update, consider, riding, toggleRide, travel, tripMenu, endTrip, TRIP, adopt, call, openPets, scare, lull, mountC, tamed, callMount, hunt, statusOf, tapMount: (x, y) => tapMount(x, y), dbg: { GUIDE, treasures, MFAR, deckSnap, startFetch, paws }, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {} };
+  return { C, KINDS, update, consider, riding, toggleRide, travel, tripMenu, endTrip, TRIP, adopt, call, openPets, scare, lull, mountC, tamed, callMount, hunt, statusOf, tapMount: (x, y) => tapMount(x, y), dbg: { GUIDE, treasures, MFAR, deckSnap, startFetch, paws }, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {}, pace: () => mountC()?.K.pace || 1, seat: () => (ride && mountC()?.beast && mountC().seat) || null };
 })();
 
 
@@ -14901,10 +14997,10 @@ function frame(dt, draw = true) {
   try {
   HANDS.restore(); mixer.update(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
-  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; if (P.ride) player.position.y += PETS.saddle() + HER.ride();   // v35: her hips sit lower than the mannequin's
+  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; { const st = P.ride && CAT.on ? PETS.seat() : null; if (st) { player.position.y += PETS.saddle() + 0.085 - HANDS.RD.h; player.position.addScaledVector(fwdOf(P.yaw), st.fwd - HANDS.RD.f); } else if (P.ride) player.position.y += PETS.saddle() + HER.ride(); }   // v35: her hips sit lower than the mannequin's
   {   // the rider leans with her animal; swimming she rolls with each stroke, noses down to dive and bobs; running she leans in and banks
     const m = P.ride ? PETS.rideFx() : null, turn = angDiff(P.yaw, P.lastYaw ?? P.yaw) / Math.max(dt, 1e-3); P.lastYaw = P.yaw;
-    const wantX = m ? 0.18 + (m.gal || 0) * 0.22 + (m.ridePitch || 0) * 0.8 : 0, wantZ = m ? clamp(-turn * 0.08, -0.3, 0.3) : 0;
+    const wantX = m && CAT.on && PETS.seat() ? 0 : m ? 0.18 + (m.gal || 0) * 0.22 + (m.ridePitch || 0) * 0.8 : 0, wantZ = m ? clamp(-turn * 0.08, -0.3, 0.3) : 0;
     player.rotation.x = lerp(player.rotation.x, wantX, Math.min(1, 8 * dt)); player.rotation.z = lerp(player.rotation.z, wantZ, Math.min(1, 6 * dt));
     const v = Math.hypot(P.vel.x, P.vel.z), acc = (v - (P.lastV ?? v)) / Math.max(dt, 1e-3); P.lastV = v;
     let px = 0, rz = 0, bob = 0;
@@ -14984,7 +15080,7 @@ function frame(dt, draw = true) {
     for (const h of houses) if (h.cells.has(hk) && P.pos.y < h.base + 2.4) inH = h;   // decided before the sweep: only the house she stands in lets the lens through
     dist = camSweep(camTarget, dir, dist, BM.on || BP.on ? 0.8 : 0.25);
     dist = GATEHOUSE.camClip(camTarget, dir, dist);   // v31: in front of the gatehouse's walls and furniture, inside its stair
-    const gRoom = GATEHOUSE.room(), roomIn = inH || SITE.room || gRoom;   // indoors: a short arm under the ceiling, the room around her, never above the roof
+    const gRoom = GATEHOUSE.room(), roomIn = inH || SITE.room || gRoom; ROOMIN.on = !!roomIn;   // indoors: a short arm under the ceiling, the room around her, never above the roof
     if (roomIn) dist = Math.min(dist, 2.9);
     camArm += (dist - camArm) * (1 - Math.exp((dist < camArm ? -28 : -5) * dt));   // in within a blink, not in one jump; back out gently
     camera.position.copy(camTarget).addScaledVector(dir, camArm); camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.1;
