@@ -6,8 +6,10 @@ export const STRANGE = ['', 'Лунен камък', 'Небесен камък'
 const GEM = { clay: 's3', copper: 'o1', silver: 'o4', obsidian: 's9', crystal: 's10', frost: 's10', coal: 'o11', salt: 'o12', seaglass: 'o13', pearl: 'o14', coral: 'o15', amber: 'o16', heartwood: 'o16', jade: 'o17', fireopal: 'o18' };
 export const lookOf = (t, ore, isOre, strange) => strange ? 'x' + strange : !isOre ? 's' + t : ore && ore !== 'ore' ? GEM[ore] || 'o' + t : 'o' + t;
 
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 export function makeStones({ THREE, renderer, clouds, url, snow = 0 }) {
-  const U = { uSnow: { value: snow } }, mats = [], jobs = {}; let env = null;
+  const U = { uSnow: { value: snow } }, mats = [], jobs = {}; let env = null, ktx = null, busy = 0; const line = [];
+  const turn = () => new Promise((ok) => { if (busy < 4) { busy++; ok(); } else line.push(ok); }), done = () => { const n = line.shift(); if (n) n(); else busy--; };   // four at a time
   const sky = () => {   // a small soft sky for the metals and the glass to mirror
     const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64);
     for (const [k, v] of [[0, '#7fb0ea'], [0.42, '#e8f2ff'], [0.5, '#fff3da'], [0.54, '#8a9a72'], [1, '#4c5640']]) g.addColorStop(k, v); x.fillStyle = g; x.fillRect(0, 0, 128, 64);
@@ -19,9 +21,12 @@ export function makeStones({ THREE, renderer, clouds, url, snow = 0 }) {
     const b = await fetch(url(`assets/${/^[typq]/.test(k) ? 'tree' : 'stone'}/${k}.bin`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
     const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)).trim()), o = 4 + n;
     const geo = H.g.map(([p, q, u, i]) => { const g = new THREE.BufferGeometry(), P = new Int16Array(b, o + p[0], p[1] / 2), F = new Float32Array(P.length); for (let j = 0; j < P.length; j++) F[j] = P[j] / 32767 * H.s;
-      g.setAttribute('position', new THREE.BufferAttribute(F, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q[0], q[1]), 3, true));
-      g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, o + u[0], u[1] / 2), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + i[0], i[1] / 2), 1)); g.computeBoundingSphere(); return g; });
-    const T = {}; await Promise.all(Object.entries(H.t).map(async ([c, [a, l]]) => {
+      g.setAttribute('position', new THREE.BufferAttribute(F, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q[0], q[1]).slice(), 3, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, o + u[0], u[1] / 2).slice(), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + i[0], i[1] / 2).slice(), 1)); g.computeBoundingSphere(); return g; });
+    const T = {}; if (H.x) {   // the trees' pictures stay packed in the graphics memory (an eighth of the room, the same size)
+      ktx ||= new KTX2Loader().setTranscoderPath('./vendor/three/examples/jsm/libs/basis/').detectSupport(renderer);
+      await Promise.all(Object.entries(H.t).map(([c, [a, l]]) => new Promise((ok, no) => ktx.parse(b.slice(o + a, o + a + l), (t) => { t.anisotropy = c === 'c' ? 4 : 1; t.colorSpace = c === 'c' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; T[c] = t; ok(); }, no))));
+    } else await Promise.all(Object.entries(H.t).map(async ([c, [a, l]]) => {
       const src = URL.createObjectURL(new Blob([new Uint8Array(b, o + a, l)], { type: 'image/webp' })), im = new Image(); im.src = src; try { await im.decode(); } catch (e) { await new Promise((ok, no) => { if (im.complete && im.naturalWidth) ok(); else { im.onload = ok; im.onerror = no; } }); }
       const t = T[c] = new THREE.Texture(im); t.flipY = false; t.anisotropy = c === 'c' ? 4 : 1; if (c === 'c' || c === 'e') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }));
     env ||= sky();
@@ -44,5 +49,5 @@ export function makeStones({ THREE, renderer, clouds, url, snow = 0 }) {
     else m.customProgramCacheKey = () => 'stone' + (live ? k : '');
     mats.push(m); return { geo, mat: m, h: H.h, w: H.w };
   }
-  return { get: (k) => jobs[k] ||= load(k).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), light: (v) => { for (const m of mats) { m.envMapIntensity = (m.userData.em ? 0.7 : 0.4) * v; if (m.userData.em) m.emissiveIntensity = Math.max(m.userData.min, m.userData.em * Math.min(1.1, v)); } }, mats };
+  return { get: (k) => jobs[k] ||= turn().then(() => load(k)).finally(done).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), light: (v) => { for (const m of mats) { m.envMapIntensity = (m.userData.em ? 0.7 : 0.4) * v; if (m.userData.em) m.emissiveIntensity = Math.max(m.userData.min, m.userData.em * Math.min(1.1, v)); } }, mats };
 }

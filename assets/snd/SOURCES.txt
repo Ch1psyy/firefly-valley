@@ -1,0 +1,2 @@
+Free recordings (CC0 1.0, no credit required): Kenney, OpenGameArt authors and FSD50K/Freesound clips, from the npm package game-sound-effects 0.2.5.
+Generated on Higgsfield (Mirelo SFX 2.0) for this game: axe, pickaxe, footsteps on grass/dirt/wood/stone/snow/sand/water, landing, tree fall, rock crumble, shovel, sword, plunge, fire, earth, thunder, wind gust, horn, bees, reel, fox.
