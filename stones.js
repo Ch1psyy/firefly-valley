@@ -16,7 +16,7 @@ export function makeStones({ THREE, renderer, clouds, url, snow = 0 }) {
     const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); return rt.texture;
   };
   async function load(k) {
-    const b = await fetch(url(`assets/stone/${k}.bin`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
+    const b = await fetch(url(`assets/${/^[ty]/.test(k) ? 'tree' : 'stone'}/${k}.bin`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
     const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)).trim()), o = 4 + n;
     const geo = H.g.map(([p, q, u, i]) => { const g = new THREE.BufferGeometry(), P = new Int16Array(b, o + p[0], p[1] / 2), F = new Float32Array(P.length); for (let j = 0; j < P.length; j++) F[j] = P[j] / 32767 * H.s;
       g.setAttribute('position', new THREE.BufferAttribute(F, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q[0], q[1]), 3, true));

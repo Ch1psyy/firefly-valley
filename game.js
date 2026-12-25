@@ -4,14 +4,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798190652';
-import { makeCat } from './cat.js?v=1798190652';
-import { makeFightCam } from './fcam.js?v=1798190652';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798190652';
-import { makeHud } from './hud.js?v=1798190652';
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798190652';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798190652';   // v49: the rocks and ores modelled in Blender
-import { make as makeHeldModels } from './held.js?v=1798190652';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798192084';
+import { makeCat } from './cat.js?v=1798192084';
+import { makeFightCam } from './fcam.js?v=1798192084';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798192084';
+import { makeHud } from './hud.js?v=1798192084';
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798192084';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798192084';   // v49: the rocks and ores modelled in Blender
+import { makePlants, FIBRE, FIBREX } from './plants.js?v=1798192084';   // v50: the fibre plants
+import { TREES, WOODN, WOODX } from './trees.js?v=1798192084';   // v50: a tree for every tier
+import { make as makeHeldModels } from './held.js?v=1798192084';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1785,7 +1787,7 @@ const FAR = (() => {
         for (const [i, set] of [[0, tree], [1, pine]]) { for (const o of sc.children.filter((c) => c.isInstancedMesh)) sc.remove(o); for (const o of set) sc.add(o); RT.viewport.set(i * 512, 0, 512, 512); renderer.setRenderTarget(RT); renderer.render(sc, cam); }
       } finally { RT.viewport.set(0, 0, 1024, 512); renderer.setRenderTarget(prevRT); renderer.setClearColor(pc, pa); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sh; }
       for (const o of [...tree, ...pine]) o.dispose();
-      if (TK) TK.bake();   // v26: the lands' own kinds
+      if (TK) TK.bake(); TRT.bake();   // v26: the lands' own kinds
     },
     more(tex, w, h, u0, uw) {   // v26: a far card mesh for one of a land's own tree kinds (TK): its picture is the cell u0..u0+uw of tex
       const g = new THREE.PlaneGeometry(w * 2, h + 0.2).translate(0, (h - 0.2) / 2, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * uw);
@@ -1799,7 +1801,7 @@ const FAR = (() => {
 })();
 const VIEW = (() => {
   const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SP = new THREE.Sphere();
-  const RAD = { tree: [4.2, 5.2], rock: [0.8, 2.1], bush: [0.5, 1.1], flower: [0.25, 0.55] };   // centre lift and radius per unit of scale
+  const RAD = { tree: [4.2, 5.2], rock: [0.8, 2.1], bush: [0.5, 1.1], flower: [0.25, 0.55], fibre: [0.7, 1.2] };   // centre lift and radius per unit of scale
   let shown = 0, all = 0;
   return {
     get stats() { return { shown, all }; },
@@ -1812,7 +1814,7 @@ const VIEW = (() => {
         const p = POOLS[k], ms = p.meshes, rd = RAD[k] || [0.5, 2], casts = ms.some((m) => m.castShadow); let c = 0;
         for (const m of ms) m.k = 0;   // each part keeps its own count: a pine draws no hidden crown, a standing tree no hidden stump
         for (const n of p.act) { if (!(n.i >= 0)) continue; all++; const s = (n.s || 1) * (n.grow ?? 1);
-          SP.center.set(n.x, n.y + rd[0] * s, n.z); SP.radius = rd[1] * s + 0.6;
+          SP.center.set(n.x, n.y + (n.hh ? n.hh * 0.5 : rd[0]) * s, n.z); SP.radius = (n.hh ? n.hh * 0.62 : rd[1]) * s + 0.6;
           if (!n.fall && !FR.intersectsSphere(SP) && !(casts && SF && SF.intersectsSphere(SP))) continue;
           const o = n.i * 16; c++;
           for (const m of ms) { const L = m.L; if (L[o] === 0 && L[o + 1] === 0 && L[o + 2] === 0) continue;   // hide() wrote scale 0
@@ -1827,7 +1829,7 @@ const VIEW = (() => {
     } };
 })();
 function setTree(n) {
-  if (n.tk) return TK.set(n);   // v26: a land's own tree kind
+  if (n.tk) return (TRT.KD[n.tk] ? TRT : TK).set(n);   // v50: a tier's tree; v26: a land's own tree kind
   if (!(n.i >= 0)) { if (n.fi >= 0) { if (n.dead || n.removed) FAR.hideOne(n); else FAR.showOne(n); } return; }
   if (n.dead) { hide(crowns, n.i); hide(pines, n.i); hide(trunks, n.i); place(stumps, n.i, n.x, n.y, n.z, n.yaw, n.s); return; }
   hide(stumps, n.i);
@@ -1950,7 +1952,7 @@ const TK = !LK ? null : (() => {
   USE.forEach((k, i) => { const D = KD[k] = KINDS[k](); D.mesh = kind(D.geo, D.mat, NT); D.u0 = i / USE.length; });
   { const P0 = POOLS.tree, ap = P0.apply;   // into the tree pool: every slot starts hidden, and a slot taken by one of these gets its colour
     for (const D of Object.values(KD)) { const m = D.mesh; cullable(m, NT); m.count = NT; for (let i = 0; i < NT; i++) hide(m, i); m.count = 0; P0.meshes.push(m); }
-    P0.apply = (n) => { if (n.tk) col(KD[n.tk].mesh, n.i, n.tcol); ap(n); }; }
+    P0.apply = (n) => { if (KD[n.tk]) col(KD[n.tk].mesh, n.i, n.tcol); ap(n); }; }
   const one = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.frustumCulled = false; return m; };
   return { KD, USE, RT,
     plant(x, z, h, pine, u) { const k = ZNAT.look.kind(x, z, h, u, pine); if (!k || !KD[k]) return false; this.add(x, z, k); return true; },
@@ -1979,6 +1981,70 @@ const TK = !LK ? null : (() => {
       for (const o of made) o.dispose(); },
   };
 })();
+// ---- v50: from Т2 up every tier has its own tree (the trunk from Blender, the crown of painted leaves); beyond the portals the strange ones grow ----
+const TRT = (() => {
+  const { blobsGeo } = ART_EX, KD = {}, K = new THREE.Color(), SN = new THREE.Color(0xeef4ff), snowy = !INVALLEY && ZN.land === 'vetria';
+  const b = ZNAT?.band || [1, 1], lo = !INVALLEY && ZN.kind === 'wild' ? 7 : b[0], hi = !INVALLEY && ZN.kind === 'wild' ? 8 : b[1], USE = [];
+  if (STRANGEN) USE.push('y' + STRANGEN); else for (let t = Math.max(2, lo); t <= hi; t++) USE.push('t' + t);
+  function crown(D, snow) {   // clouds of leaves; the flat ones are pressed cloud by cloud
+    const parts = D.sq || D.each ? D.blobs.map((q, i) => { const g = blobsGeo([q], D.n, Math.min(D.size, q[3] * 1.15), 40 + i * 7); if (D.sq) { const p = g.attributes.position; for (let j = 0; j < p.count; j++) p.setY(j, q[1] + (p.getY(j) - q[1]) * D.sq); } return g; }) : [blobsGeo(D.blobs, D.n, D.size, 90 + D.blobs.length)];
+    const cut = (g, k) => { const o = new THREE.BufferGeometry(), r = g.groups[k]; for (const a of ['position', 'normal', 'uv', 'color']) { const A = g.attributes[a]; o.setAttribute(a, new THREE.BufferAttribute(A.array.slice(r.start * A.itemSize, (r.start + r.count) * A.itemSize), A.itemSize)); } return o; };
+    const g = parts.length === 1 ? parts[0] : mergeGeometries([mergeGeometries(parts.map((q) => cut(q, 0))), mergeGeometries(parts.map((q) => cut(q, 1)))], true), c = g.attributes.color, n = g.attributes.normal; K.set('#' + D.hex);
+    for (let i = 0; i < c.count; i++) { c.setXYZ(i, c.getX(i) * K.r, c.getY(i) * K.g, c.getZ(i) * K.b); if (snow) { const u = clamp((n.getY(i) - 0.25) * 2.2, 0, 0.85); if (u > 0) c.setXYZ(i, lerp(c.getX(i), SN.r, u), lerp(c.getY(i), SN.g, u), lerp(c.getZ(i), SN.b, u)); } }
+    return g; }
+  const matOf = (D) => { const M = D.mat === 'pine' ? ART.pineMat : ART.leafMat; if (!D.glow) return M; return M.map((m) => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.emissive.set('#' + D.hex); c.emissiveIntensity = D.glow; return c; }); };
+  const make = (k) => { const D = { ...TREES[k], k }; D.geo = crown(D, snowy && k !== 't6'); D.leaf = matOf(D); D.tints = D.cols.map((c) => new THREE.Color('#' + c).getHex()); D.rr = { t2: 0.3, t4: 0.75, t8: 0.6, t10: 1.15, t5: 0.5, t7: 0.55 }[k] || 0.45; return D; };
+  const RT = USE.length ? new THREE.WebGLRenderTarget(512 * USE.length, 512) : null; if (RT) { RT.texture.generateMipmaps = true; RT.texture.minFilter = THREE.LinearMipmapLinearFilter; }
+  USE.forEach((k, i) => { const D = KD[k] = make(k); D.mesh = kind(D.geo, D.leaf, NT); D.u0 = i / USE.length; });
+  if (USE.length) { const P0 = POOLS.tree, ap = P0.apply; for (const D of Object.values(KD)) { cullable(D.mesh, NT); D.mesh.count = 0; P0.meshes.push(D.mesh); } P0.apply = (n) => { if (KD[n.tk]) col(KD[n.tk].mesh, n.i, n.tcol); ap(n); }; }
+  const api = { KD, make, bake() {   // the far cards
+      if (!RT) return; const one = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.frustumCulled = false; return m; };
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1)); const sl = new THREE.DirectionalLight(0xffffff, 2.4); sl.position.set(5, 9, 10); sc.add(sl);
+      const prevRT = renderer.getRenderTarget(), pc = renderer.getClearColor(new THREE.Color()), pa = renderer.getClearAlpha(), ac = renderer.autoClear, sh = renderer.shadowMap.autoUpdate, made = [];
+      try { renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0x000000, 0); RT.viewport.set(0, 0, RT.width, 512); renderer.setRenderTarget(RT); renderer.clear();
+        USE.forEach((k, i) => { const D = KD[k], set = [one(D.geo, D.leaf), D.trunkM ? one(D.trunkM.geometry, D.trunkM.material) : one(trunkGeo, trunks.material)]; made.push(...set);
+          for (const o of sc.children.filter((c) => c.isInstancedMesh)) sc.remove(o); for (const o of set) sc.add(o);
+          const cam = new THREE.OrthographicCamera(-D.W, D.W, D.H, -0.2, 0.1, 80); cam.position.set(0, 0, 30); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); RT.viewport.set(i * 512, 0, 512, 512); renderer.setRenderTarget(RT); renderer.render(sc, cam); });
+      } finally { RT.viewport.set(0, 0, RT.width, 512); renderer.setRenderTarget(prevRT); renderer.setClearColor(pc, pa); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sh; }
+      for (const o of made) o.dispose(); },
+    plant(x, z, h, pine, u) {
+      if (!USE.length) return false; let k = USE[0];
+      if (!STRANGEN) { const t = TIERS.tOf(TIERS.of({ type: 'tree', x, z })); if (t < 2) return false; k = 't' + t; if (!KD[k]) return false; const own = ZNAT.look?.kind(x, z, h, u, pine); if (/palm|cactus|dead/.test(own || '') && hash2(x * 0.77, z * 1.31) < 0.45) return false; }   // a palm or a cactus still says which land this is
+      const D = KD[k]; if (D.far === undefined) D.far = FAR.more(RT.texture, D.W, D.H, D.u0, 1 / USE.length);
+      const n = addNode({ type: 'tree', pool: 'tree', i: -1, fi: -1, x, z, y: terrainH(x, z) - 0.05, yaw: nrnd() * 6.28, s: 0.8 + nrnd() * 0.5, pine: D.mat === 'pine', hp: 3, r: D.rr, hh: D.H, solid: true, cc: Math.floor(nrnd() * TREECOL.length), pc: Math.floor(nrnd() * 3), tk: k, tkf: D.far });
+      n.s = 0.85 + (n.s - 0.8) * 0.6; n.tcol = D.tints[Math.floor(hash2(x * 0.37, z * 0.71) * D.tints.length) % D.tints.length]; FAR.add(n); return true; },
+    set(n) {
+      if (!(n.i >= 0)) { if (n.fi >= 0) { if (n.dead || n.removed) FAR.hideOne(n); else FAR.showOne(n); } return; }
+      const D = KD[n.tk]; hide(crowns, n.i); hide(pines, n.i);
+      if (n.dead) { hide(D.mesh, n.i); if (D.trunkM) hide(D.trunkM, n.i); hide(trunks, n.i); place(stumps, n.i, n.x, n.y, n.z, n.yaw, n.s * D.rr * 2.4); return; }
+      hide(stumps, n.i); const s = n.s * (n.grow ?? 1), tilt = n.fall ? smooth(n.fall) * 1.45 : n.shake ? Math.sin(n.shake * 40) * 0.025 * n.shake : 0;
+      if (D.trunkM) { hide(trunks, n.i); place(D.trunkM, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0); } else place(trunks, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0);
+      place(D.mesh, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0); } };
+  for (const k of USE) STN.get(k).then((d) => { if (!d) return; const D = KD[k], m = kind(d.geo[0], d.mat, NT); cullable(m, NT); m.count = 0; POOLS.tree.meshes.push(m); D.trunkM = m; for (const n of POOLS.tree.act) if (n.tk === k) api.set(n); try { api.bake(); } catch (e) { console.warn(e); } });
+  return api;
+})();
+const woodName = (n) => STRANGEN ? WOODX[STRANGEN] : WOODN[rockTier(n)] || 'Дърво';
+// ---- v50: fibre plants, picked by hand: nettle in the valley, flax, cotton, jute … by tier ----
+const PLN = makePlants(THREE), FIBM = {}, NFB = TOUCH ? 140 : 220;
+const FIBMAT = (() => { const m = clouds(new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide, gradientMap: grad })), ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float wph = instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.7;
+      #else
+        float wph = 0.0;
+      #endif
+      float wk = 0.035 * position.y * position.y; transformed.x += sin(uT * 1.9 + wph) * wk; transformed.z += cos(uT * 1.5 + wph) * wk * 0.7;`); }; m.customProgramCacheKey = () => 'fibre'; return m; })();
+if (STRANGEN) { FIBMAT.emissive.set(0xffffff); FIBMAT.emissiveIntensity = 0.06; }
+pool('fibre', [], NFB, TOUCH ? 55 : 75, (n) => setFibre(n));
+const fibLook = (n) => n.look ||= STRANGEN ? 'g' + STRANGEN : 'f' + (rockTier(n) || 1);
+const fibName = (n) => (fibLook(n)[0] === 'g' ? FIBREX : FIBRE)[+fibLook(n).slice(1)];
+function setFibre(n) { if (!(n.i >= 0)) return; const k = fibLook(n); let m = FIBM[k]; if (!m) { m = FIBM[k] = kind(PLN.geo(k), FIBMAT, NFB); cullable(m, NFB); m.count = 0; POOLS.fibre.meshes.push(m); }
+  if (n.dead) { hide(m, n.i); return; } const s = n.s * (n.grow ?? 1); place(m, n.i, n.x, n.y, n.z, n.yaw, s); }
+function genFibre() {   // small patches in open ground, its own dice: nothing else in the world moves
+  const H = (i, j, q) => hash2(i * 2.17 + q * 3.1, j * 1.73 - q * 1.9), TRR = INVALLEY ? 24 : STRANGEN ? 8 : ZN.townR;
+  for (let j = -34; j <= 34; j++) for (let i = -34; i <= 34; i++) { if (H(i, j, 1) > (STRANGEN ? 0.8 : 0.26)) continue; const cx = i * 19 + (H(i, j, 2) - 0.5) * 14, cz = j * 19 + (H(i, j, 3) - 0.5) * 14, c = 2 + Math.floor(H(i, j, 4) * 3);
+    for (let k = 0; k < c; k++) { const a = H(i, j, 10 + k) * 6.28, d = k ? 1.3 + H(i, j, 20 + k) * 1.4 : 0, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = terrainH(x, z);
+      if (!land(x, z) || (STRANGEN && h < 24) || slopeAt(x, z) > 0.45 || !offRoad(x, z) || Math.hypot(x - ORG.x, z - ORG.z) < TRR || !freeSpot(x, z, 1.1)) continue;
+      addNode({ type: 'fibre', pool: 'fibre', i: -1, x, z, y: h - 0.02, yaw: H(i, j, 30 + k) * 6.28, s: 0.85 + H(i, j, 40 + k) * 0.35, r: 0.25 }); } } }
 if (LK) {   // v26: the land's rocks (snow caps, red strata, pale sea stone, thick moss), bushes, berries and meadow flowers
   const g = ART.rockGeo.clone(), p = g.attributes.position, nn = g.attributes.normal, cl = g.attributes.color.clone(), c = new THREE.Color(), T = new THREE.Color(), S = new THREE.Color(), L = new THREE.Color(), X = new THREE.Color();
   const R = { vetria: [0xf4f8ff, 0x9aa4bc, 0x5c6480, 0xc4d2ea], zharania: [0xe8a070, 0xc0603a, 0x7a3a28, 0xd88a58], morenia: [0xf0ece4, 0xbab4aa, 0x6e7068, 0x5a6a48], gorania: [0x6a9a3a, 0x8a907c, 0x4e5448, 0x7aa848] }[LK.land];
@@ -2027,8 +2093,8 @@ function genNature() {
     const x = i * 7 + (H(i, j, 1) - 0.5) * 5.5, z = j * 7 + (H(i, j, 2) - 0.5) * 5.5;
     if (!away(x, z, Z ? TR : 16)) continue;
     const h = terrainH(x, z); if (H(i, j, 3) > (Z ? (h < 1.2 || h > SNOW ? 0 : Z.trees.density(x, z, h, slopeAt(x, z))) : treeDensity(x, z, h)) || slopeAt(x, z) > 0.7 || !offRoad(x, z)) continue;
-    const pine = Z ? H(i, j, 4) < Z.trees.pine(x, z, h) : REG.forest(x, z) > 0.4 ? H(i, j, 4) < 0.8 : h > 40 ? H(i, j, 4) < 0.85 : H(i, j, 4) < 0.2;
-    if (!TK || !TK.plant(x, z, h, pine, H(i, j, 5))) addTree(x, z, { pine });   // v26: the land's own kind of tree where it has one
+    const u5 = H(i, j, 5); const pine = Z ? H(i, j, 4) < Z.trees.pine(x, z, h) : REG.forest(x, z) > 0.4 ? H(i, j, 4) < 0.8 : h > 40 ? H(i, j, 4) < 0.85 : H(i, j, 4) < 0.2;
+    if (!TRT.plant(x, z, h, pine, u5) && (!TK || !TK.plant(x, z, h, pine, u5))) addTree(x, z, { pine });   // v26: the land's own kind of tree where it has one
   }
   // rocks: more on slopes, under the cliffs and on the mountain
   for (let j = -45; j <= 45; j++) for (let i = -45; i <= 45; i++) {
@@ -4386,6 +4452,8 @@ Object.assign(ITEMS, { shell: ['🐚', 'мидички'], feather: ['🪶', 'п�
   d_fishsoup: ['🍜', 'рибена чорба'], d_carp: ['🍛', 'шаран на фурна'], d_trout: ['🍢', 'пъстърва на скара'], d_sprat: ['🍟', 'пържена цаца'], d_mackerel: ['🪢', 'сушена скумрия'], d_plakia: ['🫕', 'рибна плакия'],
   d_applepie: ['🍏', 'ябълков пай'], d_cake: ['🎂', 'ягодова торта'], d_cookies: ['🍪', 'медени питки'], d_salad: ['🥗', 'лятна салата'], d_lyutenitsa: ['🌶️', 'лютеница'], d_potatoes: ['🍠', 'печени картофи'], d_peppers: ['🫔', 'пълнени чушки'], d_cjuice: ['🥤', 'морковен сок'],
   p_speed: ['🧪', 'отвара на бързината'], p_str: ['⚗️', 'отвара на силата'], p_heal: ['💖', 'лечебна отвара'], p_glow: ['🌟', 'светулкова отвара'], p_luck: ['🍀', 'отвара на късмета'] });
+Object.assign(ITEMS, { d_carrots: ['🥕', 'морковена супа'], d_gsalad: ['🥬', 'градинска салата'], d_shopska: ['🧀', 'шопска салата'], d_zelnik: ['🥧', 'зелник'], d_ribnik: ['🐟', 'рибник'], d_mekitsa: ['🍩', 'мекици'], d_gyuvech: ['🍲', 'гювеч'],
+  d_pr1: ['🥪', 'принцеса с гъби'], d_pr2: ['🥪', 'принцеса с домат'], d_pr3: ['🥪', 'принцеса с пъстърва'] });   // v50: seven families of dishes, three steps each
 const SEED27 = ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper'];   // v27: the new seeds, for the flowers, the chests and the bottles
 const HELD27 = { tip: null }, HOOK27 = {};   // v27: HELD27.tip is the rod's tip in her hand, where the line starts; through HOOK27 the bag asks CATCH to group its things and show the journal
 // v27: four new crops for her beds, sown from their own seeds; they grow like the pumpkins and give back a seed or two
@@ -4437,7 +4505,7 @@ function discover(k) {
 const TIERS = (() => {
   const KEYS = new Set(['wood', 'stone', 'ore', 'clay', 'fiber', 'flowers', 'berries', 'herb', 'mushroom', 'twig', 'pebble', 'plank', 'ingot', 'cloth',
     'silver', 'copper', 'crystal', 'frost', 'fireopal', 'obsidian', 'salt', 'seaglass', 'pearl', 'coral', 'amber', 'jade', 'heartwood']);   // seeds, crops, food, glass, shards and furniture have no tier
-  const GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'ground']);
+  const GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'ground', 'fibre']);
   const TCOL = ['#6fd26a', '#6fd26a', '#6fd26a', '#f2c94a', '#f2c94a', '#f5994a', '#f5994a', '#ef6a86', '#ef6a86'];   // her map's legend: Т1–2 green, Т3–4 gold, Т5–6 orange, Т7–8 red
   const ECOL = [0xffffff, 0x8dffb4, 0x6fd4ff, 0xd28cff, 0xffe07a], ECSS = ECOL.map((c) => '#' + c.toString(16).padStart(6, '0'));   // a spark: .1 green, .2 blue, .3 violet, .4 gold
   const SKN = { chop: '🪓 Дърварство', mine: '⛏️ Копаене', gather: '🧺 Бране' };
@@ -4490,7 +4558,7 @@ const TIERS = (() => {
   }
   function detail(el, sel) {   // the line under a thing in the bag: every tier she has of it, or the tier of a tool or a dress
     const div = el && el.querySelector('div'); if (!div || !sel) return; const [t, k] = sel.split(':');
-    if (t === 'i' && KEYS.has(k) && inv[k] > 0) { const l = list(k); if (l.length > 1 || (l[0] && l[0][0] !== '1.0')) div.insertAdjacentHTML('beforeend', `<span class="tql">${l.map(([q, c]) => `${tag(q)}${k === 'stone' ? ' ' + STONEN[tOf(q)] : k === 'ore' ? ' ' + ORENAME[tOf(q)] : ''}&nbsp;×${c}`).join(' ')}</span>`); }
+    if (t === 'i' && KEYS.has(k) && inv[k] > 0) { const l = list(k); if (l.length > 1 || (l[0] && l[0][0] !== '1.0')) div.insertAdjacentHTML('beforeend', `<span class="tql">${l.map(([q, c]) => `${tag(q)}${k === 'stone' ? ' ' + STONEN[tOf(q)] : k === 'ore' ? ' ' + ORENAME[tOf(q)] : k === 'wood' ? ' ' + WOODN[tOf(q)] : k === 'fiber' ? ' ' + FIBRE[tOf(q)] : ''}&nbsp;×${c}`).join(' ')}</span>`); }
     else if ((t === 't' && /^(axe|pick)$/.test(k)) || t === 'c') { const q = gq(CRAFT.gearOf(t === 'c' ? 'c_' + k : k)); div.insertAdjacentHTML('beforeend', `<span class="tql">${tag(q)} ${t === 'c' ? (armQ(q) > 0 ? `поема ${Math.round(armQ(q) * 100)}% от всеки удар` : 'ушита от Т2 и нагоре пази от удари') : `сече и копае ×${gmulQ(q).toFixed(2)}`}</span>`); }
   }
   // ---- the nodes of the world ----
@@ -4567,7 +4635,7 @@ const TIERS = (() => {
   const DEAD = new Set(); let applied = false;
   const SAVED = (() => { try { const l = !INVALLEY && SAVE0?.zones?.[ZID]?.nodes; return Array.isArray(l) ? l.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1])) : []; } catch (e) { return []; } })();
   const nkey = (n) => n.type[0] + Math.round(n.x * 10) + ',' + Math.round(n.z * 10);
-  const setter = (n) => n.type === 'tree' ? setTree(n) : n.type === 'rock' ? setRock(n) : n.type === 'bush' ? setBush(n) : n.type === 'flower' ? setFlower(n) : n.type === 'ground' ? setGround(n) : 0;
+  const setter = (n) => n.type === 'tree' ? setTree(n) : n.type === 'rock' ? setRock(n) : n.type === 'bush' ? setBush(n) : n.type === 'flower' ? setFlower(n) : n.type === 'ground' ? setGround(n) : n.type === 'fibre' ? setFibre(n) : 0;
   function spent(n) { if (n && GATHER.has(n.type)) { n.tqR = false; DEAD.add(n); } }
   function saveNodes() {
     if (!applied) return SAVED;   // not on the map yet: keep what the save had
@@ -5026,7 +5094,7 @@ function pushFoes(c, r, force) { for (const e of ADV.foes) { if (e.gone || e.dum
 function revive(n) {   // a spent thing is back at once
   n.respawn = 0;
   if (n.type === 'tree') regrowTree(n, true);
-  else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'ground') setGround(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } }
+  else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'ground') setGround(n); if (n.type === 'fibre') { n.grow = 0.02; growing.push(n); setFibre(n); } if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } }
   pillar(n, 0xffd0e6, 2.6, 0.4, 0.7);
 }
 function gatherNode(n) {   // pick it without walking there; returns what it gave
@@ -6209,10 +6277,11 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
   GODS.consider(consider);   // v26: tablets, stones, chests, seals, portals, the gate, rests, shrines, teachers, the Mirror
   if (!skipLocked) WHEAT.consider(consider);   // v24: reap the wheat field (not in the auto mode: it would reap on and on)
   for (const n of near(P.pos.x, P.pos.z, 3)) {
-    if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
+    if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, `Отсечи: ${woodName(n)}${ax ? '' : ' (трябва брадва)'}`, () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
     else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) { if (pk || !skipLocked) consider(n, n.x, n.z, 1.4 + n.r, `Копай: ${rockName(n)}${pk ? '' : ' (трябва кирка)'}`, () => mine(n), pk ? 0 : 1.6); }
     else if (n.type === 'ground' && !n.dead) consider(n, n.x, n.z, 1.5, GK[n.kind].label, () => pick(n));
     else if (n.type === 'bush' && !n.dead) consider(n, n.x, n.z, 1.8, 'Обери боровинките', () => pick(n));
+    else if (n.type === 'fibre' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.6, `Набери: ${fibName(n)}`, () => pick(n));   // v50
     else if (n.type === 'flower' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.4, 'Откъсни цветето', () => pick(n));
     else if (n.type === 'runestone') consider(n, n.x, n.z, 2.4, learned.has(n.rune) ? `Руна ${RUNES[n.rune].name} (знаеш я)` : 'Докосни светещия камък', () => learn(n));
     else if (n.type === 'spiritstone') consider(n, n.x, n.z, 2.4, SK.spiritLabel(), () => SK.touchSpirit(n));   // v24
@@ -6242,14 +6311,14 @@ function chop(n) {
   const tool = CRAFT.axe(), iron = tool === 'axe'; if (!tool) return refuse('axe', n);
   startAct('TreeChopping_Loop', 1.15, { tool, at: CAT.on ? 0.7 : 0.55, face: faceTo(n.x, n.z), loop: true, hit: () => {
     n.hp -= (iron ? 1.5 : 1) * TIERS.hit(n, iron && 'axe'); n.shake = 1; hitstop(0.035); SFX.play('chop', n); burst(new V3(n.x, n.y + 1.0, n.z), [0xd59a62, 0x8a5d3b, 0x7ccc62], 8, { up: 2, life: 0.6 });
-    if (n.hp <= 0) { const w = (iron ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0); fell(n, P.yaw); give('wood', w, TIERS.of(n)); SYS.mast('chop', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`, TIERS.sub(n)); }
+    if (n.hp <= 0) { const w0 = (iron ? 4 : 3) + (rnd() < (SYS.ml('chop') - 1) * 0.06 ? 1 : 0), w = w0 + FOOD.extra(w0); fell(n, P.yaw); give('wood', w, TIERS.of(n)); SYS.mast('chop', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); if (rnd() < 0.4) give('seeds', 1); toast(`+${w} 🪵`, TIERS.sub(n)); }
   } });
 }
 function mine(n) {
   const tool = CRAFT.pick(), iron = tool === 'pick'; if (!tool) return refuse('pick', n);
   startAct('Melee_Hook', CAT.on ? 1.15 : 0.95, { tool, at: CAT.on ? 0.8 : 0.45, face: faceTo(n.x, n.z), hit: () => {
     n.hp -= (iron ? 1.5 : 1) * TIERS.hit(n, iron && 'pick'); n.shake = 1; hitstop(0.035); SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
-    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const vein = oreRock(n), st = (iron ? 3 : 2) + (vein ? -1 : 1); give('stone', st, TIERS.of(n)); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = !vein ? 0 : 1 + (iron ? 1 : 0) + (rnd() < far / 200 + (SYS.ml('mine') - 1) * 0.08 ? 1 : 0); if (ore) give(n.ore || 'ore', ore, TIERS.of(n)); SYS.mast('mine', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, TIERS.sub(n, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : '')); }   // v25: a zone's rock gives its own ore
+    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const vein = oreRock(n), st = (iron ? 3 : 2) + (vein ? -1 : 1) + FOOD.extra(2); give('stone', st, TIERS.of(n)); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = !vein ? 0 : 1 + FOOD.extra(2) + (iron ? 1 : 0) + (rnd() < far / 200 + (SYS.ml('mine') - 1) * 0.08 ? 1 : 0); if (ore) give(n.ore || 'ore', ore, TIERS.of(n)); SYS.mast('mine', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, TIERS.sub(n, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : '')); }   // v25: a zone's rock gives its own ore
   } });
 }
 function pick(n) {
@@ -6258,6 +6327,7 @@ function pick(n) {
     SFX.play('pick');
     if (quick && !n.dead) { const c = n.kind === 'twig' || n.kind === 'pebble' ? 1 + (rnd() < 0.3 ? 1 : 0) : n.kind === 'strawberry' ? 2 + (rnd() < 0.5 ? 1 : 0) : 1; n.dead = true; n.respawn = 200 + rnd() * 120; setGround(n); give(n.kind, c, TIERS.of(n)); toast(`+${c} ${ITEMS[n.kind][0]}`, TIERS.sub(n, c === 1 ? ONE[n.kind] || ITEMS[n.kind][1] : ITEMS[n.kind][1])); renderQuest(); }   // v27: a strawberry plant gives a handful
     if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3, TIERS.of(n)); toast('+3 🫐', TIERS.sub(n)); burst(new V3(n.x, n.y + 0.6, n.z), 0x6a5cff, 8, { up: 2, life: 0.5 }); }
+    if (n.type === 'fibre') { n.dead = true; n.respawn = 110; setFibre(n); const c = 2 + (rnd() < 0.5 ? 1 : 0) + FOOD.extra(2); give('fiber', c, TIERS.of(n)); toast(`+${c} 🧶 ${fibName(n)}`, TIERS.sub(n)); burst(new V3(n.x, n.y + 0.6, n.z), [0x8fd05a, 0xfff6d8], 9, { up: 2, life: 0.5 }); }
     if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1, TIERS.of(n)); give('fiber', 1, TIERS.of(n)); const sd = rnd() < 0.07 ? SEED27[rnd() * SEED27.length | 0] : null; if (sd) give(sd, 1);   // v27: now and then a flower drops the seed of a vegetable
       if (rnd() < 0.45) { give('seeds', 1); toast(`+1 🌸 +1 🌱${sd ? ' +1 ' + ITEMS[sd][0] : ''}`, TIERS.sub(n)); } else toast(`+1 🌸${sd ? ' +1 ' + ITEMS[sd][0] : ''}`, TIERS.sub(n)); }
     if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); toast('+3 🟫'); }
@@ -6324,7 +6394,7 @@ function vegMesh(k, stage) {   // sprouts like every bed; ripe, each its own: fe
 const R = 0.32, G = 15;
 // ---------------- auto mode: she fights and gathers by herself while you rest your thumbs ----------------
 const AUTO = { on: lsGet(LS('cozy_auto')) === '1', t: 0, moved: -9, manual: -9, walk: null, goal: null };
-const AUTO_GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'clay', 'ground']);
+const AUTO_GATHER = new Set(['tree', 'rock', 'bush', 'flower', 'clay', 'ground', 'fibre']);
 function setAuto(on) {
   AUTO.on = on; lsSet(LS('cozy_auto'), on ? '1' : '0'); AUTO.walk = null;
   const b = document.querySelector('.tb.au'); if (b) b.classList.toggle('on', on);
@@ -6374,7 +6444,7 @@ function destinations() {
     return L; }
   const L = [{ k: 'square', name: 'Площада', x: 2, z: 6.5 }, { k: 'rosa', name: 'Гостилницата на Баба Роза', x: TOWN.ROSA.x, z: TOWN.ROSA.z + 1.4 }, TOWN.plotDest()];   // v24
   for (const [k, sh] of Object.entries(CRAFT.SHOPS)) if (sh.at) L.push({ k, name: sh.title || sh.who, x: sh.at[0], z: sh.at[1] });
-  for (const p of ADV.PLACES) if (p.k !== 'village' && (GUIDED() || p.k === 'stones' || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
+  for (const p of ADV.PLACES) if (p.k !== 'village' && (GUIDED() || p.k === 'stones' || p.k === 'alley' || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
   const st = GUIDED() && nearestNode(wantStone, 2000); if (st) L.push({ k: 'rune', name: 'Светещ камък', x: st.x, z: st.z });
   const bc = ZONES.find((z) => z.kind === 'beacon'); if (bc) L.push({ k: 'beacon', name: 'Моят маяк', x: bc.x, z: bc.z });
   return L;
@@ -7289,12 +7359,12 @@ function updateWorld(dt, t) {
       n.burn -= dt; if (rnd() < 0.6) burst(new V3(n.x, n.y + 1 + rnd() * 2.5, n.z), [0xff6a2a, 0xffc04a, 0xff9a3a], 2, { up: 2, speed: 1.2, life: 0.7, g: -2, add: true });
       if (n.burn <= 0) { n.burn = 0; n.dead = true; n.respawn = 200; setTree(n); give('coal', 2); toast('+2 ⚫', 'дървото изгоря на въглен'); burst(new V3(n.x, n.y + 1, n.z), 0x555560, 18, { up: 1.5, life: 1.6, g: -1, grow: 2 }); }
     }
-    if (n.respawn) { n.respawn -= dt + SIMX; if (n.respawn <= 0 && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) > 8) { n.respawn = 0; if (n.type === 'tree') regrowTree(n, true); else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'ground') setGround(n); if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } } } }
+    if (n.respawn) { n.respawn -= dt + SIMX; if (n.respawn <= 0 && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) > 8) { n.respawn = 0; if (n.type === 'tree') regrowTree(n, true); else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'ground') setGround(n); if (n.type === 'fibre') { n.grow = 0.02; growing.push(n); setFibre(n); } if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } } } }
     if (n.type === 'runestone') { n.crystal.position.y = 1.5 + Math.sin(t * 1.6 + n.x) * 0.15; n.crystal.rotation.y = t * 0.8; n.crystal.material.emissiveIntensity = 0.7 + W.night * 1.2 + Math.sin(t * 3) * 0.15; }
   }
   for (let k = growing.length - 1; k >= 0; k--) {
     const n = growing[k]; n.grow = Math.min(1, (n.grow ?? 1) + dt * (n.type === 'tree' ? 0.5 : 1.2));
-    if (n.type === 'tree') setTree(n); else if (n.type === 'rock') setRock(n); else setFlower(n);
+    if (n.type === 'tree') setTree(n); else if (n.type === 'rock') setRock(n); else if (n.type === 'fibre') setFibre(n); else setFlower(n);
     if (n.grow >= 1) growing.splice(k, 1);
   }
   for (let k = rains.length - 1; k >= 0; k--) {
@@ -9916,22 +9986,37 @@ function loadHer() { return Promise.all([loadModel('assets/heroine3.gltf.json', 
 const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), herP, catP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
-window.__czT.n0 = performance.now(); genNature(); window.__czT.n1 = performance.now();
+window.__czT.n0 = performance.now(); genNature(); genFibre(); window.__czT.n1 = performance.now();
 // ---- v49: Каменната градина: a flat field near the village where all ten stones, all ten ores and the strange stones stand side by side with their names ----
-const SGARD = !INVALLEY ? null : (() => {
-  const HX = 21, HZ = 9, at = (c, u, v) => c.q ? [c.x - v, c.z + u] : [c.x + u, c.z + v]; let best = null; const pth = (x, z) => { try { return ART.pathAt(x, z); } catch (e) { return 0; } };
-  for (let r = 84; r <= 190; r += 6) for (let a = 0; a < 6.28; a += 0.13) for (const q of [0, 1]) {
+const FIELDS = [];
+function findField(HX, HZ, r0, r1) {
+  const at = (c, u, v) => c.q ? [c.x - v, c.z + u] : [c.x + u, c.z + v]; let best = null; const pth = (x, z) => { try { return ART.pathAt(x, z); } catch (e) { return 0; } };
+  for (let r = r0; r <= r1; r += 6) for (let a = 0; a < 6.28; a += 0.13) for (const q of [0, 1]) {
     const c = { x: Math.cos(a) * r, z: Math.sin(a) * r, q }; let lo = 99, hi = -99, ok = true;
+    if (FIELDS.some((f) => Math.hypot(f.x - c.x, f.z - c.z) < f.HX + HX + 6)) continue;
     for (let u = -HX; u <= HX && ok; u += 3.5) for (let v = -HZ; v <= HZ; v += 3) { const [x, z] = at(c, u, v), h = terrainH(x, z); if (h < 1.4 || roadD(x, z) < 2.5 || riverD(x, z) < 12 || Math.hypot(x, z) < 66 || pth(x, z) > 0.05 || slopeAt(x, z) > 0.3 || REG.fields(x, z) > 0.3) { ok = false; break; } lo = Math.min(lo, h); hi = Math.max(hi, h); }
-    if (!ok || near(c.x, c.z, 24, (n) => n.solid && n.type !== 'tree' && n.type !== 'rock').length) continue;
+    if (!ok || near(c.x, c.z, HX + 3, (n) => n.solid && n.type !== 'tree' && n.type !== 'rock').length) continue;
     const k = (hi - lo) * 12 + r * 0.35; if (!best || k < best.k) best = { ...c, k };
   }
-  if (!best) return null; best.at = (u, v) => at(best, u, v);
+  if (!best) return null; Object.assign(best, { HX, HZ, at: (u, v) => at(best, u, v) }); FIELDS.push(best);
   best.has = (x, z, m = 0) => { const dx = x - best.x, dz = z - best.z, u = best.q ? dz : dx, v = best.q ? -dx : dz; return Math.abs(u) < HX + 2 + m && Math.abs(v) < HZ + 1 + m; };
-  for (const n of near(best.x, best.z, 32, (n) => (n.type === 'tree' || n.type === 'rock' || n.type === 'bush') && !n.removed && best.has(n.x, n.z, n.type === 'tree' ? 2 : 0))) { n.dead = true; n.removed = true; n.respawn = 0; unindex(n); if (n.type === 'tree') { setTree(n); if (n.i >= 0) hide(stumps, n.i); } else if (n.type === 'rock') setRock(n); else { hide(bushM, n.i); hide(berriesM, n.i); } }
+  for (const n of near(best.x, best.z, HX * 1.15 + 9, (n) => /^(tree|rock|bush|fibre)$/.test(n.type) && !n.removed && best.has(n.x, n.z, n.type === 'tree' ? 3 : 0))) { n.dead = true; n.removed = true; n.respawn = 0; unindex(n); if (n.type === 'tree') { setTree(n); if (n.i >= 0) hide(stumps, n.i); } else if (n.type === 'rock') setRock(n); else if (n.type === 'fibre') setFibre(n); else { hide(bushM, n.i); hide(berriesM, n.i); } }
   BARE.push({ x: best.x, z: best.z, yaw: 0, hw: best.q ? HZ + 1 : HX + 2, hd: best.q ? HX + 2 : HZ + 1 });
   return best;
-})();
+}
+const SGARD = INVALLEY ? findField(21, 9, 84, 190) : null;
+// ---- v50: Дървесната алея: every tree on both sides, the fibre plants in front of them ----
+const TALLEY = INVALLEY ? findField(44, 13, 90, 330) : null; let taOn = false;
+function treeAlley() {
+  taOn = true; const G = TALLEY, base = G.q ? -Math.PI / 2 : 0; if (pieces.some((p) => G.has(p.x, p.z)) || SITES.some((q) => G.has(q.x, q.z, 4))) return;
+  const sign = (x, y, z, a, b, w) => { const l = stoneSign(a, b, w); l.position.set(x, y, z); scene.add(l); SGL.push(l); };
+  const tree = (k, u, v, a, b) => { const [x, z] = G.at(u, v), y = terrainH(x, z), D = TRT.make(k), c = new THREE.Mesh(D.geo, D.leaf); addNode({ type: 'deco', x, z, y, r: D.rr, solid: true });
+    STN.get(k).then((d) => { const g = new THREE.Group(); g.position.set(x, y - 0.05, z); g.rotation.y = base + u; g.add(c); if (d) g.add(new THREE.Mesh(d.geo[0], d.mat)); g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(g); }); const [sx, sz] = G.at(u, v - Math.sign(v) * (D.rr + 0.9)); sign(sx, terrainH(sx, sz) + 1.9, sz, a, b, 2.5); };
+  const plant = (k, u, v, a, b) => { const [x, z] = G.at(u, v), y = terrainH(x, z), m = new THREE.Mesh(PLN.geo(k), FIBMAT); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); sign(x, y + 1.95, z, a, b, 1.9); };
+  for (let t = 2; t <= 10; t++) tree('t' + t, -38 + (t - 2) * 9.5, -10, `Т${t}`, WOODN[t]); const W0 = ['', 'Звездна пътека Т4', 'Звездна пътека Т6', 'Звездна пътека Т8', 'Градът на боговете', 'Огнено измерение'];
+  for (let i = 1; i <= 5; i++) tree('y' + i, -36 + (i - 1) * 18, 10, WOODX[i], W0[i]);
+  for (let t = 1; t <= 10; t++) plant('f' + t, -40 + (t - 1) * 8.8, -3.6, `Т${t}`, FIBRE[t]); for (let i = 1; i <= 5; i++) plant('g' + i, -27 + (i - 1) * 18, 3.6, FIBREX[i], W0[i]);
+}
 function stoneSign(a, b, w = 2.5) { const t = document.createElement('canvas'); t.width = 384; t.height = 104; const x = t.getContext('2d'); x.fillStyle = 'rgba(32,26,40,.78)'; x.beginPath(); x.roundRect ? x.roundRect(3, 3, 378, 98, 24) : x.rect(3, 3, 378, 98); x.fill(); x.textAlign = 'center'; x.fillStyle = '#ffe9a8'; x.font = 'bold 40px Nunito, sans-serif'; x.fillText(a, 192, 46, 360); x.fillStyle = '#fff'; x.font = '30px Nunito, sans-serif'; x.fillText(b, 192, 84, 360);
   const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(t), transparent: true, depthWrite: false })); m.material.map.colorSpace = THREE.SRGBColorSpace; m.scale.set(w, w * 104 / 384, 1); return m; }
 let sgOn = false, sgT = 0; const SGL = [];
@@ -9947,6 +10032,7 @@ function stoneGarden() {
 function stoneTick(dt) {
   if ((sgT -= dt) > 0) return; sgT = 0.5; STN.light(Math.max(0.12, hemi.intensity / 1.1));
   for (const n of POOLS.rock.act) if (!n.sm && !n.dead && !n.shake) setRock(n);   // a kind that has just arrived, or a tier that is now known
+  if (TALLEY && !taOn && Math.hypot(P.pos.x - TALLEY.x, P.pos.z - TALLEY.z) < 95) treeAlley();
   if (SGARD) { const d = Math.hypot(P.pos.x - SGARD.x, P.pos.z - SGARD.z); if (!sgOn && d < 75) stoneGarden(); for (const l of SGL) l.visible = Math.hypot(P.pos.x - l.position.x, P.pos.z - l.position.z) < 13; }
 }
 if (LAND) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
@@ -10826,7 +10912,7 @@ const ADV = (() => {
   const FIST = { name: 'Юмруци', icon: '👊', dmg: 0.8, range: 2.0, col: 0xffe6c4 };
   const PLACES = !INVALLEY ? ZL.places.map((p) => ({ ...p, k: ZID + ':' + p.k })) : [   // v25: a zone's places from its map, kept apart from the valley's by name
     { k: 'village', name: 'Селото', x: 2, z: 2, r: 30 },   // v24: the bigger village
-    ...(SGARD ? [{ k: 'stones', name: 'Каменната градина', x: SGARD.x, z: SGARD.z, r: 16 }] : []),   // v49
+    ...(SGARD ? [{ k: 'stones', name: 'Каменната градина', x: SGARD.x, z: SGARD.z, r: 16 }] : []), ...(TALLEY ? [{ k: 'alley', name: 'Дървесната алея', x: TALLEY.x, z: TALLEY.z, r: 24 }] : []),   // v49, v50
     { k: 'lake', name: 'Езерото', x: LAKE.x, z: LAKE.z, r: 60 },
     { k: 'peak', name: 'Връх Снежанка', x: 40, z: -470, r: 14 },
     { k: 'beach', name: 'Южният плаж', x: 0, z: 500, r: 30 },
@@ -10995,6 +11081,7 @@ const ADV = (() => {
       SYS.onHit(src || kind, n, e); return;
     }
     if (kind === 'dot') { e.hp -= n; e.hit = Math.max(e.hit, 0.06); if (e.hp <= 0) kill(e, kind); return; }   // v23: fire, poison, bleeding: a quiet nibble, no push
+    if (src) FOOD.leech(n);
     e.hp -= n; e.hit = 0.18; e.body.material.emissive.setHex(0xffffff); e.body.material.emissiveIntensity = 1.2;
     const d = new V3(e.x - from.x, 0, e.z - from.z); if (d.lengthSq() < 1e-4) d.set(rnd() - 0.5, 0, rnd() - 0.5); d.normalize(); e.kb.copy(d).multiplyScalar(e.big ? 4 : kind === 'skill' ? 3.5 : 9); e.vy = e.big ? 2 : kind === 'skill' ? 2.5 : 5;
     burst(new V3(e.x, e.y + 0.6 * e.sc, e.z), 0xb38cff, 8, { up: 1, speed: 3, life: 0.45, add: true });
@@ -12686,7 +12773,7 @@ const CRAFT = (() => {
     else if (owns(r)) { SFX.play('no'); return; }
     if (!has(cost)) { SFX.play('no'); return; }
     pay(cost); S.wk = cost; openShop(null);   // v24: what she put in goes into the save too, so a reload mid-work gives it back
-    const T = workT(st.kind, r, up); P.yaw = faceTo(st.x, st.z);
+    const T = workT(st.kind, r, up) / FOOD.craftMul(); P.yaw = faceTo(st.x, st.z);
     startAct(K.anim, T, { loop: true, speed: K.speed, end: () => finishWork() }); P.act.work = true;
     WK.cur = { st, id, up, cost, T, t: 0, cook: r.kind === 'food' ? { hits: 0, tries: 0, u: 0, dir: 1, z: 0.35 + rnd() * 0.4 } : null }; const bar = $('workbar'); if (bar) { bar.classList.add('on'); bar.classList.toggle('cook', !!WK.cur.cook); bar.querySelector('span').textContent = `${K.icon} ${r.name}…`; if (WK.cur.cook) cookDraw(); }
   }
@@ -12840,7 +12927,7 @@ const SYS = (() => {
   const ml = (k) => sys().m[k]?.l || 1;
   const title = () => TITLES.filter(([l]) => sys().lvl >= l).pop()[1];
   function msg(head, text = '') { const m = $('sysmsg'); m.innerHTML = `<b>[ СИСТЕМА ]</b><span>${head}</span>${text ? `<small>${text}</small>` : ''}`; m.classList.remove('on'); void m.offsetWidth; m.classList.add('on'); SFX.play('learn'); }
-  function apply() { const s = sys(); S.max = 5 + Math.floor((s.st.vit - 5) / 2); S.hp = Math.min(S.hp, S.max); ADV.renderHearts(); }
+  function apply() { const s = sys(); S.max = 5 + Math.floor((s.st.vit - 5) / 2) + (() => { try { return FOOD.hpBonus(); } catch (e) { return 0; } })(); S.hp = Math.min(S.hp, S.max); ADV.renderHearts(); }
   function gain(n) {
     const s = sys(); s.xp += n; let up = false;
     while (s.xp >= need(s.lvl)) { s.xp -= need(s.lvl); s.lvl++; s.pts += 3; up = true; }
@@ -13158,28 +13245,38 @@ const FOOD = (() => {
     d_stonesoup: { eat: [30, 25], how: 'Изяж', d: 'от камък, билки и гъба: старата приказка, но засища' },
   };
   const RAW = { berries: [5, 3, 'Изяж шепа'], pumpkin: [10, 4, 'Изяж сурова'], mushroom: [5, 0, 'Изяж'], herb: [2, 1, 'Сдъвчи'] };   // raw: little
-  const BUFF = { haste: '🏃', regen: '💚', str: '💪', glow: '✨', luck: '🍀' };   // v27: glow lights her at night, luck brings rarer fish and bugs
+  const BUFF = { haste: '🏃', regen: '💚', str: '💪', glow: '✨', luck: '🍀', craft: '🔨', yield: '🧺', cool: '🔮', leech: '💗', maxhp: '❤️' };
+  // v50: seven families of dishes; the finer the dish (I, II, III), the stronger and the longer
+  const FAM = { soup: ['regen', [0.5, 0.38, 0.28], 'Супа', (v) => `сърцата се пълнят ${(1 / v).toFixed(1).replace('.0', '')} пъти по-бързо`], salad: ['craft', [1.2, 1.4, 1.65], 'Салата', (v) => `майсториш с ${Math.round((v - 1) * 100)}% по-бързо`],
+    pie: ['yield', [0.2, 0.35, 0.5], 'Баница', (v) => `събираш с ${v * 100}% повече`], sweet: ['cool', [0.9, 0.8, 0.7], 'Сладко', (v) => `уменията са готови с ${Math.round((1 - v) * 100)}% по-скоро`],
+    roast: ['leech', [16, 11, 7], 'Печено', () => 'ударите ти връщат сърца'], stew: ['str', [1.2, 1.3, 1.4], 'Гювеч', (v) => `удряш с ${Math.round((v - 1) * 100)}% по-силно`], princess: ['maxhp', [1, 2, 3], 'Принцеса', (v) => `+${v} ${v > 1 ? 'сърца' : 'сърце'}`] };
+  const FMIN = [6, 10, 15], RB = ['I', 'II', 'III'], fr = () => (S().fbr = S().fbr || {}), fv = (b, d) => { if (!on(b)) return d; const q = fr()[b]; if (!q) return d; const F = Object.values(FAM).find((f) => f[0] === b); return F ? F[1][q - 1] : d; };
+  const famText = (f, r) => `${FAM[f][2]} ${RB[r - 1]}: ${FAM[f][3](FAM[f][1][r - 1])}, ${FMIN[r - 1]} минути`;
+  let hpWas = 0, leechN = 0; const hpBonus = () => { try { return fv('maxhp', 0); } catch (e) { return 0; } };
+  const extra = (n) => { const v = fv('yield', 0) * n, w = Math.floor(v); return w + (rnd() < v - w ? 1 : 0); };   // how much more she gathers after a banitsa
+  function leech(n) { const v = fv('leech', 0); if (!v) return; leechN += n; if (leechN >= v && S().hp < S().max) { leechN = 0; S().hp++; ADV.renderHearts(); burst(P.pos.clone().add(V(0, 1.3, 0)), [0xff7f9f, 0xffffff], 8, { up: 1.5, life: 0.5 }); } }   // v27: glow lights her at night, luck brings rarer fish and bugs
   const buffs = () => (S().fbuf = S().fbuf || {});
   const on = (k) => (buffs()[k] || 0) > Date.now();
   const need = () => { const s = S(); if (s.food == null) s.food = 100; if (s.drink == null) s.drink = 100; return s; };
   const hungry = () => need().food < 12, thirsty = () => need().drink < 12;
-  const regenMul = () => (hungry() || thirsty() ? 1e6 : 1) * (on('regen') ? 0.5 : 1);
+  const regenMul = () => (hungry() || thirsty() ? 1e6 : 1) * (on('regen') ? fv('regen', 0.5) : 1);
   const speedMul = () => (hungry() || thirsty() ? 0.88 : 1) * (on('haste') ? 1.12 : 1);
-  const dmgMul = () => (hungry() ? 0.85 : 1) * (on('str') ? 1.2 : 1);
+  const dmgMul = () => (hungry() ? 0.85 : 1) * (on('str') ? fv('str', 1.2) : 1);
   const edible = (k) => !!(DISH[k] || RAW[k]);
 
   function canEat(k) {
     const s = need(), d = DISH[k], r = RAW[k]; if ((!d && !r) || !(inv[k] > 0)) { SFX.play('no'); return false; }
-    const w = (d ? d.eat : r)[1]; if (s.food > 96 && (w === 0 || s.drink > 96) && !(d?.heal && s.hp < s.max) && !d?.buff) { toast('Сита си', 'запази го за по-късно'); SFX.play('no'); return false; } return true;
+    const w = (d ? d.eat : r)[1]; if (s.food > 96 && (w === 0 || s.drink > 96) && !(d?.heal && s.hp < s.max) && !d?.buff && !d?.fam) { toast('Сита си', 'запази го за по-късно'); SFX.play('no'); return false; } return true;
   }
   function eat(k, done) {   // done: she has already chewed it from her hand
     const s = need(), d = DISH[k], r = RAW[k]; if (!d && !r) return false;
     if (!(inv[k] > 0)) { SFX.play('no'); return false; }
     const [f, w] = d ? d.eat : r, healN = d?.heal || 0;
-    if (s.food > 96 && (w === 0 || s.drink > 96) && !(healN && s.hp < s.max) && !(d?.buff)) { toast('Сита си', 'запази го за по-късно'); SFX.play('no'); return false; }
+    if (s.food > 96 && (w === 0 || s.drink > 96) && !(healN && s.hp < s.max) && !d?.buff && !d?.fam) { toast('Сита си', 'запази го за по-късно'); SFX.play('no'); return false; }
     inv[k]--; s.food = Math.min(100, s.food + f); s.drink = Math.min(100, s.drink + w);
     if (healN) { s.hp = Math.min(s.max, s.hp + healN); ADV.renderHearts(); }
-    if (d?.buff) buffs()[d.buff[0]] = Date.now() + d.buff[1] * 1000;
+    if (d?.buff) { buffs()[d.buff[0]] = Date.now() + d.buff[1] * 1000; if (!(fr()[d.buff[0]] > 1)) delete fr()[d.buff[0]]; }
+    if (d?.fam) { const [f, q] = d.fam, b = FAM[f][0], keep = on(b) && (fr()[b] || 0) > q; if (keep) toast('По-силното още действа', famText(f, q)); else { buffs()[b] = Date.now() + FMIN[q - 1] * 60000; fr()[b] = q; } if (b === 'maxhp' && !keep) { SYS.apply(); s.hp = Math.min(s.max, s.hp + q); hpWas = hpBonus(); ADV.renderHearts(); } }
     if (!done && !P.act && !P.swim && !P.ride && P.state === 'play') startAct('Consume', 1.0, { speed: 1.3, mob: true });
     burst(P.pos.clone().add(V(0, 1.4, 0)).addScaledVector(fwdOf(P.yaw), 0.3), [0xffd27a, 0xffffff], 6, { up: 1, speed: 1, life: 0.5 });
     SFX.play('pick'); toast(`${ic(k, 26)} ${Cap(ITEMS[k][1])}`, d ? d.d : 'малко, но помага; сготвено засища много повече');
@@ -13234,7 +13331,7 @@ const FOOD = (() => {
   function renderNeeds(force) {
     const el = $('needs'); if (!el) return; const s = need();
     const sig = `${s.food | 0}|${s.drink | 0}|${Object.keys(BUFF).filter(on).join()}`; if (!force && sig === last) return; last = sig;
-    el.innerHTML = `<span class="nd fd${s.food < 25 ? ' low' : ''}" title="Ситост"><em>🍞</em><b><i style="width:${Math.max(3, s.food) | 0}%"></i></b></span><span class="nd dr${s.drink < 25 ? ' low' : ''}" title="Жажда"><em>💧</em><b><i style="width:${Math.max(3, s.drink) | 0}%"></i></b></span>${Object.keys(BUFF).filter(on).map((k) => `<span class="bf">${BUFF[k]}</span>`).join('')}`;
+    el.innerHTML = `<span class="nd fd${s.food < 25 ? ' low' : ''}" title="Ситост"><em>🍞</em><b><i style="width:${Math.max(3, s.food) | 0}%"></i></b></span><span class="nd dr${s.drink < 25 ? ' low' : ''}" title="Жажда"><em>💧</em><b><i style="width:${Math.max(3, s.drink) | 0}%"></i></b></span>${Object.keys(BUFF).filter(on).map((k) => `<span class="bf">${BUFF[k]}${on(k) && fr()[k] > 1 ? `<small>${RB[fr()[k] - 1]}</small>` : ''}</span>`).join('')}`;
   }
   function warn(k, v) {
     const was = warned[k]; warned[k] = v;
@@ -13251,10 +13348,10 @@ const FOOD = (() => {
     s.food = Math.max(0, s.food - dt * 100 / (3 * day) * (P.sprint || P.swim ? 1.4 : 1));
     s.drink = Math.max(0, s.drink - dt * 100 / (2 * day) * (P.sprint || P.swim ? 1.4 : 1) * (W.t > 0.45 && W.t < 0.65 ? 1.2 : 1));
     warn('food', s.food); warn('drink', s.drink);
-    if ((t0 -= dt) <= 0) { t0 = 0.5; renderNeeds(); }
+    if ((t0 -= dt) <= 0) { t0 = 0.5; renderNeeds(); if (hpBonus() !== hpWas) { hpWas = hpBonus(); SYS.apply(); } }
   }
   function morning() { const s = need(); s.food = Math.max(0, s.food - 12); s.drink = Math.max(0, s.drink - 12); renderNeeds(true); }   // a night's sleep makes her hungry for breakfast
-  return { need, sip, canSip, canEat, source, drink, DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL, buffOn: on, waterNear };   // v27: buffOn, waterNear
+  return { FAM, famText, hpBonus, extra, leech, craftMul: () => fv('craft', 1), coolMul: () => fv('cool', 1), rankOf: (b) => (on(b) && fr()[b]) || 0, need, sip, canSip, canEat, source, drink, DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL, buffOn: on, waterNear };   // v27: buffOn, waterNear
 })();
 
 // ---------------- v24 wheat: reaping the field at Вятърната могила, Роза's quern, bread, wheat in her own beds ----------------
@@ -14023,7 +14120,7 @@ const SK = (() => {
     if (P.act && !P.act.mob) return; if (P.act && P.act.mob && P.act.t < P.act.dur * 0.45) return;   // a blow already swinging finishes its strike first
     K = k; const t = target(s.tr || 14);
     if (P.act) { P.act = null; stopUp(0.1); }
-    cd[key] = clock + s.c; s.r(t); if (isSchool(k)) SYS.onCast();
+    cd[key] = clock + s.c * FOOD.coolMul(); s.r(t); if (isSchool(k)) SYS.onCast();
     if (V24K.includes(k)) SYS.mast(k, 1);   // v24: the new schools also grow with every cast, so the healing and calling spells train too
     if (typeof PETS !== 'undefined' && !s.calm) PETS.scare(P.pos, 6);
     AUTO.manual = clock; renderBtns(true);
@@ -14167,7 +14264,7 @@ const SV = (() => {
     shell: 2, feather: 2, apple: 2, strawberry: 2, carrot: 3, tomato: 3, potato: 3, pepper: 3, sd_carrot: 2, sd_tomato: 2, sd_potato: 2, sd_pepper: 2, honey: 6,
     fish_sprat: 3, fish_perch: 5, fish_carp: 6, fish_crab: 6, fish_trout: 7, fish_mackerel: 7, fish_star: 10, fish_squid: 12, fish_ice: 12, fish_fire: 12, fish_catfish: 14, fish_gold: 30, fish_moon: 40,
     bug_snail: 2, bug_butterfly: 3, bug_firefly: 3, bug_ladybug: 3, bug_cricket: 3, bug_bee: 4, bug_dragonfly: 6, bug_moth: 9, bug_beetle: 15,
-    d_cookies: 6, d_cjuice: 8, d_sprat: 9, d_potatoes: 9, d_salad: 10, d_trout: 12, d_mackerel: 12, d_lyutenitsa: 12, d_fishsoup: 14, d_applepie: 14, d_carp: 16, d_peppers: 16, d_cake: 22, d_plakia: 24,
+    d_cookies: 6, d_cjuice: 8, d_sprat: 9, d_potatoes: 9, d_salad: 10, d_trout: 12, d_mackerel: 12, d_lyutenitsa: 12, d_fishsoup: 14, d_applepie: 14, d_carp: 16, d_peppers: 16, d_cake: 22, d_plakia: 24, d_carrots: 7, d_gsalad: 5, d_shopska: 14, d_zelnik: 8, d_ribnik: 20, d_mekitsa: 6, d_gyuvech: 15, d_pr1: 9, d_pr2: 12, d_pr3: 16,
     p_glow: 16, p_speed: 18, p_heal: 20, p_luck: 20, p_str: 22 };
   const TIER_OF = { silver: 3, copper: 3, seaglass: 3, amber: 3, crystal: 4, fireopal: 4, pearl: 4, jade: 4, frost: 6, obsidian: 6, coral: 6, heartwood: 6 };
   const HOME = { vetria: ['fiber', 'fluff', 'cloth', 'silver', 'crystal', 'frost', 'd_tea'], zharania: ['coal', 'ore', 'ingot', 'glass', 'copper', 'fireopal', 'obsidian', 'd_roast', 'd_juice'],
@@ -14688,6 +14785,15 @@ const CATCH = (() => {
   for (const [k, cost] of Object.entries(DISH27)) R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
   Object.assign(CRAFT.TEACH, { d_fishsoup: { fish_perch: 1 }, d_carp: { fish_carp: 1 }, d_trout: { fish_trout: 1 }, d_sprat: { fish_sprat: 1 }, d_mackerel: { fish_mackerel: 1 }, d_plakia: { fish_catfish: 1 },
     d_applepie: { apple: 1 }, d_cake: { strawberry: 2 }, d_cookies: { honey: 1 }, d_salad: { tomato: 1 }, d_lyutenitsa: { pepper: 1 }, d_peppers: { pepper: 1 }, p_speed: { herb: 2 }, p_str: { herb: 2 }, p_heal: { honey: 1 }, p_glow: { bug_firefly: 1 }, p_luck: { flowers: 3 } });
+  // ---- v50: seven families of dishes, three steps each, every family with its own strength ----
+  { const N = { d_carrots: [{ carrot: 2, herb: 1 }, [40, 25]], d_gsalad: [{ tomato: 1, herb: 1 }, [22, 22]], d_shopska: [{ tomato: 2, pepper: 1, salt: 1 }, [40, 35]], d_zelnik: [{ flour: 1, herb: 2 }, [45, 0]], d_ribnik: [{ flour: 2, fish_carp: 1, herb: 1 }, [80, 0]],
+      d_mekitsa: [{ flour: 1, wood: 1 }, [30, 0]], d_gyuvech: [{ potato: 1, pepper: 1, tomato: 1, mushroom: 1 }, [72, 15]], d_pr1: [{ d_bread: 1, mushroom: 1 }, [45, 0]], d_pr2: [{ d_bread: 1, tomato: 1, pepper: 1 }, [55, 8]], d_pr3: [{ d_bread: 1, fish_trout: 1, herb: 1 }, [70, 5]] };
+    const TASTE = { d_carrots: 'сладка и топла', d_gsalad: 'свежа, направо от лехата', d_shopska: 'като на лятна маса', d_zelnik: 'хрупкави кори и зелени билки', d_ribnik: 'празнична, с цял шаран', d_mekitsa: 'пухкави и топли', d_gyuvech: 'къкрил дълго в глинено гърне', d_pr1: 'препечена филия с гъби', d_pr2: 'препечена филия с домат и чушка', d_pr3: 'препечена филия с пъстърва' };
+    const SETF = { soup: ['d_carrots', 'd_soup', 'd_fishsoup'], salad: ['d_gsalad', 'd_salad', 'd_shopska'], pie: ['d_zelnik', 'd_tikvenik', 'd_ribnik'], sweet: ['d_mekitsa', 'd_cookies', 'd_cake'], roast: ['d_roast', 'd_potatoes', 'd_carp'], stew: ['d_stew', 'd_gyuvech', 'd_plakia'], princess: ['d_pr1', 'd_pr2', 'd_pr3'] };
+    for (const [k, [cost, eat]] of Object.entries(N)) { FOOD.DISH[k] = { eat, how: 'Изяж', d: TASTE[k] }; R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost }; TIERS.PLAIN.add(cost);
+      CRAFT.TEACH[k] = Object.fromEntries([Object.entries(cost)[0]].map(([a]) => [a, 1])); CRAFT.SRC[k] = 'готвиш на котлето при Баба Роза или у дома'; }
+    for (const [f, L] of Object.entries(SETF)) L.forEach((k, i) => { const d = FOOD.DISH[k]; d.fam = [f, i + 1]; if (d.buff && d.buff[0] === FOOD.FAM[f][0]) delete d.buff; d.d = `${FOOD.famText(f, i + 1)} · ${d.d.replace(/; ?(удряш|сърцата се пълнят|тичаш)[^;]*$/, '')}`; CRAFT.USE[k] = `Яде се. ${d.d}`; });
+  }
   // ---- Тошо's three new lessons for the cozy furniture ----
   for (const [id, [name, ico, list, pr]] of Object.entries({ fl_cozy: ['Уютен дом', 'bookshelf', ['bookshelf', 'armchair', 'wardrobe', 'pouf', 'flowerpot'], null],
     fl_bees: ['Градина и пчели', 'hive', ['hive', 'scarecrow', 'birdhouse', 'jacklantern', 'bootpot'], { wood: 3 }], fl_glow: ['Стъкло и светлинки', 'aquarium', ['aquarium', 'ffjar'], { glass: 1 }] })) {
@@ -15228,7 +15334,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { STN, STNM, SGARD, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { TALLEY, TRT, PLN, fibLook, pick, chop, woodName, STN, STNM, SGARD, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
