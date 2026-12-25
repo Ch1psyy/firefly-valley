@@ -4,14 +4,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798180728';
-import { makeCat } from './cat.js?v=1798180728';
-import { makeFightCam } from './fcam.js?v=1798180728';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798180728';
-import { makeHud } from './hud.js?v=1798180728';
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798180728';   // v47: deer, fox, horse and bear
-import { make as makeHeldModels } from './held.js?v=1798180728';   // v44: weapons and tools
-import * as WZ from './world.js?v=1797577611';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
+import { icon } from './icons.js?v=1798190652';
+import { makeCat } from './cat.js?v=1798190652';
+import { makeFightCam } from './fcam.js?v=1798190652';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798190652';
+import { makeHud } from './hud.js?v=1798190652';
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798190652';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798190652';   // v49: the rocks and ores modelled in Blender
+import { make as makeHeldModels } from './held.js?v=1798190652';   // v44: weapons and tools
+import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
 const V3 = THREE.Vector3;
@@ -1798,7 +1799,7 @@ const FAR = (() => {
 })();
 const VIEW = (() => {
   const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SP = new THREE.Sphere();
-  const RAD = { tree: [4.2, 5.2], rock: [0.4, 1.5], bush: [0.5, 1.1], flower: [0.25, 0.55] };   // centre lift and radius per unit of scale
+  const RAD = { tree: [4.2, 5.2], rock: [0.8, 2.1], bush: [0.5, 1.1], flower: [0.25, 0.55] };   // centre lift and radius per unit of scale
   let shown = 0, all = 0;
   return {
     get stats() { return { shown, all }; },
@@ -1842,12 +1843,28 @@ function addTree(x, z, o = {}) {
   if (o.grow) grab(n);
   return n;
 }
-function setRock(n) { if (!(n.i >= 0)) return; if (n.dead) { hide(rocksM, n.i); return; }
-  const s = n.s * (n.grow ?? 1), w = n.shake ? Math.sin(n.shake * 34) * 0.1 * n.shake : 0;   // a struck rock squashes and wobbles
-  place(rocksM, n.i, n.x, n.y - 0.1 * n.s, n.z, n.yaw, [s * (1 + w * 0.5), s * (1 - w), s * (1 + w * 0.5)]); }
+// ---- v49: every rock is one of the modelled stones: real ones in the lands (Т1–Т10), strange ones beyond the portals ----
+const STN = makeStones({ THREE, renderer, clouds, url: AV, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0 }), STNM = {};
+const STRANGEN = { star4: 1, star6: 2, star8: 3, gods: 4 }[ZID] || 0;
+function rockTier(n) { try { return TIERS.tOf(TIERS.of(n)); } catch (e) { return 0; } }   // TIERS is built further down the file
+const ORESHARE = INVALLEY ? 0.5 : { vetria: 0.72, zharania: 0.55, morenia: 0.35, gorania: 0.28 }[ZN.land] ?? 0.5;   // each land has its own wealth: the snowy mountains ore, the green crags stone
+const oreRock = (n) => !!STRANGEN || (n.isOre ??= hash2(n.x * 1.913 + 7.1, n.z * 2.377 - 3.3) < ORESHARE);   // the same spot is always the same
+function rockLook(n) { if (n.look) return n.look; const t = rockTier(n); return t ? (n.look = lookOf(t, n.ore, oreRock(n), STRANGEN)) : null; }
+function rockName(n) { const k = rockLook(n) || 's1', t = +k.slice(1); return k[0] === 'x' ? STRANGE[t] : k[0] === 'o' && n.ore && n.ore !== 'ore' && ITEMS[n.ore] ? ITEMS[n.ore][1] : (k[0] === 'o' ? ORENAME : STONEN)[t] || 'Камък'; }
+function stoneMesh(k) {   // one instanced mesh a kind, in the rock pool
+  if (STNM[k] !== undefined) return STNM[k]; STNM[k] = null;
+  STN.get(k).then((d) => { if (!d) { delete STNM[k]; return; } const m = kind(d.geo[0], d.mat, NR); cullable(m, NR); m.count = 0; POOLS.rock.meshes.push(m); STNM[k] = m; for (const n of POOLS.rock.act) if (n.look === k) setRock(n); });
+  return null;
+}
+function setRock(n) { if (!(n.i >= 0)) return;
+  if (n.sm) hide(n.sm, n.i);
+  if (n.dead) { hide(rocksM, n.i); n.sm = null; return; }
+  const s = n.s * (n.grow ?? 1), w = n.shake ? Math.sin(n.shake * 34) * 0.1 * n.shake : 0, k = rockLook(n), m = k ? stoneMesh(k) : null;   // a struck rock squashes and wobbles
+  if (m) { hide(rocksM, n.i); n.sm = m; n.sink ??= 0.08 + Math.min(0.45, slopeAt(n.x, n.z) * 0.55); place(m, n.i, n.x, n.y - 0.1 - n.sink * n.s, n.z, n.yaw, [s * (1 + w * 0.4), s * (1 - w * 0.6), s * (1 + w * 0.4)]); }
+  else { n.sm = null; if (k && !k.startsWith('s')) hide(rocksM, n.i); else place(rocksM, n.i, n.x, n.y - 0.1 * n.s, n.z, n.yaw, [s * (1 + w * 0.5), s * (1 - w), s * (1 + w * 0.5)]); } }
 const ROCKCOL = [0xffffff, 0xf0eee8, 0xe6eaf2, 0xf4eadf];
 function addRock(x, z, s, o = {}) {
-  const n = addNode({ type: 'rock', pool: 'rock', i: -1, x, z, y: terrainH(x, z) + 0.1, yaw: nrnd() * 6.28, s: s || 0.55 + nrnd() * 0.55, hp: 3, solid: true, rc: Math.floor(nrnd() * 4) });
+  const n = addNode({ type: 'rock', pool: 'rock', i: -1, x, z, y: terrainH(x, z) + 0.1, yaw: nrnd() * 6.28, s: s || 0.8 + nrnd() * 0.4, hp: 3, solid: true, rc: Math.floor(nrnd() * 4) });
   n.r = n.s * 0.95; if (o.now !== false) grab(n); return n;
 }
 function setBush(n) { if (!(n.i >= 0)) return; place(bushM, n.i, n.x, n.y, n.z, n.yaw, n.s); if (n.dead) hide(berriesM, n.i); else place(berriesM, n.i, n.x, n.y, n.z, n.yaw, n.s); }
@@ -4473,7 +4490,7 @@ const TIERS = (() => {
   }
   function detail(el, sel) {   // the line under a thing in the bag: every tier she has of it, or the tier of a tool or a dress
     const div = el && el.querySelector('div'); if (!div || !sel) return; const [t, k] = sel.split(':');
-    if (t === 'i' && KEYS.has(k) && inv[k] > 0) { const l = list(k); if (l.length > 1 || (l[0] && l[0][0] !== '1.0')) div.insertAdjacentHTML('beforeend', `<span class="tql">${l.map(([q, c]) => `${tag(q)}&nbsp;×${c}`).join(' ')}</span>`); }
+    if (t === 'i' && KEYS.has(k) && inv[k] > 0) { const l = list(k); if (l.length > 1 || (l[0] && l[0][0] !== '1.0')) div.insertAdjacentHTML('beforeend', `<span class="tql">${l.map(([q, c]) => `${tag(q)}${k === 'stone' ? ' ' + STONEN[tOf(q)] : k === 'ore' ? ' ' + ORENAME[tOf(q)] : ''}&nbsp;×${c}`).join(' ')}</span>`); }
     else if ((t === 't' && /^(axe|pick)$/.test(k)) || t === 'c') { const q = gq(CRAFT.gearOf(t === 'c' ? 'c_' + k : k)); div.insertAdjacentHTML('beforeend', `<span class="tql">${tag(q)} ${t === 'c' ? (armQ(q) > 0 ? `поема ${Math.round(armQ(q) * 100)}% от всеки удар` : 'ушита от Т2 и нагоре пази от удари') : `сече и копае ×${gmulQ(q).toFixed(2)}`}</span>`); }
   }
   // ---- the nodes of the world ----
@@ -6193,7 +6210,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
   if (!skipLocked) WHEAT.consider(consider);   // v24: reap the wheat field (not in the auto mode: it would reap on and on)
   for (const n of near(P.pos.x, P.pos.z, 3)) {
     if (n.type === 'tree' && !n.dead && !n.fall && !n.burn && (n.grow ?? 1) > 0.9) { if (ax || !skipLocked) consider(n, n.x, n.z, 1.7 + n.r, ax ? 'Отсечи дървото' : 'Отсечи дървото (трябва брадва)', () => chop(n), ax ? 0 : 1.6); }   // without the tool a twig beside the trunk wins
-    else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) { if (pk || !skipLocked) consider(n, n.x, n.z, 1.4 + n.r, pk ? 'Копай камъка' : 'Копай камъка (трябва кирка)', () => mine(n), pk ? 0 : 1.6); }
+    else if (n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9) { if (pk || !skipLocked) consider(n, n.x, n.z, 1.4 + n.r, `Копай: ${rockName(n)}${pk ? '' : ' (трябва кирка)'}`, () => mine(n), pk ? 0 : 1.6); }
     else if (n.type === 'ground' && !n.dead) consider(n, n.x, n.z, 1.5, GK[n.kind].label, () => pick(n));
     else if (n.type === 'bush' && !n.dead) consider(n, n.x, n.z, 1.8, 'Обери боровинките', () => pick(n));
     else if (n.type === 'flower' && !n.dead && (n.grow ?? 1) > 0.9) consider(n, n.x, n.z, 1.4, 'Откъсни цветето', () => pick(n));
@@ -6232,7 +6249,7 @@ function mine(n) {
   const tool = CRAFT.pick(), iron = tool === 'pick'; if (!tool) return refuse('pick', n);
   startAct('Melee_Hook', CAT.on ? 1.15 : 0.95, { tool, at: CAT.on ? 0.8 : 0.45, face: faceTo(n.x, n.z), hit: () => {
     n.hp -= (iron ? 1.5 : 1) * TIERS.hit(n, iron && 'pick'); n.shake = 1; hitstop(0.035); SFX.play('mine', n); burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6], 10, { up: 2.5, life: 0.6 });
-    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const st = iron ? 3 : 2; give('stone', st, TIERS.of(n)); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = (rnd() < 0.45 + far / 160 + (SYS.ml('mine') - 1) * 0.06 ? 1 : 0) + (far > 45 ? 1 : 0); if (ore) give(n.ore || 'ore', ore, TIERS.of(n)); SYS.mast('mine', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, TIERS.sub(n, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : '')); }   // v25: a zone's rock gives its own ore
+    if (n.hp <= 0) { SFX.play('crumble', n); n.dead = true; n.respawn = 150; setRock(n); const vein = oreRock(n), st = (iron ? 3 : 2) + (vein ? -1 : 1); give('stone', st, TIERS.of(n)); const far = Math.hypot(n.x - ORG.x, n.z - ORG.z), ore = !vein ? 0 : 1 + (iron ? 1 : 0) + (rnd() < far / 200 + (SYS.ml('mine') - 1) * 0.08 ? 1 : 0); if (ore) give(n.ore || 'ore', ore, TIERS.of(n)); SYS.mast('mine', 2 * TIERS.xp(n)); SYS.gain(TIERS.xp(n)); TIERS.spent(n); toast(`+${st} 🪨${ore ? ` +${ore} ${ITEMS[n.ore || 'ore'][0]}` : ''}`, TIERS.sub(n, ore && n.ore && n.ore !== 'ore' ? ITEMS[n.ore][1] : '')); }   // v25: a zone's rock gives its own ore
   } });
 }
 function pick(n) {
@@ -6357,7 +6374,7 @@ function destinations() {
     return L; }
   const L = [{ k: 'square', name: 'Площада', x: 2, z: 6.5 }, { k: 'rosa', name: 'Гостилницата на Баба Роза', x: TOWN.ROSA.x, z: TOWN.ROSA.z + 1.4 }, TOWN.plotDest()];   // v24
   for (const [k, sh] of Object.entries(CRAFT.SHOPS)) if (sh.at) L.push({ k, name: sh.title || sh.who, x: sh.at[0], z: sh.at[1] });
-  for (const p of ADV.PLACES) if (p.k !== 'village' && (GUIDED() || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
+  for (const p of ADV.PLACES) if (p.k !== 'village' && (GUIDED() || p.k === 'stones' || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
   const st = GUIDED() && nearestNode(wantStone, 2000); if (st) L.push({ k: 'rune', name: 'Светещ камък', x: st.x, z: st.z });
   const bc = ZONES.find((z) => z.kind === 'beacon'); if (bc) L.push({ k: 'beacon', name: 'Моят маяк', x: bc.x, z: bc.z });
   return L;
@@ -9900,6 +9917,38 @@ const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('as
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
 window.__czT.n0 = performance.now(); genNature(); window.__czT.n1 = performance.now();
+// ---- v49: Каменната градина: a flat field near the village where all ten stones, all ten ores and the strange stones stand side by side with their names ----
+const SGARD = !INVALLEY ? null : (() => {
+  const HX = 21, HZ = 9, at = (c, u, v) => c.q ? [c.x - v, c.z + u] : [c.x + u, c.z + v]; let best = null; const pth = (x, z) => { try { return ART.pathAt(x, z); } catch (e) { return 0; } };
+  for (let r = 84; r <= 190; r += 6) for (let a = 0; a < 6.28; a += 0.13) for (const q of [0, 1]) {
+    const c = { x: Math.cos(a) * r, z: Math.sin(a) * r, q }; let lo = 99, hi = -99, ok = true;
+    for (let u = -HX; u <= HX && ok; u += 3.5) for (let v = -HZ; v <= HZ; v += 3) { const [x, z] = at(c, u, v), h = terrainH(x, z); if (h < 1.4 || roadD(x, z) < 2.5 || riverD(x, z) < 12 || Math.hypot(x, z) < 66 || pth(x, z) > 0.05 || slopeAt(x, z) > 0.3 || REG.fields(x, z) > 0.3) { ok = false; break; } lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    if (!ok || near(c.x, c.z, 24, (n) => n.solid && n.type !== 'tree' && n.type !== 'rock').length) continue;
+    const k = (hi - lo) * 12 + r * 0.35; if (!best || k < best.k) best = { ...c, k };
+  }
+  if (!best) return null; best.at = (u, v) => at(best, u, v);
+  best.has = (x, z, m = 0) => { const dx = x - best.x, dz = z - best.z, u = best.q ? dz : dx, v = best.q ? -dx : dz; return Math.abs(u) < HX + 2 + m && Math.abs(v) < HZ + 1 + m; };
+  for (const n of near(best.x, best.z, 32, (n) => (n.type === 'tree' || n.type === 'rock' || n.type === 'bush') && !n.removed && best.has(n.x, n.z, n.type === 'tree' ? 2 : 0))) { n.dead = true; n.removed = true; n.respawn = 0; unindex(n); if (n.type === 'tree') { setTree(n); if (n.i >= 0) hide(stumps, n.i); } else if (n.type === 'rock') setRock(n); else { hide(bushM, n.i); hide(berriesM, n.i); } }
+  BARE.push({ x: best.x, z: best.z, yaw: 0, hw: best.q ? HZ + 1 : HX + 2, hd: best.q ? HX + 2 : HZ + 1 });
+  return best;
+})();
+function stoneSign(a, b, w = 2.5) { const t = document.createElement('canvas'); t.width = 384; t.height = 104; const x = t.getContext('2d'); x.fillStyle = 'rgba(32,26,40,.78)'; x.beginPath(); x.roundRect ? x.roundRect(3, 3, 378, 98, 24) : x.rect(3, 3, 378, 98); x.fill(); x.textAlign = 'center'; x.fillStyle = '#ffe9a8'; x.font = 'bold 40px Nunito, sans-serif'; x.fillText(a, 192, 46, 360); x.fillStyle = '#fff'; x.font = '30px Nunito, sans-serif'; x.fillText(b, 192, 84, 360);
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(t), transparent: true, depthWrite: false })); m.material.map.colorSpace = THREE.SRGBColorSpace; m.scale.set(w, w * 104 / 384, 1); return m; }
+let sgOn = false, sgT = 0; const SGL = [];
+function stoneGarden() {
+  sgOn = true; const G = SGARD, base = G.q ? -Math.PI / 2 : 0;
+  if (pieces.some((p) => G.has(p.x, p.z)) || SITES.some((q) => G.has(q.x, q.z, 4))) return;   // she has built here: the field stays hers
+  const put = (k, u, v, yaw, a, b) => { const [x, z] = G.at(u, v), y = terrainH(x, z), nd = addNode({ type: 'deco', x, z, y, r: 1.0, solid: true });
+    STN.get(k).then((d) => { if (!d) return; const m = new THREE.Mesh(d.geo[0], d.mat); m.position.set(x, y - 0.06, z); m.rotation.y = yaw + base; m.scale.setScalar(1.15); m.castShadow = m.receiveShadow = true; scene.add(m); const l = stoneSign(a, b); l.position.set(x, y + d.h * 1.15 + 0.4, z); scene.add(l); SGL.push(l); nd.r = Math.min(1.2, d.w * 0.42); }); };
+  for (let i = 0; i < 10; i++) { put('s' + (i + 1), -18 + i * 3.5, -5, 0, `Т${i + 1}`, STONEN[i + 1]); put('o' + (i + 1), -18 + i * 3.5, 5, Math.PI, `Т${i + 1}`, ORENAME[i + 1]); }
+  const W0 = ['', 'Звездна пътека Т4', 'Звездна пътека Т6', 'Звездна пътека Т8', 'Градът на боговете', 'Огнено измерение'];
+  for (let i = 1; i <= 5; i++) put('x' + i, 19.5 - Math.abs(i - 3) * 0.7, (i - 3) * 3.7, -Math.PI / 2, STRANGE[i], W0[i]);
+}
+function stoneTick(dt) {
+  if ((sgT -= dt) > 0) return; sgT = 0.5; STN.light(Math.max(0.12, hemi.intensity / 1.1));
+  for (const n of POOLS.rock.act) if (!n.sm && !n.dead && !n.shake) setRock(n);   // a kind that has just arrived, or a tier that is now known
+  if (SGARD) { const d = Math.hypot(P.pos.x - SGARD.x, P.pos.z - SGARD.z); if (!sgOn && d < 75) stoneGarden(); for (const l of SGL) l.visible = Math.hypot(P.pos.x - l.position.x, P.pos.z - l.position.z) < 13; }
+}
 if (LAND) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
 await buildStep(0.45);
 const RS = !INVALLEY ? [] : [['water', -50, -215], ['growth', -300, 150], ['earth', 210, 95], ['fire', -200, -100], ['wind', 392, -168], ['lightning', 520, 40], ['light', -120, -170], ['space', 420, -420], ['ice', 60, -420], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 30, 520]];
@@ -10777,6 +10826,7 @@ const ADV = (() => {
   const FIST = { name: 'Юмруци', icon: '👊', dmg: 0.8, range: 2.0, col: 0xffe6c4 };
   const PLACES = !INVALLEY ? ZL.places.map((p) => ({ ...p, k: ZID + ':' + p.k })) : [   // v25: a zone's places from its map, kept apart from the valley's by name
     { k: 'village', name: 'Селото', x: 2, z: 2, r: 30 },   // v24: the bigger village
+    ...(SGARD ? [{ k: 'stones', name: 'Каменната градина', x: SGARD.x, z: SGARD.z, r: 16 }] : []),   // v49
     { k: 'lake', name: 'Езерото', x: LAKE.x, z: LAKE.z, r: 60 },
     { k: 'peak', name: 'Връх Снежанка', x: 40, z: -470, r: 14 },
     { k: 'beach', name: 'Южният плаж', x: 0, z: 500, r: 30 },
@@ -15153,7 +15203,7 @@ function frame(dt, draw = true) {
     else { camera.position.x += nz(1.7, 0) * 0.18 * s; camera.position.y += nz(2.3, 3) * 0.12 * s; camera.rotateZ(nz(1.1, 5) * 0.02 * s); } }
   sky.position.copy(camera.position); BACK.update(dt);
   seaM.position.x = Math.round(camera.position.x / 10) * 10; seaM.position.z = Math.round(camera.position.z / 10) * 10;
-  streamGround(); streamNature(); tuftRing(); ART.GR.uPl.value.copy(P.pos); GF.update(clock);
+  streamGround(); streamNature(); guard('stones', stoneTick, dt); tuftRing(); ART.GR.uPl.value.copy(P.pos); GF.update(clock);
   guard('wheat', () => { WF.update(clock); WHEAT.tick(dt); });   // v24: the wheat field, the seed switch at a bed
   guard('tiers', TIERS.update, dt);   // v26: sparks over enchanted things, spent nodes, the level-up toast
   const L = W.lightDir || new V3(0, 1, 0);
@@ -15178,7 +15228,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { STN, STNM, SGARD, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },

@@ -1160,7 +1160,7 @@ function skyCity(Z) {
   const nature = {
     tier: Z.tier, band: [1, 1], tierAt: () => Z.tier, enchant: { chance: 0, chanceAt: () => 0, levels: [0.1, 0.2, 0.3, 0.4], weights: [1, 0, 0, 0] },
     trees: { kinds: [{ k: 'oak', w: 1 }], grid: 7, density: (x, z) => { const s = at(x, z); return !s ? 0 : s.k === 'deco' ? 0.6 : s.k === 'city' && paveD(x, z) > 7 ? 0.3 : 0; }, pine: () => 0.15 },
-    rocks: { kinds: ['chalk'], grid: 14, density: () => 0 }, ores: [{ k: 'crystal', name: 'crystal', tier: 8, from: 8, w: 1 }], bushes: 0.12, flowers: 0.45, herbs: 0.05, foes: [], safe: () => true,
+    rocks: { kinds: ['chalk'], grid: 14, density: (x, z) => { const s = at(x, z); return s && s.k === 'city' && paveD(x, z) > 6 ? 0.22 : 0; } }, ores: [{ k: 'crystal', name: 'crystal', tier: 8, from: 8, w: 1 }], bushes: 0.12, flowers: 0.45, herbs: 0.05, foes: [], safe: () => true,
   };
   const spots = { landing: { x: land.x, z: land.z + 5, y: land.y, yaw: Math.PI }, arrive: { x: land.x, z: land.z - 6, yaw: Math.PI }, temples: T,
     teachers: { zvezdana: [T.space.x, T.space.z - 2.5, 0], veko: [T.time.x, T.time.z - 4, 0], mara: [T.shadow.x - 3, T.shadow.z, Math.PI / 2] } };
