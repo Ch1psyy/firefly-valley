@@ -1,68 +1,114 @@
-// Her mounts (v47): deer, fox, horse and bear, made for the game, each on its own skeleton (spine, neck, head, tail, four legs of four bones).
-// Nothing here is a recorded clip. The feet are put on the ground first and the legs follow, so a foot that stands does not slide:
-//  - the beat (walk, trot, gallop) comes from the speed measured against the animal's own size, as with real animals
-//  - a front leg folds its elbow back and its knee forward, a hind leg its stifle forward and its hock back
-//  - back, neck, head and tail move on top of that. Models look along +x, up is y; the game turns them
-const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
-const rot = (x, y, a) => { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
-export const SIZE = { deer: 2.35, fox: 2.95, horse: 2.5, bear: 2.55 };   // metres for one unit of the model
-// when each foot comes down, as a part of the stride: walk, trot, gallop
-const BEAT = { HL: [0, 0, 0], FL: [0.25, 0.5, 0.42], HR: [0.5, 0.5, 0.11], FR: [0.75, 1, 0.55] }, DUTY = [0.64, 0.46, 0.3];
+// Her mounts (v48): deer, fox, horse and bear. Each stands on its own skeleton of 34 to 41 bones:
+//   front leg: shoulder blade, upper arm, forearm, cannon, pastern, hoof · hind leg: thigh, shin, cannon, pastern, hoof
+//   back in four parts, neck in three, head, ears, tail, and the horse's mane
+// Nothing here is a recorded clip. What the numbers follow:
+//  - which foot comes down when (walk in four beats, trot in diagonal pairs, gallop with a moment in the air) and how long it stays, by the speed against the animal's size
+//  - a standing knee is straight and locks; the fetlock sinks under the weight; in the air the knee folds first, then the leg reaches out and comes back a little before it lands
+//  - in a hind leg the stifle and the hock can only bend together
+//  - the blade slides on the ribs, the back rounds when the legs gather and opens when they reach
+// Models look along +x, up is y; the game turns them
+const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t, frac = (x) => x - Math.floor(x);
+const rot = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[1] * s, v[0] * s + v[1] * c]; }, ang = (v) => Math.atan2(v[1], v[0]), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+export const SIZE = { deer: 3.0, fox: 3.9, horse: 3.15, bear: 3.35 };   // metres for one unit of the model
+const HOOF = { beat: { HL: [0, 0, 0], FL: [0.25, 0.5, 0.42], HR: [0.5, 0.5, 0.11], FR: [0.75, 1, 0.55] }, duty: [0.63, 0.44, 0.27], knee: [0.95, 1.15, 1.55], lift: [0.1, 0.17, 0.27], flex: 0.13, bob: [0.012, 0.035, 0.055], rock: 0.085, sink: 0.3 };
+const KIND = {
+  horse: HOOF,
+  deer: { ...HOOF, knee: [1.0, 1.25, 1.7], lift: [0.12, 0.2, 0.32], duty: [0.62, 0.4, 0.24], flex: 0.17, bob: [0.012, 0.045, 0.085], rock: 0.1 },
+  fox: { beat: { HL: [0, 0, 0], FL: [0.25, 0.5, 0.5], HR: [0.5, 0.5, 0.08], FR: [0.75, 1, 0.6] }, duty: [0.62, 0.42, 0.25], knee: [0.9, 1.1, 1.4], lift: [0.12, 0.18, 0.28], flex: 0.27, bob: [0.01, 0.035, 0.06], rock: 0.07, sink: 0, paw: true },
+  bear: { beat: { HL: [0, 0, 0], FL: [0.2, 0.32, 0.46], HR: [0.5, 0.5, 0.13], FR: [0.7, 0.82, 0.6] }, duty: [0.66, 0.54, 0.34], knee: [0.75, 0.9, 1.15], lift: [0.09, 0.13, 0.2], flex: 0.19, bob: [0.014, 0.02, 0.05], rock: 0.1, sink: 0, paw: true, flat: true, sway: 2.2 },
+};
 export function makeBeast(THREE, gltf, kind, clone) {
-  const root = new THREE.Group(), obj = clone(gltf.scene), B = {}, bind = {}, size = SIZE[kind], ex = gltf.parser?.json?.extras || {};
+  const root = new THREE.Group(), obj = clone(gltf.scene), B = {}, bind = {}, size = SIZE[kind], K = KIND[kind], ex = gltf.parser?.json?.extras || {};
   root.add(obj); let saddle = null, body = null;
   obj.traverse((o) => { if (o.isBone) B[o.name] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; if (o.name === 'saddle') saddle = o; else body = o; } });
-  const at = (b) => { let x = 0, y = 0, z = 0; for (let o = b; o && o.isBone; o = o.parent) { x += o.position.x; y += o.position.y; z += o.position.z; } return [x, y, z]; };
-  for (const n in B) bind[n] = at(B[n]);
+  for (const n in B) { let x = 0, y = 0, z = 0; for (let o = B[n]; o && o.isBone; o = o.parent) { x += o.position.x; y += o.position.y; z += o.position.z; } bind[n] = [x, y, z]; }
+  const par = {}; for (const n in B) par[n] = B[n].parent?.isBone ? B[n].parent.name : null;
   const legs = ['HL', 'FL', 'HR', 'FR'].map((n) => {
-    const p = [0, 1, 2, 3].map((i) => bind[n + i]), d = (a, b) => [b[0] - a[0], b[1] - a[1]], up = d(p[0], p[1]), fo = d(p[1], p[2]), ca = d(p[2], p[3]);
-    return { n, front: n[0] === 'F', p, up, fo, ca, l1: Math.hypot(...up), l2: Math.hypot(...fo), a1: Math.atan2(up[1], up[0]), a2: Math.atan2(fo[1], fo[0]), side: Math.sign(up[0] * fo[1] - up[1] * fo[0]) || 1 };
+    const front = n[0] === 'F', N = front ? 6 : 5, j = []; for (let i = 0; i < N; i++) j.push(bind[n + i]); j.push(ex.toe[n]); const v = j.slice(1).map((q, i) => [q[0] - j[i][0], q[1] - j[i][1]]), o = front ? 1 : 0;   // o: the shoulder blade comes before the leg itself
+    return { n, front, j, v, o, scap: front ? v[0] : null, up: v[o], fo: v[o + 1], ca: v[o + 2], pa: v[o + 3], ho: v[o + 4], z: j[N - 1][2], toe: j[N], side: Math.sign(v[o][0] * v[o + 1][1] - v[o][1] * v[o + 1][0]) || 1, load: 0 };
   });
-  const seat = ex.seat || [0, 0.6, 0], hip = (bind.HL0[1] + bind.FL0[1]) / 2, tails = Object.keys(B).filter((n) => n.startsWith('tail')).sort(), restY = B.root.position.y;
-  const st = { ph: Math.random(), g: 0, sit: 0, air: 0, t: Math.random() * 20, turn: 0, look: 0, lookT: 0, seatY: seat[1] * size, seatX: 0, pitch: 0 };
-  const E = new THREE.Euler();
-  const heavy = kind === 'bear' ? 1 : 0;
+  const seat = ex.seat, hip = (bind.HL0[1] + bind.FL1[1]) / 2, tails = Object.keys(B).filter((n) => n.startsWith('tail')).sort(), manes = Object.keys(B).filter((n) => n.startsWith('mane')).sort();
+  const T = tails.map(() => ({ z: 0, vz: 0, y: 0, vy: 0 })), MN = manes.map(() => ({ x: 0, v: 0 }));
+  const st = { ph: Math.random(), v: 0, acc: 0, sit: 0, air: 0, t: Math.random() * 20, turn: 0, look: 0, lookG: 0, graze: 0, slope: 0, idle: 'stand', idleT: 1 + Math.random() * 3, rest: 0, shake: 0, earL: 0, earR: 0, earT: 0, seatY: seat[1] * size, seatX: 0, pitch: 0, gallop: 0, beat: 0, roll: 0, land: 0 };
+  const E = new THREE.Euler(), GY = [0, 0, 0, 0], PIV = [bind.back[0], hip * 0.85];
   function update(dt, o = {}) {
-    const v = o.speed || 0, H = hip * size, Fr = v / Math.sqrt(9.8 * H); st.t += dt; const t = st.t;
-    st.sit += ((o.sit || 0) - st.sit) * Math.min(1, 3 * dt); st.air += ((o.air ? 1 : 0) - st.air) * Math.min(1, 9 * dt); st.turn += ((o.turn || 0) - st.turn) * Math.min(1, 5 * dt);
-    // 0 walk, 1 trot, 2 gallop
-    const G = sm(0.55, 0.85, Fr) + sm(1.35, 1.8, Fr), gi = Math.min(1, Math.floor(G)), gf = G - gi, three = (a) => mix(a[gi], a[gi + 1], gf), run = clamp(G - 1, 0, 1), trot = 1 - Math.abs(G - 1);
-    const go = sm(0.05, 0.6, v), S = H * (0.95 + 1.15 * Math.min(Fr, 2.6)), duty = three(DUTY); st.ph = (st.ph + dt * v / S) % 1; const ph = st.ph;
-    const T = Math.min(S * duty / size, hip * 1.12) * go, lift = hip * mix(mix(0.13, 0.2, clamp(G, 0, 1)), 0.3, run) * go * (1 - heavy * 0.25);
-    const br = Math.sin(t * 1.7) * (1 - go);
-    let by = -hip * (0.02 + 0.035 * run) * go + Math.cos(ph * 2 * TAU) * hip * (0.012 + 0.03 * trot) * go * (1 - run) + Math.sin((ph + 0.1) * TAU) * hip * 0.085 * run + br * hip * 0.004 - st.sit * hip * 0.42;
-    const pitch = Math.sin((ph + 0.32) * TAU) * 0.085 * run + st.air * clamp((o.vy || 0) * 0.035, -0.26, 0.26), flex = Math.sin((ph + 0.18) * TAU) * (0.13 + 0.05 * heavy) * run + st.air * 0.05;
-    by += st.air * hip * 0.05;
-    const roll = Math.sin(ph * TAU) * (0.02 + heavy * 0.02) * go * (1 - run), yaw = Math.sin(ph * TAU) * 0.035 * go * (1 - run);
-    // the back: angles in the side plane, each from the ground
+    dt = Math.min(dt, 0.05); const e = (r) => 1 - Math.exp(-r * dt), H = hip * size; let v = o.speed || 0; const a0 = dt > 0 ? (v - st.v) / dt : 0; st.v = v; st.acc += (clamp(a0, -14, 14) - st.acc) * e(5); st.t += dt; const t = st.t;
+    const tr = o.turn || 0; if (v < 0.5 && Math.abs(tr) > 0.15) v = Math.max(v, 0.9 * Math.min(1, Math.abs(tr)));   // turning on the spot it steps round
+    if (st.air > 0.5 && !o.air) st.land = 1; st.land *= 1 - e(6);
+    st.sit += ((o.sit || 0) - st.sit) * e(2.5); st.air += ((o.air ? 1 : 0) - st.air) * e(10); st.turn += (tr - st.turn) * e(4);
+    const Fr = v / Math.sqrt(9.8 * H), G = sm(0.5, 0.75, Fr) + sm(1.15, 1.5, Fr), gi = Math.min(1, Math.floor(G)), gf = G - gi, tri = (q) => mix(q[gi], q[gi + 1], gf), run = clamp(G - 1, 0, 1), trot = clamp(1 - Math.abs(G - 1), 0, 1), walk = clamp(1 - G, 0, 1);
+    const go = sm(0.08, 0.7, v), S = H * (0.92 + 1.12 * Math.min(Fr, 2.7)), duty = tri(K.duty); st.ph = frac(st.ph + dt * v / S); const ph = st.ph, cyc = (p, n = 1) => Math.cos((ph - p) * n * TAU);
+    const stride = Math.min(S * duty / size, hip * 1.02) * go, lift = hip * tri(K.lift) * go, still = 1 - go;
+    // standing about: it looks round, grazes, shakes itself, rests a hind leg
+    if ((st.idleT -= dt) < 0) { const r = Math.random(), calm = !o.ridden && !o.alert; st.idle = r < 0.3 ? 'stand' : r < 0.55 ? 'look' : r < 0.85 && calm ? 'graze' : r < 0.93 ? 'shake' : 'look'; st.idleT = st.idle === 'graze' ? 5 + Math.random() * 6 : st.idle === 'shake' ? 0.9 : 1.6 + Math.random() * 3; st.lookG = st.idle === 'look' ? (Math.random() - 0.5) * 1.7 : 0; if (Math.random() < 0.4) st.restG = Math.random() < 0.5 ? (Math.random() < 0.5 ? 'HL' : 'HR') : null; }
+    const idle = still * (1 - st.sit), sniff = Math.max(o.sniff || 0, st.idle === 'graze' && !o.ridden && !o.alert ? idle : 0); st.graze += (sniff - st.graze) * e(sniff > st.graze ? 1.8 : 3); st.look += (st.lookG * idle * (1 - st.graze) - st.look) * e(2.4); st.shake += ((st.idle === 'shake' ? idle : 0) - st.shake) * e(9); st.rest += ((st.restG && idle > 0.9 ? 1 : 0) - st.rest) * e(2);
+    const chew = st.graze * Math.sin(t * 7) * 0.02, br = Math.sin(t * (1.5 + run * 3));
+    // the ground under each foot, in the model's units
+    if (o.ground) legs.forEach((L, i) => { GY[i] += (clamp(o.ground(L.toe[0], L.z) / size, -0.35, 0.35) - GY[i]) * e(16); }); else GY.fill(0);
+    const gH = (GY[0] + GY[2]) / 2, gF = (GY[1] + GY[3]) / 2, sl = Math.atan2(gF - gH, legs[1].toe[0] - legs[0].toe[0]); st.slope += (sl - st.slope) * e(9); const slope = st.slope * (1 - st.air), gMid = mix(gH, gF, clamp((PIV[0] - legs[0].toe[0]) / (legs[1].toe[0] - legs[0].toe[0]), 0, 1)) - Math.abs(slope) * 0.03;
+    const midH = duty / 2, rock = K.rock * run, bob = hip * go;
+    const pitch = slope * 0.92 + rock * cyc(0.2) + clamp(st.acc * 0.006, -0.05, 0.05) * go + st.air * clamp((o.vy || 0) * 0.04, -0.3, 0.32) + 0.012 * walk * go * Math.sin((ph - midH) * 2 * TAU);
+    let by = gMid * (1 - st.air) - hip * (0.012 + 0.025 * trot + 0.05 * run) * go + bob * (walk * K.bob[0] * cyc(midH, 2) - trot * K.bob[1] * cyc(midH, 2) + run * K.bob[2] * cyc(0.93)) + br * hip * 0.003 * still - st.sit * hip * (K.paw ? 0.5 : 0.03) - st.land * hip * 0.12 - st.rest * hip * 0.008 - st.graze * hip * 0.02;
+    const gather = K.flex * run * cyc(0.93) - st.air * K.flex * 0.7 * clamp((o.vy || 0) * 0.15, -1, 1);   // + rounded, the hind legs under it
+    const sway = (K.sway || 1) * go * (walk + trot * 0.5), rollG = Math.sin((ph - midH + 0.25) * TAU) * 0.022 * sway; st.roll += (clamp(-st.turn * v * 0.05, -0.24, 0.24) - st.roll) * e(4);
     const A = { root: pitch };
-    A.hips = pitch - flex; A.spine = pitch; A.chest = pitch + flex * 0.7;
-    if ((st.lookT -= dt) < 0) { st.lookT = 2 + Math.random() * 4; st.lookG = Math.random() < 0.45 ? 0 : (Math.random() - 0.5) * 0.9; } st.look += ((st.lookG || 0) * (1 - go) * (1 - st.sit * 0.6) - st.look) * Math.min(1, 2.2 * dt);
-    const nod = (Math.cos(ph * 2 * TAU + 0.8) * 0.045 * (1 - run) + Math.sin((ph + 0.42) * TAU) * 0.13 * run) * go, down = -(o.sniff || 0) * 0.75 - st.sit * 0.5 - run * 0.24 - heavy * 0.06 * go + (o.alert || 0) * 0.12 - st.air * 0.1;
-    A.neck0 = pitch + flex * 0.4 + (nod + down) * 0.45; A.neck1 = pitch + (nod + down) * 0.85; A.neck2 = pitch * 0.6 + nod * 0.5 + down * 0.95; A.head = pitch * 0.3 + down * (o.sniff ? 0.75 : 0.35) + run * 0.05 + br * 0.01;
-    // where the shoulder and the hip are now
-    const R0 = [0, hip * 0.8], pose = (n) => {   // place and angle of a bone, walking down from the root
-      const c = []; for (let b = B[n]; b && b.isBone; b = b.parent) c.unshift(b.name); let x = 0, y = 0, a = pitch; const r = rot(-R0[0], -R0[1], pitch); x = r[0] + R0[0]; y = r[1] + R0[1] + by;
-      for (let i = 1; i < c.length; i++) { const p = bind[c[i]], q = bind[c[i - 1]], w = rot(p[0] - q[0], p[1] - q[1], a); x += w[0]; y += w[1]; a = A[c[i]] ?? a; } return [x, y, a]; };
-    { const r = rot(-R0[0], -R0[1], pitch); B.root.position.set(r[0] + R0[0], r[1] + R0[1] + by, 0); }
-    for (const L of legs) {
-      const base = B[L.n + 0].parent.name, bp = pose(base), w = rot(bind[L.n + 0][0] - bind[base][0], bind[L.n + 0][1] - bind[base][1], bp[2]), hx = bp[0] + w[0], hy = bp[1] + w[1];
-      let p = (ph - three(BEAT[L.n]) + 2) % 1, dx, ly = 0, ca = 0, toe = 0;
-      if (p < duty) { const s = p / duty; dx = T * (0.5 - s); ca = (L.front ? 0.28 : 0.2) * dx / hip; toe = -sm(0.72, 1, s) * 0.45 * go; ly = sm(0.75, 1, s) * hip * 0.03 * go; }   // on the ground: it goes back exactly as fast as she rides
-      else { const s = (p - duty) / (1 - duty), e = s - Math.sin(s * TAU) / TAU * 0.75, k = Math.sin(Math.PI * Math.pow(s, 0.85)); dx = T * (e - 0.5); ly = lift * k; ca = (L.front ? -(0.75 + 0.45 * run) * k : -(0.45 + 0.35 * run) * Math.sin(Math.PI * Math.pow(s, 0.65))) * go + (L.front ? 0.28 : 0.2) * dx / hip; toe = -(0.45 * (1 - s) + (L.front ? 0.9 : 0.6) * k) * go; }
-      if (st.air > 0.01) { const a = st.air; dx = mix(dx, (L.front ? 0.42 : -0.42) * hip, a); ly = mix(ly, (L.front ? 0.34 : 0.2) * hip, a); ca = mix(ca, L.front ? -0.7 : -0.9, a); toe = mix(toe, -0.8, a); }
-      if (st.sit > 0.01) { const a = st.sit; dx = mix(dx, (L.front ? 0.2 : 0.16) * hip, a); ca = mix(ca, L.front ? 0.5 : 0.75, a); }
-      const tx = L.p[3][0] + dx, ty = L.p[3][1] + ly, c = rot(L.ca[0], L.ca[1], ca); let kx = tx - c[0], ky = ty - c[1];
-      let vx = kx - hx, vy = ky - hy, D = Math.hypot(vx, vy); const lim = (L.l1 + L.l2) * 0.995; if (D > lim) { vx *= lim / D; vy *= lim / D; D = lim; } D = Math.max(D, Math.abs(L.l1 - L.l2) * 1.05);
-      const g = Math.acos(clamp((L.l1 * L.l1 + D * D - L.l2 * L.l2) / (2 * L.l1 * D), -1, 1)), a1 = Math.atan2(vy, vx) - L.side * g, ex_ = Math.cos(a1) * L.l1, ey = Math.sin(a1) * L.l1, a2 = Math.atan2(vy - ey, vx - ex_);
-      const q1 = a1 - L.a1, q2 = a2 - L.a2; kx = hx + vx; ky = hy + vy; const far = Math.hypot(tx - kx, ty - ky) > 1e-6 ? Math.atan2(ty - ky, tx - kx) - Math.atan2(L.ca[1], L.ca[0]) : ca;   // out of reach: the cannon points at the foot
-      A[L.n + 0] = q1; A[L.n + 1] = q2; A[L.n + 2] = far; A[L.n + 3] = toe + st.sit * (L.front ? 0.2 : 0.1);
+    A.back = pitch - gather * 0.15; A.chest = pitch - gather * 0.55 - st.graze * 0.12; A.loin = pitch + gather * 0.7; A.hips = pitch + gather * 1.5 + st.rest * 0.02;
+    // neck and head: the head stays level, nods in the walk, reaches in the gallop, goes down to the grass
+    const nod = go * (walk * 0.05 * cyc(0.12, 2) + trot * 0.012 * cyc(0.1, 2) - run * 0.12 * cyc(0.62)), low = st.sit * (K.paw ? 0.35 : 0.85) + run * (K.paw ? 0.2 : 0.3) + trot * go * 0.03 + (K.flat ? 0.12 * go : 0) - (o.alert || 0) * 0.16 - st.air * 0.08, gz = st.graze, W = K.paw ? 0.62 : 1;
+    A.neck0 = A.chest + nod * 0.6 - low * 0.5 - gz * 1.62 * W; A.neck1 = pitch * 0.8 + nod - low * 0.85 - gz * 2.0 * W; A.neck2 = pitch * 0.6 + nod - low - gz * 2.1 * W; A.head = slope * 0.4 + nod * 0.35 - low * 0.35 - gz * (K.paw ? 0.75 : 0.3) + chew + br * 0.008 * still + st.sit * 0.1;
+    // places: from the middle of the back forward and backward
+    const F2 = { root: (() => { const r = rot([-PIV[0], -PIV[1]], pitch); return [r[0] + PIV[0], r[1] + PIV[1] + by]; })() };
+    for (const n of ['back', 'chest', 'neck0', 'loin', 'hips']) { const p = par[n], q = rot([bind[n][0] - bind[p][0], bind[n][1] - bind[p][1]], A[p]); F2[n] = [F2[p][0] + q[0], F2[p][1] + q[1]]; }
+    B.root.position.set(F2.root[0], F2.root[1], 0);
+    st.beat = 0;
+    legs.forEach((L, li) => {
+      const bn = L.front ? 'chest' : 'hips', j0 = L.n + 0, bq = rot([bind[j0][0] - bind[bn][0], bind[j0][1] - bind[bn][1]], A[bn]), P0 = [F2[bn][0] + bq[0], F2[bn][1] + bq[1]];
+      const p = frac(ph - tri(K.beat[L.n]) + 2), land = p < duty; let dx, ly = 0, kn = 0, pas = 0, hoof = 0, reach = 0, load = 0;
+      if (land) { const s = p / duty, off = sm(0.78, 1, s); dx = stride * (0.5 - s); load = Math.sin(Math.PI * clamp(s * 1.05, 0, 1)); hoof = -off * (K.paw ? 0.35 : 0.75) * go; pas = (load * K.sink * (0.55 + 0.6 * run + 0.25 * trot) - off * 0.35) * go; reach = 0.5 - s; }
+      else { const s = (p - duty) / (1 - duty), u = Math.min(1, s / 0.86), x = u * u * (3 - 2 * u), over = s > 0.86 ? 0 : 0; dx = stride * (x * 1.07 - 0.5 - sm(0.86, 1, s) * 0.07 + over); reach = x - 0.5;   // out, and a little back before it lands
+        const up = Math.sin(Math.PI * Math.pow(s, L.front ? 0.78 : 0.7)); ly = lift * up * (L.front ? 1 : 0.8) + hip * 0.02 * go * (1 - sm(0, 0.25, s)); kn = tri(K.knee) * go * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(Math.min(1, s / 0.9), 0.82))), 1.15);
+        const fold = Math.sin(Math.PI * Math.pow(Math.min(1, s / 0.92), 0.6)); pas = -(0.35 * (1 - sm(0, 0.2, s)) + (L.front ? 0.95 : 0.8) * fold * (K.paw ? 0.5 : 1)) * go; hoof = -((K.paw ? 0.35 : 0.75) * (1 - sm(0, 0.3, s)) + (L.front ? 1.35 : 1.0) * fold * (K.paw ? 0.6 : 1)) * go + 0.14 * sm(0.8, 0.95, s) * go * (K.paw ? 0 : 1); }
+      L.load += (load - L.load) * 0.5; if (li < 4 && land && p / duty < 0.2) st.beat++;
+      if (st.rest > 0.01 && L.n === st.restG && !L.front) { const r = st.rest; dx += hip * 0.07 * r; hoof -= r * (K.paw ? 0.1 : 0.55); pas -= r * 0.25; }   // a hind hoof on its tip
+      if (st.graze > 0.01 && L.front && !K.paw) dx += (L.n === 'FL' ? 0.11 : -0.07) * hip * st.graze;
+      if (st.air > 0.01) { const a = st.air, rise = clamp((o.vy || 0) * 0.2 + 0.2, 0, 1); dx = mix(dx, (L.front ? mix(0.36, 0.16, rise) : mix(0.12, -0.4, rise)) * hip, a); ly = mix(ly, (L.front ? mix(0.14, 0.42, rise) : mix(0.34, 0.12, rise)) * hip, a); kn = mix(kn, L.front ? mix(0.15, 1.5, rise) : 0, a); pas = mix(pas, -0.7, a); hoof = mix(hoof, mix(-0.4, -1.3, rise), a); }
+      if (st.sit > 0.01 && K.paw) { const a = st.sit; dx = mix(dx, (L.front ? 0.26 : 0.2) * hip, a); kn = mix(kn, 0, a); }
+      const grd = GY[li] * (1 - st.air) + slope * dx, foot = [L.toe[0] + dx, L.toe[1] + ly + grd]; hoof += slope * (1 - st.air); pas += slope * 0.7;
+      const h2 = rot(L.ho, hoof), cof = [foot[0] - h2[0], foot[1] - h2[1]], p2 = rot(L.pa, pas), fet = [cof[0] - p2[0], cof[1] - p2[1]];
+      let R = P0;
+      if (L.front) { A[j0] = A.chest + clamp(reach, -0.5, 0.5) * 0.36 * Math.min(1, stride / (hip * 0.6)) + kn * 0.05 + st.air * 0.12; const q = rot(L.scap, A[j0]); R = [P0[0] + q[0], P0[1] + q[1] - L.load * hip * 0.012 * go]; }
+      const i = L.o, n1 = L.n + i, n2 = L.n + (i + 1), n3 = L.n + (i + 2);
+      if (L.front || K.flat) {   // two parts and a bend that is given: the knee in front, the heel of the bear
+        let c = L.front ? -kn : 0, tgt = fet, lo = L.fo;
+        if (L.front) { const q = rot(L.ca, c); lo = [L.fo[0] + q[0], L.fo[1] + q[1]]; } else { const s = land ? p / duty : 1, m = (land ? -sm(0.45, 1, s) * 0.95 : -0.95 * (1 - sm(0.1, 0.75, (p - duty) / (1 - duty))) - 0.25 * Math.sin(Math.PI * (p - duty) / (1 - duty))) * go + slope - st.air * 0.8, q = rot(L.ca, m); A[n3] = m; tgt = [fet[0] - q[0], fet[1] - q[1]]; }
+        let dv = [tgt[0] - R[0], tgt[1] - R[1]], D = Math.hypot(...dv); const l1 = Math.hypot(...L.up); let l2 = Math.hypot(...lo); const max = (l1 + l2) * 0.998; if (D > max) { dv = [dv[0] * max / D, dv[1] * max / D]; D = max; } D = Math.max(D, Math.abs(l1 - l2) * 1.04);
+        const g = Math.acos(clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1)), a1 = ang(dv) - L.side * g, k1 = [Math.cos(a1) * l1, Math.sin(a1) * l1], q2 = wrap(Math.atan2(dv[1] - k1[1], dv[0] - k1[0]) - ang(lo));
+        A[n1] = wrap(a1 - ang(L.up)); A[n2] = q2; if (L.front) A[n3] = q2 + c;
+      } else {   // stifle and hock bend together: one number for both, found so that the foot is where it should be
+        const dv = [fet[0] - R[0], fet[1] - R[1]], D = Math.hypot(...dv), kk = 1.12, sum = (f) => { const a = rot(L.fo, -f), b = rot(L.ca, -f + kk * f); return [L.up[0] + a[0] + b[0], L.up[1] + a[1] + b[1]]; }; let lo = -0.42, hi = 1.5;
+        for (let q = 0; q < 14; q++) { const m = (lo + hi) / 2; if (Math.hypot(...sum(m)) > D) lo = m; else hi = m; }
+        const f = (lo + hi) / 2, a1 = wrap(ang(dv) - ang(sum(f))); A[n1] = a1; A[n2] = a1 - f; A[n3] = a1 - f + kk * f;
+      }
+      // a leg that cannot reach lifts its heel: the last bones point at where the foot stands
+      let q = R; for (const [n, vv] of [[n1, L.up], [n2, L.fo], [n3, L.ca]]) { const w = rot(vv, A[n]); q = [q[0] + w[0], q[1] + w[1]]; }
+      const miss = Math.hypot(q[0] - fet[0], q[1] - fet[1]); if (miss > 0.004) { const w = [cof[0] - q[0], cof[1] - q[1]]; pas = mix(pas, wrap(ang(w) - ang(L.pa)), Math.min(1, miss * 40)); }
+      A[L.n + (i + 3)] = pas; A[L.n + (i + 4)] = hoof;
+    });
+    const T1 = st.turn, side = st.look, shk = st.shake * Math.sin(t * 26);
+    for (const n in B) {
+      if (n.startsWith('tail') || n.startsWith('mane')) continue; const pa = par[n] ? A[par[n]] ?? 0 : 0; let z = wrap((A[n] ?? pa) - pa), y = 0, x = 0;
+      if (n === 'root') x = st.roll; else if (n === 'loin') { y = -T1 * 0.1; x = rollG * 0.6; } else if (n === 'hips') { y = -T1 * 0.12 + Math.sin(ph * TAU) * 0.03 * sway; x = rollG * 1.5 + (st.rest * (st.restG === 'HL' ? 0.05 : -0.05)); } else if (n === 'chest') { y = T1 * 0.12 - Math.sin(ph * TAU) * 0.025 * sway; x = -rollG * 1.2; }
+      else if (n.startsWith('neck')) { y = T1 * 0.17 + side * 0.24; x = shk * 0.1; } else if (n === 'head') { y = T1 * 0.1 + side * 0.26; x = side * 0.1 + shk * 0.3 - st.roll * 0.5; }
+      else if (n === 'earL' || n === 'earR') { const s = n === 'earL' ? 1 : -1, q = st[n]; z = -q * 0.35 + run * 0.45 + shk * 0.3; y = s * (q * 0.7 - run * 0.2); x = s * run * 0.12; }
+      B[n].quaternion.setFromEuler(E.set(x, y, z, 'YXZ'));
     }
-    for (const n in B) { if (n.startsWith('tail')) continue; const pa = B[n].parent?.isBone ? A[B[n].parent.name] || 0 : 0; let z = (A[n] ?? pa) - pa, y = 0, x = 0; z = Math.atan2(Math.sin(z), Math.cos(z));
-      if (n === 'hips') { y = yaw; x = roll; } else if (n === 'chest') { y = -yaw * 1.6 + st.turn * 0.1; x = -roll * 1.6; } else if (n === 'neck0' || n === 'neck1' || n === 'neck2') y = st.turn * 0.16 + st.look * 0.28; else if (n === 'head') { y = st.look * 0.3 + st.turn * 0.1; x = st.look * 0.12; }
-      B[n].quaternion.setFromEuler(E.set(x, y, z, 'YXZ')); }
-    tails.forEach((n, i) => { const k = (i + 1) / tails.length, hap = o.happy ? 1 : 0; B[n].quaternion.setFromEuler(E.set(0, Math.sin(t * (hap ? 9 : 1.6 + go * 3) - i * 0.8) * (0.09 + hap * 0.2 + go * 0.03) + st.turn * 0.12, (i ? 0 : -(A.hips || 0)) + Math.sin(ph * 2 * TAU - i * 0.9) * 0.05 * go - run * (kind === 'fox' ? 0.13 : kind === 'horse' ? 0.24 : 0.1) * (i < 2 ? 1 : 0.3) - st.air * 0.1 + Math.sin(t * 0.9 - i) * 0.03, 'YXZ')); });
-    const s = pose('spine'), w = rot(seat[0] - bind.spine[0], seat[1] - bind.spine[1], s[2]); st.seatX = (s[0] + w[0]) * size; st.seatY = (s[1] + w[1]) * size; st.pitch = s[2]; st.gallop = run;
+    if ((st.earT -= dt) < 0) { st.earT = 0.5 + Math.random() * 2.2; st.earGL = Math.random() < 0.5 ? 0 : Math.random() * 1.2 - 0.4; st.earGR = Math.random() < 0.6 ? st.earGL : Math.random() * 1.2 - 0.4; } st.earL += ((st.earGL || 0) - st.earL) * e(14); st.earR += ((st.earGR || 0) - st.earR) * e(12);
+    // tail and mane hang on springs: they answer a moment later, the tip last
+    const fly = clamp(v / (3.2 * Math.sqrt(9.8 * H)), 0, 1), wave = Math.sin(t * 0.7), swish = Math.max(0, Math.sin(t * 0.9 + Math.sin(t * 0.37) * 2) - 0.55) * 2.2, hap = o.happy ? 1 : 0, carry = kind === 'horse' ? [0.75, 0.5, 0.28, 0.18, 0.1] : kind === 'fox' ? [0.3, 0.2, 0.08, 0.02, -0.06] : [0.1, 0.05];
+    tails.forEach((n, i) => { const q = T[i], lead = i ? T[i - 1] : null, k = 90 - i * 12, c = 9; const gz2 = -(carry[i] || 0) * (0.16 * go * trot + fly * 0.95) - (i ? 0 : A.hips - slope) * 0.8 - by * 0 + Math.sin((ph * (run > 0.5 ? 1 : 2) - i * 0.13) * TAU) * 0.07 * go + st.air * -0.12 + (lead ? lead.z * 0.25 : 0), gy = -T1 * 0.3 + (still * swish * Math.sin(t * 5.2 - i * 0.7) * 0.3 + hap * Math.sin(t * 11 - i * 0.5) * 0.3 + go * Math.sin((ph - i * 0.1) * TAU) * 0.07 + wave * 0.03) + (lead ? lead.y * 0.35 : 0);
+      q.vz += (k * (gz2 - q.z) - c * q.vz) * dt; q.z += q.vz * dt; q.vy += (k * (gy - q.y) - c * q.vy) * dt; q.y += q.vy * dt; B[n].quaternion.setFromEuler(E.set(0, q.y, clamp(q.z, -1.2, 1), 'YXZ')); });
+    manes.forEach((n, i) => { const q = MN[i], g = -(0.1 + 0.25 * fly) * go * (1 + Math.sin((ph * (run > 0.5 ? 1 : 2) - i * 0.12) * TAU)) + shk * 0.7 - st.roll + Math.sin(t * 1.3 + i) * 0.03; q.v += (70 * (g - q.x) - 7 * q.v) * dt; q.x += q.v * dt; B[n].quaternion.setFromEuler(E.set(clamp(q.x, -0.9, 0.5), 0, -fly * 0.35 - (A['neck' + i] || 0) * 0.6, 'YXZ')); });
+    const w = rot([seat[0] - bind.back[0], seat[1] - bind.back[1]], A.back); st.seatX = (F2.back[0] + w[0]) * size; st.seatY = (F2.back[1] + w[1]) * size; st.pitch = A.back; st.gallop = run; st.gait = G * go; st.phase = ph; st.vy = 0;
     return st;
   }
   root.scale.setScalar(size); obj.rotation.y = -Math.PI / 2;
