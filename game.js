@@ -4,15 +4,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798199000';
-import { makeCat } from './cat.js?v=1798199000';
-import { makeFightCam } from './fcam.js?v=1798199000';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798199000';
-import { makeHud } from './hud.js?v=1798199000';
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798199000';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798199000';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798199000';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798199000';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798200156';
+import { makeCat } from './cat.js?v=1798200156';
+import { makeFightCam } from './fcam.js?v=1798200156';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798200156';
+import { makeHud } from './hud.js?v=1798200156';
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798200156';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798200156';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798200156';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798200156';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -3223,130 +3223,76 @@ const BUB = (() => {
       pts.visible = any; if (any) geo.attributes.position.needsUpdate = true; },
   };
 })();
-// ---------------- sound: everything is synthesised in the browser, no files ----------------
+// ---------------- sound: real recordings (assets/snd): fx.bin holds the short ones cut and levelled, the mp3 files are the places' own air ----------------
 const SFX = (() => {
-  let ctx = null, master = null, echo = null, noise = null, windG = null, lp = null, vol = 1;
+  let ctx = null, master = null, echo = null, lp = null, vol = 1, PK = null, PKJ = null;
   let muted = (() => { try { return localStorage.getItem('ff-mute') === '1'; } catch { return false; } })();
-  let nextBird = 3, nextCricket = 1, nextCrackle = 0;
+  let nextBird = 6; const BUF = {}, LAST = {}, LOOP = {};
+  const getPack = () => PKJ ||= fetch(AV('assets/snd/fx.bin')).then((r) => { if (!r.ok) throw new Error('snd ' + r.status); return r.arrayBuffer(); }).then((b) => { const n = new DataView(b).getUint32(0, true); PK = { ...JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n }; }).catch((e) => { console.warn(e); setTimeout(() => { PKJ = null; }, 15000); });
+  setTimeout(getPack, 1500);
   function init() {
     if (ctx) { if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); return; }   // iPhone also says 'interrupted' after a call or an app switch
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8;
-    const comp = ctx.createDynamicsCompressor(); lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000; master.connect(lp); lp.connect(comp); comp.connect(ctx.destination);
-    echo = ctx.createDelay(1); echo.delayTime.value = 0.21; const fb = ctx.createGain(); fb.gain.value = 0.33; const wet = ctx.createGain(); wet.gain.value = 0.4;
+    ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 1; getPack();
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000; master.connect(lp); lp.connect(comp); comp.connect(ctx.destination);
+    echo = ctx.createDelay(1); echo.delayTime.value = 0.21; const fb = ctx.createGain(); fb.gain.value = 0.3; const wet = ctx.createGain(); wet.gain.value = 0.3;
     echo.connect(fb); fb.connect(echo); echo.connect(wet); wet.connect(master);
-    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
-    windG = ctx.createGain(); windG.gain.value = 0; s.connect(f); f.connect(windG); windG.connect(master); s.start();
   }
   // iPhone starts sound only from a touch that ENDS (touchend, pointerup, click); capture, so no button can swallow it
   ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'].forEach((e) => addEventListener(e, init, { passive: true, capture: true }));
-  const env = (g, t0, a, d, v) => { v = Math.max(0.0002, v * vol); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(v, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + a + d); };
-  function tone(f, d, o = {}) {
-    const t0 = ctx.currentTime + (o.at || 0), a = o.a || 0.005;
-    const osc = ctx.createOscillator(), g = ctx.createGain(); osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(f, t0);
-    if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + a + d);
-    env(g, t0, a, d, o.v ?? 0.2); osc.connect(g); g.connect(master); if (o.echo) g.connect(echo);
-    osc.start(t0); osc.stop(t0 + a + d + 0.05);
+  function takes(k) {   // the takes of one sound, made ready the first time it is heard
+    if (BUF[k]) return BUF[k]; const l = PK?.s[k]; if (!l) return null;
+    return BUF[k] = l.map(([o, n]) => { const s = new Int16Array(PK.b, PK.o + o * 2, n), u = ctx.createBuffer(1, n, PK.sr), d = u.getChannelData(0); for (let i = 0; i < n; i++) d[i] = s[i] / 32768; return u; });
   }
-  function hiss(d, o = {}) {
-    const t0 = ctx.currentTime + (o.at || 0), a = o.a || 0.005;
-    const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true;
-    const f = ctx.createBiquadFilter(); f.type = o.ft || 'bandpass'; f.frequency.setValueAtTime(o.f || 1000, t0); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t0 + a + d); f.Q.value = o.q || 1;
-    const g = ctx.createGain(); env(g, t0, a, d, o.v ?? 0.2);
-    s.connect(f); f.connect(g); g.connect(master); if (o.echo) g.connect(echo);
-    s.start(t0, Math.random() * 1.5); s.stop(t0 + a + d + 0.05);
+  function hear(k, v = 1, o = {}) {   // v how loud, o.r speed (pitch), o.j how much it differs each time, o.at when, o.cut how long, o.lp darker, o.echo
+    const T = takes(k); if (!T) return; let i = o.i ?? Math.floor(Math.random() * T.length); if (T.length > 1 && o.i === undefined && i === LAST[k]) i = (i + 1) % T.length; LAST[k] = i;   // never the same take twice in a row
+    const t0 = ctx.currentTime + (o.at || 0), s = ctx.createBufferSource(), g = ctx.createGain(), j = o.j ?? 0.06; s.buffer = T[i % T.length]; s.playbackRate.value = (o.r || 1) * (1 + (Math.random() - 0.5) * 2 * j);
+    g.gain.setValueAtTime(Math.max(0.0001, v * vol * (1 - Math.random() * 0.15)), t0); if (o.cut) { g.gain.setValueAtTime(v * vol, t0 + o.cut * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.cut); }
+    let q = s; if (o.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; s.connect(f); q = f; } q.connect(g); g.connect(master); if (o.echo) g.connect(echo); s.start(t0); if (o.cut) s.stop(t0 + o.cut + 0.02);
   }
-  const pent = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5];
   const S = {
-    step: (o = {}) => {   // the ground answers: grass, path, sand, rock, snow, wood boards, shallow water; left and right feet differ a little
-      if (o.water) return hiss(0.28, { f: 600, to: 1500, v: 0.09, a: 0.06, q: 2 });
-      const k = (o.foot ? 1.04 : 0.96) * (0.97 + Math.random() * 0.06), v = o.soft ? 0.55 : o.run ? 1.25 : 1, th = (f, d, a) => tone(f * k, d, { type: 'triangle', v: a * v, to: f * k * 0.6 });
-      switch (o.surf) {
-        case 'wood': th(150, 0.07, 0.12); hiss(0.04, { f: 900 * k, v: 0.04 * v }); break;
-        case 'wade': hiss(0.22, { f: 700 * k, to: 1600 * k, q: 1.5, v: 0.08 * v, a: 0.03 }); tone(420 * k, 0.06, { v: 0.03 * v, to: 900 * k }); break;
-        case 'snow': th(90, 0.05, 0.05); hiss(0.035, { f: 2600 * k, q: 3, v: 0.05 * v }); hiss(0.04, { at: 0.03, f: 2000 * k, q: 3, v: 0.04 * v }); break;
-        case 'sand': hiss(0.09, { f: 1300 * k, ft: 'lowpass', v: 0.06 * v, a: 0.015 }); break;
-        case 'rock': th(120, 0.04, 0.06); tone(620 * k, 0.025, { type: 'triangle', v: 0.03 * v }); hiss(0.02, { f: 3800 * k, ft: 'highpass', v: 0.05 * v }); break;
-        case 'dirt': th(100, 0.05, 0.07); hiss(0.05, { f: 1100 * k, q: 0.9, v: 0.05 * v }); break;
-        default: th(85, 0.04, 0.04); hiss(0.06, { f: (2000 + Math.random() * 900) * k, q: 0.8, v: (0.06 + Math.random() * 0.03) * v });
-      }
-    },
-    hurt: () => { tone(700, 0.18, { type: 'sawtooth', to: 260, v: 0.08 }); tone(742, 0.18, { type: 'sawtooth', to: 276, v: 0.05 }); hiss(0.06, { f: 2200, q: 1.5, v: 0.2 }); tone(120, 0.15, { v: 0.25, to: 60 }); },   // being hit, not a wrong button
-    foeSpawn: () => { hiss(0.7, { f: 300, to: 1100, q: 5, v: 0.08, a: 0.35 }); tone(147, 0.6, { type: 'triangle', v: 0.05, a: 0.2, to: 139 }); },   // a breathy rise where a shadow forms
-    foeNotice: () => { hiss(0.015, { f: 3000, q: 2, v: 0.12 }); tone(1480, 0.07, { type: 'triangle', v: 0.08 }); tone(1046.5, 0.13, { at: 0.08, type: 'triangle', v: 0.08 }); },   // a shadow has seen her: time to turn
-    jump: () => hiss(0.18, { f: 500, to: 1400, v: 0.07, a: 0.03 }),
-    land: () => { tone(95, 0.12, { v: 0.2, to: 55 }); hiss(0.08, { f: 600, ft: 'lowpass', v: 0.1 }); },
-    chop: () => { tone(230, 0.09, { type: 'triangle', v: 0.3, to: 120 }); hiss(0.07, { f: 1400, q: 2, v: 0.2 }); },
-    fall: () => { tone(120, 0.7, { type: 'sawtooth', v: 0.05, to: 70, a: 0.25 }); tone(60, 0.45, { v: 0.4, at: 0.85, to: 35 }); hiss(0.45, { at: 0.85, f: 300, ft: 'lowpass', v: 0.3 }); },
-    mine: () => { tone(1900 + Math.random() * 300, 0.18, { v: 0.12 }); tone(2950, 0.12, { v: 0.06 }); hiss(0.05, { f: 4000, ft: 'highpass', v: 0.1 }); },
-    crumble: () => { hiss(0.5, { f: 400, ft: 'lowpass', v: 0.3 }); tone(80, 0.3, { v: 0.25, to: 50 }); },
-    pick: () => { tone(520, 0.08, { v: 0.15, to: 1100 }); tone(1320, 0.12, { at: 0.07, v: 0.07, echo: true }); },
-    place: () => { tone(130, 0.13, { type: 'triangle', v: 0.35, to: 80 }); hiss(0.09, { f: 500, ft: 'lowpass', v: 0.2 }); tone(740, 0.08, { at: 0.06, v: 0.05 }); },
-    remove: () => { tone(200, 0.15, { type: 'triangle', v: 0.22, to: 420 }); hiss(0.12, { f: 800, to: 2000, v: 0.1 }); },
-    ui: () => tone(1250, 0.04, { v: 0.07, type: 'triangle' }),
-    no: () => { tone(230, 0.1, { type: 'square', v: 0.04 }); tone(175, 0.14, { type: 'square', v: 0.04, at: 0.1 }); },
-    learn: () => { [0, 2, 4, 5, 7].forEach((n, i) => tone(pent[n], 0.6, { at: i * 0.09, v: 0.12, echo: true })); tone(130.8, 1.6, { type: 'triangle', v: 0.12, a: 0.1 }); },
-    discover: () => { [7, 4, 6, 5, 7].forEach((n, i) => tone(pent[n], 0.25, { at: i * 0.06, v: 0.08, echo: true })); tone(pent[7] * 2, 0.7, { at: 0.32, v: 0.06, echo: true }); },
-    quest: () => [[523, 0], [659, 0.12], [784, 0.24], [1046, 0.36]].forEach(([f, a]) => tone(f, 0.55, { at: a, v: 0.13, type: 'triangle', echo: true })),
-    babble: () => { const n = 4 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) tone(330 + Math.random() * 160, 0.06, { at: i * 0.085, type: 'triangle', v: 0.07, to: 300 + Math.random() * 200 }); },
-    charge: () => { hiss(0.55, { f: 300, to: 2600, q: 4, v: 0.1, a: 0.35 }); tone(300, 0.55, { to: 950, v: 0.05, a: 0.3, echo: true }); },
-    throw: () => hiss(0.32, { f: 2200, to: 500, q: 2, v: 0.16, a: 0.02 }),
-    fire: () => { hiss(0.8, { f: 280, ft: 'lowpass', v: 0.5, a: 0.02 }); for (let i = 0; i < 12; i++) hiss(0.02, { at: Math.random() * 0.9, f: 3000, ft: 'highpass', v: 0.14 }); tone(70, 0.5, { v: 0.3, to: 40 }); },
-    water: () => { hiss(0.6, { f: 1800, to: 400, q: 1.2, v: 0.35, a: 0.01 }); for (let i = 0; i < 6; i++) tone(380 + Math.random() * 500, 0.08, { at: 0.08 + Math.random() * 0.45, v: 0.09, to: 1400 }); },
-    growth: () => { for (let i = 0; i < 8; i++) tone(pent[(i * 3) % 8] * 2, 0.35, { at: i * 0.05, v: 0.06, echo: true }); hiss(0.6, { f: 5000, ft: 'highpass', v: 0.04, a: 0.2 }); },
-    earth: () => { tone(55, 0.9, { v: 0.55, to: 32, a: 0.02 }); hiss(0.9, { f: 250, ft: 'lowpass', v: 0.5 }); for (let i = 0; i < 6; i++) hiss(0.06, { at: 0.1 + i * 0.07, f: 900, v: 0.14 }); },
-    wind: () => { hiss(1.3, { f: 400, to: 1800, q: 3, v: 0.25, a: 0.4 }); hiss(1.0, { at: 0.3, f: 1500, to: 500, q: 4, v: 0.14, a: 0.3 }); },
-    bubble: () => { for (let i = 0; i < 5; i++) tone(300 + i * 120, 0.12, { at: i * 0.07, v: 0.1, to: 900 + i * 200 }); },
-    splash: () => hiss(0.4, { f: 1500, to: 500, v: 0.25 }),
-    plunge: () => { tone(170, 0.22, { v: 0.3, to: 55 }); hiss(0.6, { f: 1400, to: 380, v: 0.3, a: 0.01 }); for (let i = 0; i < 5; i++) tone(500 + Math.random() * 600, 0.07, { at: 0.12 + Math.random() * 0.4, v: 0.06, to: 1500 }); },
-    thunder: () => { hiss(0.05, { f: 6000, ft: 'highpass', v: 0.35 }); tone(1800, 0.06, { type: 'square', to: 200, v: 0.16 }); tone(70, 0.9, { type: 'triangle', to: 38, v: 0.45, at: 0.05, echo: true }); hiss(1.1, { f: 260, ft: 'lowpass', v: 0.4, at: 0.05, a: 0.02 }); for (let i = 0; i < 5; i++) hiss(0.02, { at: 0.12 + Math.random() * 0.5, f: 4000, ft: 'highpass', v: 0.12 }); },
-    light: () => { [0, 2, 4, 7].forEach((n, i) => tone(pent[n] * 2, 0.9, { at: i * 0.04, v: 0.07, a: 0.08, echo: true })); tone(1568, 1.2, { v: 0.05, a: 0.3, echo: true }); hiss(0.7, { f: 7000, ft: 'highpass', v: 0.035, a: 0.25 }); },
-    space: () => { tone(220, 0.45, { to: 55, v: 0.25 }); hiss(0.45, { f: 1800, to: 200, q: 3, v: 0.12, a: 0.3 }); hiss(0.06, { f: 6000, q: 4, v: 0.2, at: 0.5 }); tone(90, 0.5, { type: 'triangle', to: 40, v: 0.35, at: 0.55, echo: true }); tone(1760, 0.12, { at: 0.66, v: 0.05, echo: true }); tone(2349, 0.12, { at: 0.74, v: 0.04, echo: true }); },
-    ice: () => { tone(2400, 0.05, { type: 'triangle', to: 1200, v: 0.15 }); for (let i = 0; i < 6; i++) tone(3000 + Math.random() * 2500, 0.05, { at: 0.03 + i * 0.035, type: 'triangle', v: 0.07, echo: true }); hiss(0.5, { f: 5200, ft: 'highpass', v: 0.1, a: 0.02 }); tone(160, 0.25, { to: 90, v: 0.2 }); },
-    shadow: () => { tone(196, 0.9, { to: 147, v: 0.16, a: 0.15, echo: true }); tone(294, 0.7, { to: 220, v: 0.08, a: 0.2, at: 0.1, echo: true }); hiss(0.9, { f: 500, to: 180, ft: 'lowpass', v: 0.12, a: 0.3 }); },
-    time: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 1200 : 900, 0.03, { type: 'square', v: 0.06, at: i * 0.09 }); tone(440, 0.7, { type: 'triangle', to: 880, v: 0.1, a: 0.05, echo: true }); tone(1318, 0.8, { at: 0.55, v: 0.07, echo: true }); },
-    vine: () => { tone(340, 0.36, { to: 2600, v: 0.08, a: 0.02, type: 'triangle', echo: true }); tone(680, 0.3, { to: 3400, v: 0.035, a: 0.03, at: 0.02 }); hiss(0.4, { f: 600, to: 3200, q: 2.5, v: 0.12, a: 0.05 }); },
-    zip: () => { hiss(0.5, { f: 900, to: 2600, q: 6, v: 0.07, a: 0.08 }); tone(110, 0.1, { type: 'triangle', v: 0.14, to: 70 }); },
-    airjump: () => { hiss(0.22, { f: 500, to: 2200, q: 2, v: 0.12, a: 0.02 }); tone(784, 0.18, { v: 0.05, echo: true, to: 1175 }); },
-    wallstep: () => { tone(250 + Math.random() * 70, 0.035, { type: 'triangle', v: 0.1, to: 150 }); hiss(0.03, { f: 2600, q: 2, v: 0.05 }); },
-    wallkick: () => { tone(140, 0.1, { type: 'triangle', v: 0.25, to: 80 }); hiss(0.26, { f: 700, to: 2400, q: 2, v: 0.13, a: 0.02 }); },
-    grab: () => { hiss(0.035, { f: 1800, q: 1.5, v: 0.18 }); hiss(0.035, { f: 1500, q: 1.5, v: 0.14, at: 0.07 }); tone(180, 0.08, { type: 'triangle', v: 0.12, to: 120, at: 0.02 }); },
-    roll: () => { tone(90, 0.14, { v: 0.28, to: 55 }); hiss(0.42, { f: 500, ft: 'lowpass', v: 0.16, a: 0.03 }); hiss(0.2, { f: 1400, q: 1, v: 0.05, at: 0.18 }); },
-    slide: () => { hiss(0.7, { f: 1100, to: 380, q: 0.8, v: 0.16, a: 0.03 }); hiss(0.6, { f: 3500, ft: 'highpass', v: 0.04, a: 0.05 }); },
-    heroland: () => { tone(70, 0.6, { v: 0.5, to: 32, a: 0.005 }); hiss(0.5, { f: 320, ft: 'lowpass', v: 0.4 }); hiss(0.08, { f: 2400, q: 1, v: 0.15 }); tone(1046, 0.4, { at: 0.12, v: 0.03, echo: true }); },
-    warp: () => { hiss(0.3, { f: 400, to: 3000, q: 4, v: 0.14, a: 0.2 }); tone(660, 0.3, { to: 1320, v: 0.08, echo: true }); },
-    horn: () => { tone(392, 0.45, { type: 'triangle', v: 0.16, a: 0.04, echo: true }); tone(523.25, 0.75, { type: 'triangle', v: 0.14, a: 0.05, at: 0.32, echo: true }); tone(784, 0.6, { v: 0.03, at: 0.34, a: 0.1 }); },   // v24: the call for the mount
-    summon: () => { tone(392, 0.45, { type: 'triangle', v: 0.14, a: 0.04, echo: true }); tone(523.25, 0.6, { type: 'triangle', v: 0.12, a: 0.05, at: 0.32, echo: true }); for (let i = 0; i < 8; i++) tone(pent[i % 8] * 2, 0.25, { at: 0.55 + i * 0.1, v: 0.045, echo: true }); hiss(1.4, { f: 5000, ft: 'highpass', v: 0.035, a: 0.6 }); },
-    dig: () => { hiss(0.1, { f: 900 + Math.random() * 400, q: 0.9, v: 0.13 }); hiss(0.09, { f: 650, q: 0.9, v: 0.1, at: 0.13 }); tone(140, 0.05, { type: 'triangle', v: 0.05, to: 90 }); },
-    // v27: the rod, the bobber, the reel, a good catch, the net and the bees
-    cast: () => { hiss(0.35, { f: 2600, to: 700, q: 1.2, v: 0.1 }); tone(880, 0.05, { at: 0.42, type: 'triangle', v: 0.05, to: 440 }); hiss(0.12, { f: 900, at: 0.45, v: 0.08 }); },
-    plop: () => { tone(420, 0.09, { v: 0.12, to: 180 }); hiss(0.15, { f: 1200, to: 500, v: 0.07, at: 0.02 }); },
-    bite: () => { tone(300, 0.08, { v: 0.16, to: 120 }); hiss(0.25, { f: 1400, to: 400, v: 0.16 }); tone(1046.5, 0.14, { at: 0.12, v: 0.09, echo: true }); tone(1318.5, 0.18, { at: 0.2, v: 0.08, echo: true }); },
-    reel: () => { for (let i = 0; i < 6; i++) tone(1900 + (i % 2) * 300, 0.018, { at: i * 0.05, type: 'square', v: 0.018 }); },
-    catch: () => { [0, 2, 4, 7].forEach((n, i) => tone(pent[n], 0.28, { at: i * 0.07, v: 0.11, echo: true })); hiss(0.3, { f: 1500, to: 600, v: 0.1 }); },
-    net: () => { hiss(0.22, { f: 2200, to: 900, q: 0.8, v: 0.12 }); },
-    buzz: () => { tone(210 + Math.random() * 30, 0.35, { type: 'sawtooth', v: 0.012, to: 230 }); },
+    step: (o = {}) => {   // the ground answers: grass, path, sand, rock, snow, wood boards, shallow water
+      if (o.water) return hear('swim', 0.45); const v = (o.soft ? 0.4 : o.run ? 1.15 : 0.8), r = (o.foot ? 1.03 : 0.97) * (o.run ? 1.06 : 1);
+      const [k, a] = { wood: ['wood', 0.75], wade: ['wade', 0.6], snow: ['snow', 0.65], sand: ['sand', 0.5], rock: ['rock', 0.6], dirt: ['dirt', 0.5] }[o.surf] || ['grass', 0.45]; hear(k, a * v, { r, j: 0.07 }); },
+    hurt: () => { hear('punch', 1); hear('cloth', 0.4); }, hit: () => { hear('punch', 0.9); }, anvil: () => hear('anvil', 0.9),
+    foeSpawn: () => hear('gust', 0.7, { r: 0.6, lp: 1400, cut: 1.6 }), foeNotice: () => hear('twig', 0.9),   // a twig snaps: something has seen her
+    jump: () => hear('cloth', 0.4, { r: 1.15 }), land: () => { hear('thud', 0.7); hear('grass', 0.3); }, chop: () => hear('axe', 1), fall: () => hear('fall', 1), mine: () => hear('pickaxe', 0.95), crumble: () => hear('crumble', 0.9),
+    pick: () => hear('pluck', 0.6), place: () => hear('place', 0.75), remove: () => { hear('woodtap', 0.7); hear('leather', 0.35, { at: 0.05 }); }, ui: () => hear('ui', 0.35), no: () => { hear('knock', 0.35, { r: 0.75, j: 0 }); hear('knock', 0.3, { r: 0.68, j: 0, at: 0.13 }); },
+    learn: () => { hear('pizz1', 0.55, { j: 0 }); hear('chime', 0.3, { i: 0, j: 0, at: 0.25, echo: true }); }, discover: () => hear('bell', 0.35, { i: 1, j: 0.02, echo: true }), quest: () => { hear('pizz2', 0.65, { j: 0 }); hear('chime', 0.25, { i: 3, j: 0, at: 0.75, echo: true }); },
+    babble: (o) => o?.pet ? hear('fox', 0.5, { r: 1 }) : hear('page', 0.5), charge: () => { hear('gust', 0.45, { r: 1.35, cut: 0.9 }); hear('sparkle', 0.2, { cut: 0.8 }); }, throw: () => hear('swing', 0.6), swing: () => hear('swing', 0.6),
+    fire: () => { hear('fire', 1); hear('gust', 0.4, { r: 1.5, cut: 0.6 }); }, water: () => { hear('splash', 0.8); hear('bubble', 0.35, { at: 0.12 }); }, growth: () => { hear('leaves', 0.8); hear('twig', 0.3, { at: 0.3 }); }, earth: () => { hear('earth', 1); hear('crumble', 0.5, { cut: 1.2 }); },
+    wind: () => hear('gust', 0.8), bubble: () => { hear('bubble', 0.6); hear('bubble', 0.5, { at: 0.2 }); }, splash: () => hear('splash', 0.7), plunge: () => hear('plunge', 0.9), thunder: () => hear('thunder', 1),
+    light: () => { hear('chime', 0.4, { i: 0, echo: true }); hear('sparkle', 0.35); }, space: () => { hear('earth', 0.7, { r: 1.2, cut: 1.1 }); hear('gust', 0.5, { r: 0.7, cut: 1.2 }); }, ice: () => hear('ice', 0.9), shadow: () => { hear('breath', 0.45, { r: 0.6, cut: 1.8, lp: 1400 }); hear('gust', 0.3, { r: 0.55, lp: 700, cut: 1.6 }); },
+    time: () => hear('tick', 0.8, { j: 0 }), vine: () => { hear('whip', 0.6); hear('leaves', 0.35); }, zip: () => hear('zip', 0.5), airjump: () => hear('wing', 0.6), wallstep: () => hear('rock', 0.45, { r: 1.1 }), wallkick: () => { hear('thud', 0.6); hear('cloth', 0.45); },
+    grab: () => hear('leather', 0.6), roll: () => { hear('cloth', 0.5); hear('thud', 0.45, { at: 0.08 }); hear('grass', 0.35, { at: 0.2 }); }, slide: () => { hear('dirt', 0.5, { r: 0.7 }); hear('leaves', 0.45, { cut: 0.7 }); }, heroland: () => { hear('slam', 1); hear('heavy', 0.9); hear('crumble', 0.35, { at: 0.08, cut: 1 }); }, warp: () => hear('gust', 0.6, { r: 1.5, cut: 0.8 }),
+    horn: () => hear('horn', 0.6, { j: 0.01, echo: true }), summon: () => { hear('horn', 0.5, { j: 0.01, echo: true }); hear('gust', 0.4, { at: 0.7 }); }, dig: () => hear('dig', 0.8), cast: () => { hear('swing', 0.5, { r: 0.85 }); hear('plop', 0.6, { at: 0.45 }); }, plop: () => hear('plop', 0.6), bite: () => { hear('plop', 0.8); hear('splash', 0.5, { at: 0.08 }); },
+    reel: () => hear('reel', 0.5), catch: () => { hear('splash', 0.7); hear('chime', 0.25, { i: 3, at: 0.35, echo: true }); }, net: () => hear('swing', 0.45, { r: 0.8 }), buzz: () => hear('buzz', 0.25), pop: () => hear('pop', 0.6),
   };
+  function loop(k, want, tc = 0.8) {   // the air of a place: a long recording that runs into itself, so it has no seam
+    let A = LOOP[k]; if (!A) { if (want < 0.004) return; A = LOOP[k] = { g: ctx.createGain(), next: 0 }; A.g.gain.value = 0; A.g.connect(master);
+      fetch(AV(`assets/snd/${k}.mp3`)).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((b) => { A.b = b; }).catch((e) => { console.warn('snd', k, e); setTimeout(() => { delete LOOP[k]; }, 20000); }); }
+    A.g.gain.setTargetAtTime(want, ctx.currentTime, tc); if (!A.b) return; const X = 1.6, now = ctx.currentTime;
+    if (now > A.next - 0.6) { const t0 = Math.max(now + 0.05, A.next), s = ctx.createBufferSource(), g = ctx.createGain(), d = A.b.duration; s.buffer = A.b; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(1, t0 + X); g.gain.setValueAtTime(1, t0 + d - X); g.gain.linearRampToValueAtTime(0.0001, t0 + d); s.connect(g); g.connect(A.g); s.start(t0); A.next = t0 + d - X; }
+  }
   return {
     play(name, pos, arg) {
       if (name !== 'step' && name !== 'babble' && name !== 'ui') crumb(name);   // the last things she did, for the crash report
-      if (!ctx || muted || !S[name]) return;
-      vol = pos ? clamp(1 - Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) / 32, 0, 1) : 1;
-      if (vol < 0.03) return;
-      S[name](arg); vol = 1;
+      if (!ctx || muted || !PK || !S[name]) return;
+      vol = pos ? clamp(1 - Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) / 32, 0, 1) ** 1.5 : 1;
+      if (vol < 0.02) { vol = 1; return; }
+      try { S[name](arg ?? (name === 'babble' && pos ? { pet: 1 } : undefined)); } finally { vol = 1; }
     },
-    tick(dt, o) {   // birds by day, crickets at night, wind, the crackle of a lit fire nearby
-      if (!ctx || muted) return;
-      windG.gain.setTargetAtTime(0.035 + o.high * 0.06 + clamp(((o.spd || 0) - 6.5) / 12, 0, 1) * 0.16, ctx.currentTime, (o.spd || 0) > 7 ? 0.15 : 0.6);   // fast is windy
-      nextBird -= dt; if (nextBird < 0) { nextBird = 2.5 + Math.random() * 6; if (o.night < 0.4) { const b = 2400 + Math.random() * 1400, n = 2 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) tone(b, 0.08, { at: i * 0.12, to: b * (1.15 + Math.random() * 0.3), v: 0.025 }); } }
-      nextCricket -= dt; if (nextCricket < 0) { nextCricket = 0.5 + Math.random() * 1.2; if (o.night > 0.5) for (let i = 0; i < 3; i++) tone(4300 + Math.random() * 200, 0.025, { at: i * 0.055, type: 'square', v: 0.007 }); }
-      nextCrackle -= dt; if (nextCrackle < 0 && o.fire > 0) { nextCrackle = 0.05 + Math.random() * 0.25; vol = o.fire; hiss(0.02, { f: 2500 + Math.random() * 2000, ft: 'highpass', v: 0.08 }); if (Math.random() < 0.2) hiss(0.3, { f: 250, ft: 'lowpass', v: 0.06 }); vol = 1; }
+    tick(dt, o) {   // birds by day, crickets at night, wind higher up and at speed, the crackle of a lit fire nearby
+      if (!ctx || muted || ctx.state !== 'running') return;
+      const day = clamp(1 - o.night * 2, 0, 1), w = o.wild ?? 1;
+      loop('day', 0.22 * day * w); loop('night', 0.13 * clamp(o.night * 2 - 0.8, 0, 1) * w); loop('fire', o.fire > 0 ? 0.5 * o.fire * o.fire : 0, 0.3);
+      loop('wind', 0.02 + o.high * 0.12 + (1 - w) * 0.12 + clamp(((o.spd || 0) - 6.5) / 12, 0, 1) * 0.3, (o.spd || 0) > 7 ? 0.2 : 0.8);
+      nextBird -= dt; if (nextBird < 0) { nextBird = 7 + Math.random() * 14; if (day > 0.5 && w > 0.5) { vol = 0.35 + Math.random() * 0.65; hear('bird', 0.14, { lp: 5200 }); vol = 1; } }
     },
     under(on) { if (lp) lp.frequency.setTargetAtTime(on ? 600 : 20000, ctx.currentTime, 0.06); },
-    toggle() { muted = !muted; try { localStorage.setItem('ff-mute', muted ? '1' : '0'); } catch {} if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, ctx.currentTime, 0.02); if (!muted) init(); return muted; },   // a soft ramp: no click
+    toggle() { muted = !muted; try { localStorage.setItem('ff-mute', muted ? '1' : '0'); } catch {} if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02); if (!muted) init(); return muted; },   // a soft ramp: no click
     pause(h) { if (!ctx) return; if (h) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); },   // silent while the game is in the background
-    get muted() { return muted; },
+    get muted() { return muted; }, S, get dbg() { return { ctx, master, PK, LOOP }; },
   };
 })();
 
@@ -12940,7 +12886,7 @@ const CRAFT = (() => {
           else { SFX.play('no'); burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.0, w.st.z), [0x9a8a7a], 4, { up: 1, life: 0.5 }); } }
         cookDraw();
       }
-      if ((WK.fxT -= dt) <= 0) { WK.fxT = 0.5; burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.0, w.st.z), STK[w.st.kind].fx, 5, { up: 1.3, life: 0.5, size: 0.3 }); SFX.play(w.st.kind === 'anvil' ? 'hit' : 'chop'); }
+      if ((WK.fxT -= dt) <= 0) { WK.fxT = 0.5; burst(new V3(w.st.x, terrainH(w.st.x, w.st.z) + 1.0, w.st.z), STK[w.st.kind].fx, 5, { up: 1.3, life: 0.5, size: 0.3 }); SFX.play(w.st.kind === 'anvil' ? 'anvil' : 'place'); }
     }
     if ((WK.qT = (WK.qT || 0) - dt) <= 0) { WK.qT = 0.9;   // a working workshop puffs: sawdust, sparks, fluff
       for (const st of allStations()) { const q = S.q[st.id]; if (!q || !q.n || Math.hypot(st.x - P.pos.x, st.z - P.pos.z) > 40) continue; settle(st, q); burst(new V3(st.x, terrainH(st.x, st.z) + 1.0, st.z), STK[st.kind].fx, 4, { up: 1.2, life: 0.6, size: 0.3 }); }
@@ -15277,7 +15223,7 @@ function frame(dt, draw = true) {
   GATEHOUSE.tick(dt);   // v31: the room she is in, the wing doors
   updateGhost(); updateSites(dt); updateAim(dt);
   if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
-  { let fd = 0; for (const q of pieces) if ((q.type === 'fire' || q.type === 'hearth') && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1), spd: P.vel.length() }); }
+  { let fd = 0; for (const q of pieces) if ((q.type === 'fire' || q.type === 'hearth') && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1), spd: P.vel.length(), wild: STRANGEN || ZN?.biome === 'desert' ? 0 : ZN?.biome === 'snow' ? 0.35 : 1 }); }
   // camera: follow behind her when she moves and nobody is turning the camera
   const hs = Math.hypot(P.vel.x, P.vel.z);
   if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
