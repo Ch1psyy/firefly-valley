@@ -16,7 +16,7 @@ export function makeStones({ THREE, renderer, clouds, url, snow = 0 }) {
     const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); return rt.texture;
   };
   async function load(k) {
-    const b = await fetch(url(`assets/${/^[ty]/.test(k) ? 'tree' : 'stone'}/${k}.bin`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
+    const b = await fetch(url(`assets/${/^[typq]/.test(k) ? 'tree' : 'stone'}/${k}.bin`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
     const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)).trim()), o = 4 + n;
     const geo = H.g.map(([p, q, u, i]) => { const g = new THREE.BufferGeometry(), P = new Int16Array(b, o + p[0], p[1] / 2), F = new Float32Array(P.length); for (let j = 0; j < P.length; j++) F[j] = P[j] / 32767 * H.s;
       g.setAttribute('position', new THREE.BufferAttribute(F, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q[0], q[1]), 3, true));
@@ -25,13 +25,24 @@ export function makeStones({ THREE, renderer, clouds, url, snow = 0 }) {
       const src = URL.createObjectURL(new Blob([new Uint8Array(b, o + a, l)], { type: 'image/webp' })), im = new Image(); im.src = src; try { await im.decode(); } catch (e) { await new Promise((ok, no) => { if (im.complete && im.naturalWidth) ok(); else { im.onload = ok; im.onerror = no; } }); }
       const t = T[c] = new THREE.Texture(im); t.flipY = false; t.anisotropy = c === 'c' ? 4 : 1; if (c === 'c' || c === 'e') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }));
     env ||= sky();
-    const m = clouds(new THREE.MeshStandardMaterial({ map: T.c, normalMap: T.n, roughnessMap: T.m, metalnessMap: T.m, roughness: 1, metalness: 0.85, envMap: env, envMapIntensity: 0.4 }));
+    const m = clouds(new THREE.MeshStandardMaterial({ map: T.c, normalMap: T.n, roughnessMap: T.m, metalnessMap: T.m, roughness: 1, metalness: 0.85, envMap: env, envMapIntensity: 0.4 })), live = /^[typq]/.test(k);
     if (T.e) { m.emissiveMap = T.e; m.emissive.set(0xffffff); m.emissiveIntensity = 1.1; }
+    if (live) { m.emissiveMap = T.c; m.emissive.set(0xffffff); m.userData.em = /^[yq]/.test(k) ? 0.42 : 0.3; m.userData.min = /^[yq]/.test(k) ? 0.14 : 0; m.emissiveIntensity = m.userData.em; m.envMapIntensity = 0.7; }   // light through the leaves, by day; the strange ones shine a little at night too
+    if (live) { const ob = m.onBeforeCompile, h = (H.h * 0.9).toFixed(2), tree = /^[ty]/.test(k), a = tree ? 0.11 : 0.05; m.onBeforeCompile = (sh) => { ob(sh);   // wind: the foot stands still, the crown moves, the leaves tremble
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float wph = instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.7;
+        #else
+          float wph = modelMatrix[3].x * 0.9 + modelMatrix[3].z * 0.7;
+        #endif
+        float wu = clamp(position.y / ${h}, 0.0, 1.2), wk = wu * wu * ${a.toFixed(2)}, wl = smoothstep(${tree ? '0.38, 0.6' : '0.1, 0.7'}, wu) * ${tree ? '0.022' : '0.006'};
+        transformed.x += sin(uT * 1.3 + wph) * wk + sin(uT * 3.1 + position.y * 2.7 + position.z * 3.3 + wph) * wl;
+        transformed.z += cos(uT * 1.05 + wph) * wk * 0.7 + sin(uT * 2.7 + position.x * 3.1 + wph) * wl;`); }; }
     if (snow) { const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, U);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { float up = inverseTransformDirection(normal, viewMatrix).y, sn = smoothstep(0.5, 0.72, up) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), sn); metalnessFactor *= 1.0 - sn; roughnessFactor = mix(roughnessFactor, 0.85, sn); }`); }; m.customProgramCacheKey = () => 'stonesnow'; }
-    else m.customProgramCacheKey = () => 'stone';
+        { float up = inverseTransformDirection(normal, viewMatrix).y, sn = smoothstep(0.5, 0.72, up) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), sn); metalnessFactor *= 1.0 - sn; roughnessFactor = mix(roughnessFactor, 0.85, sn); }`); }; m.customProgramCacheKey = () => 'stonesnow' + (live ? k : ''); }
+    else m.customProgramCacheKey = () => 'stone' + (live ? k : '');
     mats.push(m); return { geo, mat: m, h: H.h, w: H.w };
   }
-  return { get: (k) => jobs[k] ||= load(k).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), light: (v) => { for (const m of mats) m.envMapIntensity = 0.4 * v; }, mats };
+  return { get: (k) => jobs[k] ||= load(k).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), light: (v) => { for (const m of mats) { m.envMapIntensity = (m.userData.em ? 0.7 : 0.4) * v; if (m.userData.em) m.emissiveIntensity = Math.max(m.userData.min, m.userData.em * Math.min(1.1, v)); } }, mats };
 }
