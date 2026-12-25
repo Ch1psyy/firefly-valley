@@ -4,12 +4,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798163507';
-import { makeCat } from './cat.js?v=1798163507';
-import { makeFightCam } from './fcam.js?v=1798163507';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798163507';
-import { makeHud } from './hud.js?v=1798163507';
-import { make as makeHeldModels } from './held.js?v=1798163507';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798165224';
+import { makeCat } from './cat.js?v=1798165224';
+import { makeFightCam } from './fcam.js?v=1798165224';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798165224';
+import { makeHud } from './hud.js?v=1798165224';
+import { make as makeHeldModels } from './held.js?v=1798165224';   // v44: weapons and tools
 import * as WZ from './world.js?v=1797577611';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -4607,7 +4607,7 @@ window.__tiers = Object.assign(TIERS, { give: (k, n, tq) => give(k, n, tq), have
 { const g0 = gatherNode; gatherNode = (n) => { if (TIERS.can(n) !== 0) return null; const r = TIERS.at(TIERS.of(n), () => g0(n)); if (r) TIERS.picked(n); return r; }; }   // the spell picks only what her hands could, in its tier
 { const rq0 = renderQuest; renderQuest = () => { rq0(); if (!INVALLEY) $('quest').insertAdjacentHTML('beforeend', `<div class="prog tql">${TIERS.line()}</div>`); }; }   // in a land: what her level lets her gather
 
-function give(k, n, tq) { const q = TIERS.which(k, tq); inv[k] = Math.max(0, (inv[k] || 0) + n); if (q && q !== '1.0') TIERS.add(k, n, q); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (n > 0) HUD.picked(); if (BAG.on) BAG.dirty = true; }   // v26: tq '3.2' = Т3.2; none = Т1.0, or a workshop's tier while she works there
+function give(k, n, tq) { const q = TIERS.which(k, tq); inv[k] = Math.max(0, (inv[k] || 0) + n); if (q && q !== '1.0') TIERS.add(k, n, q); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (n > 0) { HUD.picked(); if (P.state === 'play') barPick(k); } if (BAG.on) BAG.dirty = true; }   // v26: tq '3.2' = Т3.2; none = Т1.0, or a workshop's tier while she works there
 const INVT = {}, BAG = { on: false, dirty: false, sel: null }; let invN = 0;
 const has = (cost) => TIERS.on(cost, () => Object.entries(cost).every(([k, n]) => TIERS.num(k) >= n));
 const pay = (cost) => TIERS.on(cost, () => Object.entries(cost).forEach(([k, n]) => give(k, -n)));
@@ -4683,20 +4683,32 @@ const HB = { slots: [{ k: 'hand' }, null, null, null, null, null, null, null, nu
 const AIM = { on: false, slot: -1 };   // on only while the primary action is held with a spell slot
 const hbSpell = () => { const s = HB.slots[HB.i]; return s && s.k === 'spell' ? s : null; };
 const spellIcons = (r) => r.map((k) => RUNES[k].icon).join('');
+const FLASK = 5, isUse = (s) => !!s && (s.k === 'food' || s.k === 'flask');   // v46: food and the water flask sit in the bar like in Minecraft: chosen, she holds them; held down, she eats
+const keyOf = (s) => !s ? null : s.k === 'flask' ? 'k:flask' : s.k === 'food' ? 'i:' + s.id : s.k === 'weapon' ? 'w:' + s.id : s.k === 'tool' ? 't:' + s.id : null;   // a slot of the bar as a thing in the bag; hands, elements and spells live only in the bar
+const slotFor = (key) => { const [t, k] = key.split(':'); return t === 'k' ? { k: 'flask' } : t === 'i' && FOOD.edible(k) ? { k: 'food', id: k } : t === 'w' ? { k: 'weapon', id: k } : t === 't' && ['shovel', 'hoe'].includes(k) ? { k: 'tool', id: k } : null; };
+const barOff = () => (ADV.S.baroff = ADV.S.baroff || []);   // what she took out of the bar herself: it never jumps back
+const barOffSet = (key, on) => { const L = barOff(), i = L.indexOf(key); if (on && i < 0) L.push(key); if (!on && i >= 0) L.splice(i, 1); };
+function barPick(k) {   // food she picks or cooks goes to a free slot by itself
+  if (!(FOOD.DISH[k] || k === 'berries') || barOff().includes('i:' + k) || HB.slots.some((s) => s && s.k === 'food' && s.id === k)) return;
+  const e = HB.slots.indexOf(null); if (e >= 0) { HB.slots[e] = { k: 'food', id: k }; renderHotbar(); }
+}
 function hbSync() {   // every owned weapon has a slot, nothing she does not own keeps one
   const own = ADV.S.owned;
   HB.slots.forEach((s, i) => { if (s && s.k === 'weapon' && !own.includes(s.id)) HB.slots[i] = null; });
   if (!HB.slots.some((s) => s && s.k === 'hand')) HB.slots[Math.max(0, HB.slots.indexOf(null))] = { k: 'hand' };
-  for (const id of own) if (ADV.WEAP[id] && !HB.slots.some((s) => s && s.k === 'weapon' && s.id === id)) {
-    let e = HB.slots.indexOf(null); if (e < 0) e = HB.slots.map((s) => s.k).lastIndexOf('spell');
+  for (const id of own) if (ADV.WEAP[id] && !barOff().includes('w:' + id) && !HB.slots.some((s) => s && s.k === 'weapon' && s.id === id)) {
+    let e = HB.slots.indexOf(null); if (e < 0) e = HB.slots.map((s) => s.k).lastIndexOf('food'); if (e < 0) e = HB.slots.map((s) => s.k).lastIndexOf('spell');
     if (e >= 0) HB.slots[e] = { k: 'weapon', id };
   }
   // v23: one "element" slot: its blow and its three skills; tapping it again switches to the next element she knows
   HB.slots.forEach((s, i) => { if (s && s.k === 'tool' && !CRAFT.has(s.id)) HB.slots[i] = null; });   // v44: the shovel and the hoe are taken in hand from the bar
-  for (const id of ['shovel', 'hoe']) if (CRAFT.has(id) && !HB.slots.some((s) => s && s.k === 'tool' && s.id === id)) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'tool', id }; }
+  for (const id of ['shovel', 'hoe']) if (CRAFT.has(id) && !barOff().includes('t:' + id) && !HB.slots.some((s) => s && s.k === 'tool' && s.id === id)) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'tool', id }; }
   const els = schoolsKnown(); let seenS = false;
   HB.slots.forEach((s, i) => { if (s && s.k === 'school') { if (seenS || !els.length) HB.slots[i] = null; else { seenS = true; if (!els.includes(s.id)) s.id = els[0]; } } });
   if (els.length && !seenS) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'school', id: els[0] }; }
+  if (ADV.S.flask === undefined) ADV.S.flask = FLASK;
+  HB.slots.forEach((s, i) => { if (s && s.k === 'food' && !(inv[s.id] > 0)) HB.slots[i] = null; });
+  if (!barOff().includes('k:flask') && !HB.slots.some((s) => s && s.k === 'flask')) { const e = HB.slots.indexOf(null); if (e >= 0) HB.slots[e] = { k: 'flask' }; }
 }
 const SCHOOL_RUNE = { fire: 'fire', water: 'water', earth: 'earth', air: 'wind' }, SCHOOL_NAME = { fire: 'Огън', water: 'Вода', earth: 'Земя', air: 'Въздух' };
 Object.assign(SCHOOL_RUNE, { life: 'growth', lightning: 'lightning', ice: 'ice', light: 'light', shadow: 'shadow', space: 'space', time: 'time', summon: 'summon', beast: 'beast' }); Object.assign(SCHOOL_NAME, { life: 'Живот', lightning: 'Мълния', ice: 'Лед', light: 'Светлина', shadow: 'Сянка', space: 'Космос', time: 'Време', summon: 'Призоваване', beast: 'Зверове' });   // v24: nine more schools; summoning and the beasts are taught in the world, not found on a rune stone
@@ -4707,6 +4719,7 @@ function hbLoad(hb) {   // old saves have no hotbar: they get the default one wi
     HB.slots = Array.from({ length: 9 }, (_, i) => {
       const s = hb.slots[i]; if (!s || typeof s !== 'object') return null;
       if (s.k === 'hand') return { k: 'hand' };
+      if (s.k === 'flask') return { k: 'flask' }; if (s.k === 'food' && FOOD.edible(s.id)) return { k: 'food', id: s.id };
       if (s.k === 'weapon' && typeof s.id === 'string') return { k: 'weapon', id: s.id };
       if (s.k === 'tool' && ['shovel', 'hoe'].includes(s.id)) return { k: 'tool', id: s.id };
       if (s.k === 'school' && SCHOOL_RUNE[s.id]) return { k: 'school', id: s.id };
@@ -4719,39 +4732,48 @@ function hbLoad(hb) {   // old saves have no hotbar: they get the default one wi
   hbSync();
   if (!hb) { const k = HB.slots.findIndex((s) => s && s.k === 'weapon' && s.id === ADV.S.eq); HB.i = k >= 0 ? k : 0; }
 }
+function hbSwap(a, b) { if (AIM.on) aimOff(); [HB.slots[a], HB.slots[b]] = [HB.slots[b], HB.slots[a]]; HB.i = HB.i === a ? b : HB.i === b ? a : HB.i; renderHotbar(); SFX.play('pick'); save(); }
 function hbSelect(i, quiet) {
+  if (EATS.on) eatStop();
   if (AIM.on && i !== HB.i) aimOff();
   { const c = HB.slots[i]; if (!quiet && i === HB.i && c && c.k === 'school') {   // v23: the element slot again: the next element she knows
     const els = schoolsKnown(); if (els.length > 1) { c.id = els[(els.indexOf(c.id) + 1) % els.length]; toast(`${ic('r_' + SCHOOL_RUNE[c.id], 26)} ${SCHOOL_NAME[c.id]}`, TOUCH ? 'докосни слота пак за следващата магия' : 'натисни цифрата пак за следващата магия'); save(); } } }
   HB.i = i; const s = HB.slots[i], S = ADV.S;
-  HB.tool = s && s.k === 'tool' ? s.id : null; if (!s || s.k === 'hand' || s.k === 'tool') S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell or element slot leaves what she holds alone, so the staff keeps helping
+  HB.tool = s && s.k === 'tool' ? s.id : null; if (!s || s.k === 'hand' || s.k === 'tool' || isUse(s)) S.eq = null; else if (s.k === 'weapon') S.eq = s.id;   // a spell or element slot leaves what she holds alone, so the staff keeps helping
   SK.renderBtns(true);
   HB.eq = S.eq; renderHotbar(); if (!quiet) SFX.play('ui');
+  if (!quiet && isUse(s) && lsGet('ffv_eat') !== '1') { lsSet('ffv_eat', '1'); toast(s.k === 'flask' ? 'Задръж бутона, за да пие' : 'Задръж бутона, за да яде', 'пуснеш ли по-рано, спира'); }
 }
 function hbRemove(i) {
-  const s = HB.slots[i]; if (!s || s.k !== 'spell') return;
+  const s = HB.slots[i]; if (isUse(s)) { barOffSet(keyOf(s), true); HB.slots[i] = null; if (i === HB.i) hbSelect(HB.slots.findIndex((q) => q && q.k === 'hand'), true); renderHotbar(); SFX.play('remove'); toast(s.k === 'flask' ? 'Манерката е в раницата' : `${Cap(ITEMS[s.id][1])}: само в раницата`, 'от 🎒 пак я слагаш в лентата'); save(); return; }
+  if (!s || s.k !== 'spell') return;
   if (AIM.on && AIM.slot === i) aimOff();
   HB.slots[i] = null; renderHotbar(); SFX.play('remove'); toast(`${spellIcons(s.runes)} махната`, 'магията вече не е в лентата'); save();
 }
 function hbTick() {   // weapons bought, taken or put away elsewhere show up in the bar
   const S = ADV.S, sig = S.owned.join() + '|' + schoolsKnown().join() + '|' + CRAFT.has('shovel') + CRAFT.has('hoe');   // v23: a new element brings the element slot
   if (sig !== HB.own) { HB.own = sig; hbSync(); renderHotbar(); }
+  { const c = HB.slots.map((s) => s && hbCnt(s)).join(); if (c !== HB.cnt) { HB.slots.forEach((s, i) => { if (s && s.k === 'food' && !(inv[s.id] > 0)) { HB.slots[i] = null; if (i === HB.i) hbSelect(HB.slots.findIndex((q) => q && q.k === 'hand'), true); } }); renderHotbar(); } }   // picked, cooked, eaten, filled: the numbers follow
   if (S.eq !== HB.eq) {
     HB.eq = S.eq; const k = HB.slots.findIndex((s) => s && (S.eq ? s.k === 'weapon' && s.id === S.eq : s.k === 'hand')), c = HB.slots[HB.i];
     if (k >= 0 && (S.eq || (c && c.k === 'weapon'))) { if (AIM.on) aimOff(); HB.i = k; }
     renderHotbar();
   }
 }
+const hbCnt = (s) => s.k === 'flask' ? ADV.S.flask ?? FLASK : s.k === 'food' ? inv[s.id] || 0 : null;
 function renderHotbar() {
   const el = $('hotbar'); if (!el) return;
-  el.innerHTML = HB.slots.map((s, i) => {
-    const pic = !s ? '' : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'tool' ? ic('tool_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
-    const nm = !s ? 'празно' : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'tool' ? CRAFT.TOOLS[s.id].name : s.k === 'school' ? SCHOOL_NAME[s.id] : s.runes.map((r) => RUNES[r].name).join(' + ');
-    const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
-    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ' none'}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i></button>`;
-  }).join('');
+  el.innerHTML = hbHTML(); HB.cnt = HB.slots.map((s) => s && hbCnt(s)).join();
   const b = document.querySelector('.tb.wp'), s = HB.slots[HB.i];   // the touch button does what the selected slot does
-  if (b) b.innerHTML = s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'tool' ? `${ic('tool_' + s.id, 18)}${s.id === 'hoe' ? 'Прекопай' : 'Копай'}` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : `${ic('hand', 18)}Удар`;
+  if (b) b.innerHTML = isUse(s) ? `${ic(s.id || 'flask', 18)}${s.k === 'flask' ? 'Пий' : 'Яж'}` : s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'tool' ? `${ic('tool_' + s.id, 18)}${s.id === 'hoe' ? 'Прекопай' : 'Копай'}` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : `${ic('hand', 18)}Удар`;
+}
+function hbHTML() {
+  return HB.slots.map((s, i) => {
+    const pic = !s ? '' : s.k === 'flask' ? ic('flask', 24) : s.k === 'food' ? ic(s.id, 24) : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'tool' ? ic('tool_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
+    const n = s ? hbCnt(s) : null, nm = !s ? 'празно' : s.k === 'flask' ? 'манерка с вода' : s.k === 'food' ? ITEMS[s.id][1] : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'tool' ? CRAFT.TOOLS[s.id].name : s.k === 'school' ? SCHOOL_NAME[s.id] : s.runes.map((r) => RUNES[r].name).join(' + ');
+    const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
+    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ' none'}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}${n === 0 ? ' zero' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i>${n !== null ? `<b>${n}</b>` : ''}</button>`;
+  }).join('');
 }
 function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same pair never takes two slots
   if (!sel.length) return -1;
@@ -4776,11 +4798,29 @@ function primary(down) {   // the main action of the selected slot: a blow, or h
   const s = hbSpell();
   if (!down) { if (AIM.on) { const ok = s && AIM.slot === HB.i; pickAim(); const t = reticleTarget(); aimOff(); if (ok) startCast(t); } return; }
   if (P.state !== 'play' || BM.on || panelOpen()) return;
+  if (isUse(HB.slots[HB.i])) { eatStart(); return; }   // v46
   if (HB.tool) { useTool(HB.tool); return; }   // v44
   if (!s) { if (!SK.basic()) ADV.attack(); return; }
   if (P.swim) return;
   if (SELF.has(spellKey(s.runes))) { startCast(); return; }
   AIM.on = true; AIM.slot = HB.i; document.body.classList.add('aiming'); pickAim();
+}
+const EATS = { on: false, t: 0, s: null, c: 0 }, EAT_T = 1.6;   // v46: hold to eat, as in Minecraft; let go sooner and nothing is eaten
+function eatStart() {
+  const s = HB.slots[HB.i]; if (EATS.on || P.swim || (P.act && !P.act.eat)) return;
+  if (s.k === 'flask') { const w = FOOD.source(); if (w && (ADV.S.flask ?? 0) < FLASK) { FOOD.drink(w); return; } if (!FOOD.canSip()) return; }
+  else if (!FOOD.canEat(s.id)) return;
+  Object.assign(EATS, { on: true, t: 0, c: 0, s });
+}
+function eatStop() { EATS.on = false; if (P.act?.eat) { P.act = null; stopUp(0.2); } const b = document.querySelector('.tb.wp'); if (b) b.style.setProperty('--p', 0); }
+function eatTick(dt) {
+  if (!keys.has('KeyG')) EATS.again = false;
+  if (!EATS.on) { if (EATS.again && !P.act) { EATS.again = false; if (isUse(HB.slots[HB.i])) eatStart(); } return; } const s = EATS.s;
+  if (!keys.has('KeyG') || HB.slots[HB.i] !== s || P.swim || panelOpen() || P.state !== 'play' || (P.act && !P.act.eat)) { eatStop(); return; }
+  EATS.t += dt; if ((EATS.c -= dt) <= 0) { EATS.c = 0.26; const m = P.pos.clone().add(new V3(0, 1.38, 0)).addScaledVector(fwdOf(P.yaw), 0.2); burst(m, s.k === 'flask' ? [0x9fe6ff, 0xdff6ff] : [0xffd27a, 0xc98a52, 0xffffff], 3, { up: 0.5, speed: 0.7, life: 0.4, g: 8, size: 0.28 }); SFX.play('step', null, { soft: true }); }
+  const b = document.querySelector('.tb.wp'); if (b) b.style.setProperty('--p', Math.min(1, EATS.t / EAT_T).toFixed(2));
+  if (EATS.t < EAT_T) return; eatStop(); EATS.again = true;   // still held: the next bite
+  if (s.k === 'flask') FOOD.sip(); else FOOD.eat(s.id, true);
 }
 const DUG = [];   // v44: where she has dug lately
 function useTool(k) {   // the shovel turns the earth and finds what lies in it; the hoe makes a garden bed out of grass
@@ -5448,7 +5488,7 @@ let joyMag = 0;
     for (const t of e.changedTouches) {
       const el = t.target;
       if (el.closest?.('.tb')) { const b = el.closest('.tb'); keys.add(b.dataset.k); pressed.add(b.dataset.k); b.classList.add('on'); b._tid = t.identifier; if (b.classList.contains('wp')) wp = { id: t.identifier, x: PX(t), y: PY(t), lx: PX(t), ly: PY(t) }; continue; }
-      if (el.closest?.('.hs')) { const id = t.identifier, i = +el.closest('.hs').dataset.i; hsT[id] = { i, lp: setTimeout(() => { if (hsT[id]) { hsT[id].done = true; hbRemove(i); } }, 600) }; continue; }   // tap: select; long press: take the spell out
+      if (el.closest?.('#hotbar .hs')) { const id = t.identifier, i = +el.closest('#hotbar .hs').dataset.i; hsT[id] = { i, lp: setTimeout(() => { if (hsT[id]) { hsT[id].done = true; hbRemove(i); } }, 600) }; continue; }   // tap: select; long press: take the spell out
       if (el.closest?.('.panel') || el.closest?.('#draw') || el.closest?.('#chat') || el.closest?.('#tut') || el.closest?.('#turnb,#menub')) continue;
       taps[t.identifier] = [PX(t), PY(t), performance.now()];
       if (PAD.id === null && PAD.hit(PX(t), PY(t), padBox())) { PAD.start(t.identifier, PX(t), PY(t), padBox()); delete taps[t.identifier]; joyShow(); }   // the rest of the glass turns the view
@@ -7088,6 +7128,7 @@ function update(dt) {
   if (PK.on()) { PK.update(dt); const ph = PK.hint(); if ($('hint').textContent !== ph) $('hint').textContent = ph; const keep = [...pressed].filter((k) => /^(KeyB|KeyK|KeyT|KeyG)$/.test(k)); endF(); keep.forEach((k) => pressed.add(k)); return; }   // a parkour move owns her until it ends
   if (pressed.has('KeyG') && !BP.on) primary(true);   // KeyG is the primary action: left mouse button, the touch button, G
   if (AIM.on && !keys.has('KeyG')) primary(false);
+  eatTick(dt);
   if (pressed.has('KeyT')) { if (P.ride) { if (CHAT.id === 'trip') closeChat(); else PETS.tripMenu(); } else setAuto(!AUTO.on); }
   updateTut(); updateGuide(dt); updateChat(dt);
   if (pressed.has('KeyG') || pressed.has('Use')) AUTO.manual = clock;
@@ -7119,7 +7160,7 @@ function update(dt) {
   const mag = P.joy && !GUIDED ? joyMag : inp.length();
   const sneak = P.sneak = ((!P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || (TOUCH && !!PAD.sneak)) && !P.swim && !P.ride && !P.air;
   const run = P.joy ? PAD.gait === 3 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
-  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
+  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() : 1);
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
   if (P.act?.mob && !P.act.layer && (mag > 0.05 || P.ride) && actions[P.act.name + '@U']) { const t0 = cur?.time || 0, ts = cur?.timeScale ?? 1; P.act.layer = true; const ua = playUp(P.act.name, { speed: ts, fade: 0.12 }); if (ua) ua.time = Math.min(t0, ua.getClip().duration); }   // she starts moving mid-blow: the legs take over
   const k = P.air ? ((P.flyT || 0) > clock || mag < 0.05 ? 0.25 : 2.5) : 12;   // a kick off a wall or the vine's hop keeps its momentum for a moment
@@ -10596,6 +10637,7 @@ const HANDS = (() => {
   }
   const smooth = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   // ---- the bow ----
+  const FD = { w: 0, up: 0, bob: 0, rest: null };
   const B = { on: false, w: 0, draw: 0, aim: new V3(0, 0, 1), arrow: null, nockW: new V3(), loosed: false };
   function bowState() {   // what the current shot is doing, from P.act
     const a = P.act; if (!a || !a.bow) return null;
@@ -10632,6 +10674,11 @@ const HANDS = (() => {
       q1.copy(wquat(A.l.hand, new THREE.Quaternion())); setWorldQuat(A.l.hand, q1.slerp(handFrame(D, UP), w));
       q1.copy(wquat(A.r.hand, new THREE.Quaternion())); setWorldQuat(A.r.hand, q1.slerp(handFrame(D.clone().addScaledVector(right, -0.25), UP), w));
     }
+    if (FD.w > 0.01) {   // v46: food in her hand: carried before her, forearm level; to the mouth when she eats. The wrist stays in line with the forearm
+      const F = new V3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), R = new V3().crossVectors(F, UP), S = wpos(A.r.up, new V3()), M = wpos(A.head, new V3());
+      const T = S.clone().addScaledVector(F, 0.25).addScaledVector(UP, -0.2).addScaledVector(R, -0.03).lerp(M.addScaledVector(F, 0.17).addScaledVector(UP, -0.055 + FD.bob).addScaledVector(R, 0.035), FD.up);
+      const h0 = A.r.hand.quaternion.clone(); ik(A.r, wpos(A.r.hand, new V3()).lerp(T, FD.w), UP.clone().negate().addScaledVector(R, 0.45 + 0.3 * FD.up).addScaledVector(F, -0.25)); keep(A.r.hand); A.r.hand.quaternion.copy(h0).slerp(FD.rest || h0, FD.w); A.r.hand.updateMatrixWorld(true);
+    }
     // the string and the arrow follow the right hand
     if (held && held.userData.bow) {
       const st = held.userData.string, bow = held, pos = st.geometry.attributes.position;
@@ -10663,7 +10710,7 @@ const HANDS = (() => {
     g.userData = { bow: true, string: str, arrow: ar };
     return g;
   }
-  return { init, mount, mountOn, apply, restore, makeBow, B, get yawOff() { return yawOff; }, GRIP_Q, wpos };
+  return { init, mount, mountOn, apply, restore, makeBow, B, FD, get yawOff() { return yawOff; }, GRIP_Q, wpos };
 })();
 
 // ---------------- adventure: hearts, weapons, shadows to fight, side missions, places, map ----------------
@@ -10736,9 +10783,16 @@ const ADV = (() => {
   // ---- weapon in her hand ----
   let held = null, heldK = null;
   const HELDM = makeHeldModels(THREE, (c, o = {}) => new THREE.MeshToonMaterial({ color: c, gradientMap: HER.soft, emissive: o.e ? c : 0x000000, emissiveIntensity: o.e || 0, side: o.side || THREE.FrontSide }));
+  const PICS = {};
+  function iconPic(k) {
+    if (PICS[k]) return PICS[k]; const c = document.createElement('canvas'); c.width = c.height = 128; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; PICS[k] = t;
+    const im = new Image(); im.onload = () => { c.getContext('2d').drawImage(im, 0, 0, 128, 128); t.needsUpdate = true; }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(icon(k, 128).replace('<svg ', /xmlns=/.test(icon(k, 128)) ? '<svg ' : '<svg xmlns="http://www.w3.org/2000/svg" ')); return t;
+  }
   function makeHeld(k) {
     const g = new THREE.Group();
     const m = (c, e = 0) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad, emissive: e ? c : 0x000000, emissiveIntensity: e });
+    if (k.startsWith('F:')) {   // v46: food in her hand, its picture, always turned to the eye
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconPic(k.slice(2)), alphaTest: 0.4 })); sp.scale.setScalar(0.19); sp.position.set(0, 0.06, 0.015); g.add(sp); return g; }
     const hm = HELDM[k.replace('T:', '')];   // v44: the new weapons and tools
     if (hm) { const one = () => { const o = hm(), w = new THREE.Group(); o.rotation.y = o.userData.roll || 0; w.add(o); w.traverse((q) => { if (q.isMesh) q.castShadow = true; }); return w; }; const w = one(); if (k === 'dagger') w.userData.twin = one(); return w; }
     if (k === 'T:rod') {   // v27: a bamboo rod held by its cork grip, tipped up away from the knuckles; the line hangs from the tip (HELD27.tip)
@@ -10800,11 +10854,11 @@ const ADV = (() => {
   }
   function updateHeld() {
     if (!handBone) return;
-    const want = CAT.demo ? CAT.demo.item : P.act?.tool ? 'T:' + P.act.tool : HB.tool ? 'T:' + HB.tool : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
+    const want = CAT.demo ? CAT.demo.item : P.act?.tool ? 'T:' + P.act.tool : HB.tool ? 'T:' + HB.tool : isUse(HB.slots[HB.i]) ? 'F:' + (HB.slots[HB.i].id || 'flask') : S.eq;   // a job with a tool shows the tool; the moment it ends her own weapon is back and the hotbar never moved
     if (heldK !== want && held?.userData.twin) held.userData.twin.parent?.remove(held.userData.twin);   // v24: the left dagger goes with the right
     if (heldK !== want) { if (held) held.parent?.remove(held); held = want ? makeHeld(want) : null; heldK = want; if (held) HANDS.mount(held, want === 'bow' ? 'l' : 'r'); }
     if (held?.userData.twin && !held.userData.twin.parent) HANDS.mount(held.userData.twin, 'l');
-    if (held) held.visible = !P.swim && !(CAT.on && CAT.away(P.act));
+    if (held) held.visible = !P.swim && !(CAT.on && CAT.away(P.act) && !(P.act?.eat && heldK.startsWith('F:')));
     if (held?.userData.twin) held.userData.twin.visible = held.visible;
     document.body.classList.toggle('armed', !!S.eq);
   }
@@ -11212,7 +11266,7 @@ const ADV = (() => {
   renderHearts();
   return {
     S, WEAP, lastBlow, renderArms: () => renderArms(), damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
-    PLACES, state: () => S, held: () => held, handsWant,
+    PLACES, state: () => S, held: () => held, heldKey: () => heldK, handsWant,
     load: (s) => { if (!s) return; Object.assign(S, s); S.hp = clamp(S.hp, 1, S.max); renderHearts(); },
   };
 })();
@@ -12281,29 +12335,69 @@ const CRAFT = (() => {
     const more = Object.keys(TEACHER).filter((by) => by !== 'self').map((by) => [by, Object.entries(RECIPES).filter(([id, r]) => r.by === by && !KNOWN.has(id) && !r.quiet).length]).filter(([, n]) => n);
     $('bagrec').innerHTML = Object.keys(TEACHER).map((by) => { const list = known.filter(([, r]) => r.by === by); return list.length ? `<li class="hd">${by === 'self' ? 'Сама (знаеш ги отначало)' : 'Научено от ' + TEACHER[by]}</li>` + list.map(([id, r]) => recRow(id, r)).join('') : ''; }).join('')
       + (more.length ? `<li class="hint">Още рецепти се учат при майсторите: ${more.map(([by, n]) => `${TEACHER[by]} (${n})`).join(', ')}. Иди при тях и натисни „Научи“.</li>` : '');
-    renderDetail();
+    renderGrid(); renderDetail();
   }
+  // v46: Minecraft's bag: rows of nine squares, the bar under them. Touch a thing, touch where it goes; or drag it there. A thing is in one place only
+  function gridSync() {
+    const A = ADV.S, bar = new Set(HB.slots.map(keyOf).filter(Boolean)), own = [...Object.keys(ITEMS).filter((k) => inv[k] > 0).map((k) => 'i:' + k), 'k:flask', ...S.tools.filter(tinfo).map((k) => 't:' + k), ...A.owned.filter((k) => ADV.WEAP[k]).map((k) => 'w:' + k), ...S.clothes.filter((k) => CLOTHES[k]).map((k) => 'c:' + k)].filter((k) => !bar.has(k));
+    const g = A.grid = Array.isArray(A.grid) ? A.grid : [], has = new Set(own); g.forEach((k, i) => { if (k && (!has.has(k) || g.indexOf(k) !== i)) g[i] = null; });
+    for (const k of own) if (!g.includes(k)) { const e = g.findIndex((q) => !q); if (e >= 0) g[e] = k; else g.push(k); }
+    while (g.length > 27 && !g.slice(-9).some(Boolean)) g.length -= 9; while (g.length < 27 || g.length % 9) g.push(null); return g;
+  }
+  const things = (key) => { const [t, k] = key.split(':'), A = ADV.S; return t === 'i' ? [ic(k, 30), inv[k], ITEMS[k][1]] : t === 'k' ? [ic('flask', 30), A.flask ?? 0, 'манерка'] : t === 't' ? [ic(tkey(k), 30), '', tinfo(k).name] : t === 'w' ? [ic('w_' + k, 30), '', ADV.WEAP[k].name] : [ic('c_' + k, 30), S.wear === k ? '✓' : '', CLOTHES[k].name]; };
+  const at = (a) => a ? a[0] === 'g' ? ADV.S.grid[+a.slice(1)] : keyOf(HB.slots[+a.slice(1)]) : null;
+  function renderGrid() {
+    const g = gridSync(), cell = (a, key, x = '') => { const q = key && things(key); return `<button class="sl mc${BAG.at === a ? ' sel' : ''}${x}" data-at="${a}"${key ? ` data-s="${key}" title="${q[2]}"` : ''}>${q ? `${q[0]}${q[1] !== '' ? `<b>${q[1]}</b>` : ''}` : ''}</button>`; };
+    $('mcgrid').innerHTML = g.map((k, i) => cell('g' + i, k)).join('');
+    $('mcbar').innerHTML = HB.slots.map((s, i) => { const key = keyOf(s); return key || !s ? cell('b' + i, key, i === HB.i ? ' cur' : '') : `<button class="sl mc${BAG.at === 'b' + i ? ' sel' : ''}${i === HB.i ? ' cur' : ''}" data-at="b${i}">${s.k === 'hand' ? ic('hand', 30) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 30) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 18 : 30)).join('')}</button>`; }).join('');
+  }
+  function moveTo(a, b) {   // from one square to another; what was there comes back the other way
+    const g = ADV.S.grid, i = +a.slice(1), j = +b.slice(1), no = (t, s) => { toast(t, s); SFX.play('no'); return false; };
+    if (a[0] === 'g' && b[0] === 'g') [g[i], g[j]] = [g[j], g[i]];
+    else if (a[0] === 'b' && b[0] === 'b') { hbSwap(i, j); hbSelect(HB.i, true); }
+    else {
+      const gi = a[0] === 'g' ? i : j, bi = a[0] === 'g' ? j : i, up = g[gi], old = HB.slots[bi], ok = up ? slotFor(up) : null, ko = keyOf(old);
+      if (up && !ok) { if (a[0] === 'g') return no('Това не се държи в ръка', 'в лентата влизат храна, вода, оръжия, лопата и мотика'); const e = g.findIndex((q) => !q); return e >= 0 ? moveTo(a, 'g' + e) : false; }
+      if (old && !ko) { if (a[0] === 'b') return no('Това стои само в лентата', 'премести го в друго поле на лентата'); const e = HB.slots.indexOf(null); if (e < 0) return no('Няма свободно поле', 'първо махни нещо от лентата'); HB.slots[e] = old; if (HB.i === bi) HB.i = e; }
+      HB.slots[bi] = ok; g[gi] = ko; if (up) barOffSet(up, false); if (ko) barOffSet(ko, true); hbSelect(HB.i, true);
+    }
+    SFX.play('pick'); save(); return true;
+  }
+  function tapAt(a) {
+    if (!BAG.at) { const key = at(a); if (!key && !(a[0] === 'b' && HB.slots[+a.slice(1)])) return; BAG.at = a; BAG.sel = key; SFX.play('ui'); }
+    else { const f = BAG.at; BAG.at = null; if (f !== a) moveTo(f, a); BAG.sel = null; }
+    renderBag();
+  }
+  { let d = null;   // dragging with a finger or the mouse
+    const bag = $('bag'), end = (e, ok) => { if (!d || e.pointerId !== d.id) return; const q = d; d = null; if (!q.gh) return; q.gh.remove(); BAG.drag = true; const to = ok && document.elementFromPoint(e.clientX, e.clientY)?.closest('.mc'); BAG.at = BAG.sel = null; if (to && to.dataset.at !== q.a) moveTo(q.a, to.dataset.at); renderBag(); };
+    bag.addEventListener('pointerdown', (e) => { BAG.drag = false; const b = e.target.closest('.mc'); if (!b || !b.firstChild || d) return; d = { id: e.pointerId, a: b.dataset.at, x: PX(e), y: PY(e), h: b.querySelector('svg,.em')?.outerHTML || '' }; });
+    addEventListener('pointermove', (e) => { if (!d || e.pointerId !== d.id) return; const x = PX(e), y = PY(e); if (!d.gh) { if (Math.hypot(x - d.x, y - d.y) < 9) return; d.gh = document.createElement('div'); d.gh.id = 'mcghost'; d.gh.innerHTML = d.h; document.body.appendChild(d.gh); } d.gh.style.transform = `translate(${x - 24}px,${y - 30}px)`; });
+    addEventListener('pointerup', (e) => end(e, true)); addEventListener('pointercancel', (e) => end(e, false)); }
   function renderDetail() {
     const [t, k] = (BAG.sel || '').split(':'), A = ADV.S; let pic = '', nm = '', cnt = '', tx = '', btn = '';
     if (t === 'i' && ITEMS[k]) { const sn = SEEN.has(k) || inv[k] > 0; pic = ic(sn ? k : 'unknown', 40); nm = Cap(ITEMS[k][1]); cnt = sn ? `× ${inv[k]}` : 'още не си намирала'; tx = k.startsWith('f_') ? 'Мебел: сложи я от „Строй“ където искаш, в къщата или на двора. „Махни“ я връща тук. Прави се на тезгяха.' : `${USE[k]}. Откъде: ${src(k)}.`; }
     else if (t === 't' && tinfo(k)) { pic = ic(tkey(k), 40); nm = tinfo(k).name; tx = `${Cap(emoIc(tinfo(k).desc, 14))}. ${BASIC[k] ? 'Направи я сама от клонки и камъчета.' : `Направено при ${TEACHER[TOOLS[k].shop]}.`}${/axe|pick/.test(k) ? ' Не заема място в лентата: тя сама я вади, когато трябва.' : ''}`; }
     else if (t === 'w' && ADV.WEAP[k]) { const g = gearOf(k), eq = A.eq === k; pic = ic('w_' + k, 40); nm = ADV.WEAP[k].name; cnt = `${TIERS.tag(TIERS.gq(g))}${g.t > 1 ? ' +' + (g.t - 1) : ''} · ${QN[g.q]}`; tx = `${Cap(ADV.WEAP[k].desc)}, сила ×${gearMul(k).toFixed(2)}. Прави се и се подсилва при ${TEACHER[WSHOP[k]]}. Има свой слот в лентата.`; btn = `<button class="btn${eq ? ' alt' : ''}" data-eq="${k}">${eq ? 'Прибери' : 'Вземи в ръка'}</button>`; }
+    if (t === 'k') { pic = ic('flask', 40); nm = 'Манерка'; cnt = `${A.flask ?? 0} от ${FLASK} глътки`; tx = 'Вода за из път. В ръка: задръж бутона, за да пиеш; до вода я пълни.'; }
     if (t === 'i' && FOOD.edible(k) && inv[k] > 0) btn = `<button class="btn" data-eat="${k}">${FOOD.how(k)}</button>`;   // v23: food is eaten from the bag
     if (t === 'c' && CLOTHES[k]) { const on = S.wear === k; pic = ic('c_' + k, 40); nm = CLOTHES[k].name; tx = `${Cap(CLOTHES[k].desc)}. Ушито при Деси.`; btn = `<button class="btn${on ? ' alt' : ''}" data-wear="${k}">${on ? 'Съблечи' : 'Облечи'}</button>`; }
-    $('bagdet').innerHTML = nm ? `${pic}<div><b>${nm}</b> ${cnt}<br>${tx}</div>${btn}` : `<div>Докосни нещо от раницата, за да видиш какво е, за какво служи и откъде идва.</div>`;
+    $('bagdet').innerHTML = nm ? `${pic}<div><b>${nm}</b> ${cnt}<br>${tx}</div>${btn}` : `<div>${TOUCH ? 'Докосни нещо, после квадратчето, където да отиде. Или го плъзни с пръст.' : 'Кликни нещо, после квадратчето, където да отиде. Или го плъзни.'}</div>`;
   }
   function openInv(on) {
     if (on && P.state !== 'play') return;
-    BAG.on = on; $('bag').classList.toggle('on', on);
+    BAG.on = on; BAG.at = BAG.sel = null; $('bag').classList.toggle('on', on);
     if (on) { closeOthers('bag'); if (BM.on) setBuild(false); if (DR.on) openDraw(false); openBook(false); aimOff(); closeChat(); renderBag(); SFX.play('ui'); }
   }
   $('bag').addEventListener('click', (e) => {
     const A = ADV.S, q = (sel) => e.target.closest(sel); let b;
-    if ((b = q('[data-eat]'))) { FOOD.eat(b.dataset.eat); renderBag(); }
+    if (BAG.drag) { BAG.drag = false; return; }   // the click that ends a drag
+    if ((b = q('.mc'))) tapAt(b.dataset.at);
+    else if ((b = q('[data-tab]'))) { $('bag').classList.toggle('jour', b.dataset.tab === 'j'); $('bag').querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-pressed', t === b)); SFX.play('ui'); }
+    else if ((b = q('[data-eat]'))) { FOOD.eat(b.dataset.eat); renderBag(); }
     else if ((b = q('[data-mk]'))) { if (make(b.dataset.mk)) renderBag(); }
     else if ((b = q('[data-eq]'))) { A.eq = A.eq === b.dataset.eq ? null : b.dataset.eq; SFX.play('pick'); hbTick(); renderBag(); save(); }
     else if ((b = q('[data-wear]'))) { S.wear = S.wear === b.dataset.wear ? null : b.dataset.wear; dress(); SFX.play('pick'); renderBag(); save(); }
-    else if ((b = q('[data-s]'))) { BAG.sel = b.dataset.s; const [t, k] = BAG.sel.split(':'); if (t === 'w' && A.eq !== k) { A.eq = k; hbTick(); save(); } SFX.play('ui'); renderBag(); }
+    else if ((b = q('[data-s]'))) { BAG.at = null; BAG.sel = b.dataset.s; const [t, k] = BAG.sel.split(':'); if (t === 'w' && A.eq !== k) { A.eq = k; hbTick(); save(); } SFX.play('ui'); renderBag(); }
   });
   $('bagclose').onclick = () => openInv(false); $('bbag').onclick = () => openInv(!BAG.on);
 
@@ -12896,7 +12990,11 @@ const FOOD = (() => {
   const dmgMul = () => (hungry() ? 0.85 : 1) * (on('str') ? 1.2 : 1);
   const edible = (k) => !!(DISH[k] || RAW[k]);
 
-  function eat(k) {
+  function canEat(k) {
+    const s = need(), d = DISH[k], r = RAW[k]; if ((!d && !r) || !(inv[k] > 0)) { SFX.play('no'); return false; }
+    const w = (d ? d.eat : r)[1]; if (s.food > 96 && (w === 0 || s.drink > 96) && !(d?.heal && s.hp < s.max) && !d?.buff) { toast('Сита си', 'запази го за по-късно'); SFX.play('no'); return false; } return true;
+  }
+  function eat(k, done) {   // done: she has already chewed it from her hand
     const s = need(), d = DISH[k], r = RAW[k]; if (!d && !r) return false;
     if (!(inv[k] > 0)) { SFX.play('no'); return false; }
     const [f, w] = d ? d.eat : r, healN = d?.heal || 0;
@@ -12904,7 +13002,7 @@ const FOOD = (() => {
     inv[k]--; s.food = Math.min(100, s.food + f); s.drink = Math.min(100, s.drink + w);
     if (healN) { s.hp = Math.min(s.max, s.hp + healN); ADV.renderHearts(); }
     if (d?.buff) buffs()[d.buff[0]] = Date.now() + d.buff[1] * 1000;
-    if (!P.act && !P.swim && !P.ride && P.state === 'play') startAct('Consume', 1.0, { speed: 1.3 });
+    if (!done && !P.act && !P.swim && !P.ride && P.state === 'play') startAct('Consume', 1.0, { speed: 1.3, mob: true });
     burst(P.pos.clone().add(V(0, 1.4, 0)).addScaledVector(fwdOf(P.yaw), 0.3), [0xffd27a, 0xffffff], 6, { up: 1, speed: 1, life: 0.5 });
     SFX.play('pick'); toast(`${ic(k, 26)} ${Cap(ITEMS[k][1])}`, d ? d.d : 'малко, но помага; сготвено засища много повече');
     renderNeeds(true); renderInv(); save(); return true;
@@ -12917,9 +13015,18 @@ const FOOD = (() => {
     for (const r of [0.8, 1.3, 1.9, 2.6, 3.2]) for (const a of [0, 0.45, -0.45, 0.9, -0.9]) { const d = f.clone().applyAxisAngle(V(0, 1, 0), a), x = P.pos.x + d.x * r, z = P.pos.z + d.z * r; if (terrainH(x, z) < WATER - 0.05 && !bridgeAt(x, z)) return V(x, WATER, z); }
     return null;
   }
+  function canSip() {
+    if (!(S().flask > 0)) { toast(`${ic('flask', 26)} Манерката е празна`, 'застани до вода с нея в ръка и натисни бутона'); SFX.play('no'); return false; }
+    if (need().drink > 96) { toast('Не си жадна', 'пази водата за после'); SFX.play('no'); return false; } return true;
+  }
+  function sip() {   // a mouthful from the flask in her hand
+    const s = need(), A = S(); A.flask--; s.drink = Math.min(100, s.drink + 30); SFX.play('pick'); toast(`${ic('flask', 26)} Глътка вода`, A.flask ? `още ${A.flask}` : 'манерката свърши, напълни я'); renderNeeds(true); save(); return true;
+  }
+  const source = () => { const w = waterNear(); if (w && Math.hypot(w.x - P.pos.x, w.z - P.pos.z) < 3.3) return w; if (WELL && Math.hypot(WELL.x - P.pos.x, WELL.z - P.pos.z) < 2.6) return V(WELL.x, WELL.y + 0.6, WELL.z); const f = TOWN.fountain; return f && Math.hypot(f.x - P.pos.x, f.z - P.pos.z) < 3.8 ? V(f.x, f.y + 0.9, f.z) : null; };
   function drink(at) {
-    const s = need(); if (s.drink > 97) { toast('Не си жадна', 'водата ще те чака'); SFX.play('no'); return; }
-    P.yaw = faceTo(at.x, at.z); startAct('Consume', 1.3, { speed: 1.1, hit: () => { s.drink = Math.min(100, s.drink + 40); renderNeeds(true); SFX.play('splash', at); wake(at, 0.9, 0.6, 0.7); burst(at.clone().add(V(0, 0.2, 0)), [0xdff6ff, 0x9fe6ff], 6, { up: 1.5, life: 0.4 }); toast(`${ic('water', 26)} Пи вода`, 'жаждата мина'); save(); } });
+    const s = need(), A = S(), low = (A.flask ?? 0) < FLASK; if (s.drink > 97 && low) { P.yaw = faceTo(at.x, at.z); startAct('Consume', 1.0, { speed: 1.2, hit: () => { A.flask = FLASK; SFX.play('splash', at); toast(`${ic('flask', 26)} Манерката е пълна`, `${FLASK} глътки`); save(); } }); return; }
+    if (s.drink > 97) { toast('Не си жадна', 'водата ще те чака'); SFX.play('no'); return; }
+    P.yaw = faceTo(at.x, at.z); startAct('Consume', 1.3, { speed: 1.1, hit: () => { s.drink = Math.min(100, s.drink + 40); A.flask = FLASK; renderNeeds(true); SFX.play('splash', at); wake(at, 0.9, 0.6, 0.7); burst(at.clone().add(V(0, 0.2, 0)), [0xdff6ff, 0x9fe6ff], 6, { up: 1.5, life: 0.4 }); toast(`${ic('water', 26)} Пи вода`, low ? 'жаждата мина и манерката е пълна' : 'жаждата мина'); save(); } });
   }
   function consider(add) {
     const w = waterNear(); if (w) add({ water: true }, w.x, w.z, 3.6, '💧 Пий вода', () => drink(w), 0.6);
@@ -12954,7 +13061,7 @@ const FOOD = (() => {
   function warn(k, v) {
     const was = warned[k]; warned[k] = v;
     const f = k === 'food';
-    if (was >= 30 && v < 30) toast(f ? 'Огладня' : 'Ожадня', f ? (TOUCH ? 'изяж нещо от 🎒 или сготви на котлето при Баба Роза' : 'изяж нещо от раницата (E) или сготви на котлето при Баба Роза') : 'пийни вода от езерото, реката или кладенеца');
+    if (was >= 30 && v < 30) toast(f ? 'Огладня' : 'Ожадня', f ? (TOUCH ? 'вземи храна от лентата и задръж бутона, или сготви на котлето при Баба Роза' : 'изяж нещо от раницата (E) или сготви на котлето при Баба Роза') : 'вземи манерката от лентата и задръж бутона, или пий от езерото, реката и кладенеца');
     if (was >= 12 && v < 12) toast(f ? 'Много си гладна' : 'Много си жадна', 'сърцата не се пълнят и си по-бавна, докато не ' + (f ? 'хапнеш' : 'пийнеш'));
   }
   let mig = false, wellDone = !INVALLEY, t0 = 0;   // v25: the well is the valley village's
@@ -12969,7 +13076,7 @@ const FOOD = (() => {
     if ((t0 -= dt) <= 0) { t0 = 0.5; renderNeeds(); }
   }
   function morning() { const s = need(); s.food = Math.max(0, s.food - 12); s.drink = Math.max(0, s.drink - 12); renderNeeds(true); }   // a night's sleep makes her hungry for breakfast
-  return { need, DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL, buffOn: on, waterNear };   // v27: buffOn, waterNear
+  return { need, sip, canSip, canEat, source, drink, DISH, RAW, eat, edible, consider, update, renderNeeds, regenMul, speedMul, dmgMul, wake: morning, how: (k) => DISH[k]?.how || RAW[k]?.[2] || 'Изяж', well: () => WELL, buffOn: on, waterNear };   // v27: buffOn, waterNear
 })();
 
 // ---------------- v24 wheat: reaping the field at Вятърната могила, Роза's quern, bread, wheat in her own beds ----------------
@@ -14832,6 +14939,7 @@ function frame(dt, draw = true) {
   { const sw = TOUCH && P.swim; if (document.body.classList.contains('swim') !== sw) { document.body.classList.toggle('swim', sw); const b = document.querySelector('.tb.sld'); if (b) b.textContent = sw ? 'Гмурни' : 'Плъзни'; } }   // in the water the slide button dives
   scene.updateMatrixWorld();
   if (P.act?.bow && P.act.aim) HANDS.B.aim.copy(P.act.aim()).sub(P.pos).setY(P.act.aim().y - P.pos.y - 1.4);   // where the arrow should go, from her chest
+  { const f = HANDS.FD, on = ADV.heldKey()?.startsWith('F:') && !P.act && !P.swim && !P.air; f.w += ((on ? 1 : 0) - f.w) * Math.min(1, 11 * dt); f.up += ((EATS.on ? 1 : 0) - f.up) * Math.min(1, 9 * dt); f.bob = EATS.on ? 0.012 * Math.sin(clock * 13) : 0; }
   guard('hands', () => HANDS.apply(dt, ADV.handsWant(), ADV.held()));
   updateHair(dt);
   GATEHOUSE.tick(dt);   // v31: the room she is in, the wing doors

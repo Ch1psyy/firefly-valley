@@ -493,4 +493,6 @@ Object.assign(ICONS, {
     + e(33, 16, 10.5, 6, 'none', '#5a3a14', -35).replace('stroke=', 'stroke-width="4" stroke=') + e(33, 16, 10.5, 6, 'none', '#e8c86a', -35).replace('stroke=', 'stroke-width="1.8" stroke=') + spark(13, 12, 2.2, '#fff6a8') + g('translate(9 16) scale(.5)', mir(p('M23 18Q15 2 6 6Q1 11 6 20Q11 25 23 23Z', '#ff8fc0', '#8a2a5a') + p('M23 25Q12 25 9.5 32Q9 39 15 38.5Q21 36 23 29Z', '#ffc46a', '#8a2a5a')) + e(24, 25.5, 2.4, 9.5, '#4a3050', '#2a1a30'), 3.6)),
 });
 
+Object.assign(ICONS, { flask: `<svg viewBox="0 0 48 48"><path d="M19 6h10v7h-10z" fill="#c98f52" stroke="#5a3a14" stroke-width="2.4" stroke-linejoin="round"/><path d="M18 13h12c1 5 9 8 9 17 0 8-6 13-15 13S9 38 9 30c0-9 8-12 9-17z" fill="#a8693a" stroke="#5a3a14" stroke-width="2.4" stroke-linejoin="round"/><path d="M14 30c0 6 4 9 10 9s10-3 10-9c-4 3-7-1-10 0s-6 3-10 0z" fill="#4cc9ff"/><path d="M30 9c9 1 11 8 8 14" fill="none" stroke="#5a3a14" stroke-width="2.4" stroke-linecap="round"/><path d="M15 24c1-3 3-4 4-6" fill="none" stroke="#e8b27c" stroke-width="2.6" stroke-linecap="round"/></svg>` });
+
 export function icon(key, size = 28) { const s = ICONS[key]; return s ? s.replace('<svg ', `<svg width="${size}" height="${size}" `) : ''; }
