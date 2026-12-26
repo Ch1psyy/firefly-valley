@@ -29,7 +29,11 @@ export function makeBeast(THREE, gltf, kind, clone) {
   });
   const seat = ex.seat, hip = (bind.HL0[1] + bind.FL1[1]) / 2, tails = Object.keys(B).filter((n) => n.startsWith('tail')).sort(), manes = Object.keys(B).filter((n) => n.startsWith('mane')).sort();
   const T = tails.map(() => ({ z: 0, vz: 0, y: 0, vy: 0 })), MN = manes.map(() => ({ x: 0, v: 0 }));
-  const st = { ph: Math.random(), v: 0, acc: 0, sit: 0, air: 0, t: Math.random() * 20, turn: 0, look: 0, lookG: 0, graze: 0, slope: 0, idle: 'stand', idleT: 1 + Math.random() * 3, rest: 0, shake: 0, earL: 0, earR: 0, earT: 0, seatY: seat[1] * size, seatX: 0, pitch: 0, gallop: 0, beat: 0, roll: 0, land: 0 };
+  const st = { ph: Math.random(), v: 0, acc: 0, sit: 0, air: 0, t: Math.random() * 20, turn: 0, look: 0, lookG: 0, graze: 0, slope: 0, idle: 'stand', idleT: 1 + Math.random() * 3, rest: 0, shake: 0, earL: 0, earR: 0, earT: 0, seatY: seat[1] * size, seatX: 0, pitch: 0, gallop: 0, beat: 0, roll: 0, land: 0, lF: 0, lH: 0, lieF: 0, lieH: 0, lie: false, lieT: 0, rear: 0, bow: 0, act: null, actT: 0, push: 0, y: 0 };
+  // v59: what an animal does besides walking. The list comes from the free and shop animation packs (graze, alert, paw the ground, rear, lie down, doze, get up,
+  // stretch, pounce) and the order of the movements from how the real ones do it: down in front first; a horse gets up in front first, a deer behind first
+  const bell = (a, b0, c, d) => sm(a, b0, st.actT) * (1 - sm(c, d, st.actT)), ACT = { rear: 2.1, stand: 5.2, stamp: 1.1, paw: 2.3, pounce: 2.4, bow: 2.8 }, RMAX = { horse: 0.82, deer: 0.8, fox: 0.85, bear: 0.92 }[kind];
+  const play = (n) => { if (st.act || st.lieF > 0.05 || !ACT[n]) return false; st.act = n; st.actT = 0; return true; };
   const E = new THREE.Euler(), GY = [0, 0, 0, 0], PIV = [bind.back[0], hip * 0.85];
   function update(dt, o = {}) {
     dt = Math.min(dt, 0.05); const e = (r) => 1 - Math.exp(-r * dt), H = hip * size; let v = o.speed || 0; const a0 = dt > 0 ? (v - st.v) / dt : 0; st.v = v; st.acc += (clamp(a0, -14, 14) - st.acc) * e(5); st.t += dt; const t = st.t;
@@ -40,25 +44,37 @@ export function makeBeast(THREE, gltf, kind, clone) {
     const go = sm(0.08, 0.7, v), S = H * (0.92 + 1.12 * Math.min(Fr, 2.7)), duty = tri(K.duty); st.ph = frac(st.ph + dt * v / S); const ph = st.ph, cyc = (p, n = 1) => Math.cos((ph - p) * n * TAU);
     const stride = Math.min(S * duty / size, hip * 1.02) * go, lift = hip * tri(K.lift) * go, still = 1 - go;
     // standing about: it looks round, grazes, shakes itself, rests a hind leg
-    if ((st.idleT -= dt) < 0) { const r = Math.random(), calm = !o.ridden && !o.alert && !o.near; st.idle = r < 0.3 ? 'stand' : r < 0.55 ? 'look' : r < 0.85 && calm ? 'graze' : r < 0.93 ? 'shake' : 'look'; st.idleT = st.idle === 'graze' ? 5 + Math.random() * 6 : st.idle === 'shake' ? 0.9 : 1.6 + Math.random() * 3; st.lookG = st.idle === 'look' ? (Math.random() - 0.5) * 1.7 : 0; if (Math.random() < 0.4) st.restG = Math.random() < 0.5 ? (Math.random() < 0.5 ? 'HL' : 'HR') : null; }
+    if ((st.idleT -= dt) < 0) { const r = Math.random(), calm = !o.ridden && !o.alert && !o.near; st.idle = r < 0.3 ? 'stand' : r < 0.55 ? 'look' : r < 0.85 && calm ? 'graze' : r < 0.93 ? 'shake' : 'look'; st.idleT = st.idle === 'graze' ? 5 + Math.random() * 6 : st.idle === 'shake' ? 0.9 : 1.6 + Math.random() * 3; st.lookG = st.idle === 'look' ? (Math.random() - 0.5) * 1.7 : 0; if (calm && go < 0.05 && !st.act && !st.lie) { const q = Math.random(); if (q < 0.15) { st.lie = true; st.lieT = 14 + Math.random() * 16; } else if (q < 0.28) play(kind === 'fox' ? 'pounce' : kind === 'bear' ? 'stand' : 'paw'); else if (q < 0.35 && K.paw) play('bow'); }   // now and then it lies down, scrapes the ground, hunts a mouse or stretches
+      if (Math.random() < 0.4) st.restG = Math.random() < 0.5 ? (Math.random() < 0.5 ? 'HL' : 'HR') : null; }
     const idle = still * (1 - st.sit), sniff = Math.max(o.sniff || 0, st.idle === 'graze' && !o.ridden && !o.alert && !o.near ? idle : 0); st.graze += (sniff - st.graze) * e(sniff > st.graze ? 1.8 : 3); st.look += (st.lookG * idle * (1 - st.graze) - st.look) * e(2.4); st.shake += ((st.idle === 'shake' ? idle : 0) - st.shake) * e(9); st.rest += ((st.restG && idle > 0.9 ? 1 : 0) - st.rest) * e(2);
-    const chew = st.graze * Math.sin(t * 7) * 0.02, br = Math.sin(t * (1.5 + run * 3));
+    { // lying: wished by sleep or a long calm idle; anything that calls for its legs gets it up again
+      if (st.lie && !o.sleep && (st.lieT -= dt) < 0) st.lie = false; if (o.sleep && still > 0.9) st.lie = true; if (o.ridden || o.want || o.alert || (o.near && !o.sleep) || o.air || o.speed > 0.3) st.lie = false;
+      const go1 = (k, to, d) => { st[k] = clamp(st[k] + Math.sign(to - st[k]) * Math.min(Math.abs(to - st[k]), dt / d), 0, 1); };
+      if (st.lie) { go1('lF', 1, 1.0); if (st.lF > 0.5) go1('lH', 1, 0.95); } else if (kind === 'deer') { go1('lH', 0, 0.6); if (st.lH < 0.45) go1('lF', 0, 0.6); } else { go1('lF', 0, 0.65); if (st.lF < 0.45) go1('lH', 0, 0.6); }
+      const was = st.lieF; st.lieF = sm(0, 1, st.lF); st.lieH = sm(0, 1, st.lH); if (was > 0 && st.lieF === 0 && st.lieH === 0 && !o.want && !o.ridden) { st.idle = 'shake'; st.idleT = 0.9; if (K.paw && !o.near) play('bow'); }
+      if (st.act) { st.actT += dt; if (st.actT > ACT[st.act] || (st.act !== 'rear' && (o.ridden || go > 0.5)) || o.air) st.act = null; } }
+    const act = st.act, at = st.actT, rear = act === 'rear' ? bell(0.2, 0.62, 1.25, 1.95) : act === 'stand' ? bell(0.25, 1.1, 4.1, 5.1) : 0, bow = act === 'bow' ? bell(0.1, 0.8, 1.7, 2.6) : 0, stare = act === 'pounce' ? bell(0, 0.3, 0.55, 0.68) : 0, hopT = act === 'pounce' ? clamp((at - 0.66) / 0.5, 0, 1) : 0, hop = 4 * hopT * (1 - hopT), hopV = hop > 0 ? (0.5 - hopT) * 7 : 0;
+    st.push = hop > 0 ? 2.2 * size / 3.9 : 0; const airU = Math.max(st.air, hop > 0 ? sm(0, 0.35, hop) : 0), vyU = hop > 0 ? hopV : (o.vy || 0), squat = (act === 'rear' || act === 'stand' ? bell(0, 0.2, 0.25, 0.6) * 0.1 : 0) + stare * 0.26;
+    const chew = Math.max(st.graze, st.lieF * (kind === 'deer' && !o.sleep ? 0.6 : 0)) * Math.sin(t * 7) * 0.02, br = Math.sin(t * (1.5 + run * 3));
     // the ground under each foot, in the model's units
     if (o.ground) legs.forEach((L, i) => { GY[i] += (clamp(o.ground(L.toe[0], L.z) / size, -0.35, 0.35) - GY[i]) * e(16); }); else GY.fill(0);
     const gH = (GY[0] + GY[2]) / 2, gF = (GY[1] + GY[3]) / 2, sl = Math.atan2(gF - gH, legs[1].toe[0] - legs[0].toe[0]); st.slope += (sl - st.slope) * e(9); const slope = st.slope * (1 - st.air), gMid = mix(gH, gF, clamp((PIV[0] - legs[0].toe[0]) / (legs[1].toe[0] - legs[0].toe[0]), 0, 1)) - Math.abs(slope) * 0.03;
     const midH = duty / 2, rock = K.rock * run, bob = hip * go;
-    const pitch = slope * 0.92 + rock * cyc(0.2) + clamp(st.acc * 0.006, -0.05, 0.05) * go + st.air * clamp((o.vy || 0) * 0.04, -0.3, 0.32) + 0.012 * walk * go * Math.sin((ph - midH) * 2 * TAU);
-    let by = gMid * (1 - st.air) - hip * (0.012 + 0.025 * trot + 0.05 * run) * go + bob * (walk * K.bob[0] * cyc(midH, 2) - trot * K.bob[1] * cyc(midH, 2) + run * K.bob[2] * cyc(0.93)) + br * hip * 0.003 * still - st.sit * hip * (K.flat ? 0.24 : K.paw ? 0.5 : 0.03) - st.land * hip * 0.12 - st.rest * hip * 0.008 - st.graze * hip * 0.02;
-    const gather = K.flex * run * cyc(0.93) - st.air * K.flex * 0.7 * clamp((o.vy || 0) * 0.15, -1, 1);   // + rounded, the hind legs under it
+    // lying: how far each end sinks, and the lean while only one end is down
+    const eF = legs[1].j[2], eH = legs[0].j[1], dF = eF[1] - hip * (K.paw ? 0.15 : 0.17), dH = eH[1] - hip * (K.paw ? 0.2 : 0.25), lowF = -dF * Math.max(st.lieF, bow * 0.56), lowH = -dH * st.lieH, lieP = Math.atan2(lowF - lowH, eF[0] - eH[0]);
+    const thR = rear * RMAX, pitch = lieP + thR + hopV * 0.16 * sm(0, 0.3, hop) + slope * 0.92 + rock * cyc(0.2) + clamp(st.acc * 0.006, -0.05, 0.05) * go + airU * clamp(vyU * 0.04, -0.3, 0.32) + 0.012 * walk * go * Math.sin((ph - midH) * 2 * TAU);
+    let bx = 0, by = gMid * (1 - st.air) - hip * (0.012 + 0.025 * trot + 0.05 * run) * go + bob * (walk * K.bob[0] * cyc(midH, 2) - trot * K.bob[1] * cyc(midH, 2) + run * K.bob[2] * cyc(0.93)) + br * hip * 0.003 * still - st.sit * hip * (K.flat ? 0.24 : K.paw ? 0.5 : 0.03) - st.land * hip * 0.12 - st.rest * hip * 0.008 - st.graze * hip * 0.02;
+    { by += mix(lowH, lowF, clamp((PIV[0] - eH[0]) / (eF[0] - eH[0]), 0, 1)) + hop * hip * 0.95 - squat * hip; if (thR) { const hx = bind.hips[0] - PIV[0], hy = bind.hips[1] - PIV[1]; by += hy - (hx * Math.sin(thR) + hy * Math.cos(thR)) - hip * 0.06 * rear; bx = hx - (hx * Math.cos(thR) - hy * Math.sin(thR)) + hip * 0.1 * rear; } }   // rearing turns round the hips, not the middle
+    const gather = K.flex * run * cyc(0.93) - airU * K.flex * 0.7 * clamp(vyU * 0.15, -1, 1);   // + rounded, the hind legs under it
     const sway = (K.sway || 1) * go * (walk + trot * 0.5), rollG = Math.sin((ph - midH + 0.25) * TAU) * 0.022 * sway; st.roll += (clamp(-st.turn * v * 0.05, -0.24, 0.24) - st.roll) * e(4);
     const A = { root: pitch };
-    A.back = pitch - gather * 0.15; A.chest = pitch - gather * 0.55 - st.graze * 0.1; A.loin = pitch + gather * 0.7; A.hips = pitch + gather * 1.5 + st.rest * 0.02;
+    A.back = pitch - gather * 0.15; A.chest = pitch - gather * 0.55 - st.graze * 0.1; A.loin = pitch + gather * 0.7; A.hips = pitch + gather * 1.5 + st.rest * 0.02 - thR * (K.flat ? 0.12 : 0.24);
     // neck and head: the head stays level, nods in the walk, reaches in the gallop, goes down to the grass
-    const nod = go * (walk * 0.05 * cyc(0.12, 2) + trot * 0.012 * cyc(0.1, 2) - run * 0.12 * cyc(0.62)), low = st.sit * (K.paw ? 0.35 : 0.85) + run * (K.paw ? 0.2 : 0.3) + trot * go * 0.03 + (K.flat ? 0.12 * go : 0) - (o.alert || 0) * 0.16 - st.air * 0.08, gz = st.graze;   // down: how far each part of the neck and the head sink to the grass; the bend is shared by all of them, so no joint folds and the throat keeps its shape
+    const nod = go * (walk * 0.05 * cyc(0.12, 2) + trot * 0.012 * cyc(0.1, 2) - run * 0.12 * cyc(0.62)), up = st.lieF * (st.lie ? 0 : 0.35) + 0, low = rear * (K.flat ? 0.05 : 0.42) - up + st.sit * (K.paw ? 0.35 : 0.85) * (1 - st.lieF) + (o.sleep ? st.lieH * (K.paw ? 0.9 : 0.75) : -st.lieH * 0.12) + bow * 0.2 + stare * 0.55 + run * (K.paw ? 0.2 : 0.3) + trot * go * 0.03 + (K.flat ? 0.12 * go : 0) - (o.alert || 0) * (kind === 'deer' ? 0.3 : 0.2) - st.air * 0.08, gz = Math.max(st.graze * (1 - st.lieF), act === 'pounce' ? bell(0.95, 1.2, 2.0, 2.35) * 1.3 : act === 'paw' ? bell(0.1, 0.5, 1.8, 2.2) * 0.45 : 0);   // down: how far each part of the neck and the head sink to the grass; the bend is shared by all of them, so no joint folds and the throat keeps its shape
    
     A.neck0 = A.chest + nod * 0.6 - low * 0.5 - gz * K.down[0]; A.neck1 = pitch * 0.8 + nod - low * 0.85 - gz * K.down[1]; A.neck2 = pitch * 0.6 + nod - low - gz * K.down[2]; A.head = slope * 0.4 + nod * 0.35 - low * 0.35 - gz * K.down[3] + chew + br * 0.008 * still + st.sit * 0.1;
     // places: from the middle of the back forward and backward
-    const F2 = { root: (() => { const r = rot([-PIV[0], -PIV[1]], pitch); return [r[0] + PIV[0], r[1] + PIV[1] + by]; })() };
+    const F2 = { root: (() => { const r = rot([-PIV[0], -PIV[1]], pitch); return [r[0] + PIV[0] + bx, r[1] + PIV[1] + by]; })() };
     for (const n of ['back', 'chest', 'neck0', 'loin', 'hips']) { const p = par[n], q = rot([bind[n][0] - bind[p][0], bind[n][1] - bind[p][1]], A[p]); F2[n] = [F2[p][0] + q[0], F2[p][1] + q[1]]; }
     B.root.position.set(F2.root[0], F2.root[1], 0);
     st.beat = 0;
@@ -70,9 +86,12 @@ export function makeBeast(THREE, gltf, kind, clone) {
         const up = Math.sin(Math.PI * Math.pow(s, L.front ? 0.78 : 0.7)); ly = lift * up * (L.front ? 1 : 0.8) + hip * 0.02 * go * (1 - sm(0, 0.25, s)); kn = tri(K.knee) * go * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(Math.min(1, s / 0.9), 0.82))), 1.15);
         const fold = Math.sin(Math.PI * Math.pow(Math.min(1, s / 0.92), 0.6)); pas = -(0.35 * (1 - sm(0, 0.2, s)) + (L.front ? 0.95 : 0.8) * fold * (K.paw ? 0.5 : 1)) * go; hoof = -((K.paw ? 0.35 : 0.75) * (1 - sm(0, 0.3, s)) + (L.front ? 1.35 : 1.0) * fold * (K.paw ? 0.6 : 1)) * go + 0.14 * sm(0.8, 0.95, s) * go * (K.paw ? 0 : 1); }
       L.load += (load - L.load) * 0.5; if (li < 4 && land && p / duty < 0.2) st.beat++;
+      if (act === 'stamp' && L.n === 'FL') { const u = frac(at / 0.55), k = u < 0.6 ? sm(0, 0.55, u) : 1 - sm(0.6, 0.72, u); ly += hip * 0.3 * k; kn += 1.2 * k; pas -= 0.7 * k; hoof -= 0.8 * k; dx += hip * 0.08 * k; }   // up slowly, down hard, twice
+      if (act === 'paw' && L.n === 'FL') { const u = frac(at / 0.72), on = bell(0, 0.2, 2.1, 2.3), f = u < 0.45 ? sm(0, 0.45, u) : 1 - sm(0.45, 1, u); dx += hip * (0.34 * f - 0.12) * on; ly += hip * 0.16 * Math.sin(Math.PI * clamp(u / 0.45, 0, 1)) * on; kn += 0.9 * Math.sin(Math.PI * clamp(u / 0.45, 0, 1)) * on; hoof -= 0.4 * (1 - f) * on; }
+      if (rear > 0.01 && !L.front) dx += hip * (0.16 + (L.n === 'HL' ? 0.09 : -0.05)) * rear;
       if (st.rest > 0.01 && L.n === st.restG && !L.front) { const r = st.rest; dx += hip * 0.07 * r; hoof -= r * (K.paw ? 0.1 : 0.55); pas -= r * 0.25; }   // a hind hoof on its tip
       if (st.graze > 0.01 && L.front && !K.paw) dx += (L.n === 'FL' ? 0.11 : -0.07) * hip * st.graze;
-      if (st.air > 0.01) { const a = st.air, rise = clamp((o.vy || 0) * 0.2 + 0.2, 0, 1); dx = mix(dx, (L.front ? mix(0.36, 0.16, rise) : mix(0.12, -0.4, rise)) * hip, a); ly = mix(ly, (L.front ? mix(0.14, 0.42, rise) : mix(0.34, 0.12, rise)) * hip, a); kn = mix(kn, L.front ? mix(0.15, 1.5, rise) : 0, a); pas = mix(pas, -0.7, a); hoof = mix(hoof, mix(-0.4, -1.3, rise), a); }
+      if (airU > 0.01) { const a = airU, rise = clamp(vyU * 0.2 + 0.2, 0, 1); dx = mix(dx, (L.front ? mix(0.36, 0.16, rise) : mix(0.12, -0.4, rise)) * hip, a); ly = mix(ly, (L.front ? mix(0.14, 0.42, rise) : mix(0.34, 0.12, rise)) * hip, a); kn = mix(kn, L.front ? mix(0.15, 1.5, rise) : 0, a); pas = mix(pas, -0.7, a); hoof = mix(hoof, mix(-0.4, -1.3, rise), a); }
       if (st.sit > 0.01 && K.paw) { const a = st.sit; dx = mix(dx, (L.front ? 0.26 : 0.2) * hip, a); kn = mix(kn, 0, a); }
       const grd = GY[li] * (1 - st.air) + slope * dx, foot = [L.toe[0] + dx, L.toe[1] + ly + grd]; hoof += slope * (1 - st.air); pas += slope * 0.7;
       const h2 = rot(L.ho, hoof), cof = [foot[0] - h2[0], foot[1] - h2[1]], p2 = rot(L.pa, pas), fet = [cof[0] - p2[0], cof[1] - p2[1]];
@@ -94,12 +113,16 @@ export function makeBeast(THREE, gltf, kind, clone) {
       let q = R; for (const [n, vv] of [[n1, L.up], [n2, L.fo], [n3, L.ca]]) { const w = rot(vv, A[n]); q = [q[0] + w[0], q[1] + w[1]]; }
       const miss = Math.hypot(q[0] - fet[0], q[1] - fet[1]); if (miss > 0.004) { const w = [cof[0] - q[0], cof[1] - q[1]]; pas = mix(pas, wrap(ang(w) - ang(L.pa)), Math.min(1, miss * 40)); }
       A[L.n + (i + 3)] = pas; A[L.n + (i + 4)] = hoof;
+      const pose = (k, ds) => { const vs = [L.up, L.fo, L.ca, L.pa, L.ho]; ds.forEach((d, q) => { const n = L.n + (i + q), g = ang(d) - ang(vs[q]); A[n] = A[n] + wrap(g - A[n]) * k; }); }, lk = L.front ? st.lieF : st.lieH, off = L.side0 = L.n[1] === 'L' ? 1 : -1;
+      if (lk > 0.001) pose(lk, !L.front ? [[0.72, -0.62], [-0.86, -0.42], [0.97, -0.1], [0.98, -0.16], [0.95, -0.3]] : K.paw ? [[-0.55, -0.8], [0.97, -0.22], [0.99, -0.04], [0.99, -0.08], [0.98, -0.12]] : [[-0.35, -0.9], [0.93, -0.3 + off * 0.03], [-0.98, -0.12], [-0.95, 0.05], [-0.8, 0.1]]);
+      if (bow > 0.001 && L.front) pose(bow, [[-0.05, -1], [0.86, -0.51], [0.9, -0.42], [0.97, -0.24], [1, -0.02]]);
+      if (rear > 0.001 && L.front) { const w = Math.sin(at * 8.5 + (off > 0 ? 0 : 2.1)) * (act === 'rear' ? 1 : 0.12); pose(Math.min(1, rear * 1.3), K.flat ? [[0.15, -1], [0.78, -0.62 + w * 0.2], [0.72, -0.7], [0.75, -0.66], [0.8, -0.6]] : [[0.28, -0.96], [0.95, -0.12 + w * 0.42], [0.12 + w * 0.3, -1], [-0.35, -0.95], [-0.5, -0.85]]); }
     });
-    const T1 = st.turn, side = st.look, shk = st.shake * Math.sin(t * 26);
+    const T1 = st.turn, side = st.look + (act === 'stand' ? Math.sin(at * 1.7) * 0.7 * rear : 0) + (o.sleep && K.paw ? st.lieH * 0.75 : 0), shk = st.shake * Math.sin(t * 26);
     for (const n in B) {
       if (n.startsWith('tail') || n.startsWith('mane')) continue; const pa = par[n] ? A[par[n]] ?? 0 : 0; let z = wrap((A[n] ?? pa) - pa), y = 0, x = 0;
-      if (n === 'root') x = st.roll; else if (n === 'loin') { y = -T1 * 0.1; x = rollG * 0.6; } else if (n === 'hips') { y = -T1 * 0.12 + Math.sin(ph * TAU) * 0.03 * sway; x = rollG * 1.5 + (st.rest * (st.restG === 'HL' ? 0.05 : -0.05)); } else if (n === 'chest') { y = T1 * 0.12 - Math.sin(ph * TAU) * 0.025 * sway; x = -rollG * 1.2; }
-      else if (n.startsWith('neck')) { y = T1 * 0.17 + side * 0.24; x = shk * 0.1; } else if (n === 'head') { y = T1 * 0.1 + side * 0.26; x = side * 0.1 + shk * 0.3 - st.roll * 0.5; }
+      if (n === 'root') x = st.roll + (st.lieH * (K.paw ? 0 : 0.09)) + stare * Math.sin(at * 22) * 0.03; else if (n === 'loin') { y = -T1 * 0.1; x = rollG * 0.6; } else if (n === 'hips') { y = -T1 * 0.12 + Math.sin(ph * TAU) * 0.03 * sway; x = rollG * 1.5 + (st.rest * (st.restG === 'HL' ? 0.05 : -0.05)); } else if (n === 'chest') { y = T1 * 0.12 - Math.sin(ph * TAU) * 0.025 * sway; x = -rollG * 1.2; }
+      else if (n.startsWith('neck')) { y = T1 * 0.17 + clamp(side, -1.1, 1.1) * 0.24; x = shk * 0.1; } else if (n === 'head') { y = T1 * 0.1 + side * 0.26; x = side * 0.1 + shk * 0.3 - st.roll * 0.5; }
       else if (n === 'earL' || n === 'earR') { const s = n === 'earL' ? 1 : -1, q = st[n]; z = -q * 0.35 + run * 0.45 + shk * 0.3; y = s * (q * 0.7 - run * 0.2); x = s * run * 0.12; }
       B[n].quaternion.setFromEuler(E.set(x, y, z, 'YXZ'));
     }
@@ -115,5 +138,5 @@ export function makeBeast(THREE, gltf, kind, clone) {
   root.scale.setScalar(size); obj.rotation.y = -Math.PI / 2;
   if (saddle) { saddle.visible = false; saddle.material.side = THREE.DoubleSide; }
   update(0, {});
-  return { root, B, body, saddle, st, update, size, seat0: seat[1] * size, halfWidth: (ex.width || 0.12) * size, seatOff: seat[0] * size };
+  return { play, root, B, body, saddle, st, update, size, seat0: seat[1] * size, halfWidth: (ex.width || 0.12) * size, seatOff: seat[0] * size };
 }
