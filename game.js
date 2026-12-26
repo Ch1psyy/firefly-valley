@@ -4,19 +4,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798262529';
-import { makeCat } from './cat.js?v=1798262529';
-import { makeFightCam } from './fcam.js?v=1798262529';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798262529';
-import { makeHud } from './hud.js?v=1798262529';
-import { makeMusic } from './music.js?v=1798262529';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798262529';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798262529';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798262529';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798262529';
-import { makeLand, LANDK } from './land.js?v=1798262529';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798262529';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798262529';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798268645';
+import { makeCat } from './cat.js?v=1798268645';
+import { makeFightCam } from './fcam.js?v=1798268645';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798268645';
+import { makeHud } from './hud.js?v=1798268645';
+import { makeMusic } from './music.js?v=1798268645';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798268645';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798268645';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798268645';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798268645';
+import { makeLand, LANDK } from './land.js?v=1798268645';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798268645';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798268645';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -2478,6 +2478,7 @@ const LAND = !LK ? null : (() => {
         if (!free(x, zz, 3)) continue; const s = 0.7 + H(i, j, 14) * 0.8, w = (2.4 + H(i, j, 15) * 3) * s; list.stack.push({ x, z: zz, y: h - 0.5, w, ht: -h + 4 + H(i, j, 16) * 12 * s, r: w, yaw: H(i, j, 17) * 6.28 });
       }
       const put = (m, i, o, sx, sy) => { Qb.setFromAxisAngle(Sb.set(0, 1, 0), o.yaw); M.compose(Pb.set(o.x, o.y, o.z), Qb, Sb.set(sx, sy, sx)); m.setMatrixAt(i, M); };
+      list.giant.length = 0;   // v58: the giant trees made in code are gone too
       if (list.giant.length) { giantM = kind(giantGeo(), ART.leafMat, list.giant.length); list.giant.forEach((o) => { clearUnder(o.x, o.z, 3.4 * o.s); solidRing(o.x, o.z, o.y, 1.8 * o.s, 6); }); giantM.name = 'giants'; gAt = null; this.stream(); }
       const pl = list.pillar.filter((o) => !o.ash), pa = list.pillar.filter((o) => o.ash);
       for (const [arr, ash] of [[pl, false], [pa, true]]) if (arr.length) { const m = kind(pillarGeo(ash), clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad })), arr.length); arr.forEach((o, i) => { put(m, i, o, o.w, o.ht); clearUnder(o.x, o.z, o.w * 1.1); solidRing(o.x, o.z, o.y, o.w, 7); }); m.count = arr.length; m.name = ash ? 'spires' : 'pillars'; if (ash) ashM = m; else pillarM = m; }
@@ -2672,7 +2673,7 @@ const LANDFX = !LK ? null : (() => {
       U.uT.value += dt; U.uCam.value.copy(camera.position); U.uPx.value = renderer.domElement.height * 0.5 / Math.tan(camera.fov * Math.PI / 360);
       const n = W.night;
       if (ff) ff.uA.value = 0.3 + 0.7 * n; if (sp) sp.uA.value = 0.75 - 0.5 * n; if (emb) emb.uA.value = 0.6 + 0.4 * n;
-      if (DECO) { DECO.stream(false, clock); DECO.glow(n); } if (BIGL) LAND.stream();
+      if (DECO) { DECO.stream(false, clock); DECO.glow(n); } if (LAND) LAND.stream();
       if (gullM) for (let i = 0; i < gulls.length; i++) { const q = gulls[i];
         if (!q.c || Math.hypot(q.c[0] - P.pos.x, q.c[1] - P.pos.z) > 140) q.c = [P.pos.x + (hash2(i, clock * 0.01) - 0.5) * 120, P.pos.z + (hash2(clock * 0.01, i) - 0.5) * 120];
         q.a += q.w * dt; const x = q.c[0] + Math.cos(q.a) * q.r, zz = q.c[1] + Math.sin(q.a) * q.r, y = Math.max(terrainH(x, zz), WATER) + q.y + Math.sin(q.a * 3) * 1.5;
@@ -9604,7 +9605,10 @@ function loadHer() { return Promise.all([loadModel('assets/heroine3.gltf.json', 
 const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), herP, catP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
-window.__czT.n0 = performance.now(); genNature(); genFibre(); window.__czT.n1 = performance.now();
+window.__czT.n0 = performance.now(); genNature(); genFibre();
+{ // v58: only the modelled trees stay; the ones made in code are gone, near and far (the dice above are thrown as before, so the rest of the world keeps its place)
+  let k = 0; for (const n of nodes) { if (n.type === 'tree' && !(n.tk && TRT.KD[n.tk])) { n.dead = n.removed = true; unindex(n); if (n.fi >= 0) FAR.hideOne(n); } else nodes[k++] = n; } nodes.length = k; }
+window.__czT.n1 = performance.now();
 // ---- v49: Каменната градина: a flat field near the village where all ten stones, all ten ores and the strange stones stand side by side with their names ----
 const FIELDS = [];
 function findField(HX, HZ, r0, r1) {
@@ -9712,7 +9716,7 @@ function stoneTick(dt) {
   { let q = null, qd = 78; TBEDS.forEach((b, i) => { if (b.on || b.off) return; const d = Math.hypot(P.pos.x - b.x, P.pos.z - b.z); if (d < qd) { qd = d; q = i; } }); if (q !== null && P.state === 'play') { const b = TBEDS[q]; if (pieces.some((p) => Math.abs(p.x - b.x) < HU && Math.abs(p.z - b.z) < HV)) b.off = true; else treeBed(b, q); } }   // one bed at a time, the nearest first
   if (SGARD) { const d = Math.hypot(P.pos.x - SGARD.x, P.pos.z - SGARD.z); if (!sgOn && d < 75) stoneGarden(); for (const l of SGL) l.visible = Math.hypot(P.pos.x - l.position.x, P.pos.z - l.position.z) < 13; }
 }
-if (BIGL) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
+if (LAND) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
 await buildStep(0.45);
 const RS = !INVALLEY ? [] : [['water', -50, -215], ['growth', -300, 150], ['earth', 210, 95], ['fire', -200, -100], ['wind', 392, -168], ['lightning', 520, 40], ['light', -120, -170], ['space', 420, -420], ['ice', 60, -420], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 30, 520]];
 const RSN = RS.map(([r, x, z]) => makeRunestone(r, x, z));
