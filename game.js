@@ -4,19 +4,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798261265';
-import { makeCat } from './cat.js?v=1798261265';
-import { makeFightCam } from './fcam.js?v=1798261265';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798261265';
-import { makeHud } from './hud.js?v=1798261265';
-import { makeMusic } from './music.js?v=1798261265';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798261265';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798261265';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798261265';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798261265';
-import { makeLand, LANDK } from './land.js?v=1798261265';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798261265';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798261265';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798262529';
+import { makeCat } from './cat.js?v=1798262529';
+import { makeFightCam } from './fcam.js?v=1798262529';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798262529';
+import { makeHud } from './hud.js?v=1798262529';
+import { makeMusic } from './music.js?v=1798262529';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798262529';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798262529';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798262529';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798262529';
+import { makeLand, LANDK } from './land.js?v=1798262529';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798262529';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798262529';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -764,7 +764,7 @@ const ART = (() => {
         diffuseColor.rgb = mix(diffuseColor.rgb, tutGrass(wq), mw);   // step 3: green land is the tutorial's grass colour, in its flat patches
         float gp = meadowW(vColor) * smoothstep(0.9, 1.6, vCWP.y) * (1.0 - smoothstep(0.12, 0.3, pm)) * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(wq - uGF.xy)));
         diffuseColor.rgb *= mix(vec3(1.0), mix(TUT_BOT, vec3(1.0), 0.62), gp);   // step 7: down between the leaves the ground is the bottom colour
-        diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land * (1.0 - 0.7 * mw));     // a hint of brush left, barely any on the meadow
+        diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land * (1.0 - 0.35 * mw));     // a hint of brush left, barely any on the meadow
         float wwg = wheatW(vColor) * land * (1.0 - smoothstep(150.0, 165.0, length(wq - vec2(${INVALLEY ? '200.0, 120.0' : '9.0e5, 9.0e5'})))), wrq = wq.y / uWF.w, wnr = step(1.0, uWF.z) * (1.0 - smoothstep(uWF.z * 0.75, uWF.z, length(wq - uWF.xy)));   // v24: wheat land
         diffuseColor.rgb *= 1.0 + wwg * 0.035 * sin(wq.y * 1.96) * (1.0 - smoothstep(0.3, 1.0, fwidth(wq.y * 1.96)));   // faint broad stripes along the rows, far off too
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.7, 0.55) * (1.0 - 0.12 * (1.0 - smoothstep(0.25, 0.6, fwidth(wrq))) * (0.5 + 0.5 * cos(wrq * 6.2832))), wwg * wnr);   // near her: soil between the stalks, darker between two rows
@@ -1717,10 +1717,17 @@ const rocksM = kind(ART.rockGeo, ART.rockMat, NR);
 const bushM = kind(ART.bushGeo, ART.bushMat, NB);
 const berryGeo = mergeGeometries([[0.35, 0.55, 0.2], [-0.3, 0.6, 0.25], [0.1, 0.8, -0.3], [-0.2, 0.42, -0.4], [0.42, 0.4, -0.15], [0, 0.75, 0.42]].map(([x, y, z]) => new THREE.IcosahedronGeometry(0.09, 0).translate(x, y, z)));
 const berriesM = kind(berryGeo, toon(0x6a5cff), NB, { shadow: false });
-const stemGeo = new THREE.CylinderGeometry(0.02, 0.025, 0.45, 4).translate(0, 0.22, 0);
-const headGeo = mergeGeometries([0, 1, 2, 3, 4].map((k) => new THREE.SphereGeometry(0.07, 6, 4).scale(1, 0.5, 1).translate(Math.cos(k * 1.256) * 0.08, 0.47, Math.sin(k * 1.256) * 0.08)).concat([new THREE.SphereGeometry(0.05, 6, 4).translate(0, 0.49, 0)]));
+const [stemGeo, headGeo] = (() => {   // v58: a cosmos: a bent stem with two leaves, eight rounded cupped petals, a golden heart
+  const mk = (P, C, I) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); if (C) q.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); q.setIndex(I); q.computeVertexNormals(); return q; };
+  const P = [], I = [], sx = (t) => 0.05 * t * t, H = 0.62; for (let s = 0; s <= 5; s++) for (let k = 0; k < 4; k++) { const t = s / 5, a = k * 1.5708, w = 0.013 * (1 - 0.35 * t); P.push(sx(t) + Math.cos(a) * w, H * t, Math.sin(a) * w); if (s < 5) { const b = s * 4 + k, c = s * 4 + (k + 1) % 4; I.push(b, b + 4, c, c, b + 4, c + 4); } }
+  for (const [y, a, l] of [[0.12, 0.6, 0.2], [0.26, 3.5, 0.16]]) { const b = P.length / 3, dx = Math.cos(a), dz = Math.sin(a), x0 = sx(y / H); for (const [t, w] of [[0, 0.3], [0.45, 1], [0.8, 0.6], [1, 0]]) { const o = l * t, h = y + l * (0.75 * t - 0.55 * t * t), hw = 0.03 * w; P.push(x0 + dx * o - dz * hw, h, dz * o + dx * hw, x0 + dx * o, h - 0.008 * w, dz * o, x0 + dx * o + dz * hw, h, dz * o - dx * hw); } for (let s = 0; s < 3; s++) for (let k = 0; k < 2; k++) { const u = b + s * 3 + k; I.push(u, u + 1, u + 3, u + 1, u + 4, u + 3, u, u + 3, u + 1, u + 1, u + 3, u + 4); } }
+  const Q = [], C = [], J = [], cy = H, cx = 0.05; for (let k = 0; k < 8; k++) { const a = k * 0.7854, lift = k % 2 ? 0.006 : 0, b = Q.length / 3; for (const [r, w, h, c] of [[0.012, 0.012, 0, 0.72], [0.05, 0.03, 0.014, 0.88], [0.09, 0.043, 0.024, 1], [0.12, 0.036, 0.022, 1.06], [0.133, 0.014, 0.016, 1.1]]) for (const s of [-1, 0, 1]) { const ca = Math.cos(a), sa = Math.sin(a), rr = r - (s ? 0 : (r > 0.13 ? 0.008 : 0)); Q.push(cx + ca * rr - sa * w * s, cy + h + lift + (s ? 0.006 : 0), sa * rr + ca * w * s); const f = c * (s ? 1 : 0.93); C.push(f, f, f); }
+    for (let s = 0; s < 4; s++) for (let q = 0; q < 2; q++) { const u = b + s * 3 + q; J.push(u, u + 1, u + 3, u + 1, u + 4, u + 3); } }
+  const hb = new THREE.SphereGeometry(0.03, 10, 6).scale(1, 0.6, 1).translate(cx, cy + 0.012, 0), hc = new Float32Array(hb.attributes.position.count * 3); for (let i = 0; i < hc.length; i += 3) hc.set([1.15, 0.82, 0.28], i); hb.setAttribute('color', new THREE.BufferAttribute(hc, 3)); hb.deleteAttribute('uv');
+  return [mk(P, null, I), mergeGeometries([mk(Q, C, J), hb])];
+})();
 const NF = TOUCH ? 420 : 640;
-const stemsM = kind(stemGeo, toon(0x4a9a3c), NF, { shadow: false }), headsM = kind(headGeo, toon(0xffffff), NF, { shadow: false });
+const stemsM = kind(stemGeo, toon(0x4a9a3c), NF, { shadow: false }), headsM = kind(headGeo, clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide })), NF, { shadow: false });
 const tuftGeo = mergeGeometries([0, 1, 2].map((k) => new THREE.ConeGeometry(0.06, 0.55, 3).translate(0, 0.27, 0).rotateZ((k - 1) * 0.35).rotateY(k * 2.1)));
 const NG = TOUCH ? 2000 : 4600;
 const tufts = kind(ART.grassGeo, ART.grassMat, NG, { shadow: false });
@@ -2213,8 +2220,8 @@ const BARE = [];   // v26: turned rects {x, z, yaw, hw, hd} where no grass grows
 const GF = (() => {
   // only what the camera sees (her Vellum Games reels): the field is cut into tiles of 16 x 16 clumps and only the tiles inside the view are drawn.
   // Three rings: fine near her, then every 2nd clump made wider, then every 4th: far grass costs a quarter and still covers the ground
-  const LV = WEAK ? [0.3, 9, 16, 22] : TOUCH ? [0.18, 12, 21, 30] : [0.16, 15, 28, 42];   // base spacing, ring edges (m)
-  const S = LV[0], R = LV[3], SF = 0.6, RF = LV[2], MS = 128, MR = 0.5, TL = 16, MAXT = 128, BW = TOUCH ? 2.5 : 3;
+  const LV = WEAK ? [0.36, 9, 17, 28] : TOUCH ? [0.25, 11, 23, 58] : [0.23, 14, 30, 66];   // base spacing, ring edges (m)
+  const S = LV[0], R = LV[3], SF = 0.6, RF = LV[2], MS = 256, MR = 0.5, TL = 16, MAXT = 128, BW = TOUCH ? 4 : 5;
   // height + ground normal per height-grid point, exactly as buildChunk lights the ground
   const hn = new Float32Array(G1 * G1 * 4), HGc = (ix, iz) => HG[clamp(ix, 0, SEG) + clamp(iz, 0, SEG) * G1];
   for (let iz = 0; iz < G1; iz++) for (let ix = 0; ix < G1; ix++) {
@@ -2224,35 +2231,29 @@ const GF = (() => {
   const HNT = new THREE.DataTexture(hn, G1, G1, THREE.RGBAFormat, THREE.FloatType); HNT.minFilter = HNT.magFilter = THREE.NearestFilter; HNT.needsUpdate = true;
   const cgd = new Uint8Array(G1 * G1 * 4), CGT = new THREE.DataTexture(cgd, G1, G1); CGT.minFilter = CGT.magFilter = THREE.NearestFilter;
   const md = new Uint8Array(MS * MS).fill(255), GMT = new THREE.DataTexture(md, MS, MS, THREE.RedFormat); GMT.minFilter = GMT.magFilter = THREE.LinearFilter; GMT.needsUpdate = true;
-  // step 1: the sprig. Each leaf has a narrow foot, is widest a third of the way up and ends in a point, bent outward in an arc;
-  // its front face is the upper side, so culling the backs (step 5) keeps the leaves that lean away from the eye
-  const pos = [], gb = [], idx = [], r = mulberry(9090);
-  for (let k = 0; k < 3; k++) {
-    const a = k * 2.094 + (r() - 0.5) * 0.9, dx = Math.cos(a), dz = Math.sin(a), lean = k === 0 ? 0.05 + r() * 0.1 : 0.2 + r() * 0.22, hgt = 0.56 + r() * 0.24, w = 0.13 + r() * 0.05, b = pos.length / 3;
-    const at = (t) => { const out = 0.015 + lean * hgt * Math.pow(t, 1.8); return [dx * out, hgt * t * (1 - 0.22 * lean * t), dz * out]; };
-    [0, 0.33, 0.66].forEach((t, s) => { const c = at(t), hw = w * [0.45, 1, 0.72][s] / 2; pos.push(c[0] - dz * hw, c[1], c[2] + dx * hw, c[0] + dz * hw, c[1], c[2] - dx * hw); gb.push(t, 0, t, 0); });
-    pos.push(...at(1)); gb.push(1, 0);
-    for (let s = 0; s < 2; s++) { const L = b + 2 * s; idx.push(L, L + 2, L + 1, L + 1, L + 2, L + 3); }
-    idx.push(b + 4, b + 6, b + 5);
-  }
-  const gPos = new THREE.Float32BufferAttribute(pos, 3), gGb = new THREE.Float32BufferAttribute(gb, 2), gIdx = new THREE.Uint16BufferAttribute(idx, 1);
-  const leafGeo = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', gPos); g.setAttribute('gb', gGb); g.setIndex(gIdx); g.instanceCount = 0; return g; };
+  // v58: real blades (after the Ghost of Tsushima grass talk, the Codrops fluffy grass and the Unity bezier grass write-ups): each one narrow and
+  // bent along a curve, many to a clump; the shader places them. An instance is a clump; far clumps have more and wider blades with fewer joints
+  const leafGeo = (nb, seg, ex) => { const pos = [], gb = [], idx = [];   // position: along the blade, side, number; gb: along the blade, from which ring on it grows
+    for (let k = 0; k < nb + ex[0] + ex[1]; k++) { const b = pos.length / 3, lv = k < nb ? 0 : k < nb + ex[0] ? 1 : 2;
+      for (let s = 0; s < seg; s++) { const t = Math.pow(s / seg, 0.85); pos.push(t, -1, k, t, 1, k); gb.push(t, lv, t, lv); } pos.push(1, 0, k); gb.push(1, lv);
+      for (let s = 0; s < seg - 1; s++) { const L = b + 2 * s; idx.push(L, L + 1, L + 2, L + 1, L + 3, L + 2); } const L = b + 2 * (seg - 1); idx.push(L, L + 1, L + 2); }
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('gb', new THREE.Float32BufferAttribute(gb, 2)); g.setIndex(idx); g.instanceCount = 0; return g; };
   // step 8: a simple flower: a thin bent stem, five petals, a small heart
   const fpos = [], fgb = [], fidx = [], SH = 0.5;
   for (let s = 0; s <= 2; s++) { const t = s / 2, x = 0.04 * t * t, hw = 0.009 * (1 - 0.4 * t); fpos.push(x - hw, SH * t, 0, x + hw, SH * t, 0); fgb.push(t, 0, t, 0); }
   fidx.push(0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5);
   for (let k = 0; k < 5; k++) { const a = k * 1.2566, b = fpos.length / 3, p = (ang, rr, up) => [0.04 + Math.cos(ang) * rr, SH + up, Math.sin(ang) * rr];
-    fpos.push(...p(0, 0, 0.01), ...p(a - 0.42, 0.075, 0.02), ...p(a + 0.42, 0.075, 0.02)); fgb.push(1, 1, 1, 1, 1, 1); fidx.push(b, b + 1, b + 2); }
-  { const b = fpos.length / 3; for (let k = 0; k < 3; k++) { const a = k * 2.094; fpos.push(0.04 + Math.cos(a) * 0.02, SH + 0.022, Math.sin(a) * 0.02); fgb.push(1, 2); } fidx.push(b, b + 1, b + 2); }
+    fpos.push(...p(0, 0, 0.004), ...p(a - 0.5, 0.034, 0.012), ...p(a - 0.3, 0.06, 0.02), ...p(a, 0.068, 0.018), ...p(a + 0.3, 0.06, 0.02), ...p(a + 0.5, 0.034, 0.012)); for (const v of [0, 0.5, 0.9, 1, 0.9, 0.5]) fgb.push(1, 1 + v * 0.4); for (let q = 1; q < 5; q++) fidx.push(b, b + q, b + q + 1); }
+  { const b = fpos.length / 3; for (let k = 0; k < 6; k++) { const a = k * 1.0472; fpos.push(0.04 + Math.cos(a) * 0.017, SH + 0.018, Math.sin(a) * 0.017); fgb.push(1, 2); } fpos.push(0.04, SH + 0.028, 0); fgb.push(1, 2); for (let k = 0; k < 6; k++) fidx.push(b + 6, b + k, b + (k + 1) % 6); }
   const fgeo = new THREE.InstancedBufferGeometry(); fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3)); fgeo.setAttribute('gb', new THREE.Float32BufferAttribute(fgb, 2)); fgeo.setIndex(fidx); fgeo.instanceCount = 0;
-  const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGF: ART.GR.uGF, uGM0: { value: new V3(0, 0, MS * MR) },
+  const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGF: ART.GR.uGF, uSunD: skyU.sunDir, uNight: skyU.night, uGM0: { value: new V3(0, 0, MS * MR) },
     uCam: { value: new THREE.Vector4(0, 0, S, R) }, uEdge: { value: new THREE.Vector4(LV[1], LV[2], LV[3], BW) } };
   // one list of visible tiles per ring: each texel holds the tile's first cell (in that ring's cells)
   const tiles = (sp, mul, lv, maxL, r0, r1) => { const d = new Float32Array(MAXT * 4), t = new THREE.DataTexture(d, MAXT, 1, THREE.RGBAFormat, THREE.FloatType);
     t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { d, t, sp, mul, r0, r1, n: 0, own: { uTiles: { value: t }, uLv: { value: new THREE.Vector4(sp, mul, maxL, lv) } } }; };
   const RINGS = [tiles(S, 1, 0, 2, 0, LV[1]), tiles(S, 2, 1, 2, LV[1], LV[2]), tiles(S, 4, 2, 2, LV[2], LV[3])], FLW = tiles(SF, 1, 0, 0, 0, RF);
-  const VAR = 'varying vec3 vGC; varying float vHa, vFd;';
-  const HEAD = `uniform float uT; uniform sampler2D uHN, uGC, uGM, uPath, uTiles; uniform vec4 uLv, uCam, uEdge; uniform vec3 uGM0; attribute vec2 gb;
+  const VAR = 'varying vec3 vGC; varying float vHa, vFd; varying vec4 vBl; varying float vLq;';   // vBl: along the blade, side, wind on it, sun shining through it
+  const HEAD = `uniform float uT, uNight; uniform vec3 uSunD; uniform sampler2D uHN, uGC, uGM, uPath, uTiles; uniform vec4 uLv, uCam, uEdge; uniform vec3 uGM0; attribute vec2 gb;
       ${ART.MEADOW}
       ${VAR}
       vec4 hash4(ivec2 c) { uvec2 v = uvec2(c + 65536); uvec4 q = uvec4(v.x, v.y, v.x ^ v.y, v.x + v.y) * 1664525u + 1013904223u;
@@ -2277,51 +2278,76 @@ const GF = (() => {
         dCam = length(root - uCam.xy);
         fd = 1.0 - smoothstep(uCam.w * 0.8, uCam.w, dCam);
       }
+      float gustAt() { float a = texture2D(uPatch, root * 0.0095 - vec2(0.94, 0.33) * uT * 0.021).r, b = texture2D(uPatch, root * 0.026 - vec2(0.94, 0.33) * uT * 0.05).r; return smoothstep(0.25, 0.95, a * 0.65 + b * 0.35); }
       vec2 windAt(float bend, float s) { const vec2 wd = vec2(0.94, 0.33);
-        float gust = sin(dot(root, wd) * 0.21 - uT * 1.9) * 0.5 + 0.5;   // gusts roll across the whole field
-        vec2 w = (wd * (0.05 + 0.17 * gust) + vec2(-wd.y, wd.x) * sin(uT * 3.1 + root.x * 1.7 + root.y * 1.3) * 0.03) * bend * s;
+        float gust = gustAt();   // gusts roll across the whole field
+        vec2 w = (wd * (0.03 + 0.24 * gust) + vec2(-wd.y, wd.x) * sin(uT * 3.1 + root.x * 1.7 + root.y * 1.3) * 0.035 + wd * sin(uT * 5.3 + rr.x * 40.0) * 0.018 * gust) * bend * s;
         vec2 dp = root - uPl.xz; float pr = (1.0 - smoothstep(0.25, 1.0, length(dp))) * step(abs(hn.x - uPl.y), 1.4);
         return w + normalize(dp + 1e-4) * pr * 0.34 * sqrt(bend) * s; }   // she parts the grass`;
   const FRAG = (cull) => (sh) => sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\n${VAR}`)
-    .replace('#include <color_fragment>', `#include <color_fragment>
-      { float hq = vHa / vFd;   // step 7: by height above the ground, dark at the foot and the plain colour from about 26 cm up
-        diffuseColor.rgb = vGC * mix(TUT_BOT, vec3(1.0), smoothstep(0.0, 0.26, hq)) * mix(1.0, 1.16, smoothstep(0.26, 0.62, hq)); }`)
-    .replace('#include <normal_fragment_begin>', cull ? '#include <normal_fragment_begin>' : '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the ground normal\n#endif')
+    .replace('#include <color_fragment>', cull ? `#include <color_fragment>
+      { float t = vBl.x, sd = abs(vBl.y);                                            // the foot is the ground's own dark, the blade grows lighter and warmer to its tip
+        vec3 c = vGC * mix(mix(TUT_BOT * 1.7, vec3(0.82, 0.86, 0.8), vFd), vec3(1.02), smoothstep(0.0, 0.55, t));   // far off the field closes to one soft colour
+        c = mix(c, c * vec3(1.26, 1.17, 0.88) + vec3(0.01, 0.014, 0.0), smoothstep(0.4, 1.0, t) * (1.0 - 0.45 * vFd));
+        c *= mix(1.0, 0.9 + 0.16 * smoothstep(0.1, 0.8, sd), vLq);                   // a soft fold down the middle, close by
+        c *= 1.0 + vBl.z * 0.2 * smoothstep(0.3, 1.0, t);                            // the wind turns the blades: light waves run over the field
+        c += vGC * vec3(1.0, 0.95, 0.35) * vBl.w * smoothstep(0.25, 1.0, t);         // the low sun shines through them
+        diffuseColor.rgb = c; }` : `#include <color_fragment>
+      { diffuseColor.rgb = vGC * mix(TUT_BOT, vec3(1.0), smoothstep(0.0, 0.3, vHa / vFd)); }`)
+    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the ground normal\n#endif')
     .replace('#include <aomap_fragment>', ART.SHADE);
   const FRAG1 = (cull) => (sh) => ART.shadeOnce(FRAG(cull)(sh));
   const field = (side, key, vs) => (own) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side })), ob = m.onBeforeCompile;
     m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U, own); sh.uniforms.uPath.value = ART.pathTex();
-      sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); sh.fragmentShader = FRAG1(side === THREE.FrontSide)(sh); };
+      sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); sh.fragmentShader = FRAG1(key.startsWith('grass-field'))(sh); };
     m.customProgramCacheKey = () => key; return m; };
-  const mat = field(THREE.FrontSide, 'grass-field-3', (v) => v   // step 5: back faces culled
+  const mat = field(THREE.DoubleSide, 'grass-field-5', (v) => v
     .replace('#include <beginnormal_vertex>', `
       fieldAt(0);
-      dens *= 1.0 - smoothstep(0.35, 0.55, pm);                                   // step 3: no leaves on the path...
+      dens *= 1.0 - smoothstep(0.3, 0.55, pm + (rr.y - 0.5) * 0.2);                // thinning out onto the path
       float eIn = uLv.w < 0.5 ? -1.0 : uLv.w < 1.5 ? uEdge.x : uEdge.y, eOut = uLv.w < 0.5 ? uEdge.x : uLv.w < 1.5 ? uEdge.y : uEdge.z;
       float t1 = smoothstep(uEdge.x - uEdge.w, uEdge.x, dCam), t2 = smoothstep(uEdge.y - uEdge.w, uEdge.y, dCam);
-      float k1 = lvK >= 1 ? 1.0 : 0.0, k2 = lvK >= 2 ? 1.0 : 0.0, lg = t1 * k1 + t2 * k2;          // clumps that go on outward grow wider...
+      float k1 = lvK >= 1 ? 1.0 : 0.0, k2 = lvK >= 2 ? 1.0 : 0.0, lg = t1 * k1 + t2 * k2;          // clumps that go on outward grow wider and fuller...
       dens *= (1.0 - t1 * (1.0 - k1)) * (1.0 - t2 * (1.0 - k2)) * step(eIn, dCam) * (1.0 - step(eOut, dCam));   // ...the others shrink away; each ring draws only its own
-      vec3 tc = mix(gc, tutGrass(root), meadowW(gc)) * (0.9 + 0.2 * fract(rr.z * 7.31));
-      vGC = mix(tc, pathTone(root) * 0.92, smoothstep(0.2, 0.45, pm));           // ...and the leaves at its edge take the path's colour
-      float gs = dens * fd * (0.55 + 0.63 * rr.z);                                // step 1: scale up to 1.18, never a bare speck
-      vFd = max(fd, 0.05);
-      vec3 objectNormal = tn;                                                       // step 4: the ground's normal on every leaf`)
+      // tussocks: the field is split into uneven cells (Voronoi); a cell's blades lean one way, share a height and a tone and gather a little to its middle
+      vec2 vq = root * 0.95, vb = floor(vq - 0.5), vc = vec2(0.0); vec4 ch = vec4(0.5); float vd = 9.0;
+      for (int q = 0; q < 4; q++) { vec2 c = vb + vec2(float(q & 1), float(q >> 1)); vec4 h = hash4(ivec2(c) + ivec2(977, 313)); vec2 e = c + 0.15 + 0.7 * h.xy - vq; float d = dot(e, e); if (d < vd) { vd = d; vc = e; ch = h; } }
+      float big = texture2D(uPatch, root * 0.0115 + 0.37).r;                         // broad stretches of taller and shorter grass
+      vec4 bh = fract(rr * vec4(17.13, 31.71, 43.37, 71.17) * (position.z + 1.0) + position.z * vec4(0.618, 0.381, 0.755, 0.569));   // this blade's own dice
+      float lev = gb.y < 0.5 ? 1.0 : gb.y < 1.5 ? t1 : t2;                           // the extra blades of the far clumps grow in with the distance
+      float H = (0.33 + 0.24 * big + 0.17 * ch.z) * (0.62 + 0.55 * bh.x) * (1.0 - 0.3 * smoothstep(0.3, 1.0, vd));
+      float gs = dens * fd * lev * mix(0.6, 1.0, 1.0 - smoothstep(0.05, 0.4, pm));
+      gs *= smoothstep(0.35, 1.5, distance(vec3(root.x, hn.x + 0.3, root.y), cameraPosition));   // a blade at the lens sinks away
+      vec3 tc = mix(gc, tutGrass(root), meadowW(gc));
+      float cl = 1.0 - 0.7 * smoothstep(8.0, 30.0, dCam); tc *= 1.0 + 0.15 * (ch.w - 0.5) * cl; tc = mix(tc, tc * vec3(1.16, 1.04, 0.7), smoothstep(0.55, 1.0, ch.x) * 0.5 * cl); tc *= 1.0 + 0.13 * (bh.y - 0.5) * cl; tc = mix(tc, vec3(0.62, 0.5, 0.2), step(0.975, bh.z) * 0.35 * cl);   // tone by tussock, a little by blade, a few dry ones
+      vGC = mix(tc, pathTone(root) * 0.92, smoothstep(0.25, 0.5, pm) * 0.6);
+      vFd = smoothstep(7.0, 34.0, dCam);
+      float ba = mix(ch.y * 6.2832, bh.w * 6.2832, 0.42 + 0.3 * bh.x); vec2 bd = normalize(vec2(cos(ba), sin(ba)) + vec2(0.94, 0.33) * 0.35);   // which way it bends
+      float oa = bh.z * 6.2832 + position.z * 2.4, rad = uLv.x * (0.15 + 0.75 * sqrt(bh.y)) * (1.0 + 1.1 * lg);
+      vec2 off = vec2(cos(oa), sin(oa)) * rad + vc * 0.14;
+      float L = H * (0.22 + 0.62 * bh.y * bh.y + 0.12 * ch.z), t = position.x;       // how far it bows over
+      vec3 eye = normalize(cameraPosition - vec3(root.x, hn.x + 0.25, root.y)); vec2 wv = vec2(-bd.y, bd.x), fc = normalize(vec2(-eye.z, eye.x) + 1e-4); if (dot(wv, fc) < 0.0) fc = -fc;
+      vec2 wv2 = normalize(mix(wv, fc, 0.55));                                        // a blade seen edge-on turns a little to the eye, so the field never looks thin
+      float wd0 = (0.027 + 0.018 * bh.w) * pow(1.75, lg) * mix(0.75, 1.0, smoothstep(0.0, 0.3, t)) * (1.0 - pow(t, 2.4));
+      vec3 rn = normalize(vec3(wv.x * position.y * 0.7 - bd.x * 0.25, 1.0, wv.y * position.y * 0.7 - bd.y * 0.25));   // rounded across its width
+      vec3 objectNormal = normalize(mix(normalize(tn + vec3(rn.x, 0.0, rn.z) * 0.55), tn, smoothstep(6.0, 20.0, dCam)));   // far off the ground's own normal: calm, no glitter
+      float gu = gustAt(); vec3 sd3 = normalize(uSunD);
+      vBl = vec4(t, position.y, gu * (1.0 - 0.4 * smoothstep(18.0, 40.0, dCam)), pow(max(dot(-eye, sd3), 0.0), 3.0) * 0.75 * (1.0 - uNight) * smoothstep(-0.05, 0.15, sd3.y)); vLq = 1.0 - smoothstep(5.0, 12.0, dCam);`)
     .replace('#include <begin_vertex>', `
-      float ca = cos(rr.w * 6.2832), sa = sin(rr.w * 6.2832);                       // step 1: a random turn...
-      vec3 lp = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca);
-      float ta = fract(rr.z * 13.71) * 6.2832, tl = fract(rr.w * 7.37) * 0.28;       // ...and a tilt of up to 0.28 rad
-      lp = vec3(lp.x + cos(ta) * lp.y * sin(tl), lp.y * cos(tl), lp.z + sin(ta) * lp.y * sin(tl)) * gs;
+      vec3 lp = vec3(0.0, H * t * (1.0 - 0.34 * (L / H) * t * t), 0.0);               // a curve: straight up at the foot, bowing to the tip
       vHa = lp.y;
-      lp.xz *= pow(1.8, lg); lp.y *= pow(1.16, lg);
-      vec2 sw = windAt(gb.x * gb.x, gs); lp.xz += sw; lp.y -= length(sw) * 0.35 * gb.x;
-      vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`));
-  const fmat = field(THREE.DoubleSide, 'grass-flowers-2', (v) => v
+      lp.xz += bd * L * t * t; lp *= gs; lp.y *= 1.0 + 0.1 * lg; lp.xz += off * min(1.0, gs * 3.0) + wv2 * position.y * 0.5 * wd0 * min(1.0, gs * 2.0);
+      vec2 sw = windAt(gb.x * gb.x, gs); lp.xz += sw; lp.y -= length(sw) * 0.4 * gb.x;
+      vec3 transformed = vec3(root.x, hn.x - 0.03 - dot(tn.xz, off) / max(tn.y, 0.3), root.y) + lp;`));
+  const fmat = field(THREE.DoubleSide, 'grass-flowers-3', (v) => v
     .replace('#include <beginnormal_vertex>', `
       fieldAt(7);
-      dens *= step(rr.z, 0.55) * (1.0 - smoothstep(0.2, 0.35, pm));                // step 8: small flowers sprinkled wherever grass grows
+      dens *= step(rr.z, 0.42) * (1.0 - smoothstep(0.2, 0.35, pm));                // step 8: small flowers sprinkled wherever grass grows
       float gs = dens * fd * (1.0 - smoothstep(${(RF * 0.8).toFixed(1)}, ${RF.toFixed(1)}, dCam)) * (0.78 + 0.4 * fract(rr.z * 9.13));
-      vec3 pc = fract(rr.w * 5.31) < 0.72 ? ${ART.v3k(ART.TUT.orange)} : ${ART.v3k(ART.TUT.blue)};   // orange, some blue: the tutorial's two
-      vGC = gb.y < 0.5 ? mix(gc, tutGrass(root), meadowW(gc)) : gb.y < 1.5 ? pc : ${ART.v3k(ART.TUT.heart)};
+      float fz = texture2D(uPatch, root * 0.021 + 0.61).r * 0.75 + rr.w * 0.25;   // drifts of one colour, mixed at the edges
+      dens *= step(fract(rr.x * 7.7), 0.25 + 0.75 * texture2D(uPatch, root * 0.03 + 0.17).r);
+      vec3 pc = fz < 0.3 ? ${ART.v3k(0xf6f1e4)} : fz < 0.52 ? ${ART.v3k(0xf4c63a)} : fz < 0.72 ? ${ART.v3k(0x8d7fd8)} : fz < 0.88 ? ${ART.v3k(0x5f8be0)} : ${ART.v3k(0xf08fb4)}; pc *= 1.0 + (gb.y - 1.2) * 0.5;
+      vGC = gb.y < 0.5 ? mix(gc, tutGrass(root), meadowW(gc)) : gb.y < 1.5 ? pc : fz < 0.52 && fz >= 0.3 ? ${ART.v3k(0xc9852a)} : ${ART.v3k(ART.TUT.heart)}; vBl = vec4(0.0); vLq = 0.0;
       vFd = max(fd, 0.05);
       vec3 objectNormal = tn;`)
     .replace('#include <begin_vertex>', `
@@ -2330,7 +2356,7 @@ const GF = (() => {
       vHa = gb.y < 0.5 ? lp.y : 9.0;
       lp.xz += windAt(gb.x * gb.x, gs);
       vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`));
-  for (const rg of RINGS) rg.mesh = new THREE.Mesh(leafGeo(), mat(rg.own)); FLW.mesh = new THREE.Mesh(fgeo, fmat(FLW.own));
+  RINGS.forEach((rg, i) => { rg.mesh = new THREE.Mesh(i === 0 ? leafGeo(11, WEAK ? 3 : 4, [0, 0]) : i === 1 ? leafGeo(11, 2, [9, 0]) : leafGeo(11, 1, [9, 14]), mat(rg.own)); }); FLW.mesh = new THREE.Mesh(fgeo, fmat(FLW.own));
   const mesh = RINGS[0].mesh, fmesh = FLW.mesh;
   for (const rg of [...RINGS, FLW]) { const m = rg.mesh; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; scene.add(m); }   // step 5: the grass casts no shadow
   // where grass must not grow (floors, her buildings, the ruins) or stays short (things to pick up): a small mask that follows her
