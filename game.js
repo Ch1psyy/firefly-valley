@@ -4,19 +4,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798262529';
-import { makeCat } from './cat.js?v=1798262529';
-import { makeFightCam } from './fcam.js?v=1798262529';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798262529';
-import { makeHud } from './hud.js?v=1798262529';
-import { makeMusic } from './music.js?v=1798262529';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798262529';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798262529';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798262529';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798262529';
-import { makeLand, LANDK } from './land.js?v=1798262529';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798262529';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798262529';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798280601';
+import { makeCat } from './cat.js?v=1798280601';
+import { makeFightCam } from './fcam.js?v=1798280601';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798280601';
+import { makeHud } from './hud.js?v=1798280601';
+import { makeMusic } from './music.js?v=1798280601';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798280601';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798280601';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798280601';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798280601';
+import { makeLand, LANDK } from './land.js?v=1798280601';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798280601';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798280601';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -2478,6 +2478,7 @@ const LAND = !LK ? null : (() => {
         if (!free(x, zz, 3)) continue; const s = 0.7 + H(i, j, 14) * 0.8, w = (2.4 + H(i, j, 15) * 3) * s; list.stack.push({ x, z: zz, y: h - 0.5, w, ht: -h + 4 + H(i, j, 16) * 12 * s, r: w, yaw: H(i, j, 17) * 6.28 });
       }
       const put = (m, i, o, sx, sy) => { Qb.setFromAxisAngle(Sb.set(0, 1, 0), o.yaw); M.compose(Pb.set(o.x, o.y, o.z), Qb, Sb.set(sx, sy, sx)); m.setMatrixAt(i, M); };
+      list.giant.length = 0;   // v58: the giant trees made in code are gone too
       if (list.giant.length) { giantM = kind(giantGeo(), ART.leafMat, list.giant.length); list.giant.forEach((o) => { clearUnder(o.x, o.z, 3.4 * o.s); solidRing(o.x, o.z, o.y, 1.8 * o.s, 6); }); giantM.name = 'giants'; gAt = null; this.stream(); }
       const pl = list.pillar.filter((o) => !o.ash), pa = list.pillar.filter((o) => o.ash);
       for (const [arr, ash] of [[pl, false], [pa, true]]) if (arr.length) { const m = kind(pillarGeo(ash), clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad })), arr.length); arr.forEach((o, i) => { put(m, i, o, o.w, o.ht); clearUnder(o.x, o.z, o.w * 1.1); solidRing(o.x, o.z, o.y, o.w, 7); }); m.count = arr.length; m.name = ash ? 'spires' : 'pillars'; if (ash) ashM = m; else pillarM = m; }
@@ -2672,7 +2673,7 @@ const LANDFX = !LK ? null : (() => {
       U.uT.value += dt; U.uCam.value.copy(camera.position); U.uPx.value = renderer.domElement.height * 0.5 / Math.tan(camera.fov * Math.PI / 360);
       const n = W.night;
       if (ff) ff.uA.value = 0.3 + 0.7 * n; if (sp) sp.uA.value = 0.75 - 0.5 * n; if (emb) emb.uA.value = 0.6 + 0.4 * n;
-      if (DECO) { DECO.stream(false, clock); DECO.glow(n); } if (BIGL) LAND.stream();
+      if (DECO) { DECO.stream(false, clock); DECO.glow(n); } if (LAND) LAND.stream();
       if (gullM) for (let i = 0; i < gulls.length; i++) { const q = gulls[i];
         if (!q.c || Math.hypot(q.c[0] - P.pos.x, q.c[1] - P.pos.z) > 140) q.c = [P.pos.x + (hash2(i, clock * 0.01) - 0.5) * 120, P.pos.z + (hash2(clock * 0.01, i) - 0.5) * 120];
         q.a += q.w * dt; const x = q.c[0] + Math.cos(q.a) * q.r, zz = q.c[1] + Math.sin(q.a) * q.r, y = Math.max(terrainH(x, zz), WATER) + q.y + Math.sin(q.a * 3) * 1.5;
@@ -6867,10 +6868,10 @@ function update(dt) {
   const canPK = !P.act && !P.swim && !P.ride && !(P.bubble > 0) && !BM.on && !BP.on && !DR.on && !AIM.on;
   if (canPK && !P.air && Math.hypot(P.vel.x, P.vel.z) > 5 && (pressed.has('ShiftLeft') || pressed.has('ShiftRight') || pressed.has('Slide')) && PK.slide()) { endF(); return; }   // Shift on the run: slide
   if (P.act?.demo && moveInputRaw().lengthSq() > 0.05) catDemo(null);   // v44: a step ends the showing
-  const inp = P.act && !P.act.mob ? new V3() : moveInput();
+  const inp = (P.act && !P.act.mob) || PETS.climbing() ? new V3() : moveInput();
   if ((!P.act || P.act.mob) && P.autoDir && inp.lengthSq() < 0.01 && !P.joy) inp.copy(P.autoDir);
   const GUIDED = GATEHOUSE.guiding();   // v33: on the tower's stair the buttons walk her, the stick does not
-  const mag = P.joy && !GUIDED ? joyMag : inp.length();
+  const mag = PETS.climbing() ? 0 : P.joy && !GUIDED ? joyMag : inp.length();
   const sneak = P.sneak = ((!P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || (TOUCH && !!PAD.sneak)) && !P.swim && !P.ride && !P.air;
   const run = P.joy ? PAD.gait === 3 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
   const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul()) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1);
@@ -6938,7 +6939,7 @@ function update(dt) {
   if (CAT.on && !P.act && CAT.once && cur && !cur.paused && !P.air && !P.swim && !P.ride && Math.hypot(P.vel.x, P.vel.z) < 0.35 && cur.time < cur.getClip().duration - 0.14) { /* v44: standing still she finishes the swing and comes back on guard */ }
   else if (!P.act || P.act.layer) {
     const hs = Math.hypot(P.vel.x, P.vel.z), L = P.act?.layer ? '@L' : '', pl = (n, o) => play(L && actions[n + L] ? n + L : n, o);   // during a blow on the move only the legs follow the walk
-    if (P.ride) pl(CAT.on && PETS.seat() ? 'Idle_Loop' : 'Crouch_Idle_Loop', { fade: 0.2 });   // v47: astride, her legs are placed by HANDS.astride
+    if (P.ride) pl(PETS.climbPose(1)?.walk ? 'Walk_Loop' : CAT.on && PETS.seat() ? 'Idle_Loop' : 'Crouch_Idle_Loop', { fade: 0.2 });   // v47: astride, her legs are placed by HANDS.astride
     else if (P.swim) play(hs > 0.4 ? 'Swim_Fwd_Loop' : 'Swim_Idle_Loop', { fade: 0.3 });
     else if (P.air) { if (L || curName !== 'Jump_Start' || cur.time > 0.25) pl('Jump_Loop', { fade: 0.2 }); }
     else if (hs < 0.3) pl(P.sneak && actions.Crouch_Idle_Loop ? 'Crouch_Idle_Loop' : 'Idle_Loop', { fade: 0.25 });
@@ -9604,7 +9605,10 @@ function loadHer() { return Promise.all([loadModel('assets/heroine3.gltf.json', 
 const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), herP, catP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
-window.__czT.n0 = performance.now(); genNature(); genFibre(); window.__czT.n1 = performance.now();
+window.__czT.n0 = performance.now(); genNature(); genFibre();
+{ // v58: only the modelled trees stay; the ones made in code are gone, near and far (the dice above are thrown as before, so the rest of the world keeps its place)
+  let k = 0; for (const n of nodes) { if (n.type === 'tree' && !(n.tk && TRT.KD[n.tk])) { n.dead = n.removed = true; unindex(n); if (n.fi >= 0) FAR.hideOne(n); } else nodes[k++] = n; } nodes.length = k; }
+window.__czT.n1 = performance.now();
 // ---- v49: Каменната градина: a flat field near the village where all ten stones, all ten ores and the strange stones stand side by side with their names ----
 const FIELDS = [];
 function findField(HX, HZ, r0, r1) {
@@ -9712,7 +9716,7 @@ function stoneTick(dt) {
   { let q = null, qd = 78; TBEDS.forEach((b, i) => { if (b.on || b.off) return; const d = Math.hypot(P.pos.x - b.x, P.pos.z - b.z); if (d < qd) { qd = d; q = i; } }); if (q !== null && P.state === 'play') { const b = TBEDS[q]; if (pieces.some((p) => Math.abs(p.x - b.x) < HU && Math.abs(p.z - b.z) < HV)) b.off = true; else treeBed(b, q); } }   // one bed at a time, the nearest first
   if (SGARD) { const d = Math.hypot(P.pos.x - SGARD.x, P.pos.z - SGARD.z); if (!sgOn && d < 75) stoneGarden(); for (const l of SGL) l.visible = Math.hypot(P.pos.x - l.position.x, P.pos.z - l.position.z) < 13; }
 }
-if (BIGL) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
+if (LAND) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
 await buildStep(0.45);
 const RS = !INVALLEY ? [] : [['water', -50, -215], ['growth', -300, 150], ['earth', 210, 95], ['fire', -200, -100], ['wind', 392, -168], ['lightning', 520, 40], ['light', -120, -170], ['space', 420, -420], ['ice', 60, -420], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 30, 520]];
 const RSN = RS.map(([r, x, z]) => makeRunestone(r, x, z));
@@ -10473,8 +10477,17 @@ const HANDS = (() => {
     for (const s of ['r', 'l']) { RD.leg[s] = { up: root.getObjectByName('thigh_' + s), lo: root.getObjectByName('calf_' + s), hand: root.getObjectByName('foot_' + s) }; }
     if (!RD.pel || !RD.leg.r.hand) RD.leg = null;
   }
+  function climbing(C) {   // v59: getting on and off: each foot and hand follows its own path, the body leans over the saddle while the leg swings
+    const hip = wpos(RD.leg.r.up, new V3()).add(wpos(RD.leg.l.up, new V3())).multiplyScalar(0.5); RD.h = hip.y - player.position.y; RD.f = 0; RD.w = C.end; if (!C.w) return;
+    const f = new V3(Math.sin(C.yaw), 0, Math.cos(C.yaw)), r = new V3().crossVectors(f, UP), S = C.side > 0 ? { near: 'r', far: 'l' } : { near: 'l', far: 'r' };   // the foot that will hang on this side goes into the stirrup
+    if (C.lean > 0.01) { keep(RD.sp); setWorldQuat(RD.sp, new THREE.Quaternion().setFromAxisAngle(r, -0.42 * C.lean).multiply(wquat(RD.sp, new THREE.Quaternion()))); }
+    for (const k of ['near', 'far']) { const L = RD.leg[S[k]], sd = S[k] === 'r' ? 1 : -1, foot = wquat(L.hand, new THREE.Quaternion()), T = C[k]; keep(L.hand);
+      ik(L, T, f.clone().addScaledVector(r, sd * (0.35 + 0.5 * C.end)).addScaledVector(UP, 0.2)); setWorldQuat(L.hand, foot); }
+    if (C.hold > 0.01) for (const [k, T] of [[S.near === 'l' ? 'l' : 'r', C.lead], [S.near === 'l' ? 'r' : 'l', C.back]]) { const a = A[k], sd = k === 'r' ? 1 : -1; keep(a.hand); ik(a, wpos(a.hand, new V3()).lerp(T, C.hold), UP.clone().negate().addScaledVector(r, sd * 0.6).addScaledVector(f, -0.4)); }
+  }
   function astride(dt) {
     const st = P.ride && CAT.on && RD.leg ? PETS.seat() : null; RD.w += ((st ? 1 : 0) - RD.w) * Math.min(1, 10 * dt); if (!st || RD.w < 0.01) return;
+    const CL = PETS.climbPose(1); if (CL) { climbing(CL); return; }
     const F = new V3(Math.sin(P.yaw), 0, Math.cos(P.yaw)), R = new V3().crossVectors(F, UP), hip = wpos(RD.leg.r.up, new V3()).add(wpos(RD.leg.l.up, new V3())).multiplyScalar(0.5);
     RD.h = hip.y - player.position.y; RD.f = hip.clone().sub(player.position).dot(F);
     if (st.roll) { keep(RD.pel); setWorldQuat(RD.pel, new THREE.Quaternion().setFromAxisAngle(F, st.roll * RD.w).multiply(wquat(RD.pel, new THREE.Quaternion()))); }   // v48: she leans into the turn with it
@@ -11457,7 +11470,8 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
       const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (dc < 95) beastLoad(c);
       const b = c.beast, mine = ride && c === mountC(); if (b) { b.root.visible = dc < 150;
         const dy = angDiff(c.yaw, c.byaw ?? c.yaw) / Math.max(dt, 1e-3); c.byaw = c.yaw;
-        if (dc < 95 || mine) { const s = b.update(dt, { speed: speed / (K.mini || 1) * (K.mini ? 0.62 : 1), ridden: mine, ground: dc < 45 ? c.gnd ||= (lx, lz) => { const s = Math.sin(c.yaw), q = Math.cos(c.yaw), X = lx * b.size * (K.mini || 1), Z = lz * b.size * (K.mini || 1), wx = c.x + s * X - q * Z, wz = c.z + q * X + s * Z; return ((c === mountC() && ride ? groundAt(wx, wz, c.y + 0.9) : terrainH(wx, wz)) - c.y) / (K.mini || 1); } : null, sit: c.sleep ? 1 : c.sitK || 0, air: mine ? P.air : c.air, vy: mine ? P.vel.y : c.vy, sniff: c.sniff > 0 || c.digT > 0 ? 1 : 0, near: Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 4.5, alert: c.state === 'alert' || c.state === 'flee' ? 1 : 0, happy: c.happy > 0, turn: clamp(dy * 0.35, -0.8, 0.8) });
+        if (dc < 95 || mine) { const s = b.update(dt, { speed: speed / (K.mini || 1) * (K.mini ? 0.62 : 1), ridden: mine, ground: dc < 45 ? c.gnd ||= (lx, lz) => { const s = Math.sin(c.yaw), q = Math.cos(c.yaw), X = lx * b.size * (K.mini || 1), Z = lz * b.size * (K.mini || 1), wx = c.x + s * X - q * Z, wz = c.z + q * X + s * Z; return ((c === mountC() && ride ? groundAt(wx, wz, c.y + 0.9) : terrainH(wx, wz)) - c.y) / (K.mini || 1); } : null, sit: c.sleep ? 0 : c.sitK || 0, sleep: !!c.sleep && !mine, want: !!c.wants, air: mine ? P.air : c.air, vy: mine ? P.vel.y : c.vy, sniff: c.sniff > 0 || c.digT > 0 ? 1 : 0, near: Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 4.5, alert: c.state === 'alert' || c.state === 'flee' ? 1 : 0, happy: c.happy > 0, turn: clamp(dy * 0.35, -0.8, 0.8) });
+          c.wants = false; if (s.push && !mine) { const nx = c.x + Math.sin(c.yaw) * s.push * dt, nz = c.z + Math.cos(c.yaw) * s.push * dt; if (!blocked(nx, nz, c.y, 0.3)) { c.x = nx; c.z = nz; } }   // v59: the leap of a hunting fox carries it forward
           c.rideBob = s.seatY - K.saddle; c.ridePitch = 0; c.gal = s.gallop; c.seat = { fwd: s.seatX, pitch: s.pitch, half: b.halfWidth, gal: s.gallop, roll: s.roll, gait: s.gait, ph: s.phase }; }
         if (c.bglow) { const n = W.night; c.bglow.material.opacity = 0.25 + n * 0.65 + Math.sin(performance.now() / 260) * 0.08; c.bglow.scale.setScalar(0.24 + n * 0.22); } }
       c.pv.copy(c.vel); c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.yaw; return;
@@ -11490,6 +11504,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
     c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.yaw;
   }
   function moveCreature(c, dt, tx, tz, wantSpeed, sure) {   // sure: a path already found, no feelers
+    if (c.beast && wantSpeed > 0.05 && Math.hypot(tx - c.x, tz - c.z) > 0.35) { const s = c.beast.st; c.wants = true; if (s.lieF > 0.12 || s.lieH > 0.12 || s.act === 'rear') wantSpeed = 0; }   // v59: it gets up before it walks
     const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
     let vx = 0, vz = 0;
     if (wantSpeed > 0.05 && d > 0.3) {
@@ -11529,6 +11544,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
     const sleepy = !K.night && W.night > 0.78;
     const fearR = ps > 5.2 ? 12 * K.shy * (1 - c.trust / 140) : ps > 2.6 ? 3.4 * K.shy * Math.max(0, 1 - c.trust / 50) : 0;
     if (c.state !== 'flee' && !(c.lull > 0) && (c.scare > 0 || (d < fearR && c.trust < 90))) {
+      if (c.beast && d < 7 && (K.beast === 'horse' || K.beast === 'deer') && c.state === 'alert' && rnd() < 0.5) c.beast.play('rear');   // v59: startled at close quarters it rears first
       c.state = 'flee'; c.stT = 2.2 + rnd() * 1.5; c.sleep = false; c.trust = Math.max(0, c.trust - 6); c.calm = 0;
       burst(new V3(c.x, c.y + K.h + 0.5, c.z), 0xffffff, 3, { up: 1.5, life: 0.5 });
     }
@@ -11549,7 +11565,8 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
       if (ps < 0.4) c.calm += dt; else c.calm = Math.max(0, c.calm - dt * 2);
       if (c.calm > 0.8 && d < 6) c.trust = Math.min(Math.max(c.trust, 55), c.trust + dt * 3.5 * tameMul() / K.shy);
       if (c.trust > 25 && c.calm > 1.5 && d > 1.3) { c.state = 'curious'; sp = moveCreature(c, dt, P.pos.x, P.pos.z, 1.3); }
-      else { c.state = 'alert'; sp = moveCreature(c, dt, c.x, c.z, 0); face(c, P.pos.x, P.pos.z, dt); if (d < 1.8) c.sniff = 0.5; }
+      else { if (c.state !== 'alert') c.sigT = 0.6 + rnd(); c.state = 'alert'; sp = moveCreature(c, dt, c.x, c.z, 0); face(c, P.pos.x, P.pos.z, dt); if (d < 1.8) c.sniff = 0.5;
+        if (c.beast && c.trust < 60 && (c.sigT -= dt) < 0) { c.sigT = 7 + rnd() * 9; if (d > 2.5) c.beast.play(K.beast === 'deer' ? 'stamp' : K.beast === 'bear' ? 'stand' : K.beast === 'horse' ? 'paw' : 'none'); } }   // v59: a wary deer stamps, a bear stands up to see who it is, a horse scrapes the ground
     } else {   // roam around home: wander, stop, sniff the grass
       c.sleep = false; c.state = 'roam';
       const [hx, hz] = c.home;
@@ -11814,7 +11831,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
     c.state = c.alertT > 0 ? 'alert' : 'tame'; c.sleep = false;
     let sp = 0; const px = c.x, pz = c.z, py = c.y, onDeck = bridgeAt(c.x, c.z) !== null;
     if (c.come) {   // the horn: it runs to her along a real path, round houses and the river
-      if (d < 2.8) { c.come = false; c.vel.set(0, 0, 0); deckSnap(c); keepSpot(c); SFX.play('babble', c); toast(`${K.icon} ${nameOf(c.id)} е до теб`, KB('V или F: яхни го', 'натисни „Яхни“ или го докосни')); }
+      if (d < 2.8) { c.come = false; c.vel.set(0, 0, 0); deckSnap(c); keepSpot(c); c.happy = 2.5; if (d > 2 && rnd() < 0.35) c.beast?.play(K.beast === 'bear' ? 'stand' : K.beast === 'fox' ? 'bow' : 'rear'); SFX.play('babble', c); toast(`${K.icon} ${nameOf(c.id)} е до теб`, KB('V или F: яхни го', 'натисни „Яхни“ или го докосни')); }
       else {
         c.nav = c.nav || {}; c.navT = (c.navT || 0) - dt;
         if (c.navT <= 0) {
@@ -11939,20 +11956,56 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
     if ($('pets').classList.contains('on') && (stT -= dt) <= 0) { stT = 0.4; $('plist').querySelectorAll('[data-s]').forEach((e) => { const t = statusOf(e.dataset.s); if (e.textContent !== t) e.textContent = t; }); }
     if (ride && !P.swim && !P.air && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.6)) lastDry = [P.pos.x, P.pos.z];
     if (!S.m47 && fixed && P.state === 'play') gift();
-    if (ride && (P.swim || BM.on)) toggleRide(false);
+    climbTick(dt); if (ride && !MN && (P.swim || BM.on)) toggleRide(false);
     if (ride) { S.rode = (S.rode || 0) + Math.hypot(P.vel.x, P.vel.z) * dt; }
     if (tapped.has('KeyP')) openPets(!$('pets').classList.contains('on'));
   }
-  function toggleRide(on = !ride) {
-    const c = mountC(); if (!c) return;
+  // v59: she climbs on and gets down like a rider (the riding schools' order): beside its shoulder, the near foot up in the stirrup, both hands on the saddle, push, the far leg
+  // swings high over the rump, sit down softly; and the same way back. t runs 0..1 over each part
+  let MN = null; const sm01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const canClimb = (c) => CAT.on && c.beast && c.seat && HANDS.RD.leg && !P.swim && !P.air;
+  const besideOf = (c, side) => { const F = fwdOf(c.yaw), w = (c.seat?.half || 0.3) + 0.4; return new V3(c.x - F.z * side * w + F.x * ((c.seat?.fwd || 0) + 0.1), 0, c.z + F.x * side * w + F.z * ((c.seat?.fwd || 0) + 0.1)); };
+  function climb(c, on, from) {
+    const F = fwdOf(c.yaw), rel = (from.x - c.x) * -F.z + (from.z - c.z) * F.x; let side = on ? (rel > 0.15 ? 1 : -1) : -1;
+    const ok = (s) => { const g = besideOf(c, s); return !blocked(g.x, g.z, c.y, 0.3) && (on || !taken(c, g.x, g.z, 0.25)) && Math.abs(groundAt(g.x, g.z, c.y + 0.5) - c.y) < 0.8; };
+    if (!ok(side)) { side = -side; if (!ok(side)) return false; }
+    const G = besideOf(c, side); G.y = groundAt(G.x, G.z, c.y + 0.5); const w = on ? Math.hypot(from.x - G.x, from.z - G.z) : 0;
+    MN = { on, side, G, from: from.clone(), t: 0, A: on ? clamp(w / 3.4, 0.12, 1.3) : 0.12, D: on ? 1.5 : 1.35, yaw0: P.yaw, c }; return true;
+  }
+  function climbTick(dt) {
+    if (!MN) return; const m = MN; m.t += dt; P.rideV = 0; P.vel.x = P.vel.z = 0; m.c.sigT = 2;
+    if (!ride || P.swim || mountC() !== m.c) { MN = null; return; }
+    if (m.t >= m.A + m.D) { MN = null; if (!m.on) { m.done = true; toggleRide(false, m); } }
+  }
+  // where her hips and feet are now: read by the player's placing and by HANDS.astride. u: how far she is up (0 on the ground, 1 in the saddle)
+  function climbPose(hipH) {
+    const m = MN; if (!m) return null; const c = m.c, F = fwdOf(c.yaw), R = new V3(-F.z, 0, F.x), s = m.side, half = c.seat.half, seatY = P.pos.y + (c.K.saddle || 1.6) + (c.rideBob || 0) + 0.085, wk = clamp(m.t / m.A, 0, 1), k0 = clamp((m.t - m.A) / m.D, 0, 1), k = m.on ? k0 : 1 - k0;
+    const seat = new V3(P.pos.x, seatY, P.pos.z).addScaledVector(F, c.seat.fwd), near = m.G.clone().setY(m.G.y + hipH), up = m.G.clone().setY(seatY + 0.13).addScaledVector(R, -s * 0.17);
+    const lift = sm01(0.26, 0.56, k), over = sm01(0.54, 0.86, k), sit = sm01(0.84, 1, k), dip = Math.sin(Math.PI * clamp((k - 0.1) / 0.2, 0, 1)) * 0.07;
+    const hip = near.lerp(up, lift); hip.y -= dip; hip.lerp(seat.clone().setY(seatY + 0.13), over); hip.y -= 0.13 * sit;
+    if (m.on && wk < 1) { const p = m.from.clone().lerp(m.G, wk); p.y = groundAt(p.x, p.z, c.y + 0.5) + hipH; hip.copy(p); }
+    const inn = c.yaw + s * Math.PI / 2, dir = Math.atan2(m.G.x - m.from.x, m.G.z - m.from.z), face = (a, b, q) => a + angDiff(b, a) * q;
+    let yaw = face(inn, c.yaw, sm01(0.5, 0.88, k)); if (m.on && wk < 1) yaw = face(Math.hypot(m.G.x - m.from.x, m.G.z - m.from.z) > 0.5 ? dir : m.yaw0, inn, sm01(0.72, 1, wk));
+    const stir = (q) => new V3(P.pos.x, seatY - 0.7, P.pos.z).addScaledVector(F, c.seat.fwd + 0.12).addScaledVector(R, q * (half + 0.1));
+    const gN = m.G.clone().addScaledVector(F, 0.12), gF = m.G.clone().addScaledVector(F, -0.14); gN.y += 0.09; gF.y += 0.09;
+    const nf = gN.clone().lerp(stir(s), sm01(0.03, 0.24, k)); nf.y += Math.sin(Math.PI * clamp((k - 0.03) / 0.21, 0, 1)) * 0.2; if (k > 0.03 && k < 0.24) nf.addScaledVector(R, s * 0.12 * Math.sin(Math.PI * (k - 0.03) / 0.21));
+    const pts = [gF, gF.clone().setY(seatY - 0.55), new V3(P.pos.x, seatY + 0.34, P.pos.z).addScaledVector(F, c.seat.fwd - 0.62).addScaledVector(R, s * 0.18), new V3(P.pos.x, seatY + 0.28, P.pos.z).addScaledVector(F, c.seat.fwd - 0.5).addScaledVector(R, -s * (half * 0.7)), stir(-s)], q = sm01(0.3, 0.97, k) * 4, i = Math.min(3, Math.floor(q)), f = q - i, pt = (n) => pts[clamp(n, 0, 4)];
+    const cr = (a, b, d, e) => 0.5 * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f * f * f), ff = new V3(...['x', 'y', 'z'].map((x) => cr(pt(i - 1)[x], pt(i)[x], pt(i + 1)[x], pt(i + 2)[x])));   // the far foot: back and up, over the rump, down the other side
+    const hold = sm01(0.0, 0.16, k), pom = seat.clone().addScaledVector(F, 0.26).setY(seatY + 0.13), can = seat.clone().addScaledVector(F, -0.2 + 0.44 * over).setY(seatY + 0.1).addScaledVector(R, s * 0.06);
+    return { hip, yaw, side: s, walk: m.on && wk < 1, w: m.on && wk < 1 ? 0 : 1, near: nf, far: ff, lead: pom, back: can, hold, end: sit, lean: Math.sin(Math.PI * clamp((k - 0.2) / 0.66, 0, 1)), F, R };
+  }
+  function toggleRide(on = !ride, done = null) {
+    const c = mountC(); if (!c) return; if (MN) return;
+    if (!on && ride && !done && canClimb(c) && (P.rideV || 0) < 1.6 && !BM.on && climb(c, false, P.pos)) { c.saddle.visible = true; return; }   // she gets down first; the rest below when her feet are on the grass
     if (on === ride) return;
     if (on && (c.gone || c.summonT > 0 || c.fade > 0)) return;
     PK.stop();
     if (on && blocked(c.x, c.z, c.y, 0.4) && !blocked(P.pos.x, P.pos.z, P.pos.y, 0.4)) { c.x = P.pos.x; c.z = P.pos.z; c.y = P.pos.y; }   // v24: a mount standing badly (over water, in a wall) is ridden from where she stands, never into the river
+    const was = P.pos.clone(), climbs = on && canClimb(c) && Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 5 && climb(c, true, was);
     ride = on; P.ride = on;
     if (on) {
       c.come = false; c.grow = 1; c.root.scale.setScalar(c.K.scale || 1);
-      P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 });
+      P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); P.yaw = c.yaw; c.saddle.visible = true; if (!climbs) SFX.play('jump'); burst(P.pos.clone().add(new V3(0, 1.4, 0)), 0xf1ecff, 12, { up: 1, life: 0.6 });
       const pd = pinDest();
       if (pd && Math.hypot(pd.x - P.pos.x, pd.z - P.pos.z) > 12) { toast(`${c.K.icon} ${nameOf(c.id)}`, 'имаш знак на картата: избери „📍 Към знака“ и те носи сам'); TRIP.seen = GUIDE.pin; tripMenu(); }   // v24: the pin is the obvious first choice
       else toast(`${c.K.icon} ${nameOf(c.id)}`, TOUCH ? 'натисни „🧭 Накъде“ и избери място: носи те сам по пътищата' : 'T: избери място и те носи сам по пътищата');
@@ -11961,9 +12014,8 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
       c.saddle.visible = false; autoOn = false; endTrip(); if (CHAT.id === 'trip') closeChat();
       if (lastDry && (P.swim || blocked(P.pos.x, P.pos.z, P.pos.y, 0.4))) { c.x = lastDry[0]; c.z = lastDry[1]; } else { c.x = P.pos.x; c.z = P.pos.z; }
       c.y = gy(c.x, c.z); c.vel.set(0, 0, 0); deckSnap(c); keepSpot(c); c.goal = null; c.come = false; S.mountGone = false;   // v24: a bridge deck, not the river bed under it; and it stays right here
-      let off = null;
-      for (const a of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const s = new V3(Math.cos(c.yaw + a), 0, -Math.sin(c.yaw + a)).multiplyScalar(1.4); if (!blocked(c.x + s.x, c.z + s.z, c.y, 0.4) && !taken(c, c.x + s.x, c.z + s.z, 0.3)) { off = s; break; } }
-      if (!P.swim) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); if (off) P.pos.add(off); P.vel.set(0, 3, 0); P.air = true; } S.mountOut = true;
+      let off = done ? done.G.clone().sub(new V3(c.x, 0, c.z)).setY(0) : null; if (!off) for (const a of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const s = new V3(Math.cos(c.yaw + a), 0, -Math.sin(c.yaw + a)).multiplyScalar(1.4); if (!blocked(c.x + s.x, c.z + s.z, c.y, 0.4) && !taken(c, c.x + s.x, c.z + s.z, 0.3)) { off = s; break; } }
+      if (!P.swim) { P.pos.set(c.x, Math.max(P.pos.y, c.y), c.z); if (off) P.pos.add(off); if (done) { P.vel.set(0, 0, 0); P.air = false; P.pos.y = groundAt(P.pos.x, P.pos.z, P.pos.y + 0.6); P.yaw = c.yaw + done.side * Math.PI / 2; } else { P.vel.set(0, 3, 0); P.air = true; } } S.mountOut = true;
       S.dism = (S.dism || 0) + 1;
       toast(`${c.K.icon} ${nameOf(c.id)} ще те чака тук`, S.dism <= 4 ? (TOUCH ? '„📯 Повикай“ го отдалеч · отидеш ли твърде далеч, се прибира в гората' : 'H: повикай го отдалеч · отидеш ли твърде далеч, се прибира в гората') : '', S.pets[c.id]?.brushed !== W.day ? 1.4 : 0);
       if (S.pets[c.id] && S.pets[c.id].brushed !== W.day) brush(c);   // after the first ride of the day she brushes it
@@ -12043,7 +12095,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
   function openPets(on) { $('pets').classList.toggle('on', on); if (on) { closeOthers('pets'); renderPets(); SFX.play('ui'); } }
   $('bpet').onclick = () => openPets(!$('pets').classList.contains('on')); $('petclose').onclick = () => openPets(false);
   const adopt = (id) => { const c = C[id]; if (c && !tamed(id)) { c.trust = 100; tame(c); } };
-  return { C, KINDS, push, update, consider, riding, toggleRide, travel, tripMenu, endTrip, TRIP, adopt, call, openPets, scare, lull, mountC, tamed, callMount, hunt, statusOf, tapMount: (x, y) => tapMount(x, y), dbg: { GUIDE, treasures, MFAR, deckSnap, startFetch, paws }, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {}, pace: () => mountC()?.K.pace || 1, seat: () => (ride && mountC()?.beast && mountC().seat) || null };
+  return { C, KINDS, push, update, consider, riding, toggleRide, climbPose, climbing: () => !!MN, get MN() { return MN; }, travel, tripMenu, endTrip, TRIP, adopt, call, openPets, scare, lull, mountC, tamed, callMount, hunt, statusOf, tapMount: (x, y) => tapMount(x, y), dbg: { GUIDE, treasures, MFAR, deckSnap, startFetch, paws }, saddle: () => (mountC()?.K.saddle || 1.62) + (mountC()?.rideBob || 0), rideFx: () => mountC() || {}, pace: () => mountC()?.K.pace || 1, seat: () => (ride && mountC()?.beast && mountC().seat) || null };
 })();
 
 
@@ -14971,7 +15023,7 @@ function frame(dt, draw = true) {
   try {
   HANDS.restore(); mixer.update(dt); FEET.tick(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
-  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; { const st = P.ride && CAT.on ? PETS.seat() : null; if (st) { player.position.y += PETS.saddle() + 0.085 - HANDS.RD.h; { const fw = fwdOf(P.yaw); player.position.addScaledVector(fw, st.fwd - HANDS.RD.f); const s = PETS.saddle() * Math.sin(st.roll || 0); player.position.x -= fw.z * s; player.position.z += fw.x * s; } } else if (P.ride) player.position.y += PETS.saddle() + HER.ride(); }   // v35: her hips sit lower than the mannequin's
+  player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; const CL = P.ride && CAT.on ? PETS.climbPose(HANDS.RD.h) : null; if (CL) { player.position.set(CL.hip.x, CL.hip.y - HANDS.RD.h, CL.hip.z); player.rotation.y = CL.yaw; } else { const st = P.ride && CAT.on ? PETS.seat() : null; if (st) { const po = clamp(1 - Math.abs((st.gait || 0) - 1) * 1.6, 0, 1); player.position.y += PETS.saddle() + 0.085 - HANDS.RD.h + po * 0.075 * Math.max(0, Math.sin((st.ph || 0) * 6.283));   /* v59: in a trot she rises and sits, once a stride */ { const fw = fwdOf(P.yaw); player.position.addScaledVector(fw, st.fwd - HANDS.RD.f); const s = PETS.saddle() * Math.sin(st.roll || 0); player.position.x -= fw.z * s; player.position.z += fw.x * s; } } else if (P.ride) player.position.y += PETS.saddle() + HER.ride(); }   // v35: her hips sit lower than the mannequin's
   {   // the rider leans with her animal; swimming she rolls with each stroke, noses down to dive and bobs; running she leans in and banks
     const m = P.ride ? PETS.rideFx() : null, turn = angDiff(P.yaw, P.lastYaw ?? P.yaw) / Math.max(dt, 1e-3); P.lastYaw = P.yaw;
     const wantX = m && CAT.on && PETS.seat() ? 0 : m ? 0.18 + (m.gal || 0) * 0.22 + (m.ridePitch || 0) * 0.8 : 0, wantZ = m ? clamp(-turn * 0.08, -0.3, 0.3) : 0;
