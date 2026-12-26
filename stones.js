@@ -6,9 +6,10 @@ export const STRANGE = ['', 'Лунен камък', 'Небесен камък'
 const GEM = { clay: 's3', copper: 'o1', silver: 'o4', obsidian: 's9', crystal: 's10', frost: 's10', coal: 'o11', salt: 'o12', seaglass: 'o13', pearl: 'o14', coral: 'o15', amber: 'o16', heartwood: 'o16', jade: 'o17', fireopal: 'o18' };
 export const lookOf = (t, ore, isOre, strange) => strange ? 'x' + strange : !isOre ? 's' + t : ore && ore !== 'ore' ? GEM[ore] || 'o' + t : 'o' + t;
 
+import { LANDK } from './land.js?v=1798261265';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
-  const U = { uSnow: { value: snow } }, mats = [], jobs = {}, ready = {}, again = {}; let frames = Promise.resolve(); const frame = () => frames = frames.then(() => new Promise((ok) => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); ok(); }); })); let env = null, ktx = null, busy = 0; const line = [];
+  const U = { uSnow: { value: snow } }, mats = [], jobs = {}, ready = {}, again = {}; let frames = Promise.resolve(); const frame = () => frames = frames.then(() => new Promise((ok) => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); ok(); }); })); let env = null, rockT = null, ktx = null, busy = 0; const line = [];
   const turn = () => new Promise((ok) => { if (busy < 4) { busy++; ok(); } else line.push(ok); }), done = () => { const n = line.shift(); if (n) n(); else busy--; };   // four at a time
   const sky = () => {   // a small soft sky for the metals and the glass to mirror
     const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64);
@@ -18,7 +19,7 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
     const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); return rt.texture;
   };
   async function load(k) {
-    const b = await fetch(url(`assets/${/^[typq]/.test(k) ? 'tree' : 'stone'}/${k}.bin`), again[k] ? { cache: 'force-cache' } : undefined).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
+    const b = await fetch(url(`assets/${LANDK[k] ? 'land' : /^[typq]/.test(k) ? 'tree' : 'stone'}/${k}.bin`), again[k] ? { cache: 'force-cache' } : undefined).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
     const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)).trim()), o = 4 + n;
     const geo = H.g.map(([p, q, u, i]) => { const g = new THREE.BufferGeometry(), P = new Int16Array(b, o + p[0], p[1] / 2), F = new Float32Array(P.length); for (let j = 0; j < P.length; j++) F[j] = P[j] / 32767 * H.s;
       g.setAttribute('position', new THREE.BufferAttribute(F, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q[0], q[1]).slice(), 3, true));
@@ -33,6 +34,7 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
     const m = clouds(new THREE.MeshStandardMaterial({ map: T.c, normalMap: T.n, roughnessMap: T.m, metalnessMap: T.m, roughness: 1, metalness: 0.85, envMap: env, envMapIntensity: 0.4 })), live = /^[typq]/.test(k), sort = !live ? '' : /^[ty]/.test(k) ? 'tree' : 'plant';
     if (T.e) { m.emissiveMap = T.e; m.emissive.set(0xffffff); m.emissiveIntensity = 1.1; }
     if (live) { m.emissiveMap = T.c; m.emissive.set(0xffffff); m.userData.em = /^[yq]/.test(k) ? 0.42 : 0.3; m.userData.min = /^[yq]/.test(k) ? 0.14 : 0; m.emissiveIntensity = m.userData.em; m.envMapIntensity = 0.7; }   // light through the leaves, by day; the strange ones shine a little at night too
+    if (LANDK[k] && !live) { m.emissiveMap = T.c; m.emissive.set(0xffffff); m.userData.em = 0.26; m.userData.min = 0; m.emissiveIntensity = 0.26; m.metalness = 0; m.envMapIntensity = 0.7; }   // the great rocks: soft light in the shade
     if (live) { const ob = m.onBeforeCompile, h = { value: H.h * 0.9 }, tree = /^[ty]/.test(k), a = tree ? 0.11 : 0.05; m.onBeforeCompile = (sh) => { ob(sh); sh.uniforms.uWh = h;   // wind (its height is a uniform, so every kind shares one shader): the foot stands still, the crown moves, the leaves tremble
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uWh;').replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -47,6 +49,15 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float up = inverseTransformDirection(normal, viewMatrix).y, sn = smoothstep(0.5, 0.72, up) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), sn); metalnessFactor *= 1.0 - sn; roughnessFactor = mix(roughnessFactor, 0.85, sn); }`); }; m.customProgramCacheKey = () => 'stonesnow' + sort; }
     else m.customProgramCacheKey = () => 'stone' + sort;
+    if (LANDK[k] && k !== 'lm' && !/^p/.test(k)) {   // the great rocks and the world tree: painted planes and cracks close by (three-sided, by place in the world), not on the leaves
+      rockT ||= new Promise((ok) => new THREE.TextureLoader().load(url('assets/tex/rock.jpg'), (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; ok(t); }, undefined, () => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; ok(t); }));
+      const rk = { value: await rockT }, ob = m.onBeforeCompile, ck = m.customProgramCacheKey(), bark = k === 'tw'; m.customProgramCacheKey = () => ck + 'land' + (bark ? 'b' : ''); m.onBeforeCompile = (sh) => { ob(sh); sh.uniforms.uRk = rk;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLw, vLn;').replace('#include <project_vertex>', '#include <project_vertex>\nvLw = (modelMatrix * vec4(transformed, 1.0)).xyz; vLn = mat3(modelMatrix) * objectNormal;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uRk; varying vec3 vLw, vLn;').replace('#include <map_fragment>', `#include <map_fragment>
+          { vec3 w = pow(abs(normalize(vLn)), vec3(4.0)); w /= w.x + w.y + w.z; vec3 q = vLw * ${bark ? 'vec3(0.22, 0.05, 0.22)' : 'vec3(0.105)'};
+            float a = texture2D(uRk, q.zy).r * w.x + texture2D(uRk, q.xz).r * w.y + texture2D(uRk, q.xy).r * w.z, b = texture2D(uRk, q.zy * 4.3).r * w.x + texture2D(uRk, q.xz * 4.3).r * w.y + texture2D(uRk, q.xy * 4.3).r * w.z;
+            float lf = smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)), nr = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition));
+            diffuseColor.rgb *= 1.0 + ((a - 0.5) * 1.5 + (b - 0.5) * 1.1 * nr) * (1.0 - 0.75 * lf) * (0.35 + 0.65 * nr); }`); }; }
     for (const t of Object.values(T)) { await frame(); renderer.initTexture(t); }   // not all in the frame that first shows it
     if (warm) { await frame(); try { await warm(geo, m, sort); } catch (e) { console.warn('warm', k, e); } }
     mats.push(m); return ready[k] = { geo, mat: m, tex: Object.values(T), h: H.h, w: H.w };
