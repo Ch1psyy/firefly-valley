@@ -4,17 +4,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798211299';
-import { makeCat } from './cat.js?v=1798211299';
-import { makeFightCam } from './fcam.js?v=1798211299';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798211299';
-import { makeHud } from './hud.js?v=1798211299';
-import { makeMusic } from './music.js?v=1798211299';   // v53: the hero tune in every land
-import { makeFolk } from './folk.js?v=1798211299';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798211299';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798211299';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798211299';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798211299';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798247032';
+import { makeCat } from './cat.js?v=1798247032';
+import { makeFightCam } from './fcam.js?v=1798247032';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798247032';
+import { makeHud } from './hud.js?v=1798247032';
+import { makeMusic } from './music.js?v=1798247032';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798247032';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798247032';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798247032';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798247032';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798247032';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798247032';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -2930,6 +2931,8 @@ const RUNES = {
   shadow: { name: 'Сянка', icon: '🌙', col: 0xa070ff, far: true },
   time: { name: 'Време', icon: '⏳', col: 0xff7fbf, far: true },
 };
+const RUNEX = { ...RUNES, summon: { name: 'Духове', icon: '👻', col: 0x7ff0ff }, beast: { name: 'Зверове', icon: '🐾', col: 0xffb347 } };   // v55: the two taught arts mix with the runes too
+const knowsRune = (r) => learned.has(r) || (ADV.S.arts || []).includes(r);
 function findLand(x, z, minH = 1.2) {
   for (let r = 0; r < 30; r += 1.5) for (let a = 0; a < 6.28; a += 0.5) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (terrainH(px, pz) > minH && slopeAt(px, pz) < 0.5) return [px, pz]; }
   return [x, z];
@@ -3104,7 +3107,6 @@ function makePiece(type, i, j, r, mine = true) {
 function removePiece(p) { if (p.type === 'roof' || p.type === 'floor') roofDirty = true;
   if (p.steps) scene.remove(p.steps); scene.remove(p.g); pieces.splice(pieces.indexOf(p), 1); if (p.cropMesh) scene.remove(p.cropMesh); if (p.light) { scene.remove(p.light); } }
 function boxesNear(x, z, r) { const out = []; for (const p of pieces) if (p.boxes.length && Math.abs(p.x - x) < r + 1.2 && Math.abs(p.z - z) < r + 1.2) out.push(...p.boxes); for (const s of SITES) if (s.boxes && Math.abs(s.x - x) < r + 4 && Math.abs(s.z - z) < r + 4) out.push(...s.boxes); return out; }
-const FLOES = [];   // ice on the water, made by magic, melts after a while
 // ---------------- the Wind Ruins: old stone walls and pillars to climb, vault, run along and swing between ----------------
 const RUINS = { c: INVALLEY ? new V3(380, 0, -180) : new V3(9e5, 0, 9e5), boxes: [], anchors: [] };
 function ruinBoxes(x, z, r) { const o = []; for (const b of RUINS.boxes) if (x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) o.push(b); return o; }
@@ -3156,7 +3158,6 @@ function groundAt(x, z, y) {          // terrain, or a floor, path or bed you ca
   { const gh = GATEHOUSE.ground(x, z, y); if (gh !== null && gh > g) g = gh; }   // v31: the gatehouse's floors and stair
   if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18) for (const b of RUINS.boxes) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.55) g = Math.max(g, b.max.y);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
-  for (const f of FLOES) if (Math.abs(x - f.x) < f.r && Math.abs(z - f.z) < f.r && f.top <= y + 0.55) g = Math.max(g, f.top);
   for (const s of SITES) if (s.stage > 0 && Math.abs(x - s.x) < 7 && Math.abs(z - s.z) < 7) { const h = siteGround(s, x, z); if (h !== null && h <= y + 0.55) g = Math.max(g, h); }
   for (const p of pieces) if (p.ramp && Math.abs(x - p.x) < 2.5 && Math.abs(z - p.z) < 2.5) {   // door stairs
     const dx = x - p.x, dz = z - p.z, along = dx * p.out.x + dz * p.out.z, side = Math.abs(dx * p.out.z - dz * p.out.x);
@@ -4000,10 +4001,7 @@ const noiseTex = tile(canvasTex(128, 128, (x, S) => {   // soft blobs that tile:
   for (let i = 0; i < 46; i++) { const px = rnd() * S, py = rnd() * S, r = 10 + rnd() * 18;
     for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (px + ox + r < 0 || px + ox - r > S || py + oy + r < 0 || py + oy - r > S) continue; const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r); g.addColorStop(0, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px + ox - r, py + oy - r, r * 2, r * 2); } }
 }));
-const hexTex = tile(canvasTex(256, 222, (x, Wd, Hd) => {   // honeycomb lines for shields
-  x.strokeStyle = '#fff'; x.lineWidth = 3; x.shadowColor = '#fff'; x.shadowBlur = 4; const s = Wd / 4 / Math.sqrt(3), w = Wd / 4, h = Hd / 4;
-  for (let r = -1; r < 6; r++) for (let c = -1; c < 6; c++) { const cx = c * w + (r & 1 ? w / 2 : 0), cy = r * h; x.beginPath(); for (let k = 0; k < 7; k++) { const a = k * Math.PI / 3 + Math.PI / 6; x[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * s, cy + Math.sin(a) * s); } x.stroke(); }
-}));
+
 const rayTex = canvasTex(128, 128, (x, S) => {   // a burst of uneven wedges: the one-frame impact flash
   x.translate(S / 2, S / 2); const g = x.createRadialGradient(0, 0, 0, 0, 0, S / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g;
   for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832 + rnd() * 0.2, w = 0.03 + rnd() * 0.11, L = S / 2 * (0.55 + rnd() * 0.45); x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a - w) * L, Math.sin(a - w) * L); x.lineTo(Math.cos(a + w) * L, Math.sin(a + w) * L); x.fill(); }
@@ -4142,7 +4140,6 @@ function boom(p, pal = [0xfff2a0, 0xffa030, 0xe8452a], s = 1) {   // a round, fr
   shockRing(q, pal[1], 3.4 * s, 0.5);
 }
 const clockTex = canvasTex(256, 256, (x, S) => { x.translate(S / 2, S / 2); x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, 118, 0, 6.2832); x.stroke(); x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 100, 0, 6.2832); x.stroke(); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832, big = i % 3 === 0; x.lineWidth = big ? 7 : 4; x.beginPath(); x.moveTo(Math.cos(a) * (big ? 78 : 90), Math.sin(a) * (big ? 78 : 90)); x.lineTo(Math.cos(a) * 106, Math.sin(a) * 106); x.stroke(); } });
-const slashTex = canvasTex(256, 256, (x, S) => { x.translate(S / 2, S / 2); x.strokeStyle = '#fff'; x.lineCap = 'round'; x.shadowColor = '#fff'; x.shadowBlur = 6; for (let k = 0; k < 3; k++) for (let i = 0; i < 30; i++) { const t = i / 30, a = k * 2.094 + t * 1.5; x.lineWidth = Math.max(0.6, 16 * Math.pow(t, 1.5)); x.globalAlpha = 0.25 + 0.75 * t; x.beginPath(); x.arc(0, 0, 104 - 12 * t, a, a + 0.06); x.stroke(); } });
 function clockDisc(p, color = 0xff7fbf, r = 3.4, life = 1.4, dir = 1) {   // a clock face on the ground that ticks in steps; dir 0 = the hands stand still
   const g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z) + 0.1, p.z);
   const flat = (mat, w) => { const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(w, w).rotateX(-Math.PI / 2)), mat); m.renderOrder = 3; g.add(m); return m; };
@@ -4162,62 +4159,6 @@ function shadePool(p, r = 3.4, life = 1.8) {   // a soft dark pool: it swells qu
   const rim = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.95, 1.04, 48).rotateX(-Math.PI / 2)), addMat(0xa070ff)); rim.position.y = 0.02; g.add(hole, rim);
   return addFx(g, life, (o, u) => { const s = r * (u < 0.2 ? smooth(u / 0.2) * (1 + 0.12 * Math.sin(u / 0.2 * Math.PI)) : 1); o.scale.set(Math.max(0.01, s), 1, Math.max(0.01, s)); rim.material.opacity = u > 0.5 ? Math.max(0, 1 - (u - 0.5) / 0.25) : 1; hole.material.opacity = 0.85 * (u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1); });
 }
-function starScythe() {   // a turning slash of starlight around her: for when the shadows are all around
-  const g = new THREE.Group(), mk = (mat, y) => { const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(6.6, 6.6).rotateX(-Math.PI / 2)), mat); m.position.y = y; m.renderOrder = 3; g.add(m); return m; };
-  const ink = mk(inkMat(0x070a24, inkRingTex), 0), sl = mk(addMat(0xffffff, slashTex), 0.03);
-  addFx(g, 0.5, (o, u, dt) => { o.position.set(P.pos.x, P.pos.y + 0.3, P.pos.z); sl.rotation.y = -(1 - Math.pow(1 - u, 3)) * Math.PI * 4; ink.rotation.y += dt * 3; const s = u < 0.2 ? 0.5 + 0.6 * u / 0.2 : 1.1 - 0.1 * Math.min(1, (u - 0.2) / 0.2); o.scale.set(s, 1, s); const a = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4; sl.material.opacity = a; ink.material.opacity = a * 0.8; });
-  ADV.blast(P.pos, 3.5, 1.6); shockRing(P.pos, 0x6fe6ff, 4.5, 0.4); glint(P.pos.clone().setY(P.pos.y + 1), 0xffffff, 2.5, 0.35); SFX.play('wind'); SFX.play('warp'); shake(0.15);
-}
-function elementFX(e, p, s = 1) {
-  const up = p.clone(); up.y = groundY(p.x, p.z) + 0.3;
-  if (e === 'fire') {
-    pillar(p, 0xff6a2a, 4.8 * s, 0.55 * s, 0.9); pillar(p, 0xffa23a, 3.2 * s, 0.28 * s, 0.7, 0.05);
-    burst(up, [0xff5a1a, 0xff8a2a, 0xffc04a], 22 * s | 0, { up: 3.2, speed: 2.6, life: 1.1, g: -2.5, add: true, size: 1.6 });
-    burst(up, [0x5a4a44, 0x7a6a60], 8 * s | 0, { up: 2.5, speed: 1, life: 1.6, g: -1.2, grow: 4, size: 1.2 }); SFX.play('fire', p);
-  } else if (e === 'water') {
-    pillar(p, 0x3fb8ff, 2.8 * s, 0.5 * s, 0.6); shockRing(p, 0xbff0ff, 3.5 * s, 0.9, 0.1); shockRing(p, 0x8fe0ff, 5 * s, 1.2, 0.3);
-    burst(up, [0x6fd8ff, 0xdff6ff, 0xffffff], 30 * s | 0, { up: 5.5, speed: 3.2, life: 1.0, g: 14, size: 1.3 });
-    burst(up, 0x4fc8ff, 8 * s | 0, { up: 2, speed: 2, life: 0.8, add: true, size: 1.2 }); SFX.play('water', p);
-  } else if (e === 'growth') {
-    magicCircle(p, 0x9cff7a, 4.2 * s, 2.0, 0.08);
-    burst(up, [0x6cc04a, 0x9ad860, 0xc8f080], 26 * s | 0, { up: 3.8, speed: 2.2, life: 1.6, g: 1.6, size: 1.2 });
-    burst(up, [0x9aff6a, 0xfff07a, 0x6aff9a], 18 * s | 0, { up: 2.2, speed: 3, life: 1.5, g: -0.6, add: true, size: 1.0 }); SFX.play('growth', p);
-  } else if (e === 'earth') {
-    spikes(p, 8, 1.5 * s); shockRing(p, 0xd8b88a, 5.5 * s, 0.8);
-    burst(up, [0x9a7a5a, 0xb8a07a, 0x7a6a5a], 26 * s | 0, { up: 4.5, speed: 4, life: 1.0, g: 14, size: 1.5 });
-    burst(up, [0xc8b89a, 0xa89880], 10 * s | 0, { up: 1.2, speed: 3, life: 1.4, g: -0.3, grow: 5, size: 1.4 }); shake(0.4 * s, p); SFX.play('earth', p);
-  } else if (e === 'wind') {
-    tornado(p, 0xb8e4ff, 4.5 * s, 1.7);
-    burst(up, [0xbfe8ff, 0x9fd8ff], 14 * s | 0, { up: 2.5, speed: 6.5, life: 0.9, g: 0, add: true, size: 0.8 }); SFX.play('wind', p);
-  } else if (e === 'lightning') {   // pops of one or two frames and a hard stop
-    skyBolt(p, 0xffe53b, s); hitstop(0.05);
-    for (let i = 0; i < 3; i++) { const a = new V3(p.x + (Math.random() - 0.5) * 2.4 * s, up.y, p.z + (Math.random() - 0.5) * 2.4 * s); bolt(a, a.clone().add(new V3((Math.random() - 0.5) * 2, 0.2 + Math.random() * 0.6, (Math.random() - 0.5) * 2)), 0xb9a8ff, 0.3, 0.06, { fork: 0, jag: 0.4, n: 4, delay: 0.2 + i * 0.07 }); }
-  } else if (e === 'light') {   // slow in, slow out, a floaty settle
-    beam(p, 0xfff2b8, 13, 1.1 * s, 1.2); rays(up.clone().setY(up.y + 0.5), 0xfff0b0, 4.5 * s, 0.2); shockRing(p, 0xffffff, 3.4 * s, 0.6, 0.12);
-    burst(up, [0xfff2b8, 0xffffff], 16 * s | 0, { up: 1.6, speed: 0.6, life: 1.3, g: -0.6, add: true, spread: 2.4, size: 0.9 });
-    for (let i = 0; i < 4; i++) glint(up.clone().add(new V3((Math.random() - 0.5) * 4 * s, 0.4 + Math.random() * 1.8, (Math.random() - 0.5) * 4 * s)), 0xfff6d8, 1.4, 0.4, 0.2 + i * 0.15);
-    SFX.play('light', p);
-  } else if (e === 'space') {   // a long pull inward, a tiny bright pop
-    voidDisc(p, 3.8 * s, 1.25, 0x7b7dff); SFX.play('space', p);
-    later(0.5, () => { pillar(p, 0xffffff, 4, 0.07, 0.16); rays(up.clone().setY(up.y + 0.4), 0xcfe8ff, 4 * s, 0.16); glint(up.clone().setY(up.y + 0.6), 0xffffff, 3 * s, 0.4); shockRing(p, 0x6fe6ff, 4.2 * s, 0.35); burst(up, [0xffffff, 0x6fe6ff, 0x7b7dff], 18 * s | 0, { up: 1, speed: 5, life: 0.5, g: 0, add: true }); shake(0.18 * s, p); });
-  } else if (e === 'ice') {   // one crisp pop, then stillness
-    crystals(p, 7, 1.4 * s, 2.6); shockRing(p, 0x8ff5ea, 3.6 * s, 0.45);
-    burst(up, [0xffffff, 0x8ff5ea, 0xbfeaff], 14 * s | 0, { up: 2, speed: 4, life: 0.6, g: 9, size: 0.7 });
-    burst(up.clone().setY(up.y + 2), 0xffffff, 8, { up: 0.2, speed: 0.8, life: 1.6, g: 0.8, add: true, spread: 2.6, size: 0.6 }); SFX.play('ice', p);
-  } else if (e === 'shadow') {   // quiet and soft
-    shadePool(p, 3.4 * s, 1.9); burst(up, [0xa070ff, 0xd9c8ff], 12 * s | 0, { up: 1.2, speed: 0.8, life: 1.2, g: -0.5, add: true, spread: 2.6, size: 0.7 }); SFX.play('shadow', p);
-  } else if (e === 'time') {   // stepped, like clockwork
-    clockDisc(p, 0xff7fbf, 3.4 * s, 1.5); for (let i = 0; i < 3; i++) shockRing(p, 0xff7fbf, 3.4 * s, 0.5, i * 0.12);
-    burst(up.clone().setY(up.y + 2.2), [0xffe0a8, 0xff7fbf], 14, { up: 0, speed: 0.4, life: 1.1, g: 5, spread: 0.25, size: 0.5 }); SFX.play('time', p);
-  }
-}
-function impactFX(runes, p, pw = 1) {
-  const c = runeColor(runes).getHex(), combo = runes.length > 1;
-  magicCircle(p, c, (combo ? 3.8 : 2.9) * pw, 1.9); shockRing(p, c, (combo ? 6.5 : 4.8) * pw, 0.75); flash(p, c, combo ? 26 : 18); shake(combo ? 0.22 : 0.14, p);
-  burst(p.clone().setY(groundY(p.x, p.z) + 0.6), c, 10, { up: 1.2, speed: 4, life: 0.5, g: 0, add: true, size: 1.8 });
-  runes.forEach((e) => elementFX(e, p, (combo ? 0.75 : 1) * pw));
-}
-
 // ---------------- aiming: a glowing rune circle where the magic will land, a dotted arc to it ----------------
 const aimRet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: circleTex, transparent: true, depthWrite: false, depthTest: false }));
 aimRet.renderOrder = 10; aimRet.visible = false; scene.add(aimRet);
@@ -4708,7 +4649,6 @@ const have = (k, tq) => tq ? TIERS.cnt(k, tq) : inv[k] || 0;   // how many of k 
 const tierOf = (x) => typeof x === 'string' ? TIERS.best(x) : x ? TIERS.of(x) : '1.0';   // an item key: the best tier she has of it; a node: its tier
 window.__tiers = Object.assign(TIERS, { give: (k, n, tq) => give(k, n, tq), have, tierOf });   // for tests and the other parts of the game
 { const it0 = interactTarget; interactTarget = (skip) => { const t = TIERS.label(it0(skip)); return skip && t?.locked ? null : t; }; }   // the hint names the tier; a node above her says why instead of breaking
-{ const g0 = gatherNode; gatherNode = (n) => { if (TIERS.can(n) !== 0) return null; const r = TIERS.at(TIERS.of(n), () => g0(n)); if (r) TIERS.picked(n); return r; }; }   // the spell picks only what her hands could, in its tier
 { const rq0 = renderQuest; renderQuest = () => { rq0(); if (!INVALLEY) $('quest').insertAdjacentHTML('beforeend', `<div class="prog tql">${TIERS.line()}</div>`); }; }   // in a land: what her level lets her gather
 
 function give(k, n, tq) { const q = TIERS.which(k, tq); inv[k] = Math.max(0, (inv[k] || 0) + n); if (q && q !== '1.0') TIERS.add(k, n, q); if (n > 0) { SEEN.add(k); INVT[k] = ++invN; } renderInv(k); if (n > 0) { HUD.picked(); if (P.state === 'play') barPick(k); } if (BAG.on) BAG.dirty = true; }   // v26: tq '3.2' = Т3.2; none = Т1.0, or a workshop's tier while she works there
@@ -4735,24 +4675,24 @@ const QUESTS = [
     need: () => inv.wood >= 5, prog: () => `${CRAFT.axe() || inv.wood >= 5 ? '' : `клонки ${Math.min(inv.twig, 3)}/3 · камъчета ${Math.min(inv.pebble, 2)}/2 · `}дърва ${Math.min(inv.wood, 5)}/5`, take: { wood: 5 },
     done: 'Благодаря! Ето ти семена за тикви. Цветята по поляните също дават семена.', reward: () => give('seeds', 4) },
   { title: 'Светещите камъни', say: 'В четирите краища на долината и на най-високия хълм свети по един камък. Казват, че който ги докосне, научава стара руна. Намери поне един!', goal: 'Намери и докосни светещ камък', need: () => learned.size >= 1, prog: () => `${learned.size}/1 руна`,
-    get done() { return 'Научи руна! Натисни ' + KB('Z', '„Руна“') + ', нарисувай руната и я запази в лентата (книгата е с ' + KB('K', '📖') + '). Никой не знае всичко, което руните могат. Пробвай ги върху различни неща.'; } },
+    get done() { return 'Научи руна! Натисни ' + KB('K', '☰ → „Магии“') + ', подреди руни и ги запази в лентата. Можеш и да ги рисуваш. Никой не знае всичко, което руните могат. Подреждай ги една след друга: всеки ред е нова магия за бой.'; } },
   { title: 'Първа градина', get say() { return 'Време е за градина. Влез в строене (' + KB('B', '☰ → „Строй“') + '), сложи леха и засади семената в нея с ' + KB('десен бутон или F', '„Засади“') + '.'; }, goal: 'Сложи леха и засади семена', need: () => pieces.some((p) => p.mine && p.type === 'bed' && p.crop), prog: () => (pieces.some((p) => p.mine && p.type === 'bed') ? 'лехата е готова, засади' : 'няма леха'),
     get done() { return 'Прекрасно! Поливай я (' + KB('десен бутон или F', '„Полей“') + ') и тиквата ще порасне по-бързо.'; } },
   { title: 'Голямата тиква', say: 'Донеси ми една тиква, когато узрее. Ще ти дам нещо, което ще ти трябва за прозорци.', goal: 'Донеси 1 тиква на Баба Роза', need: () => inv.pumpkin >= 1, prog: () => `${Math.min(inv.pumpkin, 1)}/1 🎃`, take: { pumpkin: 1 },
     done: 'Каква тиква! Вземи две парчета стъкло. Стъкло се прави и от пясък, ако знаеш как…', reward: () => give('glass', 2) },
-  { title: 'Малки открития', say: 'Руните се смесват. Две руни заедно правят нещо съвсем ново. Направи 6 открития в книгата.', goal: 'Смеси руни: 6 открития', need: () => found.size >= 6, prog: () => `${Math.min(found.size, 6)}/6 открития`,
+  { title: 'Малки открития', say: 'Руните се смесват: две, три, колкото искаш, и редът им има значение. Направи 6 свои магии и хвърли всяка от тях.', goal: 'Смеси руни и хвърли 6 различни магии', need: () => Math.max(mixN(), found.size) >= 6, prog: () => `${Math.min(Math.max(mixN(), found.size), 6)}/6 магии`,
     done: 'Ти си родена за това! Пази книгата си.', reward: () => give('seeds', 3) },
-  { title: 'Собствен дом', say: 'Всеки в долината има свой дом. Построй си: под, поне 3 стени, врата и покрив. За покрива ще ти трябва глина. Глината се ражда там, където водата среща земята.', goal: 'Построй дом: под, 3 стени, врата, покрив (глина има край водата)',
+  { title: 'Собствен дом', say: 'Всеки в долината има свой дом. Построй си: под, поне 3 стени, врата и покрив. За покрива ще ти трябва глина. Копае се с лопата, най-много край водата.', goal: 'Построй дом: под, 3 стени, врата, покрив (глина има край водата)',
     need: () => { const c = (t) => pieces.filter((p) => p.mine && p.type === t).length; return c('floor') >= 1 && c('wall') + c('window') >= 3 && c('door') >= 1 && c('roof') >= 1; },
     prog: () => { const c = (t) => pieces.filter((p) => p.mine && p.type === t).length; return `под ${Math.min(c('floor'), 1)}/1 · стени ${Math.min(c('wall') + c('window'), 3)}/3 · врата ${Math.min(c('door'), 1)}/1 · покрив ${Math.min(c('roof'), 1)}/1`; },
     done: 'Колко е уютно! Вече си истинска съседка.' },
-  { title: 'Светлина в нощта', say: 'Нощем светулките търсят огън. Построй огнище и го запали с руна, когато се стъмни.', need: () => pieces.some((p) => p.mine && p.type === 'fire' && p.lit) && W.night > 0.5, prog: () => (W.night > 0.5 ? 'нощ е' : 'изчакай нощта'),
+  { title: 'Светлина в нощта', say: 'Нощем светулките търсят огън. Построй огнище и го запали, когато се стъмни.', need: () => pieces.some((p) => p.mine && p.type === 'fire' && p.lit) && W.night > 0.5, prog: () => (W.night > 0.5 ? 'нощ е' : 'изчакай нощта'),
     done: 'Виж ги как танцуват! Остана само едно…' },
   { title: 'Всички руни', say: 'Намери и петте светещи камъка. Тогава долината ще те познава.', need: () => BASE_RUNES.every((r) => learned.has(r)), prog: () => `${BASE_RUNES.filter((r) => learned.has(r)).length}/5 руни`,
     done: 'Ти си пазителката на долината. Продължавай да откриваш. Казват, че в пясъка спят съкровища… а далеч от селото светят и други камъни.' },
   { title: 'Далечните руни', get say() { return GUIDED() ? 'Старите хора разправят за още шест камъка, далеч от селото: мълния на източния бряг, светлина на северната поляна, космос в далечния североизток, лед зад езерото, сянка в Сенчестите хълмове и време на южния плаж. Намери ги.' : 'Старите хора разправят за още шест камъка, далеч от селото – по бреговете, по поляните, отвъд водата, сред хълмовете… Никой вече не помни точно къде. Нощем ги търси от високо.'; }, goal: 'Намери шестте далечни камъка',
     need: () => Object.keys(RUNES).every((r) => learned.has(r)), prog: () => `${Object.keys(RUNES).filter((r) => RUNES[r].far && learned.has(r)).length}/6 далечни руни`,
-    done: 'Единайсет руни! Никой в долината не е знаел толкова. Смесвай ги: всяка двойка крие нещо свое.', reward: () => { give('shard', 5); give('glass', 3); } },
+    done: 'Единайсет руни! Никой в долината не е знаел толкова. Подреждай ги както искаш: всеки ред е друга магия.', reward: () => { give('shard', 5); give('glass', 3); } },
 ];
 let qi = 0, sayT = 0, lessonT = 0;
 const nearRosa = (r = 6) => npc.g && Math.hypot(P.pos.x - npc.pos.x, P.pos.z - npc.pos.z) < r;
@@ -4780,13 +4720,11 @@ function say(t, who = npc.name, at = INVALLEY ? npc.pos : null) { SFX.play('babb
 
 // ---------------- magic ----------------
 let sel = [];   // only the buffer of the rune panels; a spell she can throw lives in a hotbar slot
-const spellKey = (r) => [...r].sort().join('+');
-const SELF = new Set(['wind', 'water+wind', 'lightning+wind', 'space+wind']);   // these act on her own body: no aiming, they go off on the press
+const spellKey = (r) => r.join('+');   // v55: the order matters: fire and ice is not ice and fire
 // ---------------- hotbar: nine slots; hand, the weapons she owns, saved spells ----------------
 const HB = { slots: [{ k: 'hand' }, null, null, null, null, null, null, null, null], i: 0, eq: null, own: null };
 const AIM = { on: false, slot: -1 };   // on only while the primary action is held with a spell slot
-const hbSpell = () => { const s = HB.slots[HB.i]; return s && s.k === 'spell' ? s : null; };
-const spellIcons = (r) => r.map((k) => RUNES[k].icon).join('');
+const spellIcons = (r) => r.map((k) => RUNEX[k].icon).join('');
 const FLASK = 5, isUse = (s) => !!s && (s.k === 'food' || s.k === 'flask');   // v46: food and the water flask sit in the bar like in Minecraft: chosen, she holds them; held down, she eats
 const keyOf = (s) => !s ? null : s.k === 'flask' ? 'k:flask' : s.k === 'food' ? 'i:' + s.id : s.k === 'weapon' ? 'w:' + s.id : s.k === 'tool' ? 't:' + s.id : null;   // a slot of the bar as a thing in the bag; hands, elements and spells live only in the bar
 const slotFor = (key) => { const [t, k] = key.split(':'); return t === 'k' ? { k: 'flask' } : t === 'i' && FOOD.edible(k) ? { k: 'food', id: k } : t === 'w' ? { k: 'weapon', id: k } : t === 't' && ['shovel', 'hoe'].includes(k) ? { k: 'tool', id: k } : null; };
@@ -4836,7 +4774,7 @@ function hbLoad(hb) {   // old saves have no hotbar: they get the default one wi
       if (s.k === 'weapon' && typeof s.id === 'string') return { k: 'weapon', id: s.id };
       if (s.k === 'tool' && ['shovel', 'hoe'].includes(s.id)) return { k: 'tool', id: s.id };
       if (s.k === 'school' && SCHOOL_RUNE[s.id]) return { k: 'school', id: s.id };
-      if (s.k === 'spell' && Array.isArray(s.runes)) { const r = [...new Set(s.runes.filter((x) => RUNES[x]))].slice(0, 2); return r.length ? { k: 'spell', runes: r, power: clamp(+s.power || 1, 0.8, 1.3) } : null; }
+      if (s.k === 'spell' && Array.isArray(s.runes)) { const r = cleanRow(s.runes); return r.length ? { k: 'spell', runes: r, power: clamp(+s.power || 1, 0.8, 1.3) } : null; }
       return null;
     });
     for (let i = 0, seen = false; i < 9; i++) if (HB.slots[i] && HB.slots[i].k === 'hand') { if (seen) HB.slots[i] = null; seen = true; }
@@ -4861,7 +4799,7 @@ function hbRemove(i) {
   const s = HB.slots[i]; if (isUse(s)) { barOffSet(keyOf(s), true); HB.slots[i] = null; if (i === HB.i) hbSelect(HB.slots.findIndex((q) => q && q.k === 'hand'), true); renderHotbar(); SFX.play('remove'); toast(s.k === 'flask' ? 'Манерката е в раницата' : `${Cap(ITEMS[s.id][1])}: само в раницата`, 'от 🎒 пак я слагаш в лентата'); save(); return; }
   if (!s || s.k !== 'spell') return;
   if (AIM.on && AIM.slot === i) aimOff();
-  HB.slots[i] = null; renderHotbar(); SFX.play('remove'); toast(`${spellIcons(s.runes)} махната`, 'магията вече не е в лентата'); save();
+  HB.slots[i] = null; renderHotbar(); SFX.play('remove'); toast(designSpell(s.runes).title, 'вече не е в лентата; книгата я помни'); save();
 }
 function hbTick() {   // weapons bought, taken or put away elsewhere show up in the bar
   const S = ADV.S, sig = S.owned.join() + '|' + schoolsKnown().join() + '|' + CRAFT.has('shovel') + CRAFT.has('hoe');   // v23: a new element brings the element slot
@@ -4878,17 +4816,17 @@ function renderHotbar() {
   const el = $('hotbar'); if (!el) return;
   el.innerHTML = hbHTML(); HB.cnt = HB.slots.map((s) => s && hbCnt(s)).join();
   const b = document.querySelector('.tb.wp'), s = HB.slots[HB.i];   // the touch button does what the selected slot does
-  if (b) b.innerHTML = isUse(s) ? `${ic(s.id || 'flask', 18)}${s.k === 'flask' ? 'Пий' : 'Яж'}` : s && s.k === 'spell' ? `<span>${s.runes.map((r) => ic('r_' + r, 16)).join('')}</span>Хвърли` : s && s.k === 'tool' ? `${ic('tool_' + s.id, 18)}${s.id === 'hoe' ? 'Прекопай' : 'Копай'}` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : `${ic('hand', 18)}Удар`;
+  if (b) b.innerHTML = isUse(s) ? `${ic(s.id || 'flask', 18)}${s.k === 'flask' ? 'Пий' : 'Яж'}` : s && s.k === 'spell' ? `<span>${s.runes.slice(0, 3).map((r) => ic('r_' + r, s.runes.length > 1 ? 13 : 18)).join('')}</span>Удар` : s && s.k === 'tool' ? `${ic('tool_' + s.id, 18)}${s.id === 'hoe' ? 'Прекопай' : 'Копай'}` : s && s.k === 'weapon' ? `${ic('w_' + s.id, 18)}Удар` : s && s.k === 'school' ? `${ic('r_' + SCHOOL_RUNE[s.id], 18)}Удар` : `${ic('hand', 18)}Удар`;
 }
 function hbHTML() {
   return HB.slots.map((s, i) => {
-    const pic = !s ? '' : s.k === 'flask' ? ic('flask', 24) : s.k === 'food' ? ic(s.id, 24) : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'tool' ? ic('tool_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
-    const n = s ? hbCnt(s) : null, nm = !s ? 'празно' : s.k === 'flask' ? 'манерка с вода' : s.k === 'food' ? ITEMS[s.id][1] : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'tool' ? CRAFT.TOOLS[s.id].name : s.k === 'school' ? SCHOOL_NAME[s.id] : s.runes.map((r) => RUNES[r].name).join(' + ');
+    const pic = !s ? '' : s.k === 'flask' ? ic('flask', 24) : s.k === 'food' ? ic(s.id, 24) : s.k === 'hand' ? ic('hand', 24) : s.k === 'weapon' ? ic('w_' + s.id, 24) : s.k === 'tool' ? ic('tool_' + s.id, 24) : s.k === 'school' ? ic('r_' + SCHOOL_RUNE[s.id], 24) : s.runes.slice(0, 4).map((r) => ic('r_' + r, s.runes.length > 1 ? 15 : 24)).join('');
+    const n = s ? hbCnt(s) : null, nm = !s ? 'празно' : s.k === 'flask' ? 'манерка с вода' : s.k === 'food' ? ITEMS[s.id][1] : s.k === 'hand' ? 'ръце' : s.k === 'weapon' ? (ADV.WEAP[s.id]?.name || '') : s.k === 'tool' ? CRAFT.TOOLS[s.id].name : s.k === 'school' ? SCHOOL_NAME[s.id] : designSpell(s.runes).title;
     const col = s && s.k === 'spell' ? ` style="--c:#${runeColor(s.runes).getHexString()}"` : '';
-    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ' none'}${s && s.k === 'spell' && s.runes.length > 1 ? ' two' : ''}${n === 0 ? ' zero' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i>${n !== null ? `<b>${n}</b>` : ''}</button>`;
+    return `<button class="hs${i === HB.i ? ' sel' : ''}${s ? ' ' + s.k : ' none'}${s && s.k === 'spell' && s.runes.length > 1 ? (s.runes.length > 2 ? ' two four' : ' two') : ''}${n === 0 ? ' zero' : ''}" data-i="${i}" title="${nm}"${col}><span>${pic}</span><i>${i + 1}</i>${n !== null ? `<b>${n}</b>` : s && s.k === 'spell' && s.runes.length > 4 ? `<b>${s.runes.length}</b>` : ''}</button>`;
   }).join('');
 }
-function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same pair never takes two slots
+function saveSpell(pw) {   // the drawn or picked runes become a spell in the bar; the same row never takes two slots
   if (!sel.length) return -1;
   const runes = [...sel], key = spellKey(runes); sel = []; DR.fresh = true; DR.powers = {};
   let i = HB.slots.findIndex((s) => s && s.k === 'spell' && spellKey(s.runes) === key);
@@ -4900,23 +4838,18 @@ function saveSpell(pw) {   // the drawn or picked runes become a spell in the ba
     HB.slots[i] = { k: 'spell', runes, power: pw || 1 };
   }
   hbSelect(i, true); save();
-  toast(`${spellIcons(runes)} в слот ${i + 1}`, SELF.has(key) ? (TOUCH ? 'натисни бутона: действа веднага' : 'ляв бутон: действа веднага') : (TOUCH ? 'задръж бутона, прицели се, пусни' : 'задръж ляв бутон, прицели се, пусни'));
+  toast(designSpell(runes).title, `в слот ${i + 1}: „Удар“ и три умения`, 2.2);
   return i;
 }
 function aimOff() {
   if (!AIM.on) return; AIM.on = false; aimRet.visible = arcPts.visible = false; document.body.classList.remove('aiming');
   if (TOUCH && CAM.mode !== 'first') ptr.ok = false;   // the centre pick was only for this aim; build taps must not inherit it
 }
-function primary(down) {   // the main action of the selected slot: a blow, or hold to aim a spell and let go to throw it
-  const s = hbSpell();
-  if (!down) { if (AIM.on) { const ok = s && AIM.slot === HB.i; pickAim(); const t = reticleTarget(); aimOff(); if (ok) startCast(t); } return; }
-  if (P.state !== 'play' || BM.on || panelOpen()) return;
+function primary(down) {   // the main action of the selected slot: a blow, a dig, a bite
+  if (!down || P.state !== 'play' || BM.on || panelOpen()) return;
   if (isUse(HB.slots[HB.i])) { eatStart(); return; }   // v46
   if (HB.tool) { useTool(HB.tool); return; }   // v44
-  if (!s) { if (!SK.basic()) ADV.attack(); return; }
-  if (P.swim) return;
-  if (SELF.has(spellKey(s.runes))) { startCast(); return; }
-  AIM.on = true; AIM.slot = HB.i; document.body.classList.add('aiming'); pickAim();
+  if (!SK.basic()) ADV.attack();   // v55: magic strikes like a weapon: a tap, and it finds the shadow itself
 }
 const EATS = { on: false, t: 0, s: null, c: 0 }, EAT_T = 1.6;   // v46: hold to eat, as in Minecraft; let go sooner and nothing is eaten
 function eatStart() {
@@ -4953,46 +4886,11 @@ function useTool(k) {   // the shovel turns the earth and finds what lies in it;
     for (let n = DUG.length - 1; n >= 0; n--) if (clock - DUG[n].t > 150) { scene.remove(DUG[n].m); DUG[n].m.geometry.dispose(); DUG.splice(n, 1); }
     if (DUG.some((d) => Math.hypot(d.x - x, d.z - z) < 0.9)) { toast('Тук вече е копано', 'опитай малко по-нататък'); return; }
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 6, 0, 6.283, 0, 1.45).scale(1, 0.24, 0.85), toon(0x6a4628)); m.position.set(x, y - 0.03, z); m.rotation.y = P.yaw; m.receiveShadow = true; scene.add(m); DUG.push({ x, z, t: clock, m });
-    const r = rnd(), g = r < 0.32 ? ['clay', 1] : r < 0.6 ? ['pebble', 2] : r < 0.75 ? ['seeds', 1] : r < 0.88 ? ['stone', 1] : r < 0.94 ? ['coal', 1] : null; if (g) { give(g[0], g[1]); toast(`${ic(g[0], 26)} +${g[1]} ${ITEMS[g[0]][1]}`, 'изкопано с лопатата'); } save();
+    const r = rnd(), g = r < (y < WATER + 1.4 ? 0.7 : 0.32) ? ['clay', 2] : r < 0.6 ? ['pebble', 2] : r < 0.75 ? ['seeds', 1] : r < 0.88 ? ['stone', 1] : r < 0.94 ? ['coal', 1] : null; if (g) { give(g[0], g[1]); toast(`${ic(g[0], 26)} +${g[1]} ${ITEMS[g[0]][1]}`, 'изкопано с лопатата'); } save();
   } });
 }
 function whyNotBed(t) { const t0 = BM.type; BM.type = 'bed'; const w = whyNot(t); BM.type = t0; return w; }
-const proj = { m: null, on: false, p: new V3(), v: new V3(), runes: [], t: 0 };
-{
-  proj.m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  proj.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); proj.glow.scale.setScalar(1.6); proj.m.add(proj.glow);
-  proj.light = new THREE.PointLight(0xffffff, 0, 9, 1.5); scene.add(proj.light);
-  const hg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); hg.visible = false; scene.add(hg); proj.hand = hg;
-  proj.m.visible = false; scene.add(proj.m);
-}
-function runeColor(r) { const c = new THREE.Color(RUNES[r[0]].col); if (r[1]) c.lerp(new THREE.Color(RUNES[r[1]].col), 0.5); return c; }
-function startCast(target, sp = hbSpell()) {   // throws the spell saved in the selected hotbar slot
-  if (!sp || P.cd > 0 || P.act) return;
-  const runes = [...sp.runes], pw = sp.power || 1;
-  const k = spellKey(runes); P.castR = runes;
-  // spells that act on her own body need no throw
-  if (k === 'wind' || k === 'water+wind' || k === 'lightning+wind' || k === 'space+wind') SYS.onCast();
-  if (k === 'lightning+wind') { DEMO.casts++; MG.haste = 8; magicCircle(P.pos, RUNES.lightning.col, 2.4, 1); const ft = P.pos.clone().setY(P.pos.y + 0.2); for (let j = 0; j < 3; j++) bolt(ft.clone().add(new V3((Math.random() - 0.5) * 3, 3 + Math.random() * 2, (Math.random() - 0.5) * 3)), ft, 0xffe53b, 0.3, 0.12, { fork: 0, delay: j * 0.05 });
-    shockRing(P.pos, 0xffe53b, 3.5, 0.5); SFX.play('thunder'); SFX.play('wind'); ADV.blast(P.pos, 3, 1.2, { stun: 0.5 }); discover('stormrun'); toast('Буреносен бяг', 'тичаш като вятъра за малко'); P.cd = 2; return; }
-  if (k === 'space+wind') { DEMO.casts++; starScythe(); discover('starscythe'); P.cd = 1.6; return; }
-  if (k === 'wind') { magicCircle(P.pos, RUNES.wind.col, 2.2, 0.9); startAct('Jump_Start', 0.25, { end: () => { P.vel.copy(fwdOf(P.yaw).multiplyScalar(9)); P.vel.y = 9.5; P.air = true; tornado(P.pos, 0xe8f6ff, 2.6, 0.9, () => P.pos.clone().add(new V3(0, -0.6, 0))); shockRing(P.pos, 0xffffff, 3.5, 0.6); burst(P.pos.clone().add(new V3(0, 0.3, 0)), 0xffffff, 18, { up: 1, speed: 5, life: 0.6, g: 0, add: true }); SFX.play('wind'); discover('windjump'); } }); P.cd = 1; return; }
-  if (k === 'water+wind') { P.bubble = 7; P.vel.y = 2.2; magicCircle(P.pos, 0x9fe6ff, 2.4, 1.2); burst(P.pos.clone().add(new V3(0, 1, 0)), [0x9fe6ff, 0xffffff], 20, { up: 1, speed: 3, life: 0.9, g: -1, add: true }); SFX.play('bubble'); discover('bubble'); toast('Летящ мехур', 'плувай във въздуха'); P.cd = 2; return; }
-  const foe = ADV.aimFoe(18, target || (ptrValid() ? ptr.p : null));
-  let tgt = foe ? ADV.foeAim(foe) : target ? target.clone() : reticleTarget();
-  const dd = Math.hypot(tgt.x - P.pos.x, tgt.z - P.pos.z); if (dd > 18) { tgt.x = P.pos.x + (tgt.x - P.pos.x) * 18 / dd; tgt.z = P.pos.z + (tgt.z - P.pos.z) * 18 / dd; tgt.y = groundY(tgt.x, tgt.z); }
-  const cc = runeColor(runes).getHex();
-  magicCircle(P.pos, cc, 1.8, 1.1); SFX.play('charge'); P.charge = 0.42;
-  startAct('Spell_Simple_Shoot', 0.8, { at: 0.5, speed: 0.75, face: dd > 0.5 ? faceTo(tgt.x, tgt.z) : undefined, mob: true, hit: () => {
-    SFX.play('throw'); P.charge = 0;
-    if (proj.on) { proj.on = false; resolveSpell(proj.runes, proj.p.clone(), proj.power); }
-    proj.on = true; proj.foe = foe; proj.runes = runes; SYS.onCast(); proj.t = 0; proj.power = pw * ADV.spellPower();
-    proj.p.copy(P.pos).add(new V3(0, 1.6, 0)).addScaledVector(fwdOf(P.yaw), 0.4);
-    const d = tgt.clone().sub(proj.p), T = clamp(d.length() / 13, 0.35, 1.1);
-    proj.v.set(d.x / T, d.y / T + 0.5 * 12 * T, d.z / T);
-    proj.m.material.color.copy(runeColor(runes)); proj.glow.material.color.copy(runeColor(runes)); proj.light.color.copy(runeColor(runes)); proj.light.intensity = 6; proj.m.visible = true;
-  } });
-  P.cd = 1.1;
-}
+function runeColor(r) { const c = new THREE.Color(0); for (const k of r) c.add(new THREE.Color(RUNEX[k].col)); return c.multiplyScalar(1 / r.length); }
 function aimPoint() {   // the nearest thing in front of her worth hitting, else the ground 8 m ahead
   const fw = fwdOf(P.yaw); let best = null, bs = 1e9;
   for (const n of near(P.pos.x, P.pos.z, 11)) {
@@ -5009,386 +4907,23 @@ function aimPoint() {   // the nearest thing in front of her worth hitting, else
   if (best) return best;
   const q = P.pos.clone().addScaledVector(fw, 8); q.y = Math.max(terrainH(q.x, q.z), WATER); return q;
 }
-function updateProj(dt) {
-  if (!proj.on) return;
-  proj.t += dt;
-  const pf = proj.foe && !proj.foe.gone ? proj.foe : null;
-  if (pf) {   // steer onto the shadow it was thrown at
-    const want = ADV.foeAim(pf).sub(proj.p), L = want.length();
-    if (L < 0.7 + (pf.dummy ? 0.5 : 0.3 * pf.sc)) { proj.on = false; proj.m.visible = false; proj.light.intensity = 0; resolveSpell(proj.runes, proj.p.clone(), proj.power); return; }
-    want.multiplyScalar(Math.max(15, proj.v.length()) / L); proj.v.lerp(want, Math.min(1, (proj.t > 0.2 ? 7 : 2.5) * dt));
-  } else proj.v.y -= 12 * dt;
-  proj.p.addScaledVector(proj.v, dt); proj.m.position.copy(proj.p); proj.light.position.copy(proj.p);
-  proj.m.scale.setScalar(1 + Math.sin(proj.t * 30) * 0.15);
-  const pc = proj.m.material.color.getHex();
-  burst(proj.p, [pc, 0xffffff], 2, { up: 0, speed: 0.7, life: 0.45, g: 0, add: true, size: 1.3 });
-  const g = Math.max(groundAt(proj.p.x, proj.p.z, proj.p.y + 1), WATER);
-  const hitTree = near(proj.p.x, proj.p.z, 0.6, (n) => n.type === 'tree' && !n.dead && proj.p.y < n.y + 4).length;
-  if (proj.p.y <= g + 0.05 || hitTree || proj.t > 3) { proj.on = false; proj.m.visible = false; proj.light.intensity = 0; resolveSpell(proj.runes, proj.p.clone(), proj.power); }
-}
-const nearest = (list, p) => list.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-function resolveSpell(runes, p, power = 1) {
-  DEMO.casts++;
-  ADV.spellHit(runes, p, power);
-  impactFX(runes, p, power);
-  // a pair with no recipe of its own: both runes do their own thing at the same spot
-  if (worldSpell(spellKey(runes), p, power) === false && runes.length > 1) { for (const e of runes) worldSpell(e, p, power * 0.8); discover('mix'); }
-}
-function worldSpell(k, p, power) {
-  const tree = nearest(near(p.x, p.z, 1.8, (n) => n.type === 'tree' && !n.dead && !n.fall), p);
-  const stump = nearest(near(p.x, p.z, 1.8, (n) => n.type === 'tree' && n.dead && !n.removed), p);
-  const bed = nearest(pieces.filter((q) => q.type === 'bed' && Math.hypot(q.x - p.x, q.z - p.z) < 1.8), p);
-  const fire = nearest(pieces.filter((q) => (q.type === 'fire' || q.type === 'hearth') && Math.hypot(q.x - p.x, q.z - p.z) < 1.8), p);
-  const wet = terrainH(p.x, p.z) < WATER - 0.1, sandy = !wet && terrainH(p.x, p.z) < 1.3;
-  if (k === 'fire') {
-    if (fire && !fire.lit) { lightFire(fire, true); discover('campfire'); }
-    else if (tree) { burnTree(tree); discover('burn'); }
-    else { burst(p, [0xff6a2a, 0xffc04a], 16, { up: 2.5, speed: 1.2, life: 0.9, g: -1, add: true }); discover('fire'); }
-  } else if (k === 'water') {
-    if (bed && bed.crop && bed.crop.stage < 3) { bed.crop.watered = true; setCrop(bed); burst(p, 0x6fd8ff, 14, { up: 2, life: 0.6 }); discover('water_crop'); }
-    else if (fire && fire.lit) { lightFire(fire, false); burst(p, 0xe8eef2, 16, { up: 2, speed: 1, life: 1.4, g: -1.5, grow: 3 }); }
-    else { burst(p, 0x6fd8ff, 18, { up: 3, life: 0.7 }); discover('splash'); }
-  } else if (k === 'growth') {
-    if (bed && bed.crop && bed.crop.stage < 3) { bed.crop.stage++; bed.crop.t = 0; setCrop(bed); discover('grow_crop'); }
-    else if (stump) { regrowTree(stump, true); discover('regrow'); }
-    else if (!wet) { for (let j = 0; j < 7; j++) { const a = j * 0.9, r = 0.6 + rnd() * 1.4; reviveFlower(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); } discover('bloom'); }
-  } else if (k === 'earth') {
-    if (wet) { const ci = Math.round(p.x / CELL), cj = Math.round(p.z / CELL); if (!pieces.some((q) => q.i === ci && q.j === cj && LAYER[q.type] === 'ground') && !siteBlocks(ci * CELL, cj * CELL, false)) { const s = makePiece('path', ci, cj, 0, true); s.g.position.y = WATER - 0.02; s.top = WATER + 0.03; s.stone = true; } discover('stepstone'); }
-    else { const r = addRock(p.x, p.z, 0.7); if (r) { r.grow = 0.01; growing.push(r); } discover('rock'); }
-  } else if (k === 'fire+water') { mistT = 25; discover('mist'); toast('Утринна мъгла', 'спуска се над долината'); }
-  else if (k === 'growth+water') { rains.push({ x: p.x, z: p.z, t: 8 }); discover('rain'); }
-  else if (k === 'earth+growth') { if (!wet) { const t = addTree(p.x, p.z, { grow: 0.02, s: 0.9 }); if (t) growing.push(t); discover('sapling'); } }
-  else if (k === 'fire+wind') {
-    let n = 0; for (const t of near(p.x, p.z, 5 * power, (q) => q.type === 'tree' && !q.dead && !q.fall)) { fell(t, Math.atan2(t.x - p.x, t.z - p.z)); give('wood', 3); n++; }
-    tornado(p, 0xff7a2a, 6, 2.2); tornado(p, 0xffd27a, 4, 1.8);
-    for (let j = 0; j < 4; j++) burst(p.clone().add(new V3(0, j * 0.8, 0)), [0xff6a2a, 0xffc04a, 0xffffff], 10, { up: 1, speed: 6, life: 0.8, g: -2, add: true });
-    discover('firewhirl'); if (n) toast('Огнен вихър', `+${n * 3} 🪵`);
-  } else if (k === 'earth+water') {
-    if (!wet) { const g = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 6, 0, 6.28, 0, 1.4).scale(1, 0.5, 1), toon(0xa0623e, { flatShading: true })); g.position.set(p.x, terrainH(p.x, p.z) - 0.05, p.z); g.castShadow = true; scene.add(g); addNode({ type: 'clay', x: p.x, z: p.z, y: g.position.y, g, r: 0.5 }); discover('clay'); }
-  } else if (k === 'earth+wind') {
-    burst(p, [0xe8d29a, 0xd4b878], 24, { up: 1, speed: 5, life: 1.2, g: 1 });
-    const t = nearest(treasures.filter((q) => !q.open), p);
-    if (t && Math.hypot(t.x - p.x, t.z - p.z) < 5) { t.g.visible = true; t.found = true; toast('Пясъкът откри сандък!', 'отвори го с ' + KB('десен бутон или F', 'Действие')); }
-    else if (t) { const a = Math.atan2(t.x - p.x, t.z - p.z), d = Math.round(Math.hypot(t.x - p.x, t.z - p.z)); toast('Пясъкът сочи…', `${compass(a)}, на около ${d} м`); arrowTo(p, a); }
-    discover('sandstorm');
-  } else if (k === 'earth+fire') {
-    if (sandy) { give('glass', 2); burst(p, 0xaee8ff, 14, { up: 2, life: 0.8, add: true }); toast('Стъкло!', '+2 🔷'); discover('glass'); }
-    else burst(p, [0xff6a2a, 0x7a4a3a], 14, { up: 1.5, life: 0.8 });
-  } else if (k === 'fire+growth') {
-    if (!wet) { const g = new THREE.Group(); g.position.set(p.x, terrainH(p.x, p.z), p.z); scene.add(g); box(0.05, 0.6, 0.05, 0, 0.3, 0, toon(0x4a9a3c), g);
-      const h = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), new THREE.MeshToonMaterial({ color: 0xff8a3a, emissive: 0xff7a2a, emissiveIntensity: 1, gradientMap: grad })); h.position.y = 0.7; g.add(h); glowers.push(h); discover('fireflower'); }
-  } else if (k === 'growth+wind') {
-    give('seeds', 3); for (let j = 0; j < 10; j++) reviveFlower(p.x + (rnd() - 0.5) * 6, p.z + (rnd() - 0.5) * 6);
-    burst(p, [0xffffff, 0xfff3b0], 20, { up: 2, speed: 4, life: 1.5, g: 0.5 }); toast('Вятър със семена', '+3 🌱'); discover('seedwind');
-  } else return newSpell(k, p, power, { tree, stump, bed, fire, wet, sandy });
-}
 // ---------------- more runes: lightning, light, space, ice, shadow, time ----------------
-// A spell may leave something behind for a while (a ward, a wisp, a hot spring, a storm, star doors). Those live in ZONES.
 const BASE_RUNES = ['fire', 'water', 'growth', 'earth', 'wind'];
 const wantStone = (n) => n.type === 'runestone' && !learned.has(n.rune) && (!RUNES[n.rune].far || BASE_RUNES.every((r) => learned.has(r)));   // the five near stones first, the far ones after
-const ZONES = [], MG = { heal: 0, haste: 0, skip: null, starDay: 0 };
-const ZCAP = { wisp: 3, floe: 26 };
-function disposeFx(g) { g.traverse((o) => { if (o.geometry?.userData.temp) o.geometry.dispose(); if (o.material?.userData.temp) { if (o.material.map?.userData.temp) o.material.map.dispose(); if (o.material.alphaMap?.userData.temp) o.material.alphaMap.dispose(); o.material.dispose(); } }); }
-function endZone(z, quiet) {
-  const i = ZONES.indexOf(z); if (i < 0) return; ZONES.splice(i, 1);
-  if (z.kind === 'floe') { const k = FLOES.indexOf(z); if (k >= 0) FLOES.splice(k, 1); }
-  if (!quiet && z.kind === 'ward') { shockRing(z, 0xfff2b8, z.r * 1.5, 0.5); burst(new V3(z.x, z.y + 1, z.z), [0xfff2b8, 0xffffff], 14, { up: 1.5, speed: 5, life: 0.6, g: 4, add: true }); }
-  if (z.g) { scene.remove(z.g); disposeFx(z.g); }
-}
-function zone(kind, p, r, t, g, o = {}) {
-  const z = { kind, x: p.x, z: p.z, y: o.y ?? groundY(p.x, p.z), r, t, t0: t, g, ...o };
-  if (g) { g.position.set(z.x, z.y, z.z); scene.add(g); }
-  ZONES.push(z); const same = ZONES.filter((q) => q.kind === kind); while (same.length > (ZCAP[kind] ?? 1)) endZone(same.shift(), true);
-  return z;
-}
-const flatMesh = (mat, w, y = 0) => { const m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(w, w).rotateX(-Math.PI / 2)), mat); m.position.y = y; m.renderOrder = 3; return m; };
+const MG = { heal: 0, skip: null, starDay: 0 };
 const tempMat = (m) => { m.userData.temp = true; return m; };
 function healHeart(n = 1) {   // every heal shares one short timer, so stacked spells cannot make her untouchable
   const S = ADV.S; if (S.hp >= S.max || MG.heal > 0) return false;
   S.hp = Math.min(S.max, S.hp + n); MG.heal = 1.5; ADV.renderHearts();
   burst(P.pos.clone().add(new V3(0, 1.4, 0)), [0xff8fb0, 0xffffff, 0xfff2b8], 9, { up: 1.6, speed: 1, life: 0.9, g: -1, add: true }); SFX.play('pick'); return true;
 }
-function pushFoes(c, r, force) { for (const e of ADV.foes) { if (e.gone || e.dummy) continue; const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); if (d < r) e.kb.set(dx / (d || 1) * force, 0, dz / (d || 1) * force); } }
-function revive(n) {   // a spent thing is back at once
-  n.respawn = 0;
-  if (n.type === 'tree') regrowTree(n, true);
-  else { n.dead = false; n.hp = 3; if (n.type === 'rock') { n.grow = 0.02; growing.push(n); setRock(n); } if (n.type === 'bush') setBush(n); if (n.type === 'ground') setGround(n); if (n.type === 'fibre') { n.grow = 0.02; growing.push(n); setFibre(n); } if (n.type === 'flower') { n.grow = 0.02; growing.push(n); setFlower(n); } }
-  pillar(n, 0xffd0e6, 2.6, 0.4, 0.7);
-}
-function gatherNode(n) {   // pick it without walking there; returns what it gave
-  if (n.type === 'bush') { n.dead = true; n.respawn = 70; setBush(n); give('berries', 3); return ['berries', 3]; }
-  if (n.type === 'flower') { n.dead = true; n.respawn = 60; setFlower(n); give('flowers', 1); give('fiber', 1); return ['flowers', 1]; }
-  if (n.type === 'clay') { n.dead = true; scene.remove(n.g); unindex(n); give('clay', 3); return ['clay', 3]; }
-  if (n.type === 'ground') { n.dead = true; n.respawn = 220; setGround(n); give(n.kind, 1); return [n.kind, 1]; }
-  return null;
-}
-function reap(q, replant) {
-  if (q.crop.kind === 'wheat') { WHEAT.reapBed(q, replant); return 0; }   // v24: a wheat bed gives wheat, not pumpkins
-  if (CROP27[q.crop.kind]) { const k = q.crop.kind, C = CROP27[k]; vegGive(k, q.crop.gold ? 2 : 1); q.crop = null; stats.harvest++; if (replant && inv[C.seed] > 0) { give(C.seed, -1); q.crop = { stage: 0, t: 0, watered: true, kind: k }; } setCrop(q); return 0; }   // v27
-  const n = q.crop.gold ? 2 : 1; q.crop = null; give('pumpkin', n); give('seeds', 1); stats.harvest++;
-  if (replant && inv.seeds > 0) { give('seeds', -1); q.crop = { stage: 0, t: 0, watered: true }; }
-  setCrop(q); return n;
-}
-function splitRock(n) {
-  n.dead = true; n.respawn = 150; setRock(n); SFX.play('crumble', n);
-  const ore = 1 + (Math.hypot(n.x, n.z) > 45 ? 1 : 0); give('stone', 2); give('ore', ore); toast(`+2 🪨 +${ore} 🔶`, 'мълнията разцепи камъка');
-  burst(new V3(n.x, n.y + 0.5, n.z), [0xb8bcc8, 0x8f96a6, 0xffe53b], 14, { up: 3, speed: 4, life: 0.7 });
-}
-function wisp(at) {   // a little lantern of light that shadows do not like
-  const g = new THREE.Group(), s = sprite(glowTex, 0xfff2b8); s.scale.setScalar(1.8); s.position.y = 1.6;
-  const core = new THREE.Mesh(tmpGeo(new THREE.IcosahedronGeometry(0.16, 1)), tempMat(new THREE.MeshBasicMaterial({ color: 0xfffbe6 }))); core.position.y = 1.6;
-  g.add(s, core, flatMesh(addMat(0xfff2b8, glowTex, { opacity: 0.2 }), 11, 0.08));
-  return zone('wisp', at, 6, 90, g);
-}
-function riftDisc(r) {
-  const g = new THREE.Group(); g.add(flatMesh(inkMat(0x06071c, holeTex), 2, 0.07), flatMesh(addMat(0xcfe8ff, starsTex), 1.8, 0.08), flatMesh(addMat(0x7b7dff, inkRingTex), 2.3, 0.09));
-  g.scale.set(r, 1, r); return g;
-}
-function starDoors(at) {   // two doors: step into one, come out of the other
-  const dir = new V3(at.x - P.pos.x, 0, at.z - P.pos.z).normalize(), a = new V3(P.pos.x + dir.x * 1.9, 0, P.pos.z + dir.z * 1.9); a.y = groundY(a.x, a.z);
-  const g = new THREE.Group(), d1 = riftDisc(0.95), d2 = riftDisc(0.95); d2.position.set(at.x - a.x, groundY(at.x, at.z) - a.y, at.z - a.z); g.add(d1, d2);
-  shockRing(a, 0x7b7dff, 2, 0.4); glint(a.clone().setY(a.y + 1), 0xcfe8ff, 2, 0.5);
-  return zone('doors', a, 1, 14, g, { b: new V3(at.x, groundY(at.x, at.z), at.z), cd: 0.5, d1, d2 });
-}
-const FLOEG = new THREE.CylinderGeometry(1.2, 1.05, 0.16, 7).translate(0, -0.02, 0);
-const FLOEM = new THREE.MeshToonMaterial({ color: 0xd8fbff, emissive: 0x4aa8d8, emissiveIntensity: 0.25, gradientMap: grad, transparent: true, opacity: 0.92 });
-function floe(x, z, t, delay = 0) {
-  if (terrainH(x, z) > WATER - 0.05) return null;
-  const m = new THREE.Mesh(FLOEG, FLOEM); m.rotation.y = Math.random() * 6; m.scale.set(0.01, 1, 0.01); m.receiveShadow = true;
-  const f = zone('floe', { x, z }, 1.15, t + delay, m, { y: WATER + 0.02, top: WATER + 0.08, delay }); FLOES.push(f); return f;
-}
-function floes(at, n) { let k = 0; if (floe(at.x, at.z, 45)) k++; for (let i = 0; i < n - 1; i++) { const a = i / (n - 1) * 6.2832; if (floe(at.x + Math.cos(a) * 2.05, at.z + Math.sin(a) * 2.05, 45, 0.04 * (i + 1))) k++; } return k; }
-function iceBridge(at) {
-  const d = new V3(at.x - P.pos.x, 0, at.z - P.pos.z), L = Math.min(18, d.length()), n = Math.ceil(L / 1.7); d.normalize(); let k = 0;
-  for (let i = 1; i <= n; i++) if (floe(P.pos.x + d.x * i * 1.7, P.pos.z + d.z * i * 1.7, 60, i * 0.04)) k++;
-  return k;
-}
-function ward(at, power) {   // a dome of light: shadows cannot come in, and nothing can hurt her inside
-  const g = new THREE.Group(), tex = texCopy(hexTex, 6, 2);
-  const soft = new THREE.Mesh(DOMEG, tempMat(new THREE.MeshBasicMaterial({ color: 0xfff2b8, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide })));
-  const hex = new THREE.Mesh(DOMEG, addMat(0xfff2b8, tex, { opacity: 0.25 })); hex.scale.setScalar(1.005);
-  const ring = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.96, 1.03, 48).rotateX(-Math.PI / 2)), addMat(0xffffff)); ring.position.y = 0.07;
-  g.add(soft, hex, ring); g.scale.setScalar(0.01);
-  magicCircle(at, 0xfff2b8, 4.6 * power * 1.05, 2.4);
-  return zone('ward', at, 4.6 * power, 20, g, { hex, tex, flash: 1, heal: 0 });
-}
-function wardBlocks(from) {   // called when something tries to hurt her
-  const z = ZONES.find((q) => q.kind === 'ward' && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < q.r); if (!z) return false;
-  z.flash = 1; const d = new V3(from.x - z.x, 0, from.z - z.z).normalize(), hp = new V3(z.x + d.x * z.r, z.y + 1, z.z + d.z * z.r);
-  rays(hp, 0xffffff, 3, 0.18); burst(hp, [0xffb060, 0xffffff], 8, { speed: 3, life: 0.35, g: 6, add: true }); SFX.play('mine', hp); pushFoes(z, z.r + 1.5, 12); return true;
-}
-function rainbow(a, b) {
-  const mid = new V3((a.x + b.x) / 2, 0, (a.z + b.z) / 2), R = clamp(Math.hypot(b.x - a.x, b.z - a.z) / 2, 5, 22), g = new THREE.Group();
-  [0xff6b6b, 0xffb347, 0xfff27a, 0x7ee06a, 0x6fb8ff].forEach((c, i) => { const m = new THREE.Mesh(tmpGeo(new THREE.TorusGeometry(R + 0.9 - i * 0.36, 0.2, 5, 36, Math.PI)), tempMat(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, fog: false }))); g.add(m); });
-  g.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-  return zone('rainbow', mid, R, 34, g, { y: Math.min(groundY(a.x, a.z), groundY(b.x, b.z)) - 0.3 });
-}
-function hotSpring(at) {
-  const g = new THREE.Group(), w = new THREE.Mesh(tmpGeo(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2)), tempMat(new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.78, depthWrite: false }))); w.position.y = 0.07; w.renderOrder = 3;
-  const rim = new THREE.Mesh(tmpGeo(new THREE.RingGeometry(0.95, 1.12, 24).rotateX(-Math.PI / 2)), tempMat(new THREE.MeshToonMaterial({ color: 0xb8a890, gradientMap: grad }))); rim.position.y = 0.06;
-  g.add(w, rim, flatMesh(addMat(0xffb070, glowTex, { opacity: 0.35 }), 3, 0.09)); g.scale.set(2.3, 1, 2.3);
-  return zone('spring', at, 2.3, 45, g, { heal: 0, heals: 0, rip: 0 });
-}
-function snowfall(at, power) {
-  const g = new THREE.Group(), white = tempMat(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad }));
-  g.add(flatMesh(inkMat(0xffffff, holeTex, { opacity: 0 }), 2, 0.06)); g.children[0].scale.set(8 * power, 1, 8 * power);
-  const man = new THREE.Group(); [[0.42, 0.36], [0.3, 0.94], [0.2, 1.36]].forEach(([r, y]) => { const b = new THREE.Mesh(tmpGeo(new THREE.IcosahedronGeometry(r, 1)), white); b.position.y = y; b.castShadow = true; man.add(b); });
-  const nose = new THREE.Mesh(tmpGeo(new THREE.ConeGeometry(0.045, 0.2, 5).rotateX(Math.PI / 2)), tempMat(new THREE.MeshToonMaterial({ color: 0xff8a3a, gradientMap: grad }))); nose.position.set(0, 1.38, 0.26); man.add(nose);
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(tmpGeo(new THREE.SphereGeometry(0.03, 6, 5)), tempMat(new THREE.MeshBasicMaterial({ color: 0x1a1a22 }))); e.position.set(s * 0.07, 1.44, 0.17); man.add(e); }
-  man.scale.setScalar(0.01); man.rotation.y = Math.atan2(P.pos.x - at.x, P.pos.z - at.z); g.add(man);
-  tornado(at, 0xffffff, 5, 1.4);
-  return zone('snow', at, 8 * power, 70, g, { man });
-}
-function storm(at, power) { rains.push({ x: at.x, z: at.z, t: 9 }); return zone('storm', at, 8, 9, null, { next: 0.7, power }); }
-function beacon(at) {
-  const g = new THREE.Group(), tex = texCopy(godTex, 2, 1);
-  g.add(new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(0.1, 0.16, 42, 8, 1, true).translate(0, 21, 0)), addMat(0xffffff)), new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(0.5, 0.8, 42, 12, 1, true).translate(0, 21, 0)), addMat(0xfff2b8, tex, { opacity: 0.5, fog: false })), flatMesh(addMat(0xfff2b8, glowTex, { opacity: 0.6 }), 5, 0.1));
-  g.children[0].material.fog = false;
-  return zone('beacon', at, 3, 300, g, { tex });
-}
-function shade(at) {
-  const g = new THREE.Group(); g.add(flatMesh(inkMat(0x1a1030, holeTex, { opacity: 0 }), 2, 0.06)); g.children[0].scale.set(6, 1, 6);
-  return zone('shade', at, 6, 40, g, { tick: 0 });
-}
-function aurora(at) {   // ribbons low over the horizon, far ahead of her, so they are inside the picture without tilting the camera
-  const g = new THREE.Group(), ribs = [], d = new V3(at.x - P.pos.x, 0, at.z - P.pos.z); if (d.lengthSq() < 0.01) d.set(0, 0, -1); d.normalize();
-  [0x8ff5ea, 0xa070ff, 0xfff2b8].forEach((c, k) => { const tex = texCopy(godTex, 9, 1), m = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(150, 9, 36, 1)), addMat(c, tex, { opacity: 0, fog: false })); m.position.set(d.x * (85 + k * 9), 10 + k * 3.2, d.z * (85 + k * 9)); m.rotation.y = Math.atan2(d.x, d.z); g.add(m); ribs.push({ m, tex, k, base: Float32Array.from(m.geometry.attributes.position.array) }); });
-  g.add(flatMesh(addMat(0x8ff5ea, glowTex, { opacity: 0 }), 18, 0.09));
-  return zone('aurora', at, 70, 45, g, { ribs, heal: 0 });
-}
-function rocket(from, h, col, delay) {
-  const s = sprite(glowTex, col), a = from.clone(), b = from.clone().add(new V3((Math.random() - 0.5) * 3, h, (Math.random() - 0.5) * 3)); s.position.copy(a);
-  addFx(s, 0.55, (o, u) => { o.position.lerpVectors(a, b, 1 - Math.pow(1 - u, 2)); o.scale.setScalar(0.9); if (Math.random() < 0.7) burst(o.position, [col, 0xffffff], 1, { up: -0.5, speed: 0.4, life: 0.4, g: 2, add: true, size: 0.7 });
-    if (u >= 1 && !o.userData.done) { o.userData.done = 1; rays(b, 0xffffff, 7, 0.2); glint(b, col, 4, 0.6); flash(b, col, 12); burst(b, [col, 0xffffff, col], 22, { up: 0.5, speed: 9, life: 1.2, g: 3, add: true, size: 1.1, spread: 0.2 }); SFX.play('discover', b); SFX.play('throw', b); } }, delay);
-}
-const eclipseTex = canvasTex(128, 128, (x, S) => { x.translate(S / 2, S / 2); const g = x.createRadialGradient(0, 0, 44, 0, 0, 62); g.addColorStop(0, 'rgba(160,220,255,.9)'); g.addColorStop(1, 'rgba(120,140,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, 62, 0, 6.2832); x.fill(); x.fillStyle = '#03040e'; x.beginPath(); x.arc(0, 0, 46, 0, 6.2832); x.fill(); x.strokeStyle = '#eaffff'; x.lineWidth = 2.5; x.beginPath(); x.arc(0, 0, 47, 0, 6.2832); x.stroke(); });
-function eclipse(at, power) {   // the slowest and biggest spell: a silent black sun, then the rings
-  const c = at.clone().setY(at.y + 3.7), s = new THREE.Sprite(tempMat(new THREE.SpriteMaterial({ map: eclipseTex, transparent: true, depthWrite: false }))); s.position.copy(c);
-  ADV.blast(at, 6.5 * power, 0, { root: 1.1 }); voidDisc(at, 6 * power, 1.1, 0x6fe6ff);
-  addFx(s, 1.05, (o, u) => { const k = u < 0.2 ? u / 0.2 : u > 0.9 ? 1 - (u - 0.9) / 0.1 : 1; o.scale.setScalar(4.4 * k * (1 + 0.03 * Math.sin(u * 60))); });
-  later(0.95, () => { rays(c, 0xffffff, 12, 0.22); flash(at, 0x9fd0ff, 40); shake(0.5, at); hitstop(0.08); [0x7b7dff, 0x6fe6ff, 0xffffff].forEach((col, i) => shockRing(at, col, 7.5 * power, 0.45, i * 0.04)); burst(c, [0xffffff, 0x6fe6ff, 0x7b7dff], 30, { up: 0, speed: 9, life: 0.7, g: 2, add: true }); SFX.play('thunder', at); ADV.blast(at, 6.5 * power, 3 * power, { stun: 1 }); });
-}
 function skipTo(target) { const left = ((target - W.t) % 1 + 1) % 1; if (left < 0.03 || left > 0.97) return false; MG.skip = { left, rate: left / 2.5 }; return true; }
-function newSpell(k, p, power, c) {   // what the six far runes do to the world; false when this pair has no recipe of its own
-  const at = new V3(p.x, groundY(p.x, p.z), p.z), inR = (q, r) => Math.hypot(q.x - p.x, q.z - p.z) < r, beds = (r) => pieces.filter((q) => q.type === 'bed' && q.crop && inR(q, r));
-  const nearHer = (r) => inR(P.pos, r);
-  switch (k) {
-    case 'lightning': {
-      const rock = nearest(near(p.x, p.z, 2, (n) => n.type === 'rock' && !n.dead && (n.grow ?? 1) > 0.9), p);
-      if (rock) { splitRock(rock); discover('bolt_rock'); }
-      else if (c.tree) { fell(c.tree, Math.atan2(c.tree.x - P.pos.x, c.tree.z - P.pos.z)); give('wood', 3); give('coal', 1); toast('+3 🪵 +1 ⚫', 'гръмнато дърво'); discover('bolt_tree'); }
-      else if (c.fire && !c.fire.lit) { lightFire(c.fire, true); discover('campfire'); }
-      else discover('bolt');
-      return true; }
-    case 'light': {
-      const bs = beds(3.2).filter((q) => q.crop.stage < 3), chest = nearest(treasures.filter((t) => !t.open && !t.found && inR(t, 16)), p);
-      if (bs.length) { for (const q of bs) { q.crop.sun = 60; glint(new V3(q.x, q.base + 0.9, q.z), 0xfff2b8, 1.6, 0.7, Math.random() * 0.3); } discover('sunbeam'); toast('Слънчев лъч', 'лехите растат двойно по-бързо за минута'); }
-      else if (mistT > 0) { mistT = 0; discover('clearmist'); toast('Слънце през мъглата', 'мъглата се вдигна'); }
-      else if (chest && inR(chest, 5)) { chest.g.visible = true; chest.found = true; glint(new V3(chest.x, chest.y + 1, chest.z), 0xffe9a0, 3, 0.9); discover('glint'); toast('Светлината откри сандък!', 'отвори го с ' + KB('десен бутон или F', 'Действие')); }
-      else if (chest) { beam(chest, 0xffe9a0, 12, 0.45, 5); const a = Math.atan2(chest.x - p.x, chest.z - p.z); arrowTo(p, a); discover('glint'); toast('Нещо блести…', `${compass(a)}, на около ${Math.round(Math.hypot(chest.x - p.x, chest.z - p.z))} м`); }
-      else { wisp(at); discover('wisp'); }
-      if (nearHer(3.8 * power)) healHeart();
-      return true; }
-    case 'space': {
-      const loot = near(p.x, p.z, 5, (n) => !n.dead && (n.type === 'flower' && (n.grow ?? 1) > 0.9 || n.type === 'bush' || n.type === 'clay' || n.type === 'ground')).slice(0, 8), ripe = beds(5).filter((q) => q.crop.stage >= 3);
-      if (loot.length + ripe.length >= 2) {
-        const got = {}; for (const n of loot) { const r = gatherNode(n); if (r) { got[r[0]] = (got[r[0]] || 0) + r[1]; burst(new V3(n.x, n.y + 0.5, n.z), [0x7b7dff, 0xffffff], 3, { up: 2.5, speed: 1, life: 0.6, g: 0, add: true }); } }
-        for (const q of ripe) got.pumpkin = (got.pumpkin || 0) + reap(q);
-        toast('Звезден джоб', Object.entries(got).map(([i, n]) => `+${n} ${ITEMS[i][0]}`).join(' ')); discover('pocket'); renderQuest(); save();
-      } else if (!c.wet && !nearHer(4)) { starDoors(at); discover('rift'); toast('Звездна врата', 'стъпи в едната и излез от другата'); }
-      else discover('space');
-      return true; }
-    case 'ice': {
-      const bush = nearest(near(p.x, p.z, 2, (n) => n.type === 'bush' && !n.dead), p), bs = beds(3.2).filter((q) => q.crop.stage < 3);
-      if (c.wet) { floes(at, 7); discover('iceplate'); toast('Ледена плоча', 'можеш да ходиш по нея, докато не се стопи'); }
-      else if (c.tree && c.tree.burn > 0) { c.tree.burn = 0; discover('savetree'); toast('Спасено дърво', 'ледът угаси огъня'); }
-      else if (c.fire && c.fire.lit) { lightFire(c.fire, false); discover('ice'); }
-      else if (bs.length) { for (const q of bs) { q.crop.watered = true; q.crop.frost = 2; setCrop(q); } discover('frost'); toast('Скреж', 'топи се бавно: лехите остават полети по-дълго'); }
-      else if (bush) { bush.dead = true; bush.respawn = 70; setBush(bush); give('berries', 5); toast('+5 🫐', 'замръзнали боровинки'); discover('frostberry'); }
-      else discover('ice');
-      return true; }
-    case 'shadow': {
-      const n = PETS.lull(p, 4.6 * power, 10);
-      if (n) { discover('lullaby'); toast('Приспивна сянка', 'животинчето задряма: приближи се тихо'); }
-      else if (W.night < 0.5 && !c.wet) { shade(at); discover('shade'); toast('Сенчесто кътче', 'животните идват да дремнат на сянка'); }
-      else discover('shadow');
-      return true; }
-    case 'time': {
-      const spent = near(p.x, p.z, 4.5, (n) => n.respawn > 0 && !n.removed && n.rew !== W.day && ['tree', 'rock', 'bush', 'flower'].includes(n.type)).slice(0, 4), grow = growing.filter((n) => inR(n, 4.5)), bs = beds(4.5).filter((q) => q.crop.stage < 3);
-      if (spent.length) { for (const n of spent) { revive(n); n.rew = W.day; } discover('rewind'); toast('Времето се връща', `${spent.length} неща пак са тук`); }
-      else if (grow.length) { for (const n of grow) n.grow = Math.max(n.grow ?? 1, 0.96); discover('grown'); toast('Пораснало за миг', ''); }
-      else if (bs.length) { for (const q of bs) q.crop.fast = 30; discover('fastclock'); toast('Бърз часовник', 'лехите бързат половин минута'); }
-      else discover('time');
-      return true; }
-    case 'lightning+water': storm(at, power); discover('storm'); toast('Гръмотевична буря', 'облакът полива и гърми'); return true;
-    case 'fire+lightning': {
-      const n = Math.min(3, Math.floor(inv.ore / 2)); boom(at, [0xffffff, 0xffd24a, 0xff7a2a], 0.8);
-      if (n) { give('ore', -2 * n); give('ingot', n); toast(`+${n} 🔩`, 'походна ковачница: рудата се стопи без дърва'); } else toast('Походна ковачница', 'трябват ти поне 2 руда 🔶 в торбата');
-      discover('fieldforge'); return true; }
-    case 'earth+light': ward(at, power); discover('ward'); toast('Светъл купол', 'сенките не могат да влязат'); return true;
-    case 'light+water': {
-      const t = nearest(treasures.filter((q) => !q.open && !q.found && inR(q, 45)), p), d = new V3(at.x - P.pos.x, 0, at.z - P.pos.z).normalize(), b = t ? new V3(t.x, 0, t.z) : new V3(at.x - d.z * 6.5, 0, at.z + d.x * 6.5);   // no chest near: the arch stands across her view, so she sees all of it
-      rainbow(t ? at : new V3(at.x + d.z * 6.5, 0, at.z - d.x * 6.5), b);
-      if (t) { t.g.visible = true; t.found = true; toast('Дъгата свършва при сандък!', `${compass(Math.atan2(t.x - p.x, t.z - p.z))}, на около ${Math.round(Math.hypot(t.x - p.x, t.z - p.z))} м`); }
-      else { for (let j = 0; j < 6; j++) reviveFlower(b.x + (rnd() - 0.5) * 4, b.z + (rnd() - 0.5) * 4); toast('Дъга над долината', 'в края ѝ поникнаха цветя'); }
-      healHeart(); discover('rainbow'); return true; }
-    case 'growth+light': {
-      const bs = beds(5);
-      if (bs.length) { for (const q of bs) { if (q.crop.stage < 3) { q.crop.stage++; q.crop.t = 0; } q.crop.gold = true; setCrop(q); glint(new V3(q.x, q.base + 0.9, q.z), 0xffd24a, 1.8, 0.7, Math.random() * 0.4); } toast('Златна реколта', 'тези лехи ще дадат двойно'); }
-      else if (!c.wet) { for (let j = 0; j < 8; j++) reviveFlower(p.x + Math.cos(j * 0.785) * 2.2, p.z + Math.sin(j * 0.785) * 2.2); give('seeds', 2); toast('Златна поляна', '+2 🌱'); }
-      if (nearHer(4.6)) healHeart(); discover('goldcrop'); return true; }
-    case 'ice+water': { const n = iceBridge(at); if (!n) floes(at, 5); discover('icebridge'); toast('Леден мост', n ? 'върви по леда, преди да се стопи' : 'хвърли го над вода'); return true; }
-    case 'ice+wind': snowfall(at, power); discover('snow'); toast('Снежна вихрушка', 'вали сняг… и някой се появи'); return true;
-    case 'fire+ice': if (c.wet) return false; hotSpring(at); discover('hotspring'); toast('Топъл извор', 'влез да си починеш'); return true;
-    case 'earth+space': {
-      if (c.wet) return false;
-      starfall(at, 0xcfe8ff, 0.55, () => { boom(at, [0xffffff, 0x9fd0ff, 0x7b7dff], 1.1); hitstop(0.07); ADV.blast(at, 4.4 * power, 2.6 * power, { stun: 1.5 }); const r = addRock(at.x, at.z, 0.8); if (r) { r.grow = 0.01; growing.push(r); }
-        if (MG.starDay !== W.day) { MG.starDay = W.day; give('shard', 1); toast('Звезден камък', '+1 🔮 падна от небето'); } });
-      P.cd = Math.max(P.cd, 2.4); discover('meteor'); return true; }
-    case 'fire+space': {
-      const cols = [...learned].map((r) => RUNES[r].col); for (let j = 0; j < 4; j++) rocket(at.clone().setY(at.y + 0.5), 11 + j * 1.5, cols[(j * 3) % cols.length], j * 0.28);
-      if (MG.fwDay !== W.day) { MG.fwDay = W.day; healHeart(); } discover('fireworks'); toast('Заря!', 'цялата долина гледа нагоре'); return true; }
-    case 'light+space': eclipse(at, power); P.cd = Math.max(P.cd, 3.2); discover('eclipse'); return true;
-    case 'light+lightning': beacon(at); discover('beacon'); toast('Маяк', 'стълб от светлина, който се вижда отдалеч'); return true;
-    case 'growth+time': {
-      let n = 0; for (const q of beds(5)) if (q.crop.stage < 3) { q.crop.stage = 3; q.crop.t = 0; setCrop(q); n++; }
-      for (const g of growing) if (inR(g, 6)) { g.grow = Math.max(g.grow ?? 1, 0.96); n++; }
-      for (const s of near(p.x, p.z, 6, (s) => s.respawn > 0 && !s.removed && s.rew !== W.day && ['tree', 'rock', 'bush', 'flower'].includes(s.type)).slice(0, 6)) { revive(s); s.rew = W.day; n++; }
-      discover('seasons'); toast('Сезоните минават', n ? 'всичко зелено наоколо порасна' : 'тук няма какво да расте'); return true; }
-    case 'light+time': if (skipTo(0.275)) toast('Изгрев', 'нощта си отива'); else toast('Изгрев', 'вече е утро'); healHeart(); discover('dawn'); return true;
-    case 'shadow+time': if (skipTo(0.8)) toast('Здрач', 'светулките излизат'); else toast('Здрач', 'вече е нощ'); discover('dusk'); return true;
-    case 'shadow+space': { voidDisc(at, 4.4 * power, 1.6, 0xa070ff); const n = ADV.blast(at, 4.6 * power, 2 * power, { swallow: true, root: 3, pull: true }); discover('void'); if (n) toast('Празнота', 'малките сенки потънаха в нея'); return true; }
-    case 'space+time': { clockDisc(P.pos, 0xff7fbf, 7, 4, 0); ADV.blast(P.pos, 16, 0, { stun: 4 }); PETS.lull(P.pos, 16, 4); P.cd = Math.max(P.cd, 5); discover('timestop'); toast('Спрян миг', 'за четири секунди всичко стои'); return true; }
-    case 'growth+space': {
-      let n = 0, w = 0; for (const q of beds(8)) { if (q.crop.stage >= 3) n += reap(q, true); else if (!q.crop.watered) { q.crop.watered = true; setCrop(q); w++; } }
-      discover('starharvest'); toast('Звездна жътва', n ? `+${n} 🎃 и лехите са засети пак` : w ? 'лехите са полети' : 'няма зрели лехи наоколо'); if (n) { renderQuest(); save(); } return true; }
-    case 'earth+lightning': {
-      const rs = near(p.x, p.z, 9, (n) => n.type === 'rock' && !n.dead && n.mag !== W.day).slice(0, 5); const top = at.clone().setY(at.y + 2.2);
-      rs.forEach((n, i) => { n.mag = W.day; bolt(new V3(n.x, n.y + 0.4, n.z), top, 0xffe53b, 0.3, 0.1, { fork: 0, delay: i * 0.07 }); }); if (rs.length) give('ore', rs.length);
-      discover('magnet'); toast('Магнитен камък', rs.length ? `+${rs.length} 🔶 излезе от камъните` : 'наоколо няма камъни с руда за днес'); return true; }
-    case 'ice+light': aurora(at); discover('aurora'); toast('Северно сияние', 'сърцата ти се пълнят, докато свети'); return true;
-    case 'light+wind': {
-      const st = nearestNode((n) => n.type === 'runestone' && !learned.has(n.rune), 2000), ch = nearest(treasures.filter((q) => !q.open), p), t = st || ch;
-      if (t) { const a = Math.atan2(t.x - p.x, t.z - p.z); arrowTo(p, a); for (let j = 0; j < 14; j++) burst(new V3(p.x + Math.sin(a) * j * 1.2, groundY(p.x, p.z) + 1 + Math.sin(j) * 0.4, p.z + Math.cos(a) * j * 1.2), [0xfff2b8, 0xc8ff8a], 2, { up: 0.3, speed: 0.6, life: 1.2 + j * 0.12, g: -0.2, add: true });
-        toast('Светулките сочат…', `${st ? 'светещ камък' : 'сандък'}: ${compass(a)}, на около ${Math.round(Math.hypot(t.x - p.x, t.z - p.z))} м`); }
-      else toast('Светулките танцуват', 'вече намери всичко в долината');
-      discover('fireflypath'); return true; }
-  }
-  return false;
-}
 let SIMX = 0;   // seconds of world time a sleep or a dawn spell skipped this frame: beds and stumps catch up
+let chestT = 0;
 function updateMagic(dt) {
+  if (INVALLEY && (chestT -= dt) <= 0) { chestT = 0.4; const t = treasures.find((q) => !q.found && Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < 5); if (t) { t.g.visible = true; t.found = true; glint(new V3(t.x, t.y + 1, t.z), 0xffe9a0, 3, 0.9); SFX.play('discover'); toast('В пясъка има сандък!', 'отвори го с ' + KB('десен бутон или F', '„Отвори“')); } }   // v55: she sees the lid when she walks by; before, only a spell or a pet could find it
   MG.heal -= dt; SIMX = 0;
-  if (MG.haste > 0) { MG.haste -= dt; if (Math.random() < dt * 16 && Math.hypot(P.vel.x, P.vel.z) > 2) burst(P.pos.clone().setY(P.pos.y + 0.3), [0xffe53b, 0xffffff], 1, { up: 0.6, speed: 1, life: 0.35, g: 0, add: true, size: 0.7 }); }
   if (MG.skip) { const st = Math.min(MG.skip.left, dt * MG.skip.rate); W.t += st; SIMX = st * DAY_LEN; if (W.t >= 1) { W.t -= 1; W.day++; } MG.skip.left -= st; if (MG.skip.left <= 1e-5) { const sl = MG.skip.sleep; MG.skip = null; if (sl) wakeUp(); } }
-  for (let i = ZONES.length - 1; i >= 0; i--) {
-    const z = ZONES[i]; z.t -= dt; const age = z.t0 - z.t, dP = Math.hypot(P.pos.x - z.x, P.pos.z - z.z), inP = dP < z.r && Math.abs(P.pos.y - z.y) < 3, fade = clamp(Math.min(age / 0.5, z.t / 0.9), 0, 1);
-    if (z.kind === 'floe') { const a = age - z.delay; z.g.visible = a > 0; const k = clamp(a / 0.22, 0, 1) * (1 + 0.25 * Math.sin(clamp(a / 0.22, 0, 1) * Math.PI)) * clamp(z.t / 1.2, 0, 1); z.g.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k)); if (a > 0 && !z.pop) { z.pop = 1; if (dP < 30) { burst(new V3(z.x, WATER + 0.3, z.z), [0xffffff, 0x8ff5ea], 4, { up: 1.5, speed: 2, life: 0.5, size: 0.6 }); SFX.play('mine', z); } } }
-    else if (z.kind === 'wisp') { z.g.children[0].position.y = z.g.children[1].position.y = 1.6 + Math.sin(clock * 2.6 + z.x) * 0.15; z.g.children[0].material.opacity = fade; z.g.children[1].scale.setScalar(fade); z.g.children[2].material.opacity = 0.22 * fade * (0.35 + 0.65 * W.night); pushFoes(z, z.r, 5); }
-    else if (z.kind === 'ward') {
-      const s = z.r * clamp(age / 0.25, 0, 1) * (1 + 0.06 * Math.sin(clamp(age / 0.4, 0, 1) * Math.PI)) * (z.t < 0.3 ? z.t / 0.3 : 1); z.g.scale.setScalar(Math.max(0.01, s));
-      z.flash = Math.max(0, z.flash - dt * 2.2); z.hex.material.opacity = 0.16 + 0.8 * z.flash; z.tex.offset.x += dt * 0.02; z.g.children[0].material.opacity = 0.08 + 0.1 * z.flash; pushFoes(z, z.r + 0.5, 9);
-      if (inP) { z.heal += dt; if (z.heal > 5) { z.heal = 0; healHeart(); } }
-      if (Math.random() < dt * 5) { const a = Math.random() * 6.2832; burst(new V3(z.x + Math.cos(a) * z.r, z.y + 0.1, z.z + Math.sin(a) * z.r), 0xfff2b8, 1, { up: 0.8, speed: 0.1, life: 1.1, g: -0.4, add: true, size: 0.5 }); }
-    }
-    else if (z.kind === 'doors') {
-      for (const d of [z.d1, z.d2]) { d.children[1].rotation.y += dt * 0.6; d.children[2].rotation.y -= dt * 2.5; const s = 0.95 * clamp(age / 0.22, 0, 1) * (1 + 0.1 * Math.sin(clamp(age / 0.3, 0, 1) * Math.PI)) * clamp(z.t / 0.25, 0, 1); d.scale.set(Math.max(0.01, s), 1, Math.max(0.01, s)); }
-      z.cd -= dt;
-      if (z.cd <= 0 && !P.act) for (const [from, to] of [[z, z.b], [z.b, z]]) if (Math.hypot(P.pos.x - from.x, P.pos.z - from.z) < 0.85 && Math.abs(P.pos.y - from.y) < 1.6) {
-        PK.stop(); rays(new V3(from.x, from.y + 1, from.z), 0xcfe8ff, 4, 0.2); P.pos.set(to.x, to.y + 0.05, to.z); P.vel.set(0, 0, 0); camTarget.set(to.x, to.y + 1.5, to.z); z.cd = 1.6;
-        rays(new V3(to.x, to.y + 1, to.z), 0xcfe8ff, 5, 0.22); shockRing(to, 0x7b7dff, 3, 0.45); glint(new V3(to.x, to.y + 1.2, to.z), 0xffffff, 3, 0.5); SFX.play('warp'); break;
-      }
-    }
-    else if (z.kind === 'rainbow') { const k = clamp(age / 1.2, 0, 1) * clamp(z.t / 2.5, 0, 1); z.g.children.forEach((m, j) => { m.material.opacity = 0.62 * clamp(k * 5 - j * 0.6, 0, 1) * (k < 1 && z.t > 2.5 ? 1 : k); }); }
-    else if (z.kind === 'spring') {
-      z.g.children[0].material.opacity = 0.78 * fade; z.g.children[2].material.opacity = 0.35 * fade;
-      if (Math.random() < dt * 7) burst(new V3(z.x + (Math.random() - 0.5) * 3, z.y + 0.2, z.z + (Math.random() - 0.5) * 3), 0xffffff, 1, { up: 0.9, speed: 0.3, life: 1.6, g: -0.5, grow: 3, size: 0.9 });
-      z.rip -= dt; if (z.rip <= 0) { z.rip = 1.3; shockRing(z, 0xdff6ff, 1.8, 1.1); }
-      if (inP && z.heals < 3) { z.heal += dt; if (z.heal > 2 && healHeart()) { z.heal = 0; z.heals++; } }
-    }
-    else if (z.kind === 'snow') {
-      z.g.children[0].material.opacity = 0.5 * clamp(age / 3, 0, 1) * clamp(z.t / 4, 0, 1);
-      const mk = clamp((age - 1.2) / 0.5, 0, 1); z.man.scale.setScalar(Math.max(0.01, mk * (1 + 0.25 * Math.sin(mk * Math.PI)) * clamp(z.t / 1, 0, 1)));
-      if (age < 20) { for (let j = 0; j < 2; j++) if (Math.random() < dt * 22) { const a = Math.random() * 6.2832, r = Math.sqrt(Math.random()) * z.r; burst(new V3(z.x + Math.cos(a) * r, z.y + 6 + Math.random() * 2, z.z + Math.sin(a) * r), 0xffffff, 1, { up: -2.4, speed: 0.5, life: 2.4, g: 0.6, size: 0.45 }); }
-        for (const e of ADV.foes) if (!e.gone && !e.dummy && Math.hypot(e.x - z.x, e.z - z.z) < z.r) { e.slow = Math.max(e.slow, 0.4); e.slowK = 0.5; } }
-    }
-    else if (z.kind === 'storm') {
-      z.next -= dt;
-      if (z.next <= 0) { z.next = 1.5; const fs = ADV.foes.filter((e) => !e.gone && !e.dummy && Math.hypot(e.x - z.x, e.z - z.z) < z.r), f = fs[Math.random() * fs.length | 0], a = Math.random() * 6.2832, r = Math.random() * z.r * 0.8;
-        const q = f ? new V3(f.x, 0, f.z) : new V3(z.x + Math.cos(a) * r, 0, z.z + Math.sin(a) * r); skyBolt(q, 0xffe53b, 0.8); later(0.09, () => ADV.blast(q, 2.6, 1.2 * z.power, { stun: 0.6 })); }
-    }
-    else if (z.kind === 'beacon') { z.tex.offset.x += dt * 0.1; z.g.children[1].material.opacity = 0.45 * fade * (0.8 + 0.2 * Math.sin(clock * 3)); z.g.children[0].material.opacity = fade; z.g.children[2].material.opacity = 0.6 * fade; }
-    else if (z.kind === 'shade') {
-      z.g.children[0].material.opacity = 0.5 * fade; z.tick -= dt; if (z.tick <= 0) { z.tick = 1; PETS.lull(z, z.r, 1.6); }
-      if (Math.random() < dt * 4) burst(new V3(z.x + (Math.random() - 0.5) * 9, z.y + 0.4 + Math.random(), z.z + (Math.random() - 0.5) * 9), [0xd8ff8a, 0xfff2a0], 1, { up: 0.3, speed: 0.5, life: 1.6, g: -0.1, add: true, size: 0.6 });
-    }
-    else if (z.kind === 'aurora') {
-      for (const rb of z.ribs) { const pos = rb.m.geometry.attributes.position; for (let j = 0; j < pos.count; j++) { const x = rb.base[j * 3]; pos.setY(j, rb.base[j * 3 + 1] + Math.sin(x * 0.09 + clock * 0.7 + rb.k * 2) * 1.6); pos.setZ(j, Math.sin(x * 0.05 + clock * 0.45 + rb.k) * 6); } pos.needsUpdate = true; rb.tex.offset.x += dt * 0.02 * (rb.k + 1); rb.m.material.opacity = 0.5 * clamp(age / 3, 0, 1) * clamp(z.t / 4, 0, 1) * (0.5 + 0.5 * W.night); }
-      z.g.children[3].material.opacity = 0.22 * clamp(age / 2, 0, 1) * clamp(z.t / 4, 0, 1) * (0.75 + 0.25 * Math.sin(clock * 1.3));
-      z.heal += dt; if (z.heal > 6) { z.heal = 0; healHeart(); }
-    }
-    if (z.t <= 0) endZone(z);
-  }
 }
 const compass = (a) => ['на север', 'на североизток', 'на изток', 'на югоизток', 'на юг', 'на югозапад', 'на запад', 'на северозапад'][((Math.round((Math.PI - a) / (Math.PI / 4)) % 8) + 8) % 8];
 function arrowTo(p, a) { for (let j = 1; j < 9; j++) { const q = p.clone().add(new V3(Math.sin(a) * j * 0.9, 0.6, Math.cos(a) * j * 0.9)); q.y = Math.max(terrainH(q.x, q.z), WATER) + 0.6; burst(q, 0xffe07a, 2, { up: 0.5, speed: 0.3, life: 1.6 + j * 0.15, g: 0, add: true }); } }
@@ -5411,7 +4946,6 @@ function fireLights(t) {
     l.position.set(p.x, p.base + 0.9, p.z); l.intensity = (5 + Math.sin(t * 13 + i * 2) * 0.8) * (0.4 + W.night); });
 }
 function fell(t, dir) { t.fall = 0.001; t.fallDir = dir; stats.felled++; SFX.play('fall', t); }
-function burnTree(t) { t.burn = 2.2; }
 function regrowTree(t, magic) { t.dead = false; t.hp = 3; t.grow = magic ? 0.05 : 1; t.fall = 0; t.gs = undefined; t.respawn = 0; if (t.rr0) t.r = t.rr0; if (!growing.includes(t)) growing.push(t); setTree(t); }
 
 // ---------------- treasures hidden in the sand ----------------
@@ -5509,7 +5043,7 @@ cvs.addEventListener('mousedown', (e) => {
   dragging = true; lx = PX(e); ly = PY(e); cvs.style.cursor = 'grabbing'; downAt = [PX(e), PY(e), performance.now()];
   if (panelOpen()) return;
   if (!BP.on) lockTry();
-  const s = hbSpell(); if (s && !BM.on && !BP.on && !SELF.has(spellKey(s.runes))) { mouseG = true; keys.add('KeyG'); pressed.add('KeyG'); }   // no lock: hold still to aim at the mouse; a drag is a look, not a throw
+  
 });
 addEventListener('mouseup', (e) => {
   if (e.button !== 0) return;
@@ -5679,18 +5213,33 @@ function renderQuest() {
   const q = QUESTS[qi];
   if (!INVALLEY) { document.body.classList.remove('free'); $('quest').innerHTML = `<h2>${ZN.name}</h2><div class="prog">${WZ.LANDS[ZN.land].name} · ${WZ.KINDS[ZN.kind]} · Т${ZN.tier}</div>${q && (qi > 0 || q.started) ? '<div class="prog">задачите на Баба Роза те чакат в долината</div>' : ''}`; return; }   // v25: the valley's quests never point into another land
   document.body.classList.toggle('free', !q);
-  if (!q) { $('quest').innerHTML = `<h2>Свободна игра</h2>Открития: ${found.size}/${Object.keys(FINDS).length}`; return; }
+  if (!q) { $('quest').innerHTML = `<h2>Свободна игра</h2>Твои магии: ${mixN()}`; return; }
   $('quest').innerHTML = q.started ? `<h2>${q.title}</h2>${q.goal || q.say.split('. ').slice(-1)[0]}<div class="prog">${q.prog()}${q.need() ? ' · <b>върни се при Баба Роза</b>' : ''}</div>` : GUIDED() || qi > 0 ? `<h2>Нова задача</h2>Говори с <span class="who">Баба Роза</span> (${TOUCH ? '„Говори“' : 'десен бутон или F'}). Тя е до къщичката в селото.` : `<h2>Първи ден</h2>Разходи се и се огледай. Може някой тук да те познава.`;
 }
-function renderBook() {
-  $('runes').innerHTML = Object.entries(RUNES).map(([k, r]) => `<button class="rune ${learned.has(k) ? '' : 'locked'} ${sel.includes(k) ? 'sel' : ''}" data-r="${k}" ${learned.has(k) ? '' : 'disabled'}>${learned.has(k) ? ic('r_' + k, 30) : '?'}<small>${learned.has(k) ? r.name + ' ' + GLYPH[k] : 'неизвестна'}</small></button>`).join('');
-  $('mix').textContent = sel.length ? `Смес: ${sel.map((r) => RUNES[r].icon + ' ' + RUNES[r].name).join(' + ')}` : (learned.size ? 'Избери една или две руни.' : 'Още не знаеш руни. Потърси светещите камъни.');
-  $('fcount').textContent = `${found.size}/${Object.keys(FINDS).length}`;
-  $('finds').innerHTML = Object.entries(FINDS).map(([k, v]) => `<li class="${found.has(k) ? 'got' : ''}">${found.has(k) ? '✦ ' + v : '???'}</li>`).join('');
+const mixRunes = () => Object.keys(RUNEX).filter(knowsRune);
+const mixN = () => ADV.S.mix?.n | 0;   // how many mixes of her own she has thrown
+function renderBook() {   // v55: she lays runes in a row, up to nine, repeats allowed; the page shows at once what they make
+  const know = mixRunes();
+  $('runes').innerHTML = Object.entries(RUNEX).filter(([k]) => RUNES[k] || knowsRune(k)).map(([k, r]) => { const ok = knowsRune(k), n = sel.filter((x) => x === k).length; return `<button class="rune ${ok ? '' : 'locked'} ${n ? 'sel' : ''}" data-r="${k}" ${ok ? '' : 'disabled'}>${ok ? ic('r_' + k, 30) : '?'}<small>${ok ? r.name : 'неизвестна'}</small>${n > 1 ? `<b>×${n}</b>` : ''}</button>`; }).join('');
+  const sp = sel.length ? designSpell(sel) : null, el = $('mix');
+  if (!sp) el.innerHTML = know.length ? '<p>Докосни руните една след друга. Първата дава формата на удара, последната – големия финал, а всяка между тях добавя своето. Една руна може и по няколко пъти.</p>' : '<p>Още не знаеш руни. Потърси светещите камъни.</p>';
+  else {
+    const one = sp.n === 1, sc = one ? Object.keys(SCHOOL_RUNE).find((k) => SCHOOL_RUNE[k] === sel[0]) : null, sk = one ? ['q', 'w', 'e'].map((q) => SK.KITS[sc][q][0]) : ['q', 'w', 'e'].map((q) => ({ i: sp[q].icon, n: sp[q].name, d: sp[q].d }));
+    el.innerHTML = `<div class="mrow">${sel.map((r, i) => `<button data-x="${i}" title="махни">${ic('r_' + r, 24)}</button>`).join('')}<span>${sel.length}/${MAXR}</span></div><div class="mcard"><canvas width="220" height="220"></canvas><div><b>${one ? SCHOOL_NAME[sc] : sp.title}</b>${sk.map((q) => `<p><i>${q.i}</i><span><u>${q.n}</u>${q.d}</span></p>`).join('')}</div></div>`;
+    const T = SK.AR.sigilTex(sel), x = el.querySelector('canvas').getContext('2d'); x.drawImage(T.out.image, 0, 0, 220, 220); x.drawImage(T.inn.image, 0, 0, 220, 220); x.globalCompositeOperation = 'source-in'; const g = x.createLinearGradient(0, 0, 220, 220); sp.pal.forEach((c, i) => g.addColorStop(sp.pal.length > 1 ? i / (sp.pal.length - 1) : 0, '#' + c[1].toString(16).padStart(6, '0'))); x.fillStyle = g; x.fillRect(0, 0, 220, 220);
+  }
+  $('castbtn').disabled = !sel.length; $('rndbtn').style.display = know.length ? '' : 'none';
+  $('fcount').textContent = mixN() || ''; const M = ADV.S.mix?.L || [];
+  $('finds').innerHTML = M.map((k) => { const q = designSpell(k.split('+')); return q ? `<li class="got" data-mx="${q.key}"><span>${q.runes.slice(0, 9).map((r) => ic('r_' + r, 15)).join('')}</span>${q.title}</li>` : ''; }).join('') || '<li>още няма: смеси две или повече руни и ги хвърли в бой</li>';
+  $('mixmax').textContent = know.length > 1 ? `С твоите ${know.length} руни се правят ${countSpells(know.length).toLocaleString('bg-BG')} различни магии.` : '';
 }
-$('runes').addEventListener('click', (e) => { const b = e.target.closest('.rune'); if (!b || b.disabled) return; SFX.play('ui'); const r = b.dataset.r; sel = sel.includes(r) ? sel.filter((x) => x !== r) : [...sel, r].slice(-2); renderBook(); });
+$('runes').addEventListener('click', (e) => { const b = e.target.closest('.rune'); if (!b || b.disabled) return; if (sel.length >= MAXR) { SFX.play('no'); return; } SFX.play('ui'); sel = [...sel, b.dataset.r]; renderBook(); });
+$('mix').addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (!b) return; SFX.play('ui'); sel = sel.filter((_, i) => i !== +b.dataset.x); renderBook(); });
+$('finds').addEventListener('click', (e) => { const b = e.target.closest('[data-mx]'); if (!b) return; const r = b.dataset.mx.split('+'); if (!r.every(knowsRune)) { SFX.play('no'); return; } SFX.play('ui'); sel = r; renderBook(); $('book').scrollTop = 0; });
+$('drawbtn').onclick = () => { openBook(false); openDraw(true); };
+$('rndbtn').onclick = () => { const k = mixRunes(), n = 2 + Math.floor(Math.random() * Math.min(5, k.length + 1)); sel = Array.from({ length: n }, () => k[Math.random() * k.length | 0]); SFX.play('discover'); renderBook(); };
 const openBook = (on) => { $('book').classList.toggle('on', on); if (on) { renderBook(); if (BM.on) setBuild(false); } SFX.play('ui'); };
-$('castbtn').onclick = () => { saveSpell(); openBook(false); };   // the picked runes go into a hotbar slot
+$('castbtn').onclick = () => { if (!sel.length) return; saveSpell(); openBook(false); };   // the picked runes go into a hotbar slot
 $('clearbtn').onclick = () => { sel = []; renderBook(); };
 $('closebtn').onclick = () => openBook(false);
 
@@ -5767,12 +5316,12 @@ function renderGuide() {
   $('guide').querySelectorAll('canvas').forEach((c) => { const x = c.getContext('2d'), r = c.dataset.g; if (learned.has(r)) { x.shadowColor = '#' + new THREE.Color(RUNES[r].col).getHexString(); x.shadowBlur = 8; drawGlyph(x, r, 34, 34, r === 'water' ? 18 : 24, '#' + new THREE.Color(RUNES[r].col).getHexString(), 4); } else { x.fillStyle = 'rgba(255,255,255,.5)'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 34, 36); } });
 }
 function drawMsg(a, b = '') { $('drawsel').innerHTML = `${a}${b ? `<small>${b}</small>` : ''}`; DR.msgT = 2.2; }
-function renderDrawSel() { $('dcast').style.display = sel.length ? '' : 'none'; $('dmix').textContent = sel.length ? sel.map((r) => RUNES[r].icon + ' ' + RUNES[r].name).join(' + ') : ''; }
+function renderDrawSel() { $('dcast').style.display = sel.length ? '' : 'none'; $('dmix').textContent = sel.length > 1 ? `${spellIcons(sel)} ${designSpell(sel).title}` : sel.length ? spellIcons(sel) + ' ' + RUNES[sel[0]].name : ''; }
 function openDraw(on) {
   if (on === DR.on) return;
   DR.on = on; $('draw').classList.toggle('on', on); document.body.classList.toggle('drawing', on);
   if (on) { if (BM.on) setBuild(false); openBook(false); aimOff(); sizeDraw(); renderGuide(); sel = []; DR.powers = {}; DR.fresh = true; DR.idle = 0; DR.pts = null; renderDrawSel();
-    drawMsg(learned.size ? 'Нарисувай руна' : 'Още не знаеш руни', learned.size ? 'една или две, после Запази' : 'докосни светещ камък в долината'); SFX.play('charge'); }
+    drawMsg(learned.size ? 'Нарисувай руна' : 'Още не знаеш руни', learned.size ? 'до девет една след друга, после „Запази“' : 'докосни светещ камък в долината'); SFX.play('charge'); }
   else DR.pts = null;
 }
 function strokeDone() {
@@ -5784,19 +5333,18 @@ function strokeDone() {
   const col = '#' + new THREE.Color(RUNES[r.rune].col).getHexString();
   if (!learned.has(r.rune)) { DR.fades.push({ pts, col: '#9aa4c0', t: 0 }); drawMsg(`${GLYPH[r.rune]} Тази руна още не я знаеш`, 'някъде в долината свети камъкът ѝ'); SFX.play('no'); return; }
   if (DR.fresh) { sel = []; DR.powers = {}; DR.fresh = false; }
-  if (!sel.includes(r.rune)) sel = [...sel, r.rune].slice(-2);
+  if (sel.length < MAXR) sel = [...sel, r.rune];
   const pw = clamp(0.8 + (r.score - 0.74) / 0.2 * 0.5, 0.8, 1.3); DR.powers[r.rune] = pw;
   DR.power = sel.reduce((a, k) => a + (DR.powers[k] || 1), 0) / sel.length;
   DR.fades.push({ pts, col, t: 0, glow: true });
   const stars = r.score > 0.9 ? 'Чиста руна! ✦✦✦' : r.score > 0.83 ? 'Добра руна ✦✦' : 'Руната трепти ✦';
   drawMsg(`${RUNES[r.rune].icon} ${RUNES[r.rune].name}`, `${stars} · сила ×${pw.toFixed(1)}`);
   SFX.play('learn'); DR.idle = 0; renderDrawSel();
-  if (sel.length === 2) DR.idle = 0.6;
 }
 function updateDraw(dt) {
   if (!DR.on || !drawCtx) return;
   if (!DR.pts) DR.idle += dt;
-  if (sel.length && !DR.fresh && DR.idle > (sel.length === 2 ? 1.5 : 2.4)) { saveSpell(DR.power); openDraw(false); return; }   // left alone, the drawn runes save themselves
+  if (sel.length && !DR.fresh && DR.idle > 4) { saveSpell(DR.power); openDraw(false); return; }   // left alone, the drawn runes save themselves
   DR.msgT -= dt; $('drawsel').style.opacity = clamp(DR.msgT, 0, 1);
   const x = drawCtx; x.clearRect(0, 0, SCR.W, SCR.H);
   const line = (pts, col, a, w) => { if (pts.length < 2) return; x.globalAlpha = a; x.strokeStyle = col; x.shadowColor = col; x.shadowBlur = 18; x.lineWidth = w; x.lineJoin = x.lineCap = 'round'; x.beginPath(); pts.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](q[0], q[1])); x.stroke(); x.shadowBlur = 0; x.lineWidth = w * 0.35; x.strokeStyle = '#fff'; x.stroke(); };
@@ -6196,7 +5744,7 @@ function whyNot(t) {   // '' when the selected piece may stand on the target, el
     return floorOf(t.i, t.j, true) || pieces.some((q) => q.mine && q.key && q.type !== 'fence' && ks.includes(q.key)) ? '' : 'покривът иска под или стена';
   }
   const inHouse = siteFloorAt(x, z) !== null;
-  if (!inHouse && terrainH(x, z) < WATER + (type === 'path' ? 0.05 : 0.2)) return type === 'path' ? 'във водата не може: земната руна прави камък за стъпване' : 'във водата не може';
+  if (!inHouse && terrainH(x, z) < WATER + (type === 'path' ? 0.05 : 0.2)) return 'във водата не може';
   if (!inHouse && blocked(x, z, 1.05)) return 'пречи дърво, камък или нещо от селото';
   if (type === 'floor') { const lo = cornersMin(x, z); if (cornersMax(x, z) - lo > 1.6 || floorLevel(t.i, t.j) - lo > 3) return 'тук е твърде стръмно'; }
   else if (type !== 'path' && !inHouse && !pieces.some((q) => q.i === t.i && q.j === t.j && (q.type === 'floor' || q.type === 'path')) && cornersMax(x, z, 0.7) - cornersMin(x, z, 0.7) > 1.0) return 'тук е твърде стръмно';
@@ -6307,8 +5855,9 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
     else if (n.type === 'clay' && !n.dead) consider(n, n.x, n.z, 1.8, 'Събери глината', () => pick(n));
     else if (n.type === 'treasure' && n.found && !n.open) consider(n, n.x, n.z, 1.8, 'Отвори сандъка', () => openChest(n));
   }
-  for (const p of pieces) if ((p.type === 'hearth' || p.type === 'cot') && Math.abs(p.x - P.pos.x) < 2.6 && Math.abs(p.z - P.pos.z) < 2.6) {
-    if (p.type === 'hearth') consider(p, p.x, p.z, 2.0, p.lit ? 'Угаси камината' : 'Запали камината', () => { lightFire(p, !p.lit); SFX.play(p.lit ? 'fire' : 'ui'); save(); }, p.lit ? 0.6 : 0);   // v24: a lit hearth is for cooking (FOOD); she puts it out from the cooking window
+  for (const p of pieces) if ((p.type === 'hearth' || p.type === 'cot' || (p.type === 'fire' && p.mine)) && Math.abs(p.x - P.pos.x) < 2.6 && Math.abs(p.z - P.pos.z) < 2.6) {
+    if (p.type === 'fire') consider(p, p.x, p.z, 1.8, p.lit ? 'Угаси огнището' : 'Запали огнището', () => { lightFire(p, !p.lit); SFX.play(p.lit ? 'fire' : 'ui'); renderQuest(); save(); }, p.lit ? 0.6 : 0);   // v55: by hand, no rune needed
+    else if (p.type === 'hearth') consider(p, p.x, p.z, 2.0, p.lit ? 'Угаси камината' : 'Запали камината', () => { lightFire(p, !p.lit); SFX.play(p.lit ? 'fire' : 'ui'); save(); }, p.lit ? 0.6 : 0);   // v24: a lit hearth is for cooking (FOOD); she puts it out from the cooking window
     else if (W.night > 0.5) consider(p, p.x, p.z, 2.2, 'Поспи до сутринта', () => { if (MG.skip) return; if (skipTo(0.26)) { MG.skip.sleep = true; ADV.S.home = [p.x, p.z]; toast('Лека нощ', 'сънят минава бързо'); } });
   }
   for (const p of pieces) if (p.type === 'bed' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4) {
@@ -6357,7 +5906,7 @@ function learn(n) {
   if (learned.has(n.rune)) { toast(`${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, 'вече знаеш тази руна'); return; }
   startAct('Chest_Open', 1.4, { at: 0.5, face: faceTo(n.x, n.z), hit: () => {
     learned.add(n.rune); SFX.play('learn'); magicCircle(new V3(n.x, n.y, n.z), RUNES[n.rune].col, 3.5, 2.2); pillar(new V3(n.x, n.y, n.z), RUNES[n.rune].col, 7, 0.8, 1.6); burst(new V3(n.x, n.y + 1.5, n.z), RUNES[n.rune].col, 30, { up: 2, speed: 5, life: 1.2, g: 0, add: true });
-    toast(`Нова руна: ${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, `${TOUCH ? 'натисни „Руна“' : 'натисни Z'} и нарисувай ${GLYPH[n.rune]} ${GLYPH_NAME[n.rune]}`, 1.4); renderBook(); renderQuest(); save();
+    toast(`Нова руна: ${RUNES[n.rune].icon} ${RUNES[n.rune].name}`, `${TOUCH ? '☰ → „Магии“' : 'натисни K'} и я смеси с други`, 1.4); renderBook(); renderQuest(); save();
   } });
 }
 function openChest(n) {
@@ -6465,7 +6014,6 @@ function destinations() {
   for (const [k, sh] of Object.entries(CRAFT.SHOPS)) if (sh.at) L.push({ k, name: sh.title || sh.who, x: sh.at[0], z: sh.at[1] });
   for (const p of ADV.PLACES) if (p.k !== 'village' && (GUIDED() || p.k === 'stones' || p.k === 'alley' || ADV.S.visited.includes(p.k))) L.push({ k: p.k, name: p.name, x: p.x, z: p.z });
   const st = GUIDED() && nearestNode(wantStone, 2000); if (st) L.push({ k: 'rune', name: 'Светещ камък', x: st.x, z: st.z });
-  const bc = ZONES.find((z) => z.kind === 'beacon'); if (bc) L.push({ k: 'beacon', name: 'Моят маяк', x: bc.x, z: bc.z });
   return L;
 }
 const CHAT = { id: null, pos: null, t: 0, mem: {}, busy: false, calls: 0, lastCall: -9, sample: undefined };
@@ -6522,8 +6070,8 @@ function stoneHint(list) {   // the nearest stone she still needs, by the name o
 }
 const HINTS = {   // quest index: [a nudge, an idea, a landmark]
   1: () => ['Светещите камъни не се крият – просто светят там, където малко хора ходят.', 'Нощем се виждат отдалеч. Качи се високо, когато се стъмни, и се огледай.', stoneHint(BASE_RUNES)],
-  4: () => ['Руните обичат компания. Нарисувай две една след друга и виж какво става.', 'Една и съща двойка прави различно нещо върху вода и върху суша. Пробвай навсякъде.', 'Запази всяка нова смес в лентата – книгата помни какво си открила.'],
-  5: () => ['Добрият дом започва с хубав под. За покрива мисли отсега за глината.', 'Глината не се копае – тя се ражда, когато водата срещне земята.', learned.has('water') && learned.has('earth') ? 'Смеси руната на водата с руната на земята, на суша.' : 'Първо намери камъните на водата и на земята.'],
+  4: () => ['Руните обичат компания. Подреди две или три една след друга и виж какво става.', 'Редът има значение: огън и лед е едно, лед и огън – друго.', 'Отвори книгата, докосвай руните и запази реда в лентата. После удари сянка или чучело.'],
+  5: () => ['Добрият дом започва с хубав под. За покрива мисли отсега за глината.', 'Глината се копае с лопата.', 'Копай близо до водата: там почти винаги излиза глина.'],
   7: () => ['Всеки камък пази своя кът от долината.', 'Нощем над камъните, които още не знаеш, стои тънък лъч светлина. Качи се високо и се огледай.', stoneHint(BASE_RUNES)],
   8: () => ['Далечните камъни са там, където свършва долината.', 'Нощем над тях стои лъч. От висок връх се виждат няколко наведнъж.', stoneHint(Object.keys(RUNES).filter((r) => RUNES[r].far))],
 };
@@ -6701,14 +6249,14 @@ function questLesson(i) {
       go: 'Ела, да ти покажа как расте тиква.', show: 'Поливаш всеки ден… и когато узрее, я откъсваш ето така!', turn: 'Сега ти – поливай лехата си, а когато тиквата узрее, обери я.', base: () => inv.pumpkin || 0, done: (b) => (inv.pumpkin || 0) > b,
       fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.6, s.z); if (t < 1.6) { burst(g, 0x7ac8ff, 4, { up: -1, life: 0.5 }); SFX.play('water'); } else { if (!DEMO.pump) DEMO.pump = demoProp(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), toon(0xff9a3a)), s.x, s.z, terrainH(s.x, s.z) + 0.22); DEMO.pump.position.y += 0.02; burst(g, 0xffc04a, 3, { up: 1.5, life: 0.4 }); } } }; },
     4: () => ({ tgt: { ...spotNear(npc, 2), name: 'Тук' }, stand: 0, anim: 'Spell_Simple_Shoot', dur: 3.4, here: true,
-      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни ' + KB('Z', '„Руна“') + ', нарисувай руна, запази я и я хвърли.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
+      go: 'Гледай внимателно!', show: 'Рисуваш една руна… после втора… и те се смесват в нещо ново!', turn: 'Сега ти – натисни ' + KB('K', '☰ → „Магии“') + ', подреди руни, запази ги и удари с тях.', base: () => DEMO.casts, done: (b) => DEMO.casts > b,
       fx: (t, a) => { const f = fwdOf(a.o.yaw), p = new V3(a.x + f.x * 1.6, terrainH(a.x, a.z) + 1.1, a.z + f.z * 1.6); magicCircle(p.clone().setY(p.y - 1.05), t < 1.7 ? 0xff8ad8 : 0x8ad8ff, 1.6, 0.8); burst(p, [0xff8ad8, 0x8ad8ff, 0xfff27a], 6, { up: 1.5, life: 0.6, add: true }); SFX.play(t < 1.7 ? 'charge' : 'discover'); } }),
     5: () => { const s = TOWN.spot('house'); return { tgt: { ...s, name: 'Твоят парцел' }, lead: true, stand: 1.1, anim: 'Melee_Hook', dur: 4, ts: 0.8,
       go: 'Ела, ще ти покажа как се строи.', show: 'Първо под, после стена… чук-чук! Ето – стои здраво.', turn: 'Сега ти – натисни ' + KB('B', '☰ → „Строй“') + ' и сложи под, стени, врата и покрив.', base: mineCount, done: (b) => mineCount() > b,
       fx: (t) => { burst(new V3(s.x, terrainH(s.x, s.z) + 0.8, s.z), [0xc98a4a, 0xe8c090], 5, { up: 1.6, life: 0.45 }); SFX.play('place');
         if (!DEMO.wall) { DEMO.wall = demoProp(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.2), new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.55 })), s.x, s.z); } DEMO.wall.scale.y = Math.min(22, DEMO.wall.scale.y + 4); DEMO.wall.position.y = terrainH(s.x, s.z) + DEMO.wall.scale.y * 0.05; } }; },
     6: () => { const s = TOWN.spot('fire'); return { tgt: { ...s, name: 'Твоят парцел' }, lead: true, stand: 1.8, anim: 'Spell_Simple_Shoot', dur: 3,
-      go: 'Ела – ще ти покажа как се пали огън с руна.', show: 'Огнището чака… искра – и пламва!', turn: 'Сега ти – построй огнище и го запали с руна, когато се стъмни.', base: () => 0, done: () => QUESTS[6].need(),
+      go: 'Ела – ще ти покажа как се пали огън.', show: 'Огнището чака… искра – и пламва!', turn: 'Сега ти – построй огнище и го запали, когато се стъмни.', base: () => 0, done: () => QUESTS[6].need(),
       fx: (t) => { const g = new V3(s.x, terrainH(s.x, s.z) + 0.3, s.z); burst(g, [0xffc04a, 0xff7a2a, 0xffffff], 7, { up: 2.4, life: 0.5, add: true, size: 0.4 }); if (t > 1) SFX.play('fire'); } }; },
     7: () => { const l = questLesson(1); return l; },
   };
@@ -6721,7 +6269,7 @@ function drillLesson(k, start) {
   const e = ADV.foes.filter((f) => f.dummy === kind && !f.gone).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
   if (!e) return null;
   const txt = { fist: ['Гледай: краката здраво, юмрукът напред – раз, два!', 'Сега ти – ' + KB('ляв бутон', '„Удар“') + ' до чучелото!'], sword: ['Мечът следва тялото – замах отляво, замах отдясно.', 'Твой ред – удряй с меча!'],
-    bow: ['Цели се спокойно… пусни… в центъра!', 'Сега ти – стреляй по мишената с ' + KB('ляв бутон', '„Удар“') + '!'], magic: ['Рисуваш руната и я пращаш право в кристала.', 'Сега ти – избери магия от лентата и я хвърли в кристала!'] }[k];
+    bow: ['Цели се спокойно… пусни… в центъра!', 'Сега ти – стреляй по мишената с ' + KB('ляв бутон', '„Удар“') + '!'], magic: ['Рисуваш руната и я пращаш право в кристала.', 'Сега ти – избери магия от лентата и удари кристала!'] }[k];
   const far = k === 'bow' || k === 'magic';
   return { who: 'train', tgt: { x: e.x, z: e.z, name: 'Чучелото' }, stand: far ? 6 : 1.2, anim: D[0], anim2: D[1], dur: 4, ts: 1,
     go: 'Чакай – първо гледай мен.', show: txt[0], turn: txt[1], base: () => 0, done: () => (SYS.drillN?.() || 0) >= 1, praise: 'Браво! Продължавай така!', onShown: start, quick: true,
@@ -7286,11 +6834,11 @@ function update(dt) {
   const mag = P.joy && !GUIDED ? joyMag : inp.length();
   const sneak = P.sneak = ((!P.joy && (keys.has('ShiftLeft') || keys.has('ShiftRight'))) || (TOUCH && !!PAD.sneak)) && !P.swim && !P.ride && !P.air;
   const run = P.joy ? PAD.gait === 3 : !sneak && (keys.has('ControlLeft') || keys.has('ControlRight') || !!P.sprint || (!!P.autoRun && !!P.autoDir));
-  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1)) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1);
+  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() : (P.joy ? PAD.speed() : run ? 7 : sneak ? 1.98 : 4.4) * CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul()) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1);
   const beastly = P.ride && !!PETS.seat();
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
   if (beastly) {   // v48: a heavy animal: it walks, trots, then gallops; it goes where it looks and needs room to turn and to stop
-    const v0 = P.rideV ?? 0, top = (P.sprint || run ? 13 : PAD.sneak || (P.joy && PAD.gait === 1) ? 2.1 : 6.6) * PETS.pace() * CRAFT.rideMul() * CRAFT.walkMul() * SYS.speedMul() * (MG.haste > 0 ? 1.55 : 1) * SK.speedMul();
+    const v0 = P.rideV ?? 0, top = (P.sprint || run ? 13 : PAD.sneak || (P.joy && PAD.gait === 1) ? 2.1 : 6.6) * PETS.pace() * CRAFT.rideMul() * CRAFT.walkMul() * SYS.speedMul() * SK.speedMul();
     const da = mag > 0.05 ? angDiff(Math.atan2(inp.x, inp.z), P.yaw) : 0, free = !(P.act?.lock && !P.act.lock.gone), rate = lerp(3.4, 1.9, clamp(v0 / 12, 0, 1)); if (free && mag > 0.05 && !P.air) P.yaw += clamp(da * 6, -rate, rate) * dt; else if (P.air) P.yaw += clamp(da * 3, -1, 1) * dt;
     const goal = mag > 0.05 ? top * clamp(1.25 - Math.abs(da) * 0.62, 0.1, 1) : 0; if (!P.air) P.rideV = v0 + clamp(goal - v0, -(goal < 0.5 ? 9 : 7) * dt, (v0 < 3 ? 5.5 : 4.6) * dt);
     want.copy(fwdOf(P.yaw)).multiplyScalar(P.rideV); if (!P.air) { P.vel.x = want.x; P.vel.z = want.z; }
@@ -8189,7 +7737,7 @@ const ZT = (() => {
         learned.add(r); z[k] = 1; SFX.play('learn'); const p = new V3(P.pos.x, P.pos.y, P.pos.z);
         magicCircle(p, RUNES[r].col, 3.5, 2.2); pillar(p, RUNES[r].col, 7, 0.8, 1.6);
         say(`${n.say} Гледай: ${GLYPH[r]} ${GLYPH_NAME[r]}. Това е руната ${RUNES[r].name}. Сега е и твоя.`, n.name, v.pos);
-        toast(`Нова руна: ${RUNES[r].icon} ${RUNES[r].name}`, `${TOUCH ? 'натисни „Руна“' : 'натисни Z'} и нарисувай ${GLYPH[r]} ${GLYPH_NAME[r]}`, 1.4); renderBook(); renderQuest(); save(); return;
+        toast(`Нова руна: ${RUNES[r].icon} ${RUNES[r].name}`, `${TOUCH ? '☰ → „Магии“' : 'натисни K'} и я смеси с други`, 1.4); renderBook(); renderQuest(); save(); return;
       }
     }
     say(n.say, n.name, v.pos); SFX.play('babble');
@@ -11026,7 +10574,6 @@ const ADV = (() => {
   function renderHearts() { const h = $('hearts'); if (h) h.innerHTML = Array.from({ length: S.max }, (_, i) => `<i class="${i < S.hp ? '' : 'e'}">${i < S.hp ? '❤️' : '🤍'}</i>`).join(''); }
   function hurt(n, from) {
     if (invul > 0 || P.state === 'load') return;
-    if (wardBlocks(from)) { invul = 0.4; return; }   // inside a dome of light nothing reaches her
     n = SK.absorb(n, from); n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);   // v23: a block, stone skin or a shield take part of the blow
     if (n <= 0) { invul = 0.6; shockRing(P.pos, 0xfff3c4, 1.4, 0.3); return; }
     if (!P.ride && !P.swim && !P.act && !PK.on()) startAct('Hit_Chest', 0.35, { speed: 1 });
@@ -11168,7 +10715,7 @@ const ADV = (() => {
     burst(new V3(e.x, e.y + 0.6 * e.sc, e.z), 0xb38cff, 8, { up: 1, speed: 3, life: 0.45, add: true });
     SFX.play('mine', new V3(e.x, e.y, e.z));
     if (src) SYS.onHit(src, n, e);
-    if (e.hp <= 0) kill(e, kind);
+    if (e.hp <= 0) kill(e, kind, src);
   }
   function addDummy(kind, x, z, g, mesh, hy) {
     const y = terrainH(x, z); g.position.set(x, y, z);
@@ -11182,8 +10729,8 @@ const ADV = (() => {
     e.wob = Math.max(0, e.wob - dt * 2.5); e.g.rotation.x = Math.sin(e.t * 22) * 0.14 * e.wob;
     if (e.dummy === 'crystal') { e.body.rotation.y += dt * 1.2; e.body.position.y = 1.7 + Math.sin(e.t * 2) * 0.12; }
   }
-  function kill(e, kind) { if (kind !== 'peace' && !e.dummy) MUSK.n++;
-    e.gone = true; if (hitStop <= 0) hitstop(e.big ? 0.12 : 0.06); S.kills++; SYS.gain((e.big ? 30 : 6) * TIERS.foeXp(e)); if (e.big) S.big++; if (kind === 'fire') S.fireKills++;
+  function kill(e, kind, src) { if (kind !== 'peace' && !e.dummy) MUSK.n++;
+    e.gone = true; if (hitStop <= 0) hitstop(e.big ? 0.12 : 0.06); S.kills++; SYS.gain((e.big ? 30 : 6) * TIERS.foeXp(e)); if (e.big) S.big++; if (kind === 'fire' || src === 'fire') S.fireKills++;
     const p = new V3(e.x, e.y + 0.6 * e.sc, e.z);
     burst(p, 0x7a3cff, e.big ? 40 : 18, { up: 2, speed: 5, life: 0.9, add: true }); burst(p, 0xfff1a6, 6, { up: 2, speed: 3, life: 0.7, add: true });
     shockRing(new V3(e.x, e.y, e.z), 0xa77bff, e.big ? 5 : 2.4, 0.5); SFX.play('crumble', p); if (e.big) { shake(0.4); flash(p, 0xa77bff, 20); }
@@ -11358,38 +10905,6 @@ const ADV = (() => {
       }
     }
   }
-  // spells hurt shadows: fire burns, water slows, growth roots, earth stuns, wind throws,
-  // lightning jolts and jumps on, light blinds, space pulls together, ice freezes, shadow puts to sleep, time slows almost to a stop
-  const POW = { fire: 2.2, lightning: 1.6, light: 1.5, space: 1.4, ice: 0.8, time: 0.5, shadow: 0 };
-  function spellHit(runes, p, power) {
-    const has = (r) => runes.includes(r), combo = runes.length > 1, fresh = runes.some((r) => RUNES[r].far);
-    if (typeof PETS !== 'undefined' && !runes.every((r) => r === 'shadow' || r === 'time' || r === 'light')) PETS.scare(p, 9);
-    const R = (combo ? 4.2 : 3.4) * power + (has('space') ? 1.6 : 0), staff = S.eq === 'staff' ? 1.8 : 1, hit = [];
-    const mul = Math.max(...runes.map((r) => POW[r] ?? 1)) * (combo && fresh ? 1.15 : 1);
-    for (const e of foes) {
-      if (e.gone) continue; const d = Math.hypot(e.x - p.x, e.z - p.z); if (d > R + 0.4 * e.sc) continue;
-      const wet = e.slow > 0, half = e.big ? 0.5 : 1;   // the big one shakes things off twice as fast
-      if (has('water')) e.slow = 4; if (has('growth')) e.root = 3; if (has('earth')) e.stun = 2;
-      if (has('wind')) { e.kb.set(e.x - p.x, 0, e.z - p.z).normalize().multiplyScalar(14); e.vy = 8; }
-      if (has('time')) { e.slow = Math.max(e.slow, 5); e.slowK = 0.25; }
-      if (has('lightning')) e.stun = Math.max(e.stun, wet ? 1.4 : 0.8);   // wet things carry the shock
-      if (has('light')) e.blind = 3 * half;
-      if (mul > 0 || e.dummy) damage(e, Math.max(mul, 0.01) * (has('lightning') && wet ? 1.5 : 1) * power * staff, p, has('fire') ? 'fire' : 'spell', 'magic');
-      if (e.gone) continue;
-      if (has('wind')) { e.kb.set(e.x - p.x, 0, e.z - p.z).normalize().multiplyScalar(14); e.vy = 8; }
-      if (has('ice')) { e.stun = Math.max(e.stun, 2.5 * half); e.frozen = e.stun; e.slow = Math.max(e.slow, e.stun + 3); }
-      if (has('shadow') && !e.dummy) e.sleep = Math.max(e.sleep || 0, 4 * half);
-      if (has('space')) { e.kb.set(p.x - e.x, 0, p.z - e.z).multiplyScalar(e.big ? 2 : 3.9); e.vy = 3; e.stun = Math.max(e.stun, 1.1); }
-      hit.push(e);
-    }
-    if (has('lightning')) {   // the bolt jumps to up to three more shadows, weaker each time
-      let prev = hit[0] ? foeAim(hit[0]) : new V3(p.x, groundY(p.x, p.z) + 0.6, p.z); const seen = new Set(hit), D = [1.1, 0.8, 0.55];
-      for (let j = 0; j < 3; j++) {
-        let best = null, bd = 6.5; for (const e of foes) { if (e.gone || seen.has(e)) continue; const d = Math.hypot(e.x - prev.x, e.z - prev.z); if (d < bd) { bd = d; best = e; } }
-        if (!best) break; seen.add(best); const q = foeAim(best); bolt(prev, q, 0xffe53b, 0.24, 0.12, { fork: 0, delay: 0.06 * (j + 1) }); best.stun = Math.max(best.stun, 0.6); damage(best, D[j] * power * staff, prev, 'spell', 'magic'); prev = q;
-      }
-    }
-  }
   function blast(p, R, dmg, o = {}) {   // a plain round hit for the spells that strike later or more than once
     const staff = S.eq === 'staff' ? 1.8 : 1; let n = 0;
     for (const e of [...foes]) {
@@ -11402,7 +10917,6 @@ const ADV = (() => {
     }
     return n;
   }
-  const spellPower = () => (S.eq === 'staff' ? 1.3 : 1);
 
   // ---- missions and places ----
   function checkMissions() {
@@ -11533,7 +11047,7 @@ const ADV = (() => {
   addEventListener('resize', placeSide);
   renderHearts();
   return {
-    S, WEAP, lastBlow, renderArms: () => renderArms(), damage, update, spellHit, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, spellPower, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
+    S, WEAP, lastBlow, renderArms: () => renderArms(), damage, update, blast, aimFoe, foeAim, nearestFoe, wrongDummy, addDummy, hurt, spawnFoe, foes, attack, checkMissions, openMap, openMissions, openArms, renderHearts,
     PLACES, state: () => S, held: () => held, heldKey: () => heldK, handsWant,
     load: (s) => { if (!s) return; Object.assign(S, s); S.hp = clamp(S.hp, 1, S.max); renderHearts(); },
   };
@@ -12534,7 +12048,7 @@ const CRAFT = (() => {
   const WSHOP = { sword: 'smith', spear: 'smith', hammer: 'smith', crystal: 'smith', bow: 'carp', staff: 'carp' };
   WSHOP.dagger = 'smith';   // v24: Мирко forges the daggers too
   const SPECK = { smith: 'smith', carp: 'carp', tailor: 'tailor' };
-  const REFINE = { smith: [['ingot', { ore: 2, wood: 2 }]], carp: [['plank', { wood: 3 }]], tailor: [['cloth', { fiber: 3 }], ['cloth', { fluff: 2 }]] };
+  const REFINE = { smith: [['ingot', { ore: 2, wood: 2 }], ['glass', { pebble: 4, coal: 1 }], ['coal', { wood: 2 }]], carp: [['plank', { wood: 3 }]], tailor: [['cloth', { fiber: 3 }], ['cloth', { fluff: 2 }]] };
   const gearOf = (k) => S.gear[k] || { t: 1, q: 0 };
   const gearMul = (k) => { const g = gearOf(k); return TIER[g.t] * QM[g.q] * TIERS.gmul(g); };   // v26: × the tier of what it was made of
   function upCost(k, t) {
@@ -12605,7 +12119,7 @@ const CRAFT = (() => {
   const DISHES = { d_juice: { berries: 3 }, d_tea: { herb: 2, berries: 1 }, d_roast: { pumpkin: 1, wood: 1 }, d_soup: { mushroom: 2, herb: 1 }, d_pie: { pumpkin: 2, berries: 2 }, d_stew: { mushroom: 3, herb: 1, pumpkin: 1 }, d_stonesoup: { pebble: 1, herb: 2, mushroom: 1 } };
   for (const [k, cost] of Object.entries(DISHES)) RECIPES[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
   const refId = (out, i) => i ? out + (i + 1) : out;
-  for (const [shop, list] of Object.entries(REFINE)) list.forEach(([out, cost], i) => { RECIPES[refId(out, i)] = { by: shop, kind: 'item', key: out, icon: out, name: Cap(ITEMS[out][1]) + (list.length > 1 ? (i ? ' от пух' : ' от влакна') : ''), desc: 'суровина за по-хубави неща', cost }; });
+  for (const [shop, list] of Object.entries(REFINE)) list.forEach(([out, cost], i) => { RECIPES[refId(out, i)] = { by: shop, kind: 'item', key: out, icon: out, name: Cap(ITEMS[out][1]) + (shop === 'tailor' ? (i ? ' от пух' : ' от влакна') : ''), desc: 'суровина за по-хубави неща', cost }; });
   for (const [k, w] of Object.entries(ADV.WEAP)) RECIPES['w_' + k] = { by: WSHOP[k], kind: 'weapon', key: k, icon: 'w_' + k, name: w.name, desc: w.desc, cost: w.cost };
   for (const [k, t] of Object.entries(TOOLS)) RECIPES['t_' + k] = { by: t.shop, kind: 'tool', key: k, icon: 'tool_' + k, name: t.name, desc: t.desc, cost: t.cost };
   for (const [k, c] of Object.entries(CLOTHES)) RECIPES['c_' + k] = { by: 'tailor', kind: 'cloth', key: k, icon: 'c_' + k, name: c.name, desc: c.desc, cost: c.cost };
@@ -12648,8 +12162,8 @@ const CRAFT = (() => {
     twig: 'лежат под дърветата, вземаш ги с ръце', pebble: 'лежат край камъните и по пясъка, вземаш ги с ръце', herb: 'растат по поляните, береш ги с ръце', mushroom: 'растат под дърветата, береш ги с ръце',
     wood: () => axe() ? 'сечеш дървета с брадвата' : 'от дървета, но трябва брадва (3 клонки + 2 камъчета)', stone: () => pick() ? 'трошиш камъни с кирката' : 'от камъни, но трябва кирка (3 клонки + 2 камъчета)',
     ore: () => pick() ? 'пада от камъните, по-често далеч от селото' : 'крие се в камъните, трябва кирка', berries: 'от сините храсти, с ръце', flowers: 'цветята по поляните, с ръце', fiber: 'идват с всяко откъснато цвете', seeds: 'от цветя и от отсечени дървета',
-    pumpkin: 'расте в леха от семена, поливай я', clay: () => found.has('clay') ? 'руните вода и земя край водата' : 'ражда се там, където водата среща земята', glass: () => found.has('glass') ? 'огън върху пясък, има и в сандъци' : 'Баба Роза дава, има и в заровени сандъци',
-    coal: () => found.has('burn') || found.has('bolt_tree') ? 'остава от дърво, изгоряло от огън или мълния' : 'остава от изгоряло дърво', shard: 'падат от победени сенки, нощем и в Сенчестите хълмове', fluff: 'дават го опитомени животни, когато ги срешеш',
+    pumpkin: 'расте в леха от семена, поливай я', clay: 'копае се с лопата, най-много край водата', glass: 'прави се при ковача от камъчета и въглища, има и в сандъци',
+    coal: 'прави се при ковача от дърва, понякога излиза и при копаене', shard: 'падат от победени сенки, нощем и в Сенчестите хълмове', fluff: 'дават го опитомени животни, когато ги срешеш',
     plank: () => KNOWN.has('plank') ? 'Тошо ги реже: 3 дърва за дъска' : 'Тошо дърводелецът ги реже, научи рецептата при него', ingot: () => KNOWN.has('ingot') ? 'Мирко ги топи: 2 руда и 2 дърва за слитък' : 'Мирко ковачът ги топи, научи рецептата при него',
     cloth: () => KNOWN.has('cloth') || KNOWN.has('cloth2') ? 'Деси го тъче от 3 влакна или 2 пуха' : 'Деси шивачката го тъче, научи рецептата при нея',
   };
@@ -13155,7 +12669,7 @@ const SYS = (() => {
     fist: { icon: '👊', name: 'Юмруци', text: '15 удара с ръце по чучелата за 45 сек', need: 15, time: 45, src: ['fist'], dummy: 'straw', st: 'str' },
     sword: { icon: '🗡️', name: 'Меч', text: '15 удара с меч по чучелата за 45 сек', need: 15, time: 45, src: ['sword'], dummy: 'straw', st: 'str', req: () => ['sword', 'crystal'].includes(S.eq), reqT: 'вземи меч (⚔)' },
     bow: { icon: '🏹', name: 'Стрелба', text: '6 попадения в мишените за 50 сек', need: 6, time: 50, src: ['bow', 'staff'], dummy: 'target', st: 'agi', req: () => ['bow', 'staff'].includes(S.eq), reqT: 'вземи лък или жезъл (⚔)' },
-    magic: { icon: '✨', name: 'Магия', text: '4 магии в кристала за 75 сек', need: 4, time: 75, src: ['magic'], dummy: 'crystal', st: 'int' },
+    magic: { icon: '✨', name: 'Магия', text: '12 удара с магия по кристала за 60 сек', need: 12, time: 60, src: Object.keys(SCHOOL_RUNE), dummy: 'crystal', st: 'int' },
   };
   DRILLS.beast = { icon: '🐾', name: 'Зовът на звяра', get text() { return '12 бързи удара с ръце по чучелата за 35 сек' + ((S.arts || []).includes('beast') ? '' : ' · Яра ще те научи на магията на зверовете'); }, need: 12, time: 35, src: ['fist', 'beast'], dummy: 'straw', st: 'agi' };   // v24: the beasts' magic is taught, not found
   let drill = null;
@@ -13565,7 +13079,7 @@ const WHEAT = (() => {
   let sig = '', bedT = 0, bedNear = false;
   function tick(dt) {
     if ((bedT -= dt) <= 0) { bedT = 0.2; bedNear = P.state === 'play' && !P.ride && pieces.some((p) => p.type === 'bed' && !p.crop && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 2.4);
-      if (TOUCH && sig) { const r = rectView($('hint')); tg.style.top = r.height ? `${Math.round(r.bottom + 6)}px` : ''; } }   // on the phone the hint moves (tutorial, building): sit just under it
+      if (TOUCH && bedNear) { const r = rectView($('hotbar')); document.body.style.setProperty('--seedb', `${r.height ? Math.round(SCR.H - r.top + 8) : 12}px`); } }   // v55: on the phone always a finger above the bar, never under it
     const show = bedNear && both() && !P.act, k = seedKind(), ks = show ? kinds() : [], s = show ? k + '|' + ks.join() : '';
     if (s === sig) return; sig = s; tg.classList.toggle('on', show);
     if (show) tg.innerHTML = KINDS().filter(([q]) => ks.includes(q)).map(([q, , nm]) => `<span data-k="${q}" class="${q === k ? 'sel' : ''}">${ic(q, 20)} ${nm}</span>`).join('') + (TOUCH ? '' : '<small>N</small>');   // v27: every kind she has seeds of
@@ -13586,31 +13100,42 @@ const WHEAT = (() => {
 // The idea of three skill slots per weapon with options that open by practice is from the big online RPGs she plays; every skill here is our own.
 // slot q (first), w (second), e (the big one): on a phone the three round buttons by "Удар"; on a computer the keys Q, R and X.
 let SK_V24 = null;   // v24: what the new schools add to SK (filled inside it)
+const WORLD_CIRCLE = magicCircle;
 const SK = (() => {
   const V = (x = 0, y = 0, z = 0) => new V3(x, y, z);
   const A = () => ADV.S;
+  const isMix = (k) => typeof k === 'string' && k.startsWith('x:'), spOf = (k) => designSpell(k.slice(2).split('+'));
   const SCHOOL = { fire: { rune: 'fire', name: 'Огън', icon: '🔥', col: 0xff7a3c }, water: { rune: 'water', name: 'Вода', icon: '💧', col: 0x4cc9ff }, earth: { rune: 'earth', name: 'Земя', icon: '🪨', col: 0xc99a62 }, air: { rune: 'wind', name: 'Въздух', icon: '🌪️', col: 0xd8f4ff } };
   const LOOK = { fire: [0xff7a3c, 0xffd27a], water: [0x4cc9ff, 0xdff6ff], earth: [0xb08a5a, 0x7a6248], air: [0xe8f8ff, 0x9fe0ff], light: [0xfff2b0, 0x9ff0ff], ice: [0x8ff5ea, 0xffffff], poison: [0x8be04a, 0xd8ff9a], steel: [0xfff3c4, 0xffffff], blood: [0xff5d7a, 0xffb0c0], rage: [0xff9a3a, 0xffe08a] };
   const KDMG = { fist: 0.8, sword: 1, spear: 1.3, hammer: 1.7, bow: 1.2, staff: 0.9, fire: 1.1, water: 0.95, earth: 1.2, air: 0.95 };
   let K = 'fist';   // the kit in her hands this frame
-  const cd = {};    // 'kit:slot' -> clock when ready again
+  let nextUse = 0, lastUse = -99, CUR = '';   // a hair of time between two presses; which skill is at work
   const timers = [], MS = [], ZONES = [], WALLS = [];
   const later = (t, fn) => timers.push({ t: clock + t, fn });
   const sel = () => (A().sk = A().sk || {});
-  const isSchool = (k) => !!SCHOOL[k];
+  const isSchool = (k) => !!SCHOOL[k], isMagic = (k) => isSchool(k) || isMix(k);
+  const srcOf = (k) => isMix(k) ? R2S[spOf(k).first] : k, kitDef = (k) => isMix(k) ? mixKit(k) : KITS[k], nameOf = (k) => isMix(k) ? spOf(k).title : KNAME[k];
+
+  // ---- the looks of magic (arcane.js) ----
+  const XG = { summon: [[-0.7, 1], [-0.7, -0.2], [-0.4, -0.8], [0, -1], [0.4, -0.8], [0.7, -0.2], [0.7, 1], [0.7, 0.35], [-0.7, 0.35]], beast: [[-0.8, -0.8], [-0.35, 0.9], [-0.1, -1], [0.1, 1], [0.35, -0.9], [0.8, 0.8]] };
+  const AR = makeArcane({ THREE, scene, camera: () => camera, addFx, tmpGeo, canvasTex, glyph: (r) => RTPL.show[r] || XG[r], groundY, burst, glowTex, rnd });
+  AR.warm(renderer, camera);
+  const runesNow = () => isMix(K) ? spOf(K).runes : SCHOOL[K] ? [SCHOOL[K].rune] : null;
+  function magicCircle(p, col, size = 2.6, life = 1.6, delay = 0) { const r = runesNow(); return r ? AR.sigil(p, r, [EL[r[0]].c[0], EL[r[r.length - 1]].c[1]], size * 0.6, life, { delay }) : WORLD_CIRCLE(p, col, size, life, delay); }   // her own runes stand in the circle
 
   // ---- which kit she holds ----
   function kitOf(s = HB.slots[HB.i]) {
     if (!s || s.k === 'hand') return 'fist';
     if (s.k === 'school') return SCHOOL[s.id] ? s.id : null;
     if (s.k === 'weapon') return s.id === 'crystal' ? 'sword' : KITS[s.id] ? s.id : null;
-    return null;   // a drawn spell slot throws its runes; it has no skills
+    if (s.k === 'spell') return s.runes.length > 1 ? 'x:' + s.runes.join('+') : R2S[s.runes[0]] || null;   // v55: one rune is its school, a row of runes is a magic of its own
+    return null;
   }
   function base(k = K) {   // how hard a skill of this kit hits, before her mastery and strength
-    const eq = A().eq; let d = KDMG[k] || 1;
+    const eq = A().eq; let d = isMix(k) ? spOf(k).power * spOf(k).runes.reduce((a, r) => a + KDMG[R2S[r]], 0) / spOf(k).n : KDMG[k] || 1;
     if (k === 'sword' && eq === 'crystal') d = 2.6;
     if (ADV.WEAP[eq] && (eq === k || (k === 'sword' && eq === 'crystal'))) d *= CRAFT.gearMul(eq);
-    if (isSchool(k) && eq === 'staff') d *= 1.35;
+    if (isMagic(k)) { if (eq === 'staff') d *= 1.35; const h = HB.slots[HB.i]; if (h && h.k === 'spell') d *= h.power || 1; }
     return d * FOOD.dmgMul() * (buffOn('rage') ? 1.3 : 1);
   }
 
@@ -13650,7 +13175,7 @@ const SK = (() => {
     for (const e of [...ADV.foes]) {
       if (e.gone || ADV.wrongDummy(e) || (o.seen && o.seen.has(e)) || !test(e)) continue;
       n++; o.seen?.add(e);
-      ADV.damage(e, dmg, from, o.dot ? 'dot' : 'skill', o.src || K);
+      ADV.damage(e, dmg, from, o.dot ? 'dot' : 'skill', o.src || srcOf(K));
       status(e, o, from);
     }
     if (n && !o.quiet) { hitstop(o.stop ?? 0.05); shake(o.shake ?? 0.12); }
@@ -13661,6 +13186,7 @@ const SK = (() => {
   const trail = (look, p, s = 1) => burst(p, LOOK[look] || LOOK.light, 1, { up: 0.2, speed: 0.6, life: 0.35, g: 0, add: true, size: 0.55 * s });
   function boom(p, look, r = 2.5, o = {}) {
     const c = LOOK[look] || LOOK.light; p = p.clone(); p.y = Math.max(p.y, groundY(p.x, p.z));
+    if (L2E[look] && isMagic(K)) { if (o.quiet) { shockRing(p, c[0], r, 0.4); burst(p.clone().add(V(0, 0.4, 0)), EL[L2E[look]].c, 8, { up: 2, speed: 2 + r, life: 0.5, add: true, size: 0.8 }); SFX.play(SND[L2E[look]], p); } else { endLook(L2E[look], p, r); flash(p, c[0], 10 + r * 6); shake(Math.min(0.5, 0.1 + r * 0.06), p); } return; }   // v55
     shockRing(p, c[0], r, 0.55); burst(p.clone().add(V(0, 0.5, 0)), c, 10 + (r * 5 | 0), { up: look === 'earth' ? 3.5 : 2.5, speed: 2 + r, life: 0.7, add: look !== 'earth', size: look === 'earth' ? 1.1 : 0.9, g: look === 'earth' ? 14 : 4 });
     flash(p, c[0], 10 + r * 6);
     if (look === 'fire') { pillar(p, c[0], 2 + r * 0.6, r * 0.35, 0.5); SFX.play('fire', p); }
@@ -13689,11 +13215,13 @@ const SK = (() => {
   const glowS = (col, s) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.scale.setScalar(s); return m; };
   // v24: nine more schools and the daggers: their colours, strength and shapes
   Object.assign(SCHOOL, { life: { rune: 'growth', name: 'Живот', icon: '🌿', col: 0x7ee06a }, lightning: { rune: 'lightning', name: 'Мълния', icon: '⚡', col: 0xffe53b }, ice: { rune: 'ice', name: 'Лед', icon: '❄️', col: 0x8ff5ea }, light: { rune: 'light', name: 'Светлина', icon: '☀️', col: 0xfff2b8 }, shadow: { rune: 'shadow', name: 'Сянка', icon: '🌙', col: 0xa070ff }, space: { rune: 'space', name: 'Космос', icon: '🌌', col: 0x8f7bff }, time: { rune: 'time', name: 'Време', icon: '⏳', col: 0xff7fbf }, summon: { rune: 'summon', name: 'Призоваване', icon: '👻', col: 0x7ff0ff }, beast: { rune: 'beast', name: 'Зверове', icon: '🐾', col: 0xffb347 } });
+  const R2S = Object.fromEntries(Object.entries(SCHOOL).map(([k, s]) => [s.rune, k])), L2E = Object.fromEntries(Object.entries(EL).map(([k, e]) => [e.look, k]));
   Object.assign(LOOK, { leaf: [0x7ee06a, 0xeaffb0], volt: [0xffe53b, 0xbfe4ff], holy: [0xfff2b0, 0xffffff], dusk: [0x9a5cff, 0x3a1a70], star: [0x8f7bff, 0xdfe0ff], clock: [0xff7fbf, 0xffd6ec], spirit: [0x7ff0ff, 0xd8fffb], claw: [0xffb347, 0xfff0c0], charm: [0xff8fc8, 0xffe0f0], knife: [0xe8eef6, 0xffffff] });
   Object.assign(KDMG, { dagger: 0.75, life: 0.85, lightning: 1.05, ice: 1, light: 1, shadow: 1, space: 1, time: 0.9, summon: 0.8, beast: 1 });
   Object.assign(GEO, { leaf: new THREE.SphereGeometry(0.16, 8, 6).scale(1, 0.25, 2), knife: new THREE.BoxGeometry(0.02, 0.05, 0.32).translate(0, 0, 0.08), knifeH: new THREE.CylinderGeometry(0.018, 0.018, 0.12, 5).rotateX(Math.PI / 2).translate(0, 0, -0.14),
     iceBlock: new THREE.BoxGeometry(1.1, 1.6, 0.6).translate(0, 0.8, 0), ring: new THREE.TorusGeometry(0.95, 0.07, 8, 32), disc: new THREE.CircleGeometry(0.9, 28), rod: new THREE.CylinderGeometry(0.05, 0.07, 2.4, 6).translate(0, 1.2, 0) });
   function lookMesh(look, size = 1) {
+    if (L2E[look]) return bodyOf(null, L2E[look], 0.17 * size);   // v55: drawn energy, stone and crystal
     const g = new THREE.Group(), c = LOOK[look] || LOOK.light;
     if (look === 'earth') { const m = new THREE.Mesh(size > 1.4 ? GEO.boulder : GEO.rock, toon(0x9d8a72)); m.castShadow = true; g.add(m); g.userData.spin = 7; }
     else if (look === 'water') { const m = new THREE.Mesh(GEO.orb, new THREE.MeshBasicMaterial({ color: 0x8fe0ff, transparent: true, opacity: 0.85 })); m.scale.setScalar(size * 1.3); g.add(m, glowS(c[0], 0.9 * size)); }
@@ -13711,19 +13239,25 @@ const SK = (() => {
   }
   // ---- flying things: bolts, rocks, arrows, waves ----
   function missile(o) {
-    const m = o.mesh || lookMesh(o.look, o.size || 1); m.userData.temp = true; m.position.copy(o.from); scene.add(m);
+    const m = o.mesh || lookMesh(o.look, o.size || 1); m.userData.temp = true; m.position.copy(o.from); scene.add(m); while (MS.length > 80) endMissile(0, MS[0]);
+    if (o.trail !== false && L2E[o.look]) { AR.trail(m, ...EL[L2E[o.look]].c, 0.24 * (o.size || 1), 12); o.trail = false; }
     MS.push({ m, v: o.dir.clone().normalize().multiplyScalar(o.speed || 18), t: 0, o, seen: new Set() }); return m;
   }
   function endMissile(k, s) {
     MS.splice(k, 1); scene.remove(s.m);
-    s.m.traverse((q) => { if (q.material && !Object.values(matCache).includes(q.material)) { q.material.dispose(); } });
+    s.m.traverse((q) => { if (q.geometry?.userData.temp) q.geometry.dispose(); if (q.material && !Object.values(matCache).includes(q.material)) { q.material.dispose(); } });
   }
   function tickMissiles(dt) {
     for (let k = MS.length - 1; k >= 0; k--) {
       const s = MS[k], o = s.o; s.t += dt;
       if (o.home && !o.home.gone) { const want = ADV.foeAim(o.home).sub(s.m.position).normalize().multiplyScalar(s.v.length()); s.v.lerp(want, Math.min(1, (o.turn || 4) * dt)); }
       if (o.grav) s.v.y -= o.grav * dt;
+      if (o.back && s.t > o.back) { if (!s.ret) { s.ret = true; s.seen.clear(); } const to = P.pos.clone().add(V(0, 1.1, 0)).sub(s.m.position), d = to.length(); if (d < 0.9) s.t = 99; s.v.lerp(to.multiplyScalar(s.v.length() / (d || 1)), Math.min(1, 9 * dt)); }   // a sickle comes home
       const prev = s.m.position.clone(); s.m.position.addScaledVector(s.v, dt);
+      if (o.path) {   // it does not have to fly straight: round its line, side to side, over an arc
+        const q = o.path, up = q.k === 'arc', a = q.a * Math.min(1, s.t * 5) * (o.home && !o.home.gone ? Math.min(1, Math.hypot(o.home.x - s.m.position.x, o.home.z - s.m.position.z) / 3) : 1), w = s.t * 11 * q.s + q.ph, l = Math.hypot(s.v.x, s.v.z) || 1, sx = s.v.z / l, sz = -s.v.x / l; if (!s.off) s.off = V();
+        const x = q.k === 'straight' ? 0 : up ? 0 : q.k === 'curve' ? Math.sin(Math.min(Math.PI, s.t * 3.4)) * q.s : q.k === 'helix' ? Math.cos(w) : Math.sin(w), y = up ? Math.sin(Math.min(Math.PI, s.t * 4.5)) * 1.6 : q.k === 'helix' ? Math.sin(w) : 0, n = V(sx * x * a, Math.max(-0.5, y * a), sz * x * a); s.m.position.sub(s.off).add(n); s.off = n;
+      }
       if (s.m.userData.spin) { s.m.rotation.x += dt * s.m.userData.spin; s.m.rotation.z += dt * s.m.userData.spin * 0.6; }
       if (s.m.userData.face || o.face) s.m.lookAt(s.m.position.clone().add(s.v));
       if (o.trail !== false && rnd() < 0.85) trail(o.look === 'arrow' ? 'steel' : o.look === 'javelin' ? 'steel' : o.look, s.m.position, o.size || 1);
@@ -13735,7 +13269,7 @@ const SK = (() => {
         const c = V(e.x, e.y + 0.45 * e.sc, e.z), tt = clamp(c.clone().sub(prev).dot(seg) / L2, 0, 1);
         if (prev.clone().addScaledVector(seg, tt).distanceTo(c) < (o.r || 0.45) + 0.45 * e.sc) {
           s.seen.add(e);
-          if (o.dmg) { ADV.damage(e, o.dmg, s.m.position, 'skill', o.src || K); status(e, o.hitO || {}, P.pos); }
+          if (o.dmg) { ADV.damage(e, o.dmg, s.m.position, 'skill', o.src || srcOf(K)); status(e, o.hitO || {}, P.pos); }
           o.onHit?.(e, s.m.position.clone()); if (!o.pierce) { end = true; break; }
         }
       }
@@ -13760,8 +13294,8 @@ const SK = (() => {
   const buffs = {};   // rage, armor, haste: until when
   const buffOn = (k) => (buffs[k] || 0) > clock;
   function buff(k, t, look) { buffs[k] = clock + t; if (look) { magicCircle(P.pos, LOOK[look][0], 2.2, 1); burst(P.pos.clone().add(V(0, 1, 0)), LOOK[look], 16, { up: 1.5, speed: 2, life: 0.8, add: true }); } }
-  let SH = null; const shM = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); shM.visible = false; scene.add(shM);
-  function shield(hp, t, look) { SH = { hp, until: clock + t, look }; shM.material.color.setHex(LOOK[look][0]); shM.visible = true; magicCircle(P.pos, LOOK[look][0], 2.4, 0.9); SFX.play(look === 'water' ? 'bubble' : 'learn'); }
+  let SH = null; const shM = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 16), AR.mat(1, 0xffffff, 0x9fe6ff)); shM.renderOrder = 6; shM.visible = false; scene.add(shM);
+  function shield(hp, t, look) { SH = { hp, until: clock + t, look }; { const c = EL[L2E[look]]?.c || LOOK[look]; shM.material.uniforms.uA.value.setHex(c[0], THREE.LinearSRGBColorSpace); shM.material.uniforms.uB.value.setHex(c[1], THREE.LinearSRGBColorSpace); } shM.visible = true; magicCircle(P.pos, LOOK[look][0], 2.4, 0.9); SFX.play(look === 'water' ? 'bubble' : 'learn'); }
   function heal(n) { const S = A(); S.hp = Math.min(S.max, S.hp + n); ADV.renderHearts(); burst(P.pos.clone().add(V(0, 1.2, 0)), [0x7ee06a, 0xffffff, 0xff8fb0], 14, { up: 1.6, speed: 1.6, life: 0.9, add: true }); SFX.play('learn'); }
   let BLOCK = 0;
   function absorb(n, from) {   // hurt() asks first: a block, armour or a shield take some or all of the blow
@@ -13771,6 +13305,7 @@ const SK = (() => {
       toast('Блок!', 'и контраудар'); return n * 0.15; }
     if (buffOn('armor')) n *= 0.4;
     if (SH && SH.frost && SH.until > clock && from?.kb) status(from, { freeze: 1.5 }, P.pos);   // v24: ice armour bites back
+    if (SH && SH.mir && SH.until > clock) { const e = ADV.foes.find((q) => !q.gone && Math.hypot(q.x - from.x, q.z - from.z) < 1.5); if (e) { AR.beam(P.pos.clone().add(V(0, 1.1, 0)), ADV.foeAim(e), SH.mir.col, 0.2, 0.3); SH.mir.H((q) => q === e, SH.mir.B * 0.6); SH.mir.jumps = 2; } }   // v55: a mirror gives the blow back
     if (SH && SH.until > clock) { const k = Math.min(SH.hp, n); SH.hp -= k; n -= k; burst(P.pos.clone().add(V(0, 1, 0)), LOOK[SH.look], 8, { up: 1, speed: 2.5, life: 0.4, add: true }); if (SH.hp <= 0.01) { SH = null; shM.visible = false; SFX.play('pop'); } }
     if (n > 0 && buffOn('ward') && Math.ceil(n) >= A().hp) {   // v24: "Второ дихание": the blow that would floor her lets her stand again instead
       buffs.ward = 0; A().hp = Math.min(A().max, Math.max(A().hp, 3)); ADV.renderHearts(); P.invT = clock + 1.2;
@@ -13787,27 +13322,19 @@ const SK = (() => {
     startAct(name, dur, { mob: o.mob ?? true, atk: true, face: o.face ?? t.yaw, lock: o.lock === undefined ? t.e : o.lock, at: o.at ?? 0.5, speed: sp, hit: o.hit, hits: o.hits, tick, end: o.end, loop: o.loop });
   }
   // ---- rings of flame, healing rain and the like: zones that work for a few seconds ----
-  function zone(p, r, t, o) { ZONES.push({ p: p.clone(), r, until: clock + t, every: o.every || 0.5, next: 0, o, follow: o.follow }); }
+  function zone(p, r, t, o) { o.tag = o.tag || CUR; const same = ZONES.filter((z) => z.o.tag === o.tag), max = o.max || (o.follow ? 1 : 6); if (same.length >= max) ZONES.splice(ZONES.indexOf(same[0]), 1); ZONES.push({ p: p.clone(), r, until: clock + t, every: o.every || 0.5, next: 0, o, follow: o.follow }); }
   function wall(yaw, at) {   // earth: three standing stones across her front
     const f = fwdOf(yaw), side = V(f.z, 0, -f.x), c = P.pos.clone().addScaledVector(f, at);
     for (let i = -1; i <= 1; i++) {
       const x = c.x + side.x * i * 1.15, z = c.z + side.z * i * 1.15, y = groundY(x, z) - 0.05;
       const m = new THREE.Mesh(GEO.pillarRock, toon(0x9d8a72)); m.castShadow = true; m.position.set(x, y, z); m.rotation.set((rnd() - 0.5) * 0.15, yaw + (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.15); m.scale.y = 0.01; scene.add(m);
-      WALLS.push({ m, x, z, until: clock + 6, t: 0 }); burst(V(x, y + 0.3, z), LOOK.earth, 6, { up: 3, speed: 2, life: 0.6, size: 1.1, g: 14 });
+      WALLS.push({ m, x, z, until: clock + 6, t: 0 }); if (WALLS.length > 15) WALLS[WALLS.length - 16].until = Math.min(WALLS[WALLS.length - 16].until, clock + 0.4); burst(V(x, y + 0.3, z), LOOK.earth, 6, { up: 3, speed: 2, life: 0.6, size: 1.1, g: 14 });
     }
     shake(0.25); SFX.play('mine');
   }
-  // a whip of water: a bent tube from her hand to the end of the reach
-  function whip(yaw, len, col) {
-    const a = chest(yaw, 0.3), f = fwdOf(yaw), side = V(f.z, 0, -f.x), pts = [];
-    for (let i = 0; i <= 10; i++) { const u = i / 10; pts.push(a.clone().addScaledVector(f, len * u).addScaledVector(side, Math.sin(u * Math.PI * 2) * 0.35 * (1 - u)).add(V(0, -0.6 * u * u, 0))); }
-    const m = new THREE.Mesh(tmpGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.09, 6, false)), addMat(col)); m.material.opacity = 0.9;
-    addFx(m, 0.4, (o, u) => { o.material.opacity = 0.9 * (1 - u); o.scale.setScalar(1 + u * 0.08); });
-  }
-  function beamLine(from, yaw, len, col, w = 0.25) {   // a straight shaft of light from her hand
-    const g = new THREE.Mesh(tmpGeo(new THREE.CylinderGeometry(w, w, len, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, len / 2)), addMat(col, fadeTex)); g.position.copy(from); g.rotation.y = yaw;
-    addFx(g, 0.45, (o, u) => { o.material.opacity = 1 - u; o.scale.set(1 - u * 0.7, 1 - u * 0.7, 1); });
-  }
+  // a whip thrown from her hand to the end of the reach
+  function whip(yaw, len, col) { const c = isMagic(K) ? EL[runesNow()[0]].c : [0xffffff, col]; AR.whip(() => chest(P.yaw, 0.3), yaw, len, rnd() < 0.5 ? -1 : 1, c, 0.4, 0.42); }
+  function beamLine(from, yaw, len, col, w = 0.25) { AR.beam(from, from.clone().addScaledVector(fwdOf(yaw), Math.max(0.5, len)), isMagic(K) ? EL[runesNow()[0]].c : [0xffffff, col], w, 0.5); }   // a straight shaft of light from her hand
   function streak(from, yaw, len, col) {   // the line a thrust or a dash leaves in the air
     const g = new THREE.Mesh(tmpGeo(new THREE.PlaneGeometry(0.16, len).rotateX(-Math.PI / 2).translate(0, 0, len / 2)), addMat(col)); g.position.copy(from); g.rotation.y = yaw;
     addFx(g, 0.25, (o, u) => { o.material.opacity = 0.9 * (1 - u); o.scale.x = 1 + u * 2; });
@@ -13819,87 +13346,87 @@ const SK = (() => {
   const thrust = (col, len = 3.2) => streak(chest(P.yaw, 0.2).setY(P.pos.y + 1.15), P.yaw, len, col);
 
   // ---- the kits ----
-  // each skill: n (name), i (icon), c (cooldown s), d (what it does), r (run with the target)
-  const S = (n, i, c, d, r, tr = 14) => ({ n, i, c, d, r, tr });
+  // each skill: n (name), i (icon), d (what it does); no waiting between them since v55, r (run with the target)
+  const S = (n, i, d, r, tr = 14) => ({ n, i, d, r, tr });
   const fist = {
-    q: [S('Серия удари', '🥊', 5, 'четири бързи удара', (t) => act(t, 'Punch_Jab', 0.26, { speed: 2.2, at: 0.5, hits: 4, hit: () => { thrust(LOOK.steel[0], 1.8); hit(inCone(P.pos, P.yaw, 2.4, 0.8), base() * 0.75, { stop: 0.03 }); } })),
-        S('Претъркаляне', '💨', 4, 'бързо претъркаляне, нищо не те докосва', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw; act(t, 'Roll', 0.5, { speed: 1.6, lock: null, face: y }); dash(y, 5, 0.38, { inv: true, look: 'air' }); })],
-    w: [S('Ъперкът', '⤴️', 7, 'вдига сянката във въздуха', (t) => act(t, 'Melee_Hook', 0.5, { speed: 1.7, at: 0.42, hit: () => { hit(inCone(P.pos, P.yaw, 2.4, 0.7), base() * 1.6, { up: 9, stun: 1.1, stop: 0.09 }); burst(chest(), LOOK.rage, 10, { up: 3, speed: 2, life: 0.5, add: true }); } })),
-        S('Кураж', '💪', 14, '+30% удар за 6 секунди', () => { buff('rage', 6, 'rage'); SFX.play('learn'); })],
-    e: [S('Земен юмрук', '💥', 16, 'скок и удар в земята: всичко наоколо се зашеметява', (t) => { act(t, 'NinjaJump_Start', 0.9, { speed: 1.3, lock: null }); leap(P.pos.clone().addScaledVector(fwdOf(t.yaw), Math.min(3, t.d)), 7, () => { boom(P.pos, 'earth', 3.5); hit(inR(P.pos, 3.5), base() * 2.6, { stun: 1.5, push: 6, stop: 0.12, shake: 0.4 }); }); }),
-        S('Вихрушка', '🌀', 15, 'въртиш се и удряш всички около теб', (t) => act(t, 'Punch_Cross', 0.27, { speed: 2.3, at: 0.5, hits: 6, lock: null, tick: (dt) => { P.yaw += dt * 16; }, hit: () => { ringSlash(LOOK.rage[0], 2.6); hit(inR(P.pos, 2.6), base() * 0.6, { stop: 0.02, push: 3 }); } }))],
+    q: [S('Серия удари', '🥊', 'четири бързи удара', (t) => act(t, 'Punch_Jab', 0.26, { speed: 2.2, at: 0.5, hits: 4, hit: () => { thrust(LOOK.steel[0], 1.8); hit(inCone(P.pos, P.yaw, 2.4, 0.8), base() * 0.75, { stop: 0.03 }); } })),
+        S('Претъркаляне', '💨', 'бързо претъркаляне, нищо не те докосва', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw; act(t, 'Roll', 0.5, { speed: 1.6, lock: null, face: y }); dash(y, 5, 0.38, { inv: true, look: 'air' }); })],
+    w: [S('Ъперкът', '⤴️', 'вдига сянката във въздуха', (t) => act(t, 'Melee_Hook', 0.5, { speed: 1.7, at: 0.42, hit: () => { hit(inCone(P.pos, P.yaw, 2.4, 0.7), base() * 1.6, { up: 9, stun: 1.1, stop: 0.09 }); burst(chest(), LOOK.rage, 10, { up: 3, speed: 2, life: 0.5, add: true }); } })),
+        S('Кураж', '💪', '+30% удар за 6 секунди', () => { buff('rage', 6, 'rage'); SFX.play('learn'); })],
+    e: [S('Земен юмрук', '💥', 'скок и удар в земята: всичко наоколо се зашеметява', (t) => { act(t, 'NinjaJump_Start', 0.9, { speed: 1.3, lock: null }); leap(P.pos.clone().addScaledVector(fwdOf(t.yaw), Math.min(3, t.d)), 7, () => { boom(P.pos, 'earth', 3.5); hit(inR(P.pos, 3.5), base() * 2.6, { stun: 1.5, push: 6, stop: 0.12, shake: 0.4 }); }); }),
+        S('Вихрушка', '🌀', 'въртиш се и удряш всички около теб', (t) => act(t, 'Punch_Cross', 0.27, { speed: 2.3, at: 0.5, hits: 6, lock: null, tick: (dt) => { P.yaw += dt * 16; }, hit: () => { ringSlash(LOOK.rage[0], 2.6); hit(inR(P.pos, 2.6), base() * 0.6, { stop: 0.02, push: 3 }); } }))],
   };
   const sword = {
-    q: [S('Пронизващ скок', '⚔️', 6, 'хвърляш се напред и сечеш всички по пътя', (t) => { act(t, 'Sword_Dash', 0.55, { speed: 1.9, lock: null }); dash(t.yaw, Math.min(7, Math.max(4, t.d + 1)), 0.3, { dmg: base() * 1.6, hitO: { stun: 0.4 }, look: 'steel' }); streak(chest(t.yaw, 0).setY(P.pos.y + 1), t.yaw, 6, LOOK.steel[0]); }),
-        S('Кръгов удар', '🌀', 6, 'завърташ меча около себе си', (t) => act(t, 'Sword_Regular_C', 0.6, { speed: 2.4, at: 0.35, lock: null, hit: () => { ringSlash(LOOK.steel[0], 3); hit(inR(P.pos, 3), base() * 1.4, { push: 7, stop: 0.07 }); SFX.play('throw'); } }))],
-    w: [S('Блок', '🛡️', 8, 'спираш удара и отвръщаш', (t) => { act(t, 'Sword_Block', 1.2, { speed: 1, lock: t.e }); BLOCK = clock + 1.2; shockRing(P.pos, LOOK.steel[0], 1.6, 0.4); }),
-        S('Разсичане', '🩸', 8, 'тежък удар, който кърви', (t) => act(t, 'Sword_Regular_B', 0.55, { speed: 1.1, at: 0.5, hit: () => { slashArc(LOOK.blood[0]); hit(inCone(P.pos, P.yaw, 2.9, 0.8), base() * 1.2, { burn: 4, burnC: LOOK.blood, stop: 0.08 }); } }))],
-    e: [S('Вихър от остриета', '🌪️', 18, 'три големи завъртания напред', (t) => act(t, 'Sword_Regular_Combo', 0.55, { speed: 1.8, at: 0.45, hits: 3, hit: () => { const last = P.act && P.act.n >= 3; dash(P.yaw, 0.9, 0.12); ringSlash(LOOK.steel[0], 3.2); hit(inR(P.pos, 3.2), base() * 1.3, { push: last ? 8 : 1.5, stop: 0.06 }); } })),
-        S('Небесен удар', '☄️', 18, 'скачаш високо и удряш отгоре', (t) => { act(t, 'NinjaJump_Start', 1.0, { speed: 1.2, lock: null }); leap(t.p, 9, () => { boom(P.pos, 'steel', 4); beamLine(P.pos.clone().add(V(0, 0.1, 0)), P.yaw, 0.1, LOOK.steel[0]); hit(inR(P.pos, 4), base() * 3.2, { stun: 1.2, push: 8, stop: 0.14, shake: 0.5 }); }); }, 9)],
+    q: [S('Пронизващ скок', '⚔️', 'хвърляш се напред и сечеш всички по пътя', (t) => { act(t, 'Sword_Dash', 0.55, { speed: 1.9, lock: null }); dash(t.yaw, Math.min(7, Math.max(4, t.d + 1)), 0.3, { dmg: base() * 1.6, hitO: { stun: 0.4 }, look: 'steel' }); streak(chest(t.yaw, 0).setY(P.pos.y + 1), t.yaw, 6, LOOK.steel[0]); }),
+        S('Кръгов удар', '🌀', 'завърташ меча около себе си', (t) => act(t, 'Sword_Regular_C', 0.6, { speed: 2.4, at: 0.35, lock: null, hit: () => { ringSlash(LOOK.steel[0], 3); hit(inR(P.pos, 3), base() * 1.4, { push: 7, stop: 0.07 }); SFX.play('throw'); } }))],
+    w: [S('Блок', '🛡️', 'спираш удара и отвръщаш', (t) => { act(t, 'Sword_Block', 1.2, { speed: 1, lock: t.e }); BLOCK = clock + 1.2; shockRing(P.pos, LOOK.steel[0], 1.6, 0.4); }),
+        S('Разсичане', '🩸', 'тежък удар, който кърви', (t) => act(t, 'Sword_Regular_B', 0.55, { speed: 1.1, at: 0.5, hit: () => { slashArc(LOOK.blood[0]); hit(inCone(P.pos, P.yaw, 2.9, 0.8), base() * 1.2, { burn: 4, burnC: LOOK.blood, stop: 0.08 }); } }))],
+    e: [S('Вихър от остриета', '🌪️', 'три големи завъртания напред', (t) => act(t, 'Sword_Regular_Combo', 0.55, { speed: 1.8, at: 0.45, hits: 3, hit: () => { const last = P.act && P.act.n >= 3; dash(P.yaw, 0.9, 0.12); ringSlash(LOOK.steel[0], 3.2); hit(inR(P.pos, 3.2), base() * 1.3, { push: last ? 8 : 1.5, stop: 0.06 }); } })),
+        S('Небесен удар', '☄️', 'скачаш високо и удряш отгоре', (t) => { act(t, 'NinjaJump_Start', 1.0, { speed: 1.2, lock: null }); leap(t.p, 9, () => { boom(P.pos, 'steel', 4); beamLine(P.pos.clone().add(V(0, 0.1, 0)), P.yaw, 0.1, LOOK.steel[0]); hit(inR(P.pos, 4), base() * 3.2, { stun: 1.2, push: 8, stop: 0.14, shake: 0.5 }); }); }, 9)],
   };
   const spear = {
-    q: [S('Пронизване', '➶', 5, 'дълъг скок напред с копието', (t) => { act(t, 'Punch_Jab', 0.45, { speed: 1.5, at: 0.35, hit: () => { thrust(LOOK.steel[0], 4.6); hit(inLine(P.pos, P.yaw, 4.6, 0.7), base() * 1.6, { push: 4, stop: 0.07 }); } }); dash(t.yaw, Math.min(4, Math.max(0, t.d - 1.5)), 0.2); }),
-        S('Метене', '〰️', 6, 'широк замах: отблъсква и забавя', (t) => act(t, 'Sword_Regular_C', 0.6, { speed: 2.2, at: 0.35, hit: () => { slashArc(LOOK.steel[0], 3.4); hit(inCone(P.pos, P.yaw, 3.4, 1.9), base() * 1.1, { push: 6, slow: 2, stop: 0.06 }); } }))],
-    w: [S('Хвърли копие', '🎯', 9, 'копието лети и приковава сянката', (t) => act(t, 'OverhandThrow', 0.7, { speed: 1.5, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'javelin', home: t.e, turn: 5, dmg: base() * 2, hitO: { root: 2.2 }, life: 1.5, trail: false, onHit: (e, p) => boom(p, 'steel', 1.2, { quiet: true }) }); SFX.play('throw'); } })),
-        S('Скок с копие', '🤸', 9, 'подпираш се и прелиташ напред', (t) => { act(t, 'NinjaJump_Start', 0.9, { speed: 1.4, lock: null }); leap(P.pos.clone().addScaledVector(fwdOf(t.yaw), Math.max(5, Math.min(8, t.d))), 8, () => { boom(P.pos, 'steel', 2.4); hit(inR(P.pos, 2.4), base() * 1.2, { stun: 0.6, stop: 0.06 }); }); })],
-    e: [S('Буря от удари', '⚡', 16, 'седем бързи пробождания', (t) => act(t, 'Punch_Jab', 0.2, { speed: 2.6, at: 0.5, hits: 7, hit: () => { const last = P.act && P.act.n >= 7; thrust(LOOK.steel[0], 3.8); hit(inLine(P.pos, P.yaw, 3.8, 0.8), base() * 0.6, { push: last ? 8 : 1.5, stop: 0.02 }); } })),
-        S('Драконов устрем', '🐉', 18, 'носиш се напред и влачиш сенките със себе си', (t) => { act(t, 'Shield_Dash', 0.6, { speed: 1.8, lock: null, end: () => { boom(P.pos, 'steel', 2.6); hit(inR(P.pos, 2.6), base() * 2, { up: 9, stun: 1, stop: 0.1 }); } }); dash(t.yaw, 10, 0.5, { carry: true, look: 'steel', r: 1.6 }); })],
+    q: [S('Пронизване', '➶', 'дълъг скок напред с копието', (t) => { act(t, 'Punch_Jab', 0.45, { speed: 1.5, at: 0.35, hit: () => { thrust(LOOK.steel[0], 4.6); hit(inLine(P.pos, P.yaw, 4.6, 0.7), base() * 1.6, { push: 4, stop: 0.07 }); } }); dash(t.yaw, Math.min(4, Math.max(0, t.d - 1.5)), 0.2); }),
+        S('Метене', '〰️', 'широк замах: отблъсква и забавя', (t) => act(t, 'Sword_Regular_C', 0.6, { speed: 2.2, at: 0.35, hit: () => { slashArc(LOOK.steel[0], 3.4); hit(inCone(P.pos, P.yaw, 3.4, 1.9), base() * 1.1, { push: 6, slow: 2, stop: 0.06 }); } }))],
+    w: [S('Хвърли копие', '🎯', 'копието лети и приковава сянката', (t) => act(t, 'OverhandThrow', 0.7, { speed: 1.5, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'javelin', home: t.e, turn: 5, dmg: base() * 2, hitO: { root: 2.2 }, life: 1.5, trail: false, onHit: (e, p) => boom(p, 'steel', 1.2, { quiet: true }) }); SFX.play('throw'); } })),
+        S('Скок с копие', '🤸', 'подпираш се и прелиташ напред', (t) => { act(t, 'NinjaJump_Start', 0.9, { speed: 1.4, lock: null }); leap(P.pos.clone().addScaledVector(fwdOf(t.yaw), Math.max(5, Math.min(8, t.d))), 8, () => { boom(P.pos, 'steel', 2.4); hit(inR(P.pos, 2.4), base() * 1.2, { stun: 0.6, stop: 0.06 }); }); })],
+    e: [S('Буря от удари', '⚡', 'седем бързи пробождания', (t) => act(t, 'Punch_Jab', 0.2, { speed: 2.6, at: 0.5, hits: 7, hit: () => { const last = P.act && P.act.n >= 7; thrust(LOOK.steel[0], 3.8); hit(inLine(P.pos, P.yaw, 3.8, 0.8), base() * 0.6, { push: last ? 8 : 1.5, stop: 0.02 }); } })),
+        S('Драконов устрем', '🐉', 'носиш се напред и влачиш сенките със себе си', (t) => { act(t, 'Shield_Dash', 0.6, { speed: 1.8, lock: null, end: () => { boom(P.pos, 'steel', 2.6); hit(inR(P.pos, 2.6), base() * 2, { up: 9, stun: 1, stop: 0.1 }); } }); dash(t.yaw, 10, 0.5, { carry: true, look: 'steel', r: 1.6 }); })],
   };
   const hammer = {
-    q: [S('Трус', '🪨', 6, 'ударна вълна в линия напред', (t) => act(t, 'Sword_Attack', 0.75, { speed: 1.4, at: 0.55, hit: () => { const f = fwdOf(P.yaw); for (let i = 1; i <= 5; i++) later(i * 0.06, () => { const p = P.pos.clone().addScaledVector(f, i * 1.2); shockRing(p, LOOK.earth[0], 1.1, 0.4); burst(p.clone().add(V(0, 0.2, 0)), LOOK.earth, 4, { up: 3, speed: 1.5, life: 0.5, size: 1, g: 14 }); }); hit(inLine(P.pos, P.yaw, 6, 1), base() * 1.2, { stun: 0.8, stop: 0.08, shake: 0.3 }); } })),
-        S('Удар с рамо', '🛡️', 6, 'зашеметява и отблъсква', (t) => { act(t, 'Shield_OneShot', 0.6, { speed: 1.3, at: 0.45, hit: () => { hit(inCone(P.pos, P.yaw, 2.4, 0.8), base() * 1, { stun: 1.6, push: 6, stop: 0.1 }); flash(chest(), 0xffe08a, 12); } }); dash(t.yaw, Math.min(2.5, Math.max(0, t.d - 1.2)), 0.2); })],
-    w: [S('Каменна кожа', '🧱', 14, 'ударите те болят с 60% по-малко за 5 с', () => { buff('armor', 5, 'earth'); SFX.play('mine'); }),
-        S('Придърпване', '🧲', 10, 'дърпа сенките до теб', (t) => act(t, 'Interact', 0.5, { speed: 1.6, at: 0.4, lock: null, hit: () => { shockRing(P.pos, LOOK.earth[0], 6, 0.5); hit(inR(P.pos, 7), base() * 0.4, { pull: P.pos, slow: 1.5, stop: 0.04 }); } }))],
-    e: [S('Земетресение', '🌋', 20, 'три кръга, които разтърсват всичко', (t) => act(t, 'Sword_Attack', 0.9, { speed: 1.2, at: 0.55, lock: null, hit: () => { for (let i = 0; i < 3; i++) later(i * 0.22, () => { const r = 2 + i * 2; boom(P.pos, 'earth', r, { quiet: i > 0 }); hit((e) => { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); return d < r + 0.5 && d > r - 2.4; }, base() * 1.2, { stun: 2, stop: 0.05, shake: 0.35 }); }); } })),
-        S('Падаща планина', '⛰️', 20, 'скачаш до сянката и удряш с цялата си тежест', (t) => { act(t, 'NinjaJump_Start', 1.0, { speed: 1.2, lock: null }); leap(t.p, 9, () => { boom(P.pos, 'earth', 4); spikes(P.pos, 9, 2.6, 2); hit(inR(P.pos, 4), base() * 3, { stun: 1.5, push: 7, stop: 0.15, shake: 0.55 }); }); }, 8)],
+    q: [S('Трус', '🪨', 'ударна вълна в линия напред', (t) => act(t, 'Sword_Attack', 0.75, { speed: 1.4, at: 0.55, hit: () => { const f = fwdOf(P.yaw); for (let i = 1; i <= 5; i++) later(i * 0.06, () => { const p = P.pos.clone().addScaledVector(f, i * 1.2); shockRing(p, LOOK.earth[0], 1.1, 0.4); burst(p.clone().add(V(0, 0.2, 0)), LOOK.earth, 4, { up: 3, speed: 1.5, life: 0.5, size: 1, g: 14 }); }); hit(inLine(P.pos, P.yaw, 6, 1), base() * 1.2, { stun: 0.8, stop: 0.08, shake: 0.3 }); } })),
+        S('Удар с рамо', '🛡️', 'зашеметява и отблъсква', (t) => { act(t, 'Shield_OneShot', 0.6, { speed: 1.3, at: 0.45, hit: () => { hit(inCone(P.pos, P.yaw, 2.4, 0.8), base() * 1, { stun: 1.6, push: 6, stop: 0.1 }); flash(chest(), 0xffe08a, 12); } }); dash(t.yaw, Math.min(2.5, Math.max(0, t.d - 1.2)), 0.2); })],
+    w: [S('Каменна кожа', '🧱', 'ударите те болят с 60% по-малко за 5 с', () => { buff('armor', 5, 'earth'); SFX.play('mine'); }),
+        S('Придърпване', '🧲', 'дърпа сенките до теб', (t) => act(t, 'Interact', 0.5, { speed: 1.6, at: 0.4, lock: null, hit: () => { shockRing(P.pos, LOOK.earth[0], 6, 0.5); hit(inR(P.pos, 7), base() * 0.4, { pull: P.pos, slow: 1.5, stop: 0.04 }); } }))],
+    e: [S('Земетресение', '🌋', 'три кръга, които разтърсват всичко', (t) => act(t, 'Sword_Attack', 0.9, { speed: 1.2, at: 0.55, lock: null, hit: () => { for (let i = 0; i < 3; i++) later(i * 0.22, () => { const r = 2 + i * 2; boom(P.pos, 'earth', r, { quiet: i > 0 }); hit((e) => { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); return d < r + 0.5 && d > r - 2.4; }, base() * 1.2, { stun: 2, stop: 0.05, shake: 0.35 }); }); } })),
+        S('Падаща планина', '⛰️', 'скачаш до сянката и удряш с цялата си тежест', (t) => { act(t, 'NinjaJump_Start', 1.0, { speed: 1.2, lock: null }); leap(t.p, 9, () => { boom(P.pos, 'earth', 4); spikes(P.pos, 9, 2.6, 2); hit(inR(P.pos, 4), base() * 3, { stun: 1.5, push: 7, stop: 0.15, shake: 0.55 }); }); }, 8)],
   };
   const bow = {
-    q: [S('Многострел', '🏹', 5, 'пет стрели наведнъж', (t) => act(t, 'Idle_Loop', 0.5, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6), d0 = dirTo(a, aimAt(t)); for (let i = -2; i <= 2; i++) { const d = d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.17); missile({ from: a, dir: d, speed: 30, look: 'arrow', dmg: base() * 0.8, grav: 2, life: 1.2 }); } SFX.play('throw'); } })),
-        S('Отровна стрела', '☠️', 6, 'отровата яде сянката 4 секунди', (t) => act(t, 'Idle_Loop', 0.55, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'poison', home: t.e, dmg: base() * 0.8, hitO: { burn: 4, burnC: LOOK.poison, slow: 2 } }); SFX.play('throw'); } }))],
-    w: [S('Отскок назад', '↩️', 7, 'скачаш назад и стреляш', (t) => { act(t, 'Roll', 0.5, { speed: 1.7, face: t.yaw }); dash(t.yaw + Math.PI, 5, 0.3, { inv: true, look: 'air', back: true }); later(0.36, () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 32, look: 'arrow', home: t.e, dmg: base() * 1.4 }); SFX.play('throw'); }); }),
-        S('Мрежа', '🕸️', 10, 'стрела с мрежа: всичко около нея спира', (t) => act(t, 'Idle_Loop', 0.55, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 26, look: 'arrow', home: t.e, dmg: base() * 0.5, onEnd: (p) => { magicCircle(p, 0xd8ffb0, 3, 2.5); shockRing(p, 0xd8ffb0, 2.5, 0.4); hit(inR(p, 2.5), 0.01, { root: 2.5, quiet: true }); } }); SFX.play('throw'); } }))],
-    e: [S('Дъжд от стрели', '🌧️', 16, 'стрелите падат от небето върху сянката', (t) => act(t, 'Idle_Loop', 0.6, { at: 0.5, hit: () => { const c = t.p.clone(); magicCircle(c, 0xffe08a, 7, 1.6); for (let i = 0; i < 14; i++) later(0.25 + i * 0.08, () => { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 3.4, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); missile({ from: p.clone().add(V(-1, 12, -1)), dir: V(1, -12, 1), speed: 34, look: 'arrow', trail: false, onEnd: (q) => { burst(q.clone().add(V(0, 0.2, 0)), [0xffe9b0, 0xffffff], 3, { up: 1, life: 0.3 }); hit(inR(q, 1), base() * 0.7, { stop: 0.01, quiet: true }); } }); }); SFX.play('throw'); } }), 18),
-        S('Пробиваща стрела', '➹', 16, 'опъваш докрай: стрелата минава през всички', (t) => act(t, 'Idle_Loop', 1.0, { at: 0.75, tick: (dt) => { if (rnd() < 0.6) burst(chest(P.yaw, 0.7), LOOK.light, 1, { up: 0.3, speed: 1, life: 0.3, add: true }); }, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 55, look: 'arrow', pierce: true, r: 0.7, dmg: base() * 4, hitO: { push: 6 }, life: 1, tick: (s) => trail('light', s.m.position, 1.2) }); flash(a, 0xfff2b0, 18); shake(0.2); SFX.play('throw'); } }), 26)],
+    q: [S('Многострел', '🏹', 'пет стрели наведнъж', (t) => act(t, 'Idle_Loop', 0.5, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6), d0 = dirTo(a, aimAt(t)); for (let i = -2; i <= 2; i++) { const d = d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.17); missile({ from: a, dir: d, speed: 30, look: 'arrow', dmg: base() * 0.8, grav: 2, life: 1.2 }); } SFX.play('throw'); } })),
+        S('Отровна стрела', '☠️', 'отровата яде сянката 4 секунди', (t) => act(t, 'Idle_Loop', 0.55, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'poison', home: t.e, dmg: base() * 0.8, hitO: { burn: 4, burnC: LOOK.poison, slow: 2 } }); SFX.play('throw'); } }))],
+    w: [S('Отскок назад', '↩️', 'скачаш назад и стреляш', (t) => { act(t, 'Roll', 0.5, { speed: 1.7, face: t.yaw }); dash(t.yaw + Math.PI, 5, 0.3, { inv: true, look: 'air', back: true }); later(0.36, () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 32, look: 'arrow', home: t.e, dmg: base() * 1.4 }); SFX.play('throw'); }); }),
+        S('Мрежа', '🕸️', 'стрела с мрежа: всичко около нея спира', (t) => act(t, 'Idle_Loop', 0.55, { at: 0.6, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 26, look: 'arrow', home: t.e, dmg: base() * 0.5, onEnd: (p) => { magicCircle(p, 0xd8ffb0, 3, 2.5); shockRing(p, 0xd8ffb0, 2.5, 0.4); hit(inR(p, 2.5), 0.01, { root: 2.5, quiet: true }); } }); SFX.play('throw'); } }))],
+    e: [S('Дъжд от стрели', '🌧️', 'стрелите падат от небето върху сянката', (t) => act(t, 'Idle_Loop', 0.6, { at: 0.5, hit: () => { const c = t.p.clone(); magicCircle(c, 0xffe08a, 7, 1.6); for (let i = 0; i < 14; i++) later(0.25 + i * 0.08, () => { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 3.4, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); missile({ from: p.clone().add(V(-1, 12, -1)), dir: V(1, -12, 1), speed: 34, look: 'arrow', trail: false, onEnd: (q) => { burst(q.clone().add(V(0, 0.2, 0)), [0xffe9b0, 0xffffff], 3, { up: 1, life: 0.3 }); hit(inR(q, 1), base() * 0.7, { stop: 0.01, quiet: true }); } }); }); SFX.play('throw'); } }), 18),
+        S('Пробиваща стрела', '➹', 'опъваш докрай: стрелата минава през всички', (t) => act(t, 'Idle_Loop', 1.0, { at: 0.75, tick: (dt) => { if (rnd() < 0.6) burst(chest(P.yaw, 0.7), LOOK.light, 1, { up: 0.3, speed: 1, life: 0.3, add: true }); }, hit: () => { const a = chest(P.yaw, 0.6); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 55, look: 'arrow', pierce: true, r: 0.7, dmg: base() * 4, hitO: { push: 6 }, life: 1, tick: (s) => trail('light', s.m.position, 1.2) }); flash(a, 0xfff2b0, 18); shake(0.2); SFX.play('throw'); } }), 26)],
   };
   const staff = {
-    q: [S('Светулков рояк', '✨', 6, 'пет светулки намират сенките сами', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const foes = ADV.foes.filter((e) => !e.gone && !ADV.wrongDummy(e) && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 16); for (let i = 0; i < 5; i++) { const a = chest(); missile({ from: a, dir: V(Math.sin(P.yaw + (i - 2) * 0.5), 0.6, Math.cos(P.yaw + (i - 2) * 0.5)), speed: 10, look: 'light', size: 0.6, home: foes[i % Math.max(1, foes.length)] || t.e, turn: 3, dmg: base() * 0.6, life: 2.6 }); } SFX.play('charge'); } })),
-        S('Светъл лъч', '☀️', 6, 'лъч, който ослепява', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { beamLine(chest(P.yaw, 0.4), P.yaw, 12, LOOK.light[0], 0.3); hit(inLine(P.pos, P.yaw, 12, 0.8), base() * 1.3, { blind: 2.5, stop: 0.05 }); SFX.play('charge'); } }))],
-    w: [S('Купол от светлина', '🔆', 14, 'щит, който поема 3 удара', () => shield(3, 6, 'light')),
-        S('Изцеление', '💚', 16, 'връща две сърца', () => { heal(2); magicCircle(P.pos, 0x7ee06a, 2.6, 1.2); })],
-    e: [S('Звездопад', '🌠', 18, 'шест лъча от небето около сянката', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.45, hit: () => { const c = t.p.clone(); for (let i = 0; i < 6; i++) later(0.15 * i, () => { const a = rnd() * 6.28, r = i ? 1 + rnd() * 2.4 : 0, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); beam(p, 0xfff2b0, 12, 0.7, 0.7); later(0.12, () => { boom(p, 'light', 1.6, { quiet: true }); hit(inR(p, 1.8), base() * 1.5, { blind: 1.5, stop: 0.02 }); }); }); } }), 16),
-        S('Портал', '🌀', 12, 'мигваш до мястото, което гледаш', (t) => { const a = P.pos.clone(), d = Math.max(3, Math.min(8, t.d)), f = fwdOf(t.yaw), b = a.clone().addScaledVector(f, d); b.y = groundAt(b.x, b.z, a.y + 3); magicCircle(a, 0x7b7dff, 2, 0.6); burst(a.clone().add(V(0, 1, 0)), [0x7b7dff, 0xffffff], 14, { up: 1, speed: 3, life: 0.5, add: true }); P.pos.copy(b); P.yaw = t.yaw; P.invT = clock + 0.3; magicCircle(b, 0x7b7dff, 2, 0.6); burst(b.clone().add(V(0, 1, 0)), [0x7b7dff, 0xffffff], 14, { up: 1, speed: 3, life: 0.5, add: true }); SFX.play('discover'); })],
+    q: [S('Светулков рояк', '✨', 'пет светулки намират сенките сами', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const foes = ADV.foes.filter((e) => !e.gone && !ADV.wrongDummy(e) && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 16); for (let i = 0; i < 5; i++) { const a = chest(); missile({ from: a, dir: V(Math.sin(P.yaw + (i - 2) * 0.5), 0.6, Math.cos(P.yaw + (i - 2) * 0.5)), speed: 10, look: 'light', size: 0.6, home: foes[i % Math.max(1, foes.length)] || t.e, turn: 3, dmg: base() * 0.6, life: 2.6 }); } SFX.play('charge'); } })),
+        S('Светъл лъч', '☀️', 'лъч, който ослепява', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { beamLine(chest(P.yaw, 0.4), P.yaw, 12, LOOK.light[0], 0.3); hit(inLine(P.pos, P.yaw, 12, 0.8), base() * 1.3, { blind: 2.5, stop: 0.05 }); SFX.play('charge'); } }))],
+    w: [S('Купол от светлина', '🔆', 'щит, който поема 3 удара', () => shield(3, 6, 'light')),
+        S('Изцеление', '💚', 'връща две сърца', () => { heal(2); magicCircle(P.pos, 0x7ee06a, 2.6, 1.2); })],
+    e: [S('Звездопад', '🌠', 'шест лъча от небето около сянката', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.45, hit: () => { const c = t.p.clone(); for (let i = 0; i < 6; i++) later(0.15 * i, () => { const a = rnd() * 6.28, r = i ? 1 + rnd() * 2.4 : 0, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); beam(p, 0xfff2b0, 12, 0.7, 0.7); later(0.12, () => { boom(p, 'light', 1.6, { quiet: true }); hit(inR(p, 1.8), base() * 1.5, { blind: 1.5, stop: 0.02 }); }); }); } }), 16),
+        S('Портал', '🌀', 'мигваш до мястото, което гледаш', (t) => { const a = P.pos.clone(), d = Math.max(3, Math.min(8, t.d)), f = fwdOf(t.yaw), b = a.clone().addScaledVector(f, d); b.y = groundAt(b.x, b.z, a.y + 3); magicCircle(a, 0x7b7dff, 2, 0.6); burst(a.clone().add(V(0, 1, 0)), [0x7b7dff, 0xffffff], 14, { up: 1, speed: 3, life: 0.5, add: true }); P.pos.copy(b); P.yaw = t.yaw; P.invT = clock + 0.3; magicCircle(b, 0x7b7dff, 2, 0.6); burst(b.clone().add(V(0, 1, 0)), [0x7b7dff, 0xffffff], 14, { up: 1, speed: 3, life: 0.5, add: true }); SFX.play('discover'); })],
   };
   const fire = {
-    q: [S('Огнена топка', '☄️', 5, 'избухва и подпалва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.95, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 16, look: 'fire', size: 1.5, home: t.e, turn: 3, onEnd: (p) => { boom(p, 'fire', 2.6); hit(inR(p, 2.6), base() * 2, { burn: 3, push: 5, stop: 0.08 }); } }); SFX.play('charge'); } })),
-        S('Огнен дъх', '🐲', 6, 'пламък от ръцете ти', (t) => act(t, 'Spell_Simple_Shoot', 1.0, { speed: 0.5, at: 0.95, tick: (dt, a) => { const f = fwdOf(P.yaw); for (let i = 0; i < 3; i++) burst(chest(P.yaw, 0.6), LOOK.fire, 1, { vel: f.clone().multiplyScalar(9).add(V((rnd() - 0.5) * 3, (rnd() - 0.3) * 2, (rnd() - 0.5) * 3)), life: 0.55, add: true, size: 1.2, g: -1 }); a.k = (a.k || 0) - dt; if (a.k <= 0) { a.k = 0.25; hit(inCone(P.pos, P.yaw, 6, 0.45), base() * 0.45, { burn: 2, stop: 0.01, quiet: true }); SFX.play('fire'); } } }))],
-    w: [S('Огнен скок', '🔥', 7, 'изстрелваш се напред и оставяш огън', (t) => { const y = t.yaw; dash(y, 6, 0.3, { look: 'fire', dmg: base() * 0.8, hitO: { burn: 2 } }); for (let i = 0; i < 5; i++) later(i * 0.06, () => zone(P.pos, 0.9, 3, { every: 0.4, look: 'fire', fn: (p) => hit(inR(p, 0.9), base() * 0.25, { burn: 1.5, dot: true, quiet: true }) })); SFX.play('fire'); }),
-        S('Огнен пръстен', '⭕', 10, 'кръг от огън около теб за 4 с', () => { zone(P.pos, 3.2, 4, { every: 0.3, look: 'ring', follow: true, fn: (p) => hit(inR(p, 3.2), base() * 0.3, { burn: 2, quiet: true }) }); magicCircle(P.pos, LOOK.fire[0], 3.4, 1); SFX.play('fire'); })],
-    e: [S('Метеор', '🌋', 18, 'камък от небето избухва в огън', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.4, hit: () => { const c = t.p.clone(); magicCircle(c, LOOK.fire[0], 9, 1.4); missile({ from: c.clone().add(V(-5, 18, -5)), dir: V(5, -18, 5), speed: 22, look: 'fire', size: 2.4, noGround: false, mesh: (() => { const g = lookMesh('fire', 2.4), r = new THREE.Mesh(GEO.boulder, toon(0x6a4a3a)); g.add(r); g.userData.spin = 4; return g; })(), onEnd: (p) => { boom(p, 'fire', 4.5); spikes(p, 6, 2, 1.6); hit(inR(p, 4.5), base() * 4, { stun: 1, burn: 3, push: 9, stop: 0.18, shake: 0.6 }); zone(p, 2.5, 3, { every: 0.4, look: 'fire', fn: (q) => hit(inR(q, 2.5), base() * 0.3, { burn: 1.5, quiet: true }) }); } }); } }), 16),
-        S('Феникс', '🐦‍🔥', 20, 'огнени крила: лекува те и изгаря всички наоколо', () => { heal(1); buff('haste', 3); boom(P.pos, 'fire', 4.2); pillar(P.pos, 0xff7a3c, 7, 1.4, 1); for (const s of [-1, 1]) { const w = glowS(0xff9a3a, 2.6); w.scale.set(3.2, 1.4, 1); w.material.userData.temp = true; addFx(w, 0.9, (o, u) => { o.position.copy(P.pos).add(V(s * (0.9 + u), 1.6 + u * 0.6, 0)); o.material.opacity = 1 - u; }); } hit(inR(P.pos, 4.2), base() * 2.2, { burn: 3, push: 9, stop: 0.1 }); })],
+    q: [S('Огнена топка', '☄️', 'избухва и подпалва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.95, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 16, look: 'fire', size: 1.5, home: t.e, turn: 3, onEnd: (p) => { boom(p, 'fire', 2.6); hit(inR(p, 2.6), base() * 2, { burn: 3, push: 5, stop: 0.08 }); } }); SFX.play('charge'); } })),
+        S('Огнен дъх', '🐲', 'пламък от ръцете ти', (t) => act(t, 'Spell_Simple_Shoot', 1.0, { speed: 0.5, at: 0.95, tick: (dt, a) => { const f = fwdOf(P.yaw); for (let i = 0; i < 3; i++) burst(chest(P.yaw, 0.6), LOOK.fire, 1, { vel: f.clone().multiplyScalar(9).add(V((rnd() - 0.5) * 3, (rnd() - 0.3) * 2, (rnd() - 0.5) * 3)), life: 0.55, add: true, size: 1.2, g: -1 }); a.k = (a.k || 0) - dt; if (a.k <= 0) { a.k = 0.25; hit(inCone(P.pos, P.yaw, 6, 0.45), base() * 0.45, { burn: 2, stop: 0.01, quiet: true }); SFX.play('fire'); } } }))],
+    w: [S('Огнен скок', '🔥', 'изстрелваш се напред и оставяш огън', (t) => { const y = t.yaw; dash(y, 6, 0.3, { look: 'fire', dmg: base() * 0.8, hitO: { burn: 2 } }); for (let i = 0; i < 5; i++) later(i * 0.06, () => zone(P.pos, 0.9, 3, { every: 0.4, look: 'fire', fn: (p) => hit(inR(p, 0.9), base() * 0.25, { burn: 1.5, dot: true, quiet: true }) })); SFX.play('fire'); }),
+        S('Огнен пръстен', '⭕', 'кръг от огън около теб за 4 с', () => { zone(P.pos, 3.2, 4, { every: 0.3, look: 'ring', follow: true, fn: (p) => hit(inR(p, 3.2), base() * 0.3, { burn: 2, quiet: true }) }); magicCircle(P.pos, LOOK.fire[0], 3.4, 1); SFX.play('fire'); })],
+    e: [S('Метеор', '🌋', 'камък от небето избухва в огън', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.4, hit: () => { const c = t.p.clone(); magicCircle(c, LOOK.fire[0], 9, 1.4); missile({ from: c.clone().add(V(-5, 18, -5)), dir: V(5, -18, 5), speed: 22, look: 'fire', size: 2.4, noGround: false, mesh: (() => { const g = lookMesh('fire', 2.4), r = new THREE.Mesh(GEO.boulder, toon(0x6a4a3a)); g.add(r); g.userData.spin = 4; return g; })(), onEnd: (p) => { boom(p, 'fire', 4.5); spikes(p, 6, 2, 1.6); hit(inR(p, 4.5), base() * 4, { stun: 1, burn: 3, push: 9, stop: 0.18, shake: 0.6 }); zone(p, 2.5, 3, { every: 0.4, look: 'fire', fn: (q) => hit(inR(q, 2.5), base() * 0.3, { burn: 1.5, quiet: true }) }); } }); } }), 16),
+        S('Феникс', '🐦‍🔥', 'огнени крила: лекува те и изгаря всички наоколо', () => { heal(1); buff('haste', 3); boom(P.pos, 'fire', 4.2); pillar(P.pos, 0xff7a3c, 7, 1.4, 1); for (const s of [-1, 1]) { const w = glowS(0xff9a3a, 2.6); w.scale.set(3.2, 1.4, 1); w.material.userData.temp = true; addFx(w, 0.9, (o, u) => { o.position.copy(P.pos).add(V(s * (0.9 + u), 1.6 + u * 0.6, 0)); o.material.opacity = 1 - u; }); } hit(inR(P.pos, 4.2), base() * 2.2, { burn: 3, push: 9, stop: 0.1 }); })],
   };
   const water = {
-    q: [S('Воден камшик', '〽️', 6, 'дърпа сенките към теб', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { whip(P.yaw, 7, LOOK.water[0]); hit(inLine(P.pos, P.yaw, 7, 0.9), base() * 1.2, { pull: P.pos.clone().addScaledVector(fwdOf(P.yaw), 1.6), slow: 2.5, stop: 0.06 }); SFX.play('splash'); } })),
-        S('Ледени остриета', '❄️', 6, 'три ледени висулки замразяват', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -1; i <= 1; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.2), speed: 24, look: 'ice', dmg: base() * 0.9, hitO: { freeze: 1.3 } }); SFX.play('charge'); } }))],
-    w: [S('Мехур', '🫧', 14, 'воден мехур поема 3 удара', () => shield(3, 6, 'water')),
-        S('Вълна под краката', '🌊', 7, 'плъзгаш се по вълна и разблъскваш', (t) => { dash(t.yaw, 8, 0.45, { look: 'water', dmg: base() * 0.7, hitO: { push: 7, slow: 2 }, r: 1.5 }); wake(P.pos, 2, 0.6, 0.8); SFX.play('splash'); })],
-    e: [S('Приливна вълна', '🌊', 18, 'огромна вълна помита всичко напред', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.45, hit: () => { const y = P.yaw, from = P.pos.clone().add(V(0, 0, 0)).addScaledVector(fwdOf(y), 0.5); from.y = groundY(from.x, from.z) - 0.2; const g = new THREE.Group(), body = new THREE.Mesh(GEO.wave, new THREE.MeshBasicMaterial({ color: 0x4cc9ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })), crest = new THREE.Mesh(GEO.crest, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); body.rotation.y = crest.rotation.y = Math.PI; g.add(body, crest); missile({ from, dir: fwdOf(y), speed: 10, mesh: g, face: true, look: 'water', pierce: true, r: 2.2, noGround: true, life: 1.4, dmg: base() * 1.6, hitO: { push: 10, slow: 3 }, tick: (s) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z) - 0.2; if (rnd() < 0.7) burst(s.m.position.clone().add(V((rnd() - 0.5) * 3, 1.4, 0)), LOOK.water, 1, { up: 2, life: 0.5, add: true }); } }); SFX.play('plunge'); shake(0.3); } })),
-        S('Лечебен дъжд', '🌧️', 22, 'дъжд, който те лекува и спъва сенките', () => { zone(P.pos, 4, 6, { every: 0.5, look: 'rain', fn: (p) => { if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 4 && (ZONES.healT = (ZONES.healT || 0) + 1) % 4 === 0) heal(1); hit(inR(p, 4), 0.01, { slow: 1, slowK: 0.35, quiet: true }); } }); magicCircle(P.pos, 0x7fdcff, 8, 6); SFX.play('splash'); })],
+    q: [S('Воден камшик', '〽️', 'дърпа сенките към теб', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { whip(P.yaw, 7, LOOK.water[0]); hit(inLine(P.pos, P.yaw, 7, 0.9), base() * 1.2, { pull: P.pos.clone().addScaledVector(fwdOf(P.yaw), 1.6), slow: 2.5, stop: 0.06 }); SFX.play('splash'); } })),
+        S('Ледени остриета', '❄️', 'три ледени висулки замразяват', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -1; i <= 1; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.2), speed: 24, look: 'ice', dmg: base() * 0.9, hitO: { freeze: 1.3 } }); SFX.play('charge'); } }))],
+    w: [S('Мехур', '🫧', 'воден мехур поема 3 удара', () => shield(3, 6, 'water')),
+        S('Вълна под краката', '🌊', 'плъзгаш се по вълна и разблъскваш', (t) => { dash(t.yaw, 8, 0.45, { look: 'water', dmg: base() * 0.7, hitO: { push: 7, slow: 2 }, r: 1.5 }); wake(P.pos, 2, 0.6, 0.8); SFX.play('splash'); })],
+    e: [S('Приливна вълна', '🌊', 'огромна вълна помита всичко напред', (t) => act(t, 'Spell_Simple_Shoot', 0.7, { speed: 0.8, at: 0.45, hit: () => { const y = P.yaw, from = P.pos.clone().add(V(0, 0, 0)).addScaledVector(fwdOf(y), 0.5); from.y = groundY(from.x, from.z) - 0.2; const g = new THREE.Group(), body = new THREE.Mesh(GEO.wave, new THREE.MeshBasicMaterial({ color: 0x4cc9ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })), crest = new THREE.Mesh(GEO.crest, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); body.rotation.y = crest.rotation.y = Math.PI; g.add(body, crest); missile({ from, dir: fwdOf(y), speed: 10, mesh: g, face: true, look: 'water', pierce: true, r: 2.2, noGround: true, life: 1.4, dmg: base() * 1.6, hitO: { push: 10, slow: 3 }, tick: (s) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z) - 0.2; if (rnd() < 0.7) burst(s.m.position.clone().add(V((rnd() - 0.5) * 3, 1.4, 0)), LOOK.water, 1, { up: 2, life: 0.5, add: true }); } }); SFX.play('plunge'); shake(0.3); } })),
+        S('Лечебен дъжд', '🌧️', 'дъжд, който те лекува и спъва сенките', () => { zone(P.pos, 4, 6, { every: 0.5, look: 'rain', fn: (p) => { if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 4 && (ZONES.healT = (ZONES.healT || 0) + 1) % 4 === 0) heal(1); hit(inR(p, 4), 0.01, { slow: 1, slowK: 0.35, quiet: true }); } }); magicCircle(P.pos, 0x7fdcff, 8, 6); SFX.play('splash'); })],
   };
   const earth = {
-    q: [S('Каменни шипове', '🗻', 6, 'шипове изскачат в линия', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const y = P.yaw, f = fwdOf(y), seen = new Set(); for (let i = 1; i <= 6; i++) later(i * 0.07, () => { const p = P.pos.clone().addScaledVector(f, i * 1.3); p.y = groundY(p.x, p.z); spikes(p, 4, 0.6, 1.4); burst(p.clone().add(V(0, 0.3, 0)), LOOK.earth, 4, { up: 3, life: 0.5, size: 1, g: 14 }); hit(inR(p, 1.1), base() * 1.3, { stun: 1, up: 6, seen, stop: 0.02 }); }); shake(0.2); SFX.play('mine'); } })),
-        S('Скален удар', '🪨', 6, 'хвърляш голям камък', (t) => act(t, 'OverhandThrow', 0.7, { speed: 1.4, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)).add(V(0, 0.12, 0)), speed: 18, look: 'earth', size: 1.8, grav: 5, dmg: base() * 1.8, hitO: { push: 10, stun: 0.8 }, onEnd: (p) => boom(p, 'earth', 1.8) }); SFX.play('throw'); } }))],
-    w: [S('Каменна броня', '🧱', 15, 'ударите те болят с 60% по-малко за 6 с', () => { buff('armor', 6, 'earth'); spikes(P.pos, 6, 1.2, 0.8); SFX.play('mine'); }),
-        S('Каменна стена', '🧱', 12, 'стена пред теб за 6 секунди', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.4, hit: () => wall(P.yaw, 2.6) }))],
-    e: [S('Земетресение', '🌋', 18, 'три вълни от трус', () => { for (let i = 0; i < 3; i++) later(i * 0.3, () => { const r = 2 + i * 2; boom(P.pos, 'earth', r, { quiet: i > 0 }); hit((e) => { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); return d < r + 0.5 && d > r - 2.4; }, base() * 1.4, { stun: 2, up: 5, stop: 0.05, shake: 0.4 }); }); }),
-        S('Лавина', '⛰️', 18, 'камъни падат от небето', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const c = t.p.clone(); magicCircle(c, LOOK.earth[0], 8, 2); for (let i = 0; i < 8; i++) later(0.2 + i * 0.18, () => { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 3.5, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); missile({ from: p.clone().add(V(-2, 14, -2)), dir: V(2, -14, 2), speed: 24, look: 'earth', size: 2, onEnd: (q) => { boom(q, 'earth', 1.8, { quiet: true }); hit(inR(q, 1.8), base() * 1.2, { stun: 0.8, stop: 0.02, shake: 0.2 }); } }); }); } }), 16)],
+    q: [S('Каменни шипове', '🗻', 'шипове изскачат в линия', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const y = P.yaw, f = fwdOf(y), seen = new Set(); for (let i = 1; i <= 6; i++) later(i * 0.07, () => { const p = P.pos.clone().addScaledVector(f, i * 1.3); p.y = groundY(p.x, p.z); spikes(p, 4, 0.6, 1.4); burst(p.clone().add(V(0, 0.3, 0)), LOOK.earth, 4, { up: 3, life: 0.5, size: 1, g: 14 }); hit(inR(p, 1.1), base() * 1.3, { stun: 1, up: 6, seen, stop: 0.02 }); }); shake(0.2); SFX.play('mine'); } })),
+        S('Скален удар', '🪨', 'хвърляш голям камък', (t) => act(t, 'OverhandThrow', 0.7, { speed: 1.4, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)).add(V(0, 0.12, 0)), speed: 18, look: 'earth', size: 1.8, grav: 5, dmg: base() * 1.8, hitO: { push: 10, stun: 0.8 }, onEnd: (p) => boom(p, 'earth', 1.8) }); SFX.play('throw'); } }))],
+    w: [S('Каменна броня', '🧱', 'ударите те болят с 60% по-малко за 6 с', () => { buff('armor', 6, 'earth'); spikes(P.pos, 6, 1.2, 0.8); SFX.play('mine'); }),
+        S('Каменна стена', '🧱', 'стена пред теб за 6 секунди', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.4, hit: () => wall(P.yaw, 2.6) }))],
+    e: [S('Земетресение', '🌋', 'три вълни от трус', () => { for (let i = 0; i < 3; i++) later(i * 0.3, () => { const r = 2 + i * 2; boom(P.pos, 'earth', r, { quiet: i > 0 }); hit((e) => { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); return d < r + 0.5 && d > r - 2.4; }, base() * 1.4, { stun: 2, up: 5, stop: 0.05, shake: 0.4 }); }); }),
+        S('Лавина', '⛰️', 'камъни падат от небето', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const c = t.p.clone(); magicCircle(c, LOOK.earth[0], 8, 2); for (let i = 0; i < 8; i++) later(0.2 + i * 0.18, () => { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 3.5, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = groundY(p.x, p.z); missile({ from: p.clone().add(V(-2, 14, -2)), dir: V(2, -14, 2), speed: 24, look: 'earth', size: 2, onEnd: (q) => { boom(q, 'earth', 1.8, { quiet: true }); hit(inR(q, 1.8), base() * 1.2, { stun: 0.8, stop: 0.02, shake: 0.2 }); } }); }); } }), 16)],
   };
   const air = {
-    q: [S('Вихрушка', '🌪️', 7, 'вихър тръгва напред и вдига сенките', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const y = P.yaw, p0 = P.pos.clone().addScaledVector(fwdOf(y), 1.5), cur = p0.clone(); tornado(p0, 0xe8f6ff, 3.6, 2.4, () => cur.clone().setY(groundY(cur.x, cur.z))); zone(p0, 2.2, 2.4, { every: 0.25, look: 'none', move: (z, dt) => { cur.addScaledVector(fwdOf(y), 4.5 * dt); z.p.copy(cur); }, fn: (p) => hit(inR(p, 2.2), base() * 0.35, { pull: p, up: 4, quiet: true }) }); SFX.play('wind'); } })),
-        S('Въздушни остриета', '🍃', 5, 'три остриета от вятър', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -1; i <= 1; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.18), speed: 26, look: 'air', pierce: true, r: 0.6, dmg: base() * 0.9, hitO: { push: 4 } }); SFX.play('wind'); } }))],
-    w: [S('Порив', '💨', 5, 'вятърът те носи далеч напред', (t) => { dash(moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw, 9, 0.3, { inv: true, look: 'air' }); tornado(P.pos, 0xe8f6ff, 1.6, 0.5); }),
-        S('Издигане', '🪶', 8, 'вятърът те вдига високо и те спуска бавно', () => { P.vel.y = 13; P.air = true; P.flyT = clock + 0.4; P.floatT = clock + 3.5; tornado(P.pos, 0xe8f6ff, 2.6, 0.8); burst(P.pos.clone().add(V(0, 0.5, 0)), LOOK.air, 16, { up: 4, speed: 3, life: 0.7, add: true }); SFX.play('wind'); })],
-    e: [S('Буря', '⛈️', 18, 'мълнии удрят сенките наоколо', () => { const foes = ADV.foes.filter((e) => !e.gone && !ADV.wrongDummy(e) && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 11); magicCircle(P.pos, 0xffe53b, 3, 2.2); for (let i = 0; i < 7; i++) later(0.1 + i * 0.28, () => { const e = foes.filter((q) => !q.gone)[i % Math.max(1, foes.length)]; const p = e && !e.gone ? V(e.x, e.y, e.z) : P.pos.clone().add(V((rnd() - 0.5) * 12, 0, (rnd() - 0.5) * 12)); p.y = groundY(p.x, p.z); bolt(p.clone().add(V((rnd() - 0.5) * 3, 13, (rnd() - 0.5) * 3)), p, 0xbfdcff, 0.3, 0.25); flash(p, 0xbfdcff, 18); SFX.play('thunder', p); hit(inR(p, 1.6), base() * 1.6, { stun: 0.8, stop: 0.04 }); }); }),
-        S('Ураган', '🌀', 16, 'вятърът разхвърля всичко около теб', () => { tornado(P.pos, 0xe8f6ff, 5, 1.2); boom(P.pos, 'air', 7); hit(inR(P.pos, 7), base() * 1.6, { push: 14, up: 7, stop: 0.1, shake: 0.45 }); })],
+    q: [S('Вихрушка', '🌪️', 'вихър тръгва напред и вдига сенките', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const y = P.yaw, p0 = P.pos.clone().addScaledVector(fwdOf(y), 1.5), cur = p0.clone(); tornado(p0, 0xe8f6ff, 3.6, 2.4, () => cur.clone().setY(groundY(cur.x, cur.z))); zone(p0, 2.2, 2.4, { every: 0.25, look: 'none', move: (z, dt) => { cur.addScaledVector(fwdOf(y), 4.5 * dt); z.p.copy(cur); }, fn: (p) => hit(inR(p, 2.2), base() * 0.35, { pull: p, up: 4, quiet: true }) }); SFX.play('wind'); } })),
+        S('Въздушни остриета', '🍃', 'три остриета от вятър', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -1; i <= 1; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.18), speed: 26, look: 'air', pierce: true, r: 0.6, dmg: base() * 0.9, hitO: { push: 4 } }); SFX.play('wind'); } }))],
+    w: [S('Порив', '💨', 'вятърът те носи далеч напред', (t) => { dash(moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw, 9, 0.3, { inv: true, look: 'air' }); tornado(P.pos, 0xe8f6ff, 1.6, 0.5); }),
+        S('Издигане', '🪶', 'вятърът те вдига високо и те спуска бавно', () => { P.vel.y = 13; P.air = true; P.flyT = clock + 0.4; P.floatT = clock + 3.5; tornado(P.pos, 0xe8f6ff, 2.6, 0.8); burst(P.pos.clone().add(V(0, 0.5, 0)), LOOK.air, 16, { up: 4, speed: 3, life: 0.7, add: true }); SFX.play('wind'); })],
+    e: [S('Буря', '⛈️', 'мълнии удрят сенките наоколо', () => { const foes = ADV.foes.filter((e) => !e.gone && !ADV.wrongDummy(e) && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 11); magicCircle(P.pos, 0xffe53b, 3, 2.2); for (let i = 0; i < 7; i++) later(0.1 + i * 0.28, () => { const e = foes.filter((q) => !q.gone)[i % Math.max(1, foes.length)]; const p = e && !e.gone ? V(e.x, e.y, e.z) : P.pos.clone().add(V((rnd() - 0.5) * 12, 0, (rnd() - 0.5) * 12)); p.y = groundY(p.x, p.z); bolt(p.clone().add(V((rnd() - 0.5) * 3, 13, (rnd() - 0.5) * 3)), p, 0xbfdcff, 0.3, 0.25); flash(p, 0xbfdcff, 18); SFX.play('thunder', p); hit(inR(p, 1.6), base() * 1.6, { stun: 0.8, stop: 0.04 }); }); }),
+        S('Ураган', '🌀', 'вятърът разхвърля всичко около теб', () => { tornado(P.pos, 0xe8f6ff, 5, 1.2); boom(P.pos, 'air', 7); hit(inR(P.pos, 7), base() * 1.6, { push: 14, up: 7, stop: 0.1, shake: 0.45 }); })],
   };
   const KITS = { fist, sword, spear, hammer, bow, staff, fire, water, earth, air };
   const KNAME = { fist: 'Юмруци', sword: 'Меч', spear: 'Копие', hammer: 'Чук', bow: 'Лък', staff: 'Жезъл', fire: 'Огън', water: 'Вода', earth: 'Земя', air: 'Въздух' };
@@ -13923,24 +13450,24 @@ const SK = (() => {
   }
 
   const kDagger = {
-    q: [S('Удар в гръб', '🗡️', 7, 'появяваш се зад сянката и удряш тройно', (t) => {
+    q: [S('Удар в гръб', '🗡️', 'появяваш се зад сянката и удряш тройно', (t) => {
           const e = t.e; if (e && t.d < 9) { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z) || 1, k = (0.8 + 0.45 * e.sc) / d; blinkTo(V(e.x + (e.x - P.pos.x) * k, 0, e.z + (e.z - P.pos.z) * k), 0x9a5cff); } else dash(t.yaw, 4, 0.18, { look: 'dusk' });
           const f = e ? faceTo(e.x, e.z) : t.yaw; P.yaw = f;
           act({ ...t, yaw: f }, 'Punch_Cross', 0.34, { speed: 2.4, at: 0.42, hit: () => { slashArc(LOOK.blood[0], 2.2); hD(inCone(P.pos, P.yaw, 2.4, 0.7), 3, { stun: 0.6, burn: 2, burnC: LOOK.blood, stop: 0.12, shake: 0.25 }); SFX.play('throw'); } }); }, 9),
-        S('Отровни остриета', '☠️', 6, 'два бързи разреза: отровата яде сянката 5 с', (t) => closeIn(t) || act(t, 'Punch_Jab', 0.24, { speed: 2.6, at: 0.5, hits: 2, hit: () => { slashArc(LOOK.poison[0], 2.2); hD(inCone(P.pos, P.yaw, 2.4, 0.8), 0.8, { burn: 5, burnC: LOOK.poison, slow: 2, stop: 0.04 }); } }))],
-    w: [S('Отскок', '💨', 4, 'претъркаляш се настрани, нищо не те докосва', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw + Math.PI / 2; act(t, 'Roll', 0.45, { speed: 1.8, lock: null, face: y }); dash(y, 5, 0.32, { inv: true, look: 'knife' }); buff('haste', 1.5); }),
-        S('Стъпка в сянката', '🌑', 7, 'минаваш през сенките като дим и ги режеш', (t) => { dash(t.yaw, 7, 0.22, { inv: true, look: 'dusk', dmg: base('dagger') * 1.1, hitO: { slow: 1.5, src: 'dagger' }, r: 1.4 }); shadePool(P.pos, 1.2, 0.8); streak(chest(t.yaw, 0).setY(P.pos.y + 1), t.yaw, 7, 0x9a5cff); SFX.play('shadow'); })],
-    e: [S('Вихрушка от остриета', '🌪️', 14, 'осем светкавични удара, последният помита всички', (t) => closeIn(t) || act(t, 'Punch_Jab', 0.17, { speed: 3.2, at: 0.5, hits: 8, hit: () => { const last = P.act && P.act.n >= 8; slashArc(LOOK.steel[0], 2.3); if (last) ringSlash(LOOK.steel[0], 2.8); hD(last ? inR(P.pos, 2.8) : inCone(P.pos, P.yaw, 2.4, 0.9), last ? 1.4 : 0.5, { push: last ? 7 : 0.8, stop: 0.02 }); } })),
-        S('Ветрило от ножове', '🔪', 12, 'седем ножа във ветрило; всеки кара сянката да кърви', (t) => act(t, 'OverhandThrow', 0.5, { speed: 2.2, at: 0.4, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); d0.y = clamp(d0.y, -0.2, 0.2); for (let i = -3; i <= 3; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.17), speed: 30, look: 'knife', dmg: base('dagger'), hitO: { burn: 2, burnC: LOOK.blood }, life: 0.8, src: 'dagger', trail: false }); SFX.play('throw'); } }), 12)],
+        S('Отровни остриета', '☠️', 'два бързи разреза: отровата яде сянката 5 с', (t) => closeIn(t) || act(t, 'Punch_Jab', 0.24, { speed: 2.6, at: 0.5, hits: 2, hit: () => { slashArc(LOOK.poison[0], 2.2); hD(inCone(P.pos, P.yaw, 2.4, 0.8), 0.8, { burn: 5, burnC: LOOK.poison, slow: 2, stop: 0.04 }); } }))],
+    w: [S('Отскок', '💨', 'претъркаляш се настрани, нищо не те докосва', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw + Math.PI / 2; act(t, 'Roll', 0.45, { speed: 1.8, lock: null, face: y }); dash(y, 5, 0.32, { inv: true, look: 'knife' }); buff('haste', 1.5); }),
+        S('Стъпка в сянката', '🌑', 'минаваш през сенките като дим и ги режеш', (t) => { dash(t.yaw, 7, 0.22, { inv: true, look: 'dusk', dmg: base('dagger') * 1.1, hitO: { slow: 1.5, src: 'dagger' }, r: 1.4 }); shadePool(P.pos, 1.2, 0.8); streak(chest(t.yaw, 0).setY(P.pos.y + 1), t.yaw, 7, 0x9a5cff); SFX.play('shadow'); })],
+    e: [S('Вихрушка от остриета', '🌪️', 'осем светкавични удара, последният помита всички', (t) => closeIn(t) || act(t, 'Punch_Jab', 0.17, { speed: 3.2, at: 0.5, hits: 8, hit: () => { const last = P.act && P.act.n >= 8; slashArc(LOOK.steel[0], 2.3); if (last) ringSlash(LOOK.steel[0], 2.8); hD(last ? inR(P.pos, 2.8) : inCone(P.pos, P.yaw, 2.4, 0.9), last ? 1.4 : 0.5, { push: last ? 7 : 0.8, stop: 0.02 }); } })),
+        S('Ветрило от ножове', '🔪', 'седем ножа във ветрило; всеки кара сянката да кърви', (t) => act(t, 'OverhandThrow', 0.5, { speed: 2.2, at: 0.4, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); d0.y = clamp(d0.y, -0.2, 0.2); for (let i = -3; i <= 3; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.17), speed: 30, look: 'knife', dmg: base('dagger'), hitO: { burn: 2, burnC: LOOK.blood }, life: 0.8, src: 'dagger', trail: false }); SFX.play('throw'); } }), 12)],
   };
 
   const kLife = {
-    q: [S('Бодли', '🌵', 5, 'трънлива лоза пълзи напред, боде и спъва', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.4, hit: () => { const f = fwdOf(P.yaw), o = P.pos.clone(), seen = new Set(); for (let i = 1; i <= 6; i++) later(i * 0.06, () => { const p = ground(o.clone().addScaledVector(f, i * 1.2)); pillar(p, 0x6cc04a, 1.3, 0.22, 0.45); burst(p.clone().add(V(0, 0.3, 0)), LOOK.leaf, 4, { up: 2.4, speed: 1.4, life: 0.5, size: 0.8 }); hLf(inR(p, 1.1), 1.1, { root: 1.6, seen, stop: 0.02 }); }); SFX.play('vine'); } })),
-        S('Целебен допир', '💚', 10, 'връща две сърца', (t) => act(t, 'Spell_Simple_Enter', 0.55, { speed: 1, at: 0.6, lock: null, hit: () => { heal(2); magicCircle(P.pos, 0x7ee06a, 2.6, 1.2); pillar(P.pos, 0x9ef07a, 3, 0.5, 0.8); } }))],
-    w: [S('Кръг на живота', '🌿', 14, 'кръг, в който се лекуваш, а сенките затъват (6 с)', () => { const p = P.pos.clone(); let n = 0; magicCircle(p, 0x7ee06a, 7, 6); zone(p, 3.5, 6, { every: 0.5, look: 'bloom', fn: (q) => { if (++n % 6 === 0 && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 3.5) heal(1); affect(inR(q, 3.5), { slow: 0.7, slowK: 0.35 }); } }); SFX.play('growth'); }),
-        S('Пречистване', '✨', 10, 'вълна от чиста светлина: лекува те и изгаря сенките', () => { P.invT = Math.max(P.invT, clock + 1.5); heal(1); dome(P.pos, 0xd8ffb0, 3.6, 0.8); hLf(inR(P.pos, 3.8), 1.4, { push: 6, stop: 0.06 }); SFX.play('light'); })],
-    e: [S('Второ дихание', '🕊️', 20, 'ако паднеш в следващите 12 с, ставаш с 3 сърца', () => { buff('ward', 12, 'leaf'); pillar(P.pos, 0x9ef07a, 5, 0.7, 1); SFX.play('learn'); }),
-        S('Трънлив плет', '🌹', 16, 'пръстен от тръни: удря и приковава всичко около теб', () => { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, p = ground(P.pos.clone().add(V(Math.cos(a) * 3, 0, Math.sin(a) * 3))); later(i * 0.02, () => { pillar(p, 0x6cc04a, 1.8, 0.25, 0.7); burst(p.clone().add(V(0, 0.4, 0)), [0x6cc04a, 0xff7aa8], 4, { up: 2.5, life: 0.6, size: 0.9 }); }); } shockRing(P.pos, 0x7ee06a, 4.5, 0.6); hLf(inR(P.pos, 4.2), 2.4, { root: 2.8, stop: 0.1, shake: 0.3 }); zone(P.pos, 3.6, 3, { every: 0.5, look: 'bloom', fn: (q) => hLf(inR(q, 3.6), 0.25, { dot: true, quiet: true }) }); SFX.play('vine'); })],
+    q: [S('Бодли', '🌵', 'трънлива лоза пълзи напред, боде и спъва', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.4, hit: () => { const f = fwdOf(P.yaw), o = P.pos.clone(), seen = new Set(); for (let i = 1; i <= 6; i++) later(i * 0.06, () => { const p = ground(o.clone().addScaledVector(f, i * 1.2)); pillar(p, 0x6cc04a, 1.3, 0.22, 0.45); burst(p.clone().add(V(0, 0.3, 0)), LOOK.leaf, 4, { up: 2.4, speed: 1.4, life: 0.5, size: 0.8 }); hLf(inR(p, 1.1), 1.1, { root: 1.6, seen, stop: 0.02 }); }); SFX.play('vine'); } })),
+        S('Целебен допир', '💚', 'връща две сърца', (t) => act(t, 'Spell_Simple_Enter', 0.55, { speed: 1, at: 0.6, lock: null, hit: () => { heal(2); magicCircle(P.pos, 0x7ee06a, 2.6, 1.2); pillar(P.pos, 0x9ef07a, 3, 0.5, 0.8); } }))],
+    w: [S('Кръг на живота', '🌿', 'кръг, в който се лекуваш, а сенките затъват (6 с)', () => { const p = P.pos.clone(); let n = 0; magicCircle(p, 0x7ee06a, 7, 6); zone(p, 3.5, 6, { every: 0.5, look: 'bloom', fn: (q) => { if (++n % 6 === 0 && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 3.5) heal(1); affect(inR(q, 3.5), { slow: 0.7, slowK: 0.35 }); } }); SFX.play('growth'); }),
+        S('Пречистване', '✨', 'вълна от чиста светлина: лекува те и изгаря сенките', () => { P.invT = Math.max(P.invT, clock + 1.5); heal(1); dome(P.pos, 0xd8ffb0, 3.6, 0.8); hLf(inR(P.pos, 3.8), 1.4, { push: 6, stop: 0.06 }); SFX.play('light'); })],
+    e: [S('Второ дихание', '🕊️', 'ако паднеш в следващите 12 с, ставаш с 3 сърца', () => { buff('ward', 12, 'leaf'); pillar(P.pos, 0x9ef07a, 5, 0.7, 1); SFX.play('learn'); }),
+        S('Трънлив плет', '🌹', 'пръстен от тръни: удря и приковава всичко около теб', () => { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, p = ground(P.pos.clone().add(V(Math.cos(a) * 3, 0, Math.sin(a) * 3))); later(i * 0.02, () => { pillar(p, 0x6cc04a, 1.8, 0.25, 0.7); burst(p.clone().add(V(0, 0.4, 0)), [0x6cc04a, 0xff7aa8], 4, { up: 2.5, life: 0.6, size: 0.9 }); }); } shockRing(P.pos, 0x7ee06a, 4.5, 0.6); hLf(inR(P.pos, 4.2), 2.4, { root: 2.8, stop: 0.1, shake: 0.3 }); zone(P.pos, 3.6, 3, { every: 0.5, look: 'bloom', fn: (q) => hLf(inR(q, 3.6), 0.25, { dot: true, quiet: true }) }); SFX.play('vine'); })],
   };
 
   function chain(from, e0, m, n) {   // a bolt jumps from shadow to shadow, a little weaker each time
@@ -13948,12 +13475,12 @@ const SK = (() => {
     for (let i = 0; i < n && cur; i++) { const b = ADV.foeAim(cur), c = cur; bolt(a, b, 0xffe53b, 0.32, 0.12, { fork: 1 }); hL((q) => q === c, m, { stun: 0.35, seen, quiet: i > 0, stop: 0.04 }); a = b; m *= 0.8; cur = closest(b, 6, seen); }
   }
   const kVolt = {
-    q: [S('Верижна мълния', '⚡', 5, 'скача от сянка на сянка', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(P.yaw, 0.6); if (t.e && !t.e.gone) chain(a, t.e, 1.4, 4); else { bolt(a, t.p.clone().setY(t.p.y + 0.2), 0xffe53b, 0.3, 0.12); hL(inR(t.p, 1.3), 1.2, { stun: 0.4 }); } flash(a, 0xffe53b, 14); SFX.play('thunder'); } })),
-        S('Гръм', '🌩️', 7, 'мълния от небето точно в целта', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone(); skyBolt(p, 0xffe53b, 1.1); later(0.1, () => hL(inR(p, 2.2), 2.2, { stun: 1, stop: 0.1, shake: 0.3 })); } }), 16)],
-    w: [S('Статично поле', '🔋', 12, 'около теб пукат искри 6 с и жилят най-близката сянка', () => { zone(P.pos, 4.5, 6, { every: 0.55, look: 'volt', follow: true, fn: (p) => { const e = closest(p, 4.8); if (!e) return; bolt(chest(P.yaw, 0), ADV.foeAim(e), 0xffe53b, 0.22, 0.09, { fork: 0 }); hL((q) => q === e, 0.6, { stun: 0.3, quiet: true }); SFX.play('zip'); } }); magicCircle(P.pos, 0xffe53b, 4, 1); SFX.play('thunder'); }),
-        S('Светкавичен скок', '💫', 7, 'ставаш мълния и прелиташ напред през сенките', (t) => { const a = chest(); dash(t.yaw, 8, 0.18, { inv: true, look: 'volt', dmg: base('lightning') * 1.2, hitO: { stun: 0.5, src: 'lightning' }, r: 1.4 }); later(0.19, () => bolt(a, chest(), 0xffe53b, 0.3, 0.14, { fork: 0 })); SFX.play('zip'); })],
-    e: [S('Кълбо мълния', '🟡', 16, 'бавно кълбо, което жили всичко по пътя и избухва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const a = chest(); let z = 0; missile({ from: a, dir: dirTo(a, aimAt(t)).setY(0).normalize(), speed: 6, look: 'volt', size: 2.4, pierce: true, r: 0.8, life: 2.6, noGround: true, src: 'lightning', tick: (s, dt) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z) + 1.1; if ((z -= dt) <= 0) { z = 0.3; const e = closest(s.m.position, 4); if (e) { bolt(s.m.position.clone(), ADV.foeAim(e), 0xffe53b, 0.2, 0.1, { fork: 0 }); hL((q) => q === e, 0.55, { stun: 0.25, quiet: true }); } } }, onEnd: (p) => { boom(p, 'volt', 3); hL(inR(p, 3), 1.8, { stun: 1, push: 6, stop: 0.1, shake: 0.35 }); } }); SFX.play('charge'); } })),
-        S('Гръмоотвод', '🗼', 18, 'забиваш прът в целта: пет мълнии удрят около него', (t) => act(t, 'OverhandThrow', 0.6, { speed: 1.6, at: 0.4, hit: () => { const c = ground(t.p.clone()), rod = new THREE.Mesh(GEO.rod, new THREE.MeshBasicMaterial({ color: 0xd8c27a })); rod.material.userData.temp = true; rod.position.copy(c); addFx(rod, 2.4, (o, u) => { o.scale.y = Math.max(0.01, u < 0.1 ? u / 0.1 : u > 0.9 ? (1 - u) / 0.1 : 1); }); for (let i = 0; i < 5; i++) { const p = i ? ground(c.clone().add(V((rnd() - 0.5) * 4, 0, (rnd() - 0.5) * 4))) : c; skyBolt(p, 0xffe53b, 1, 0.3 + i * 0.35); later(0.4 + i * 0.35, () => hL(inR(p, 2.2), 1.4, { stun: 0.6, stop: 0.04 })); } SFX.play('throw'); } }), 16)],
+    q: [S('Верижна мълния', '⚡', 'скача от сянка на сянка', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(P.yaw, 0.6); if (t.e && !t.e.gone) chain(a, t.e, 1.4, 4); else { bolt(a, t.p.clone().setY(t.p.y + 0.2), 0xffe53b, 0.3, 0.12); hL(inR(t.p, 1.3), 1.2, { stun: 0.4 }); } flash(a, 0xffe53b, 14); SFX.play('thunder'); } })),
+        S('Гръм', '🌩️', 'мълния от небето точно в целта', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone(); skyBolt(p, 0xffe53b, 1.1); later(0.1, () => hL(inR(p, 2.2), 2.2, { stun: 1, stop: 0.1, shake: 0.3 })); } }), 16)],
+    w: [S('Статично поле', '🔋', 'около теб пукат искри 6 с и жилят най-близката сянка', () => { zone(P.pos, 4.5, 6, { every: 0.55, look: 'volt', follow: true, fn: (p) => { const e = closest(p, 4.8); if (!e) return; bolt(chest(P.yaw, 0), ADV.foeAim(e), 0xffe53b, 0.22, 0.09, { fork: 0 }); hL((q) => q === e, 0.6, { stun: 0.3, quiet: true }); SFX.play('zip'); } }); magicCircle(P.pos, 0xffe53b, 4, 1); SFX.play('thunder'); }),
+        S('Светкавичен скок', '💫', 'ставаш мълния и прелиташ напред през сенките', (t) => { const a = chest(); dash(t.yaw, 8, 0.18, { inv: true, look: 'volt', dmg: base('lightning') * 1.2, hitO: { stun: 0.5, src: 'lightning' }, r: 1.4 }); later(0.19, () => bolt(a, chest(), 0xffe53b, 0.3, 0.14, { fork: 0 })); SFX.play('zip'); })],
+    e: [S('Кълбо мълния', '🟡', 'бавно кълбо, което жили всичко по пътя и избухва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.45, hit: () => { const a = chest(); let z = 0; missile({ from: a, dir: dirTo(a, aimAt(t)).setY(0).normalize(), speed: 6, look: 'volt', size: 2.4, pierce: true, r: 0.8, life: 2.6, noGround: true, src: 'lightning', tick: (s, dt) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z) + 1.1; if ((z -= dt) <= 0) { z = 0.3; const e = closest(s.m.position, 4); if (e) { bolt(s.m.position.clone(), ADV.foeAim(e), 0xffe53b, 0.2, 0.1, { fork: 0 }); hL((q) => q === e, 0.55, { stun: 0.25, quiet: true }); } } }, onEnd: (p) => { boom(p, 'volt', 3); hL(inR(p, 3), 1.8, { stun: 1, push: 6, stop: 0.1, shake: 0.35 }); } }); SFX.play('charge'); } })),
+        S('Гръмоотвод', '🗼', 'забиваш прът в целта: пет мълнии удрят около него', (t) => act(t, 'OverhandThrow', 0.6, { speed: 1.6, at: 0.4, hit: () => { const c = ground(t.p.clone()), rod = new THREE.Mesh(GEO.rod, new THREE.MeshBasicMaterial({ color: 0xd8c27a })); rod.material.userData.temp = true; rod.position.copy(c); addFx(rod, 2.4, (o, u) => { o.scale.y = Math.max(0.01, u < 0.1 ? u / 0.1 : u > 0.9 ? (1 - u) / 0.1 : 1); }); for (let i = 0; i < 5; i++) { const p = i ? ground(c.clone().add(V((rnd() - 0.5) * 4, 0, (rnd() - 0.5) * 4))) : c; skyBolt(p, 0xffe53b, 1, 0.3 + i * 0.35); later(0.4 + i * 0.35, () => hL(inR(p, 2.2), 1.4, { stun: 0.6, stop: 0.04 })); } SFX.play('throw'); } }), 16)],
   };
 
   const ICEM = new THREE.MeshToonMaterial({ color: 0xbff2ff, emissive: 0x4aa8d8, emissiveIntensity: 0.35, gradientMap: grad, transparent: true, opacity: 0.85 });
@@ -13962,35 +13489,35 @@ const SK = (() => {
     for (let i = -1; i <= 1; i++) {
       const x = c.x + side.x * i * 1.15, z = c.z + side.z * i * 1.15, y = groundY(x, z) - 0.05;
       const m = new THREE.Mesh(GEO.iceBlock, ICEM); m.castShadow = true; m.position.set(x, y, z); m.rotation.set(0, yaw + (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.12); m.scale.y = 0.01; scene.add(m);
-      WALLS.push({ m, x, z, until: clock + 6, t: 0 }); burst(V(x, y + 0.4, z), LOOK.ice, 6, { up: 3, speed: 2, life: 0.6, size: 0.9 });
+      WALLS.push({ m, x, z, until: clock + 6, t: 0 }); if (WALLS.length > 15) WALLS[WALLS.length - 16].until = Math.min(WALLS[WALLS.length - 16].until, clock + 0.4); burst(V(x, y + 0.4, z), LOOK.ice, 6, { up: 3, speed: 2, life: 0.6, size: 0.9 });
     }
     affect(inLine(P.pos, yaw, at + 1.2, 1.8), { freeze: 1.2 }); SFX.play('ice');
   }
   const kIce = {
-    q: [S('Ледено копие', '🧊', 5, 'остра висулка, която замразява', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'ice', size: 2, home: t.e, turn: 5, dmg: base('ice') * 1.6, hitO: { freeze: 1.6 }, src: 'ice', onEnd: (p) => burst(p, LOOK.ice, 8, { up: 2, life: 0.5 }) }); SFX.play('ice'); } })),
-        S('Ледени късове', '❄️', 6, 'ветрило от лед, което забавя', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -3; i <= 3; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.14), speed: 24, look: 'ice', size: 0.9, dmg: base('ice') * 0.6, hitO: { slow: 2.5, slowK: 0.4 }, life: 0.9, src: 'ice' }); SFX.play('ice'); } }))],
-    w: [S('Ледена стена', '🧱', 12, 'ледени блокове пред теб за 6 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.4, hit: () => iceWall(P.yaw, 2.6) })),
-        S('Ледена броня', '🛡️', 14, 'лед поема 3 удара и замразява онзи, който те удари', () => { shield(3, 8, 'ice'); SH.frost = true; crystals(P.pos, 5, 1.1, 0.9); SFX.play('ice'); })],
-    e: [S('Дълбок студ', '🥶', 18, 'всичко около теб замръзва', () => { crystals(P.pos, 9, 3, 2.4); for (const e of foesNear(P.pos, 6)) crystals(V(e.x, 0, e.z), 4, 0.6, 2); shockRing(P.pos, 0x8ff5ea, 6, 0.7); hI(inR(P.pos, 6), 1.8, { freeze: 2.8, stop: 0.12, shake: 0.35 }); SFX.play('ice'); }),
-        S('Виелица', '🌨️', 18, 'снежна буря над сенките за 6 с', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const c = t.p.clone(); let n = 0; magicCircle(c, 0x8ff5ea, 9, 6); zone(c, 4.5, 6, { every: 0.5, look: 'snow', fn: (p) => hI(inR(p, 4.5), 0.3, { slow: 1, slowK: 0.3, freeze: ++n % 4 === 0 ? 0.8 : 0, dot: true, quiet: true }) }); SFX.play('wind'); } }), 16)],
+    q: [S('Ледено копие', '🧊', 'остра висулка, която замразява', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 30, look: 'ice', size: 2, home: t.e, turn: 5, dmg: base('ice') * 1.6, hitO: { freeze: 1.6 }, src: 'ice', onEnd: (p) => burst(p, LOOK.ice, 8, { up: 2, life: 0.5 }) }); SFX.play('ice'); } })),
+        S('Ледени късове', '❄️', 'ветрило от лед, което забавя', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = -3; i <= 3; i++) missile({ from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), i * 0.14), speed: 24, look: 'ice', size: 0.9, dmg: base('ice') * 0.6, hitO: { slow: 2.5, slowK: 0.4 }, life: 0.9, src: 'ice' }); SFX.play('ice'); } }))],
+    w: [S('Ледена стена', '🧱', 'ледени блокове пред теб за 6 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.4, hit: () => iceWall(P.yaw, 2.6) })),
+        S('Ледена броня', '🛡️', 'лед поема 3 удара и замразява онзи, който те удари', () => { shield(3, 8, 'ice'); SH.frost = true; crystals(P.pos, 5, 1.1, 0.9); SFX.play('ice'); })],
+    e: [S('Дълбок студ', '🥶', 'всичко около теб замръзва', () => { crystals(P.pos, 9, 3, 2.4); for (const e of foesNear(P.pos, 6)) crystals(V(e.x, 0, e.z), 4, 0.6, 2); shockRing(P.pos, 0x8ff5ea, 6, 0.7); hI(inR(P.pos, 6), 1.8, { freeze: 2.8, stop: 0.12, shake: 0.35 }); SFX.play('ice'); }),
+        S('Виелица', '🌨️', 'снежна буря над сенките за 6 с', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const c = t.p.clone(); let n = 0; magicCircle(c, 0x8ff5ea, 9, 6); zone(c, 4.5, 6, { every: 0.5, look: 'snow', fn: (p) => hI(inR(p, 4.5), 0.3, { slow: 1, slowK: 0.3, freeze: ++n % 4 === 0 ? 0.8 : 0, dot: true, quiet: true }) }); SFX.play('wind'); } }), 16)],
   };
 
   const kLight = {
-    q: [S('Ослепяващ блясък', '🌟', 6, 'ослепява всички пред теб', () => { const a = chest(P.yaw, 0.6); rays(a, 0xfff2b0, 7, 0.25); flash(a, 0xfff2b0, 30); hLt(inCone(P.pos, P.yaw, 7, 0.8), 0.9, { blind: 3.5, stop: 0.05 }); SFX.play('light'); }),
-        S('Слънчев лъч', '☀️', 7, 'задържаш лъч, който гори всичко по линията', (t) => act(t, 'Spell_Simple_Shoot', 1.2, { speed: 0.42, at: 0.95, tick: (dt, a) => { a.k = (a.k || 0) - dt; if (a.k <= 0) { a.k = 0.2; beamLine(chest(P.yaw, 0.4), P.yaw, 11, 0xfff2b0, 0.28); hLt(inLine(P.pos, P.yaw, 11, 0.7), 0.42, { blind: 1, quiet: true }); } } }))],
-    w: [S('Свещен щит', '🛡️', 14, 'светъл щит поема 4 удара', () => { shield(4, 7, 'holy'); glint(P.pos.clone().add(V(0, 1.2, 0)), 0xffffff, 2.4, 0.5); }),
-        S('Ореол', '😇', 12, 'светлината отблъсква сенките и те лекува', () => { heal(1); glint(P.pos.clone().add(V(0, 2.1, 0)), 0xfff2b0, 2, 0.7); shockRing(P.pos, 0xfff2b0, 4.5, 0.5); hLt(inR(P.pos, 4), 0.8, { push: 10, blind: 2, stop: 0.06 }); SFX.play('light'); })],
-    e: [S('Слънчево изригване', '🔆', 18, 'стълб от светлина изгаря сянката', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = ground(t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone()); beam(p, 0xfff2b0, 14, 2, 1.2); later(0.25, () => { rays(p.clone().setY(p.y + 1), 0xffffff, 8, 0.25); flash(p, 0xfff2b0, 36); hLt(inR(p, 3.2), 3.4, { blind: 3, stop: 0.14, shake: 0.4 }); SFX.play('light', p); }); } }), 16),
-        S('Въртящи се лъчи', '🌞', 16, 'четири лъча се въртят около теб 3 с', () => { let a0 = P.yaw; zone(P.pos, 7, 3, { every: 0.2, look: 'none', follow: true, fn: () => { a0 += 0.5; for (let i = 0; i < 4; i++) { const y = a0 + i * Math.PI / 2; beamLine(chest(y, 0.3), y, 7, 0xfff2b0, 0.22); hLt(inLine(P.pos, y, 7, 0.6), 0.6, { blind: 1, quiet: true }); } } }); SFX.play('light'); })],
+    q: [S('Ослепяващ блясък', '🌟', 'ослепява всички пред теб', () => { const a = chest(P.yaw, 0.6); rays(a, 0xfff2b0, 7, 0.25); flash(a, 0xfff2b0, 30); hLt(inCone(P.pos, P.yaw, 7, 0.8), 0.9, { blind: 3.5, stop: 0.05 }); SFX.play('light'); }),
+        S('Слънчев лъч', '☀️', 'задържаш лъч, който гори всичко по линията', (t) => act(t, 'Spell_Simple_Shoot', 1.2, { speed: 0.42, at: 0.95, tick: (dt, a) => { a.k = (a.k || 0) - dt; if (a.k <= 0) { a.k = 0.2; beamLine(chest(P.yaw, 0.4), P.yaw, 11, 0xfff2b0, 0.28); hLt(inLine(P.pos, P.yaw, 11, 0.7), 0.42, { blind: 1, quiet: true }); } } }))],
+    w: [S('Свещен щит', '🛡️', 'светъл щит поема 4 удара', () => { shield(4, 7, 'holy'); glint(P.pos.clone().add(V(0, 1.2, 0)), 0xffffff, 2.4, 0.5); }),
+        S('Ореол', '😇', 'светлината отблъсква сенките и те лекува', () => { heal(1); glint(P.pos.clone().add(V(0, 2.1, 0)), 0xfff2b0, 2, 0.7); shockRing(P.pos, 0xfff2b0, 4.5, 0.5); hLt(inR(P.pos, 4), 0.8, { push: 10, blind: 2, stop: 0.06 }); SFX.play('light'); })],
+    e: [S('Слънчево изригване', '🔆', 'стълб от светлина изгаря сянката', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = ground(t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone()); beam(p, 0xfff2b0, 14, 2, 1.2); later(0.25, () => { rays(p.clone().setY(p.y + 1), 0xffffff, 8, 0.25); flash(p, 0xfff2b0, 36); hLt(inR(p, 3.2), 3.4, { blind: 3, stop: 0.14, shake: 0.4 }); SFX.play('light', p); }); } }), 16),
+        S('Въртящи се лъчи', '🌞', 'четири лъча се въртят около теб 3 с', () => { let a0 = P.yaw; zone(P.pos, 7, 3, { every: 0.2, look: 'none', follow: true, fn: () => { a0 += 0.5; for (let i = 0; i < 4; i++) { const y = a0 + i * Math.PI / 2; beamLine(chest(y, 0.3), y, 7, 0xfff2b0, 0.22); hLt(inLine(P.pos, y, 7, 0.6), 0.6, { blind: 1, quiet: true }); } } }); SFX.play('light'); })],
   };
 
   const kShadow = {
-    q: [S('Сенчест болт', '🌑', 5, 'тъмна стрела, която забавя', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 20, look: 'dusk', size: 1.3, home: t.e, turn: 4, dmg: base('shadow') * 1.7, hitO: { slow: 2.5, slowK: 0.35 }, src: 'shadow', onEnd: (p) => boom(p, 'dusk', 1.4, { quiet: true }) }); SFX.play('shadow'); } })),
-        S('Страх', '😱', 9, 'сенките наоколо бягат от теб 4 с', () => { shadePool(P.pos, 4, 1); shockRing(P.pos, 0xa070ff, 6.5, 0.6); affect(inR(P.pos, 6.5), { fear: 4 }); hSh(inR(P.pos, 6.5), 0.3, { quiet: true }); SFX.play('shadow'); })],
-    w: [S('Невидимост', '👻', 14, 'изчезваш за 6 с: сенките те губят, а първият ти удар е двоен и половина', () => { buff('veil', 6); shadePool(P.pos, 1.6, 0.9); burst(P.pos.clone().add(V(0, 1, 0)), LOOK.dusk, 16, { up: 1, speed: 2, life: 0.8, add: true }); SFX.play('shadow'); toast('👻 Невидима си', 'сенките те губят от поглед'); }),
-        S('Пипала от мрак', '🦑', 11, 'тъмни пипала държат сенките в целта', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); shadePool(p, 3, 2.8); for (let i = 0; i < 6; i++) later(i * 0.05, () => { const a = rnd() * 6.28, r = 1.8 * rnd(); pillar(ground(p.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r))), 0x6a3cff, 1.6, 0.18, 0.9); }); hSh(inR(p, 3), 0.8, { root: 3, stop: 0.05 }); zone(p, 3, 2.5, { every: 0.5, look: 'dusk', fn: (q) => hSh(inR(q, 3), 0.2, { dot: true, quiet: true }) }); SFX.play('shadow'); } }), 16)],
-    e: [S('Кошмар', '💤', 18, 'приспива сенките около целта; малките отлитат с мир', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.p.clone(); shadePool(p, 4, 2); for (let i = 0; i < 10; i++) burst(p.clone().add(V((rnd() - 0.5) * 6, 0.8 + rnd(), (rnd() - 0.5) * 6)), [0xd9c8ff, 0xa070ff], 1, { up: 0.6, speed: 0.4, life: 1.2, g: -0.3, add: true, size: 1 }); affect(inR(p, 4.2), { sleep: 7 }); SFX.play('shadow'); } }), 16),
-        S('Жътва на души', '💜', 18, 'изсмуква сили от сенките наоколо и те лекува', () => { const fs = foesNear(P.pos, 6); for (const e of fs) bolt(ADV.foeAim(e), chest(P.yaw, 0), 0xa070ff, 0.4, 0.1, { fork: 0 }); hSh(inR(P.pos, 6), 1.6, { stop: 0.08 }); const n = fs.filter((e) => !e.dummy).length; if (n) heal(Math.min(2, n)); shadePool(P.pos, 3, 1); SFX.play('shadow'); })],
+    q: [S('Сенчест болт', '🌑', 'тъмна стрела, която забавя', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 20, look: 'dusk', size: 1.3, home: t.e, turn: 4, dmg: base('shadow') * 1.7, hitO: { slow: 2.5, slowK: 0.35 }, src: 'shadow', onEnd: (p) => boom(p, 'dusk', 1.4, { quiet: true }) }); SFX.play('shadow'); } })),
+        S('Страх', '😱', 'сенките наоколо бягат от теб 4 с', () => { shadePool(P.pos, 4, 1); shockRing(P.pos, 0xa070ff, 6.5, 0.6); affect(inR(P.pos, 6.5), { fear: 4 }); hSh(inR(P.pos, 6.5), 0.3, { quiet: true }); SFX.play('shadow'); })],
+    w: [S('Невидимост', '👻', 'изчезваш за 6 с: сенките те губят, а първият ти удар е двоен и половина', () => { buff('veil', 6); shadePool(P.pos, 1.6, 0.9); burst(P.pos.clone().add(V(0, 1, 0)), LOOK.dusk, 16, { up: 1, speed: 2, life: 0.8, add: true }); SFX.play('shadow'); toast('👻 Невидима си', 'сенките те губят от поглед'); }),
+        S('Пипала от мрак', '🦑', 'тъмни пипала държат сенките в целта', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); shadePool(p, 3, 2.8); for (let i = 0; i < 6; i++) later(i * 0.05, () => { const a = rnd() * 6.28, r = 1.8 * rnd(); pillar(ground(p.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r))), 0x6a3cff, 1.6, 0.18, 0.9); }); hSh(inR(p, 3), 0.8, { root: 3, stop: 0.05 }); zone(p, 3, 2.5, { every: 0.5, look: 'dusk', fn: (q) => hSh(inR(q, 3), 0.2, { dot: true, quiet: true }) }); SFX.play('shadow'); } }), 16)],
+    e: [S('Кошмар', '💤', 'приспива сенките около целта; малките отлитат с мир', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.p.clone(); shadePool(p, 4, 2); for (let i = 0; i < 10; i++) burst(p.clone().add(V((rnd() - 0.5) * 6, 0.8 + rnd(), (rnd() - 0.5) * 6)), [0xd9c8ff, 0xa070ff], 1, { up: 0.6, speed: 0.4, life: 1.2, g: -0.3, add: true, size: 1 }); affect(inR(p, 4.2), { sleep: 7 }); SFX.play('shadow'); } }), 16),
+        S('Жътва на души', '💜', 'изсмуква сили от сенките наоколо и те лекува', () => { const fs = foesNear(P.pos, 6); for (const e of fs) bolt(ADV.foeAim(e), chest(P.yaw, 0), 0xa070ff, 0.4, 0.1, { fork: 0 }); hSh(inR(P.pos, 6), 1.6, { stop: 0.08 }); const n = fs.filter((e) => !e.dummy).length; if (n) heal(Math.min(2, n)); shadePool(P.pos, 3, 1); SFX.play('shadow'); })],
   };
 
   let PORT = null;   // two doors in space: walk into one, step out of the other
@@ -14001,12 +13528,12 @@ const SK = (() => {
   }
   function endPortals() { if (!PORT) return; for (const g of [PORT.a, PORT.b]) { scene.remove(g); g.userData.mats.forEach((m) => m.dispose()); burst(g.position.clone().add(V(0, 1.1, 0)), LOOK.star, 10, { up: 1, speed: 2.5, life: 0.5, add: true }); } PORT = null; }
   const kSpace = {
-    q: [S('Скок в пространството', '🌀', 5, 'мигваш до 9 м напред', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw; if (blinkTo(ahead(t.e && Math.abs(angDiff(t.yaw, y)) < 0.3 ? clamp(t.d - 1.5, 2, 9) : 9, y))) { P.yaw = y; voidDisc(P.pos, 1.2, 0.5); } }),
-        S('Гравитация', '🧲', 8, 'дърпа сенките в една точка и ги смачква', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); voidDisc(p, 3, 1.2); hSp(inR(p, 6), 0.6, { pull: p, slow: 1.5, stop: 0.03 }); later(0.6, () => { shockRing(p, 0x8f7bff, 2.4, 0.4); hSp(inR(p, 2.2), 1.2, { stun: 0.8, stop: 0.08 }); }); SFX.play('space'); } }), 16)],
-    w: [S('Портали', '🚪', 14, 'две врати за 10 с: влез в едната, излез от другата', (t) => { endPortals(); const a = ahead(2.4, t.yaw), b = t.d > 6 ? ground(t.p.clone()) : ahead(11, t.yaw); PORT = { a: portalAt(a, t.yaw), b: portalAt(b, t.yaw + Math.PI), until: clock + 10, t0: clock, lock: null }; SFX.play('space'); toast('🚪 Портали', 'влез в едната врата и ще излезеш от другата'); }, 16),
-        S('Отблъскване', '💥', 9, 'вълна, която разхвърля всичко около теб', () => { voidDisc(P.pos, 2.2, 0.5, 0xb6a8ff); shockRing(P.pos, 0x8f7bff, 5.5, 0.5); hSp(inR(P.pos, 5), 1, { push: 13, up: 4, stop: 0.08 }); SFX.play('space'); })],
-    e: [S('Разлом', '🕳️', 18, 'дупка в света всмуква сенките и избухва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.p.clone(); voidDisc(p, 4, 2.2); zone(p, 5, 2, { every: 0.25, look: 'none', fn: (q) => hSp(inR(q, 5.5), 0.12, { pull: q, quiet: true, dot: true }) }); later(2, () => { boom(p, 'star', 3.6); hSp(inR(p, 3.6), 3, { stun: 1, push: 8, stop: 0.15, shake: 0.45 }); }); SFX.play('space'); } }), 16),
-        S('Падаща звезда', '🌠', 16, 'звезда пада от небето върху целта', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone(); magicCircle(p, 0x8f7bff, 7, 1.2); starfall(p, 0x9f8cff, 1, (to) => { boom(to, 'star', 4); hSp(inR(to, 4), 3.6, { stun: 1.2, push: 9, stop: 0.16, shake: 0.5 }); }); } }), 16)],
+    q: [S('Скок в пространството', '🌀', 'мигваш до 9 м напред', (t) => { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : t.yaw; if (blinkTo(ahead(t.e && Math.abs(angDiff(t.yaw, y)) < 0.3 ? clamp(t.d - 1.5, 2, 9) : 9, y))) { P.yaw = y; voidDisc(P.pos, 1.2, 0.5); } }),
+        S('Гравитация', '🧲', 'дърпа сенките в една точка и ги смачква', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); voidDisc(p, 3, 1.2); hSp(inR(p, 6), 0.6, { pull: p, slow: 1.5, stop: 0.03 }); later(0.6, () => { shockRing(p, 0x8f7bff, 2.4, 0.4); hSp(inR(p, 2.2), 1.2, { stun: 0.8, stop: 0.08 }); }); SFX.play('space'); } }), 16)],
+    w: [S('Портали', '🚪', 'две врати за 10 с: влез в едната, излез от другата', (t) => { endPortals(); const a = ahead(2.4, t.yaw), b = t.d > 6 ? ground(t.p.clone()) : ahead(11, t.yaw); PORT = { a: portalAt(a, t.yaw), b: portalAt(b, t.yaw + Math.PI), until: clock + 10, t0: clock, lock: null }; SFX.play('space'); toast('🚪 Портали', 'влез в едната врата и ще излезеш от другата'); }, 16),
+        S('Отблъскване', '💥', 'вълна, която разхвърля всичко около теб', () => { voidDisc(P.pos, 2.2, 0.5, 0xb6a8ff); shockRing(P.pos, 0x8f7bff, 5.5, 0.5); hSp(inR(P.pos, 5), 1, { push: 13, up: 4, stop: 0.08 }); SFX.play('space'); })],
+    e: [S('Разлом', '🕳️', 'дупка в света всмуква сенките и избухва', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.p.clone(); voidDisc(p, 4, 2.2); zone(p, 5, 2, { every: 0.25, look: 'none', fn: (q) => hSp(inR(q, 5.5), 0.12, { pull: q, quiet: true, dot: true }) }); later(2, () => { boom(p, 'star', 3.6); hSp(inR(p, 3.6), 3, { stun: 1, push: 8, stop: 0.15, shake: 0.45 }); }); SFX.play('space'); } }), 16),
+        S('Падаща звезда', '🌠', 'звезда пада от небето върху целта', (t) => act(t, 'Spell_Simple_Shoot', 0.6, { speed: 0.9, at: 0.4, hit: () => { const p = t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone(); magicCircle(p, 0x8f7bff, 7, 1.2); starfall(p, 0x9f8cff, 1, (to) => { boom(to, 'star', 4); hSp(inR(to, 4), 3.6, { stun: 1.2, push: 9, stop: 0.16, shake: 0.5 }); }); } }), 16)],
   };
 
   const PAST = []; let pastT = 0;   // where she was and how she was, ten times a second, three seconds back
@@ -14019,12 +13546,12 @@ const SK = (() => {
     clockDisc(P.pos, 0xff7fbf, 2.6, 1.1, -3); bolt(from, chest(), 0xffd6ec, 0.3, 0.08, { fork: 0, jag: 0.3 }); SFX.play('time'); PAST.length = 0; return true;
   }
   const kTime = {
-    q: [S('Забавяне', '🐌', 7, 'часовник на земята забавя сенките 5 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); clockDisc(p, 0xff7fbf, 4, 5, 0.4); zone(p, 4, 5, { every: 0.3, look: 'clock', fn: (q) => affect(inR(q, 4), { slow: 0.5, slowK: 0.2 }) }); hT(inR(p, 4), 0.6, { stop: 0.03 }); SFX.play('time'); } }), 16),
-        S('Ускорение', '⏩', 12, 'по-бърза си 6 с', () => { buff('haste', 6, 'clock'); clockDisc(P.pos, 0xff7fbf, 2, 0.8, 3); SFX.play('time'); })],
-    w: [S('Връщане назад', '⏪', 14, 'връщаш се там, където беше преди 3 с, със сърцата от тогава', () => { rewind(); }),
-        S('Застинало време', '⏸️', 16, 'всичко около теб спира за 2.5 с', () => { clockDisc(P.pos, 0xff7fbf, 7, 2.5, 0); shockRing(P.pos, 0xffd6ec, 7, 0.6); affect(inR(P.pos, 7), { stun: 2.5 }); hT(inR(P.pos, 7), 0.4, { quiet: true, dot: true }); if (typeof PETS !== 'undefined') PETS.lull?.(P.pos, 8, 3); SFX.play('time'); })],
-    e: [S('Пясъчен часовник', '⌛', 18, 'в кръга сенките почти спират и вехнат, а ти си по-бърза (6 с)', () => { const p = P.pos.clone(); clockDisc(p, 0xff7fbf, 5, 6, 0.3); zone(p, 5, 6, { every: 0.5, look: 'clock', fn: (q) => { affect(inR(q, 5), { slow: 0.7, slowK: 0.12 }); hT(inR(q, 5), 0.25, { dot: true, quiet: true }); if (Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 5) buffs.haste = Math.max(buffs.haste || 0, clock + 0.6); } }); SFX.play('time'); }),
-        S('Състаряване', '🍂', 16, 'сенките в целта остаряват: 8 с са по-бавни и поемат с 30% повече', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); clockDisc(p, 0xd8b08a, 3.4, 1.4, -2); burst(p.clone().add(V(0, 1, 0)), [0xd8b08a, 0x8a7a6a], 16, { up: 1.2, speed: 2, life: 1.2, g: -0.5, grow: 1.5, size: 1.1 }); hT(inR(p, 3.4), 1.2, { weak: 8, slow: 8, slowK: 0.6, stop: 0.06 }); zone(p, 30, 8, { every: 1, look: 'none', fn: () => { for (const e of ADV.foes) if (!e.gone && e.weakT > clock) hT((q) => q === e, 0.25, { dot: true, quiet: true }); } }); SFX.play('time'); } }), 16)],
+    q: [S('Забавяне', '🐌', 'часовник на земята забавя сенките 5 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); clockDisc(p, 0xff7fbf, 4, 5, 0.4); zone(p, 4, 5, { every: 0.3, look: 'clock', fn: (q) => affect(inR(q, 4), { slow: 0.5, slowK: 0.2 }) }); hT(inR(p, 4), 0.6, { stop: 0.03 }); SFX.play('time'); } }), 16),
+        S('Ускорение', '⏩', 'по-бърза си 6 с', () => { buff('haste', 6, 'clock'); clockDisc(P.pos, 0xff7fbf, 2, 0.8, 3); SFX.play('time'); })],
+    w: [S('Връщане назад', '⏪', 'връщаш се там, където беше преди 3 с, със сърцата от тогава', () => { rewind(); }),
+        S('Застинало време', '⏸️', 'всичко около теб спира за 2.5 с', () => { clockDisc(P.pos, 0xff7fbf, 7, 2.5, 0); shockRing(P.pos, 0xffd6ec, 7, 0.6); affect(inR(P.pos, 7), { stun: 2.5 }); hT(inR(P.pos, 7), 0.4, { quiet: true, dot: true }); SFX.play('time'); })],
+    e: [S('Пясъчен часовник', '⌛', 'в кръга сенките почти спират и вехнат, а ти си по-бърза (6 с)', () => { const p = P.pos.clone(); clockDisc(p, 0xff7fbf, 5, 6, 0.3); zone(p, 5, 6, { every: 0.5, look: 'clock', fn: (q) => { affect(inR(q, 5), { slow: 0.7, slowK: 0.12 }); hT(inR(q, 5), 0.25, { dot: true, quiet: true }); if (Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < 5) buffs.haste = Math.max(buffs.haste || 0, clock + 0.6); } }); SFX.play('time'); }),
+        S('Състаряване', '🍂', 'сенките в целта остаряват: 8 с са по-бавни и поемат с 30% повече', (t) => act(t, 'Spell_Simple_Shoot', 0.55, { speed: 1, at: 0.45, hit: () => { const p = t.p.clone(); clockDisc(p, 0xd8b08a, 3.4, 1.4, -2); burst(p.clone().add(V(0, 1, 0)), [0xd8b08a, 0x8a7a6a], 16, { up: 1.2, speed: 2, life: 1.2, g: -0.5, grow: 1.5, size: 1.1 }); hT(inR(p, 3.4), 1.2, { weak: 8, slow: 8, slowK: 0.6, stop: 0.06 }); zone(p, 30, 8, { every: 1, look: 'none', fn: () => { for (const e of ADV.foes) if (!e.gone && e.weakT > clock) hT((q) => q === e, 0.25, { dot: true, quiet: true }); } }); SFX.play('time'); } }), 16)],
   };
 
   // ---- helpers she calls up: spirit wolves, a stone golem, wisps, a charmed shadow; none of them is a foe ----
@@ -14138,21 +13665,21 @@ const SK = (() => {
   const calmMul = () => buffOn('calm') ? 2.5 : 1;
 
   const kSummon = {
-    q: [S('Духовен вълк', '🐺', 12, 'вълк от светлина се бие до теб 20 с', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => callAlly('wolf', 20) })),
-        S('Светулки-пазачи', '✨', 12, 'три духчета летят около теб 15 с и стрелят по сенките', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => { for (let i = 0; i < 3; i++) callAlly('wisp', 15, i); } }))],
-    w: [S('Каменен голем', '🗿', 18, 'голем те пази 20 с и привлича сенките към себе си', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => { callAlly('golem', 20); spikes(ahead(1.5), 6, 1.2, 1); shake(0.25); } })),
-        S('Духовен щит', '💠', 14, 'духовете поемат 3 удара', () => { shield(3, 8, 'spirit'); for (let i = 0; i < 6; i++) glint(P.pos.clone().add(V(Math.cos(i) * 1.1, 0.6 + i * 0.25, Math.sin(i) * 1.1)), 0x7ff0ff, 1, 0.5, i * 0.05); })],
-    e: [S('Глутница', '🌕', 20, 'три духовни вълка за 15 с', (t) => act(t, 'Spell_Simple_Enter', 0.6, { speed: 0.9, at: 0.6, lock: null, hit: () => { for (let i = 0; i < 3; i++) callAlly('wolf', 15, i); SFX.play('babble'); } })),
-        S('Взрив на духовете', '💥', 16, 'твоите духове избухват в светлина, а ти се лекуваш', () => { const own = ALLIES.filter((a) => !a.end && a.kind !== 'shadow'); for (const a of own) { const p = V(a.x, a.y, a.z); boom(p, 'spirit', 3); hSu(inR(p, 3), 2.2, { push: 7, stop: 0.08 }); a.end = clock; } if (!own.length) { boom(P.pos, 'spirit', 4); hSu(inR(P.pos, 4), 1.6, { push: 8, stop: 0.08 }); } heal(1); })],
+    q: [S('Духовен вълк', '🐺', 'вълк от светлина се бие до теб 20 с', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => callAlly('wolf', 20) })),
+        S('Светулки-пазачи', '✨', 'три духчета летят около теб 15 с и стрелят по сенките', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => { for (let i = 0; i < 3; i++) callAlly('wisp', 15, i); } }))],
+    w: [S('Каменен голем', '🗿', 'голем те пази 20 с и привлича сенките към себе си', (t) => act(t, 'Spell_Simple_Enter', 0.5, { speed: 1, at: 0.6, lock: null, hit: () => { callAlly('golem', 20); spikes(ahead(1.5), 6, 1.2, 1); shake(0.25); } })),
+        S('Духовен щит', '💠', 'духовете поемат 3 удара', () => { shield(3, 8, 'spirit'); for (let i = 0; i < 6; i++) glint(P.pos.clone().add(V(Math.cos(i) * 1.1, 0.6 + i * 0.25, Math.sin(i) * 1.1)), 0x7ff0ff, 1, 0.5, i * 0.05); })],
+    e: [S('Глутница', '🌕', 'три духовни вълка за 15 с', (t) => act(t, 'Spell_Simple_Enter', 0.6, { speed: 0.9, at: 0.6, lock: null, hit: () => { for (let i = 0; i < 3; i++) callAlly('wolf', 15, i); SFX.play('babble'); } })),
+        S('Взрив на духовете', '💥', 'твоите духове избухват в светлина, а ти се лекуваш', () => { const own = ALLIES.filter((a) => !a.end && a.kind !== 'shadow'); for (const a of own) { const p = V(a.x, a.y, a.z); boom(p, 'spirit', 3); hSu(inR(p, 3), 2.2, { push: 7, stop: 0.08 }); a.end = clock; } if (!own.length) { boom(P.pos, 'spirit', 4); hSu(inR(P.pos, 4), 1.6, { push: 8, stop: 0.08 }); } heal(1); })],
   };
 
   const kBeast = {
-    q: [S('Опитомяване', '💞', 12, 'малка сянка минава на твоя страна за 15 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 16, look: 'charm', size: 1.1, home: t.e, turn: 6, life: 1.6, src: 'beast', onHit: (e) => later(0, () => charm(e)) }); SFX.play('babble'); } })),
-        S('Нокти', '🐾', 5, 'скок и три разкъсващи удара', (t) => { closeIn(t, 'claw'); act(t, 'Melee_Hook', 0.26, { speed: 2.2, at: 0.5, hits: 3, hit: () => { slashArc(LOOK.claw[0], 2.3); hB(inCone(P.pos, P.yaw, 2.4, 0.8), 0.75, { burn: 3, burnC: LOOK.blood, stop: 0.04 }); } }); })],
-    w: [calmS(S('Укротяване', '🕊️', 10, 'сенките наоколо се успокояват, а животните ти се доверяват по-бързо (12 с)', () => { magicCircle(P.pos, 0xff8fc8, 8, 1.4); burst(P.pos.clone().add(V(0, 1.2, 0)), LOOK.charm, 16, { up: 1.2, speed: 2.5, life: 1, add: true }); affect(inR(P.pos, 8), { calm: 6 }); buff('calm', 12); if (typeof PETS !== 'undefined') PETS.lull?.(P.pos, 10, 6); SFX.play('babble'); })),
-        S('Сила на звяра', '🦁', 14, 'по-бърза и по-силна си 6 с', () => { buff('haste', 6); buff('rage', 6, 'claw'); SFX.play('learn'); })],
-    e: [S('Рев на мечката', '🐻', 16, 'страшен рев: сенките се вцепеняват, после бягат', () => { shockRing(P.pos, 0xffb347, 7, 0.6); shockRing(P.pos, 0xfff0c0, 5, 0.5, 0.08); shake(0.4); hB(inR(P.pos, 7), 1.2, { stun: 1.2, stop: 0.1 }); affect(inR(P.pos, 7), { fear: 4 }); SFX.play('charge'); }),
-        S('Стадо', '🦌', 18, 'призрачни елени препускат напред и тъпчат сенките', (t) => { for (let i = 0; i < 5; i++) later(i * 0.08, () => { const y = t.yaw + (i - 2) * 0.12, from = ground(P.pos.clone().addScaledVector(fwdOf(y + Math.PI / 2), (i - 2) * 0.9).addScaledVector(fwdOf(y), -1.5)); missile({ from, dir: fwdOf(y), speed: 13, mesh: beastMesh(0xffc66a, true), face: true, look: 'claw', pierce: true, r: 0.9, noGround: true, life: 1.3, dmg: base('beast') * 1.1, hitO: { push: 8, up: 3 }, src: 'beast', trail: false, tick: (s) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z); s.m.userData.legs.forEach((l, j) => { l.rotation.x = Math.sin(s.t * 16 + j * 1.6) * 0.8; }); } }); }); SFX.play('charge'); shake(0.3); })],
+    q: [S('Опитомяване', '💞', 'малка сянка минава на твоя страна за 15 с', (t) => act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1, at: 0.45, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: 16, look: 'charm', size: 1.1, home: t.e, turn: 6, life: 1.6, src: 'beast', onHit: (e) => later(0, () => charm(e)) }); SFX.play('babble'); } })),
+        S('Нокти', '🐾', 'скок и три разкъсващи удара', (t) => { closeIn(t, 'claw'); act(t, 'Melee_Hook', 0.26, { speed: 2.2, at: 0.5, hits: 3, hit: () => { slashArc(LOOK.claw[0], 2.3); hB(inCone(P.pos, P.yaw, 2.4, 0.8), 0.75, { burn: 3, burnC: LOOK.blood, stop: 0.04 }); } }); })],
+    w: [calmS(S('Укротяване', '🕊️', 'сенките наоколо се успокояват за 6 с', () => { magicCircle(P.pos, 0xff8fc8, 8, 1.4); burst(P.pos.clone().add(V(0, 1.2, 0)), LOOK.charm, 16, { up: 1.2, speed: 2.5, life: 1, add: true }); affect(inR(P.pos, 8), { calm: 6 }); buff('calm', 12); SFX.play('babble'); })),
+        S('Сила на звяра', '🦁', 'по-бърза и по-силна си 6 с', () => { buff('haste', 6); buff('rage', 6, 'claw'); SFX.play('learn'); })],
+    e: [S('Рев на мечката', '🐻', 'страшен рев: сенките се вцепеняват, после бягат', () => { shockRing(P.pos, 0xffb347, 7, 0.6); shockRing(P.pos, 0xfff0c0, 5, 0.5, 0.08); shake(0.4); hB(inR(P.pos, 7), 1.2, { stun: 1.2, stop: 0.1 }); affect(inR(P.pos, 7), { fear: 4 }); SFX.play('charge'); }),
+        S('Стадо', '🦌', 'призрачни елени препускат напред и тъпчат сенките', (t) => { for (let i = 0; i < 5; i++) later(i * 0.08, () => { const y = t.yaw + (i - 2) * 0.12, from = ground(P.pos.clone().addScaledVector(fwdOf(y + Math.PI / 2), (i - 2) * 0.9).addScaledVector(fwdOf(y), -1.5)); missile({ from, dir: fwdOf(y), speed: 13, mesh: beastMesh(0xffc66a, true), face: true, look: 'claw', pierce: true, r: 0.9, noGround: true, life: 1.3, dmg: base('beast') * 1.1, hitO: { push: 8, up: 3 }, src: 'beast', trail: false, tick: (s) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z); s.m.userData.legs.forEach((l, j) => { l.rotation.x = Math.sin(s.t * 16 + j * 1.6) * 0.8; }); } }); }); SFX.play('charge'); shake(0.3); })],
   };
   Object.assign(KITS, { dagger: kDagger, life: kLife, lightning: kVolt, ice: kIce, light: kLight, shadow: kShadow, space: kSpace, time: kTime, summon: kSummon, beast: kBeast });
   Object.assign(KNAME, { dagger: 'Кинжали', life: 'Живот', lightning: 'Мълния', ice: 'Лед', light: 'Светлина', shadow: 'Сянка', space: 'Космос', time: 'Време', summon: 'Призоваване', beast: 'Зверове' });
@@ -14201,6 +13728,104 @@ const SK = (() => {
   }
   const spiritLabel = () => knowsArt('summon') ? 'Камъкът на духовете (знаеш го)' : 'Докосни камъка на духовете';
 
+  // ==== v55: magic without end. A row of runes (arcane.js designs it) becomes a blow and three skills; everything here only ever touches enemies ====
+  const stat = (sp, m = 1) => { const o = {}; for (const k of ['slow', 'root', 'stun', 'push', 'up', 'blind', 'freeze', 'weak', 'fear', 'burn']) if (sp.o[k]) o[k] = sp.o[k] * m; if (sp.o.slowK) o.slowK = sp.o.slowK; if (o.burn) o.burnC = sp.o.burnEl === 'beast' ? LOOK.blood : LOOK.fire; return o; };
+  const colAt = (sp, i) => sp.uniq.length > 2 ? EL[sp.uniq[i % sp.uniq.length]].c : i % 2 && sp.n > 1 ? EL[sp.last].c : sp.cols;   // many runes, many colours
+  const SND = { fire: 'fire', water: 'splash', growth: 'growth', earth: 'earth', wind: 'wind', lightning: 'thunder', light: 'light', space: 'space', ice: 'ice', shadow: 'shadow', time: 'time', summon: 'warp', beast: 'throw' };
+  function endLook(el, p, r, c = EL[el].c) {   // how each element ends: one clear picture of its own
+    const g = ground(p.clone()), up = g.clone().add(V(0, 0.5, 0)); shockRing(g, c[1], r * 1.15, 0.45);
+    if (el === 'fire') { AR.plume(g, c, 1.4 + r * 0.9, r * 0.55, 0.75); burst(up, c, 10, { up: 3, speed: 2 + r, life: 0.8, g: -1, add: true, size: 1 }); }
+    else if (el === 'water') { for (let i = 0; i < 2; i++) shockRing(g, c[0], r * (0.7 + i * 0.6), 0.6, 0.08 + i * 0.1); burst(up, [0xffffff, ...c], 14, { up: 5, speed: 2 + r, life: 0.8, g: 14, size: 1 }); }
+    else if (el === 'growth') { AR.erupt(g, c, 6, r * 0.7, 1.2, 1); burst(up, c, 12, { up: 2.6, speed: 2, life: 1.2, g: 0.6, size: 0.9 }); }
+    else if (el === 'earth') { AR.erupt(g, c, 8, r * 0.75, 1.3, 1.1 + r * 0.25); burst(up, [0x9a7a5a, 0xc8a878], 12, { up: 4, speed: 2 + r, life: 0.8, g: 14, size: 1.2 }); shake(0.16, g); }
+    else if (el === 'wind') { tornado(g, c[1], 1.6 + r * 0.7, 0.8); burst(up, c, 8, { up: 2, speed: 5, life: 0.5, g: 0, add: true, size: 0.7 }); }
+    else if (el === 'lightning') { bolt(g.clone().add(V((rnd() - 0.5) * 3, 12, (rnd() - 0.5) * 3)), g, c[1], 0.3, 0.2, { fork: 2, jag: 1.2, n: 11 }); rays(up, 0xffffff, r * 2, 0.16); }
+    else if (el === 'light') { AR.beam(g.clone().add(V(0, 13, 0)), g, c, 0.2 + r * 0.16, 0.5); glint(up, 0xffffff, r * 1.2, 0.4); }
+    else if (el === 'space') AR.vortex(g, c, r, 0.8, 1);
+    else if (el === 'ice') { AR.erupt(g, c, 7, r * 0.7, 1.6, 1 + r * 0.35); burst(up, c, 10, { up: 2, speed: 4, life: 0.6, g: 9, size: 0.6 }); }
+    else if (el === 'shadow') { AR.vortex(g, c, r * 0.9, 0.7, -1); burst(up, c, 10, { up: 1.4, speed: 1.6, life: 1, g: -0.5, add: true, size: 0.9 }); }
+    else if (el === 'time') clockDisc(g, c[1], r * 0.9, 0.9, 1);
+    else if (el === 'summon') { AR.dome(g, c, r * 0.8, 0.6); for (let i = 0; i < 4; i++) glint(up.clone().add(V((rnd() - 0.5) * r, rnd() * 1.2, (rnd() - 0.5) * r)), c[1], 1, 0.5, i * 0.05); }
+    else if (el === 'beast') for (let i = -1; i <= 1; i++) { const a = rnd() * 0.4 + P.yaw + 1.57; streak(up.clone().add(V(Math.sin(P.yaw) * i * 0.35 - Math.sin(a) * r * 0.7, 0.3 + i * 0.12, Math.cos(P.yaw) * i * 0.35 - Math.cos(a) * r * 0.7)), a, r * 1.4, c[1]); }
+    SFX.play(SND[el], g);
+  }
+  function tagZone(tag, max, p, r, t, o) { const old = ZONES.filter((z) => z.o.tag === tag); while (old.length >= max) { const z = old.shift(); ZONES.splice(ZONES.indexOf(z), 1); } zone(p, r, t, { ...o, tag }); }
+  // one throw of a spell: who it is, whom she means, how hard; hits share it, so chains and healing do not run away
+  function ctx(sp, t, B, echo) {
+    const c = { sp, t, B, echo, jumps: 2 + sp.has('lightning'), src: R2S[sp.first] || 'light', st: stat(sp), col: sp.cols };
+    c.H = (test, m, o = {}) => { const k = hit(test, m, { ...c.st, src: c.src, stop: 0.03, shake: 0.08, ...o }); if (k) c.touch(o.from || P.pos, m); return k; };
+    c.touch = (p, m) => { if (sp.has('growth') && healHeart()) MG.heal = 4; if (sp.has('lightning') && c.jumps > 0) { c.jumps--; const seen = new Set(); let a = p.clone().add(V(0, 0.8, 0)), e = closest(p, 5.5, seen); for (let i = 0; i < 2 && e; i++) { seen.add(e); const q = e, b = ADV.foeAim(e); bolt(a, b, EL.lightning.c[1], 0.26, 0.1, { fork: 0 }); hit((w) => w === q, m * 0.3, { src: c.src, stun: 0.3, quiet: true }); a = b; e = closest(b, 5.5, seen); } } };
+    c.fin = (p, r, m, small) => {   // the ending: the last rune shows itself, the others add theirs
+      p = ground(p.clone()); if (sp.has('space')) affect(inR(p, r * 1.7), { pull: p }); c.H(inR(p, r), m, { from: p });
+      if (small) { shockRing(p, c.col[1], r, 0.35); burst(p.clone().add(V(0, 0.5, 0)), c.col, 6, { up: 2, speed: 3, life: 0.45, add: true, size: 0.7 }); return; }
+      endLook(sp.last, p, r); const mid = sp.uniq.filter((q) => q !== sp.last); if (mid.length) endLook(mid[(sp.seed >>> 4) % mid.length], p, r * 0.7);
+      if (sp.has('ice') && !echo) for (let i = 0; i < 4; i++) { const a = i * 1.571 + rnd(), m0 = missile({ from: p.clone().add(V(0, 0.7, 0)), dir: V(Math.cos(a), 0.12, Math.sin(a)), speed: 13, mesh: AR.shard(EL.ice.c, 0.26), trail: false, life: 0.5, dmg: m * 0.2, hitO: { slow: 2 }, src: c.src }); AR.trail(m0, ...EL.ice.c, 0.14, 7); }
+      if (sp.has('fire')) tagZone('mixfire', 3, p, r * 0.75, 2.2, { every: 0.45, look: 'fire', fn: (q) => hit(inR(q, r * 0.75), m * 0.1, { burn: 2, burnC: LOOK.fire, quiet: true, src: c.src }) });
+    };
+    return c;
+  }
+  const shot = (c, o, w = 0.26) => { const m = missile({ trail: false, src: c.src, hitO: c.st, ...o }); AR.trail(m, ...(o.col || c.col), w, o.tail || 13); return m; };
+  const bodyOf = (sp, el, s) => el === 'ice' || el === 'earth' ? AR.shard(EL[el].c, s * 1.5, el === 'ice' ? 'shard' : 'rock') : el === 'beast' || el === 'wind' ? AR.moon(EL[el].c, s * 1.7) : AR.orb([EL[el].c[0], EL[el].c[1]], s);
+  const beatT = (f, i, step = 0.09) => f.beat === 'all' ? 0 : f.beat === 'row' ? i * step : (i >> 1) * step * 1.6;
+  const runeAt = (sp, i) => sp.uniq[i % sp.uniq.length];
+  const near2 = (t) => t.e && !t.e.gone ? V(t.e.x, 0, t.e.z) : t.p.clone();
+
+  const CASTQ = {   // the shapes. c: the throw, f: this spell's own numbers for the shape
+    bolt(c, f) { const n = Math.min(5, f.n + (c.sp.level > 3 ? 1 : 0)), m = c.B / Math.pow(n, 0.8); for (let i = 0; i < n; i++) later(beatT(f, i), () => { const a = chest(), d = dirTo(a, aimAt(c.t)).applyAxisAngle(V(0, 1, 0), (i - (n - 1) / 2) * f.spread * (f.beat === 'row' ? 0.4 : 1)), el = runeAt(c.sp, i); shot(c, { from: a, dir: d, speed: 19 * f.speed, mesh: bodyOf(c.sp, el, 0.19 * f.size), col: EL[el].c, home: c.t.e, turn: 5, path: { k: f.path, a: f.amp * 0.6, s: f.turn, ph: i * 2.1 }, onEnd: (p) => c.fin(p, 1.7 * f.size, m, i > 1) }, 0.3 * f.size); SFX.play('throw'); }); },
+    beam(c, f) { const n = Math.min(4, f.n), m = c.B / Math.pow(n, 0.75) / 2; for (let i = 0; i < n; i++) later(beatT(f, i, 0.13), () => { const y = P.yaw + (n > 1 ? (i - (n - 1) / 2) * f.spread * 1.2 : 0), a = chest(y, 0.55), L = 13, b = a.clone().addScaledVector(fwdOf(y), L); b.y = Math.max(groundY(b.x, b.z) + 0.3, a.y - 0.5); AR.beam(a, b, colAt(c.sp, i), 0.24 * f.size, 0.6); for (let j = 0; j < 2; j++) later(j * 0.16, () => c.H(inLine(P.pos, y, L, 0.75 * f.size), m, { push: (c.st.push || 0) * 0.4 })); SFX.play('charge'); if (i === 0) later(0.12, () => c.fin(c.t.e ? near2(c.t) : b, 1.5 * f.size, m * 0.5)); }); },
+    whip(c, f) { const n = Math.min(5, f.n + 1), m = c.B / Math.pow(n, 0.8), L = 5.5 + f.size; for (let i = 0; i < n; i++) later(i * 0.12, () => { const y = P.yaw + (n > 2 ? (i - (n - 1) / 2) * 0.16 : 0); AR.whip(() => chest(P.yaw, 0.35), y, L, (i % 2 ? -1 : 1) * f.turn, colAt(c.sp, i), 0.42 * f.size, 0.42); later(0.13, () => c.H(inCone(P.pos, P.yaw, L, 0.75), m, c.sp.has('water') || c.sp.has('space') ? { push: 0, pull: P.pos.clone().addScaledVector(fwdOf(P.yaw), 1.8) } : {})); SFX.play('throw'); if (i === n - 1) later(0.2, () => c.fin(c.t.e ? near2(c.t) : ahead(L * 0.8), 1.6, m * 0.6)); }); },
+    wave(c, f, big = 1) { const n = Math.min(3, f.n), m = c.B / Math.pow(n, 0.7); for (let i = 0; i < n; i++) later(i * 0.2, () => { const y = P.yaw + (n > 1 ? (i - (n - 1) / 2) * f.spread : 0), from = P.pos.clone().addScaledVector(fwdOf(y), 1); from.y = groundY(from.x, from.z) - 0.1; missile({ from, dir: fwdOf(y), speed: 11 * f.speed, mesh: AR.wave(colAt(c.sp, i), 1.9 * f.size * big, 1.3 * f.size * big), face: true, trail: false, pierce: true, noGround: true, r: 1.6 * f.size * big, life: 1.1, dmg: m, hitO: c.st, src: c.src, onHit: (e, p) => c.touch(p, m), tick: (s) => { s.m.position.y = groundY(s.m.position.x, s.m.position.z) - 0.1; if (rnd() < 0.4) burst(s.m.position.clone().add(V((rnd() - 0.5) * 2, 0.8, (rnd() - 0.5) * 2)), c.col, 1, { up: 2, speed: 1, life: 0.5, add: true, size: 0.8 }); }, onEnd: (p) => c.fin(p, 1.9 * big, m * 0.5, i > 0) }); SFX.play(SND[c.sp.first]); }); },
+    chain(c, f) { const J = 3 + f.n + (c.sp.n >> 1), seen = new Set(); let a = chest(P.yaw, 0.6), e = c.t.e && !c.t.e.gone ? c.t.e : closest(P.pos, 13, seen), m = c.B * 0.6; if (!e) { const b = c.t.p.clone().setY(c.t.p.y + 0.4); bolt(a, b, c.col[1], 0.35, 0.16); c.fin(b, 1.6, m); return; } for (let i = 0; i < J && e; i++) { seen.add(e); const q = e, from = a, mm = m, col = colAt(c.sp, i), b = ADV.foeAim(e); later(i * 0.09, () => { const to = q.gone ? b : ADV.foeAim(q); bolt(from, to, col[1], 0.4, 0.2 * f.size, { fork: 1 }); glint(to, col[0], 1.6, 0.3); c.H((w) => w === q, mm, { push: (c.st.push || 0) * 0.5 }); if (i === 0) c.fin(to, 1.3, mm * 0.4); }); a = b; m *= 0.86; e = closest(b, 7, seen); } SFX.play('thunder'); },
+    seek(c, f) { const n = Math.min(9, 3 + f.n + (c.sp.n >> 1)), m = c.B / Math.pow(n, 0.85), foes = foesNear(P.pos, 16); for (let i = 0; i < n; i++) later(i * 0.05, () => { const e = foes.length ? foes[i % foes.length] : c.t.e, a = chest(P.yaw, 0.2), s = (i - (n - 1) / 2) / n * 2.6, el = runeAt(c.sp, i), d = fwdOf(P.yaw).applyAxisAngle(V(0, 1, 0), s).add(V(0, 0.32, 0)); shot(c, { from: a, dir: d, speed: 13 * f.speed, mesh: bodyOf(c.sp, el, 0.12 * f.size), col: EL[el].c, home: e, turn: 6.5, noGround: true, life: 2.2, path: { k: f.path === 'straight' ? 'weave' : f.path, a: 0.3, s: f.turn, ph: i }, dmg: m, onHit: (w, p) => c.touch(p, m), onEnd: (p) => { burst(p, EL[el].c, 6, { up: 1.5, speed: 3, life: 0.4, add: true, size: 0.7 }); if (i === n - 1) c.fin(p, 1.5, m); } }, 0.2 * f.size); }); SFX.play('charge'); },
+    blades(c, f) { const n = Math.min(6, 2 + f.n), m = c.B / Math.pow(n, 0.75); for (let i = 0; i < n; i++) later(beatT(f, i, 0.1), () => { const a = chest(), d = dirTo(a, aimAt(c.t)).applyAxisAngle(V(0, 1, 0), (i - (n - 1) / 2) * f.spread * (f.beat === 'row' ? 0.35 : 1)), col = colAt(c.sp, i); shot(c, { from: a, dir: d, speed: 23 * f.speed, mesh: AR.moon(col, 0.62 * f.size), col, pierce: true, life: 0.85, r: 0.7 * f.size, dmg: m, path: { k: f.path, a: f.amp * 0.5, s: f.turn, ph: i * 1.6 }, onHit: (e, p) => c.touch(p, m), onEnd: (p) => { if (i === 0) c.fin(p, 1.6, m * 0.6); } }, 0.5 * f.size); SFX.play('throw'); }); },
+    line(c, f) { const n = Math.min(3, f.n), m = c.B / Math.pow(n, 0.6) / 2.2, y0 = P.yaw, o = P.pos.clone(); for (let b = 0; b < n; b++) { const y = y0 + (n > 1 ? (b - (n - 1) / 2) * 0.42 : 0), side = fwdOf(y + 1.571), fw = fwdOf(y); for (let i = 1; i <= 6; i++) later(i * 0.065, () => { const p = ground(o.clone().addScaledVector(fw, i * 1.35).addScaledVector(side, f.path === 'straight' ? 0 : Math.sin(i * 1.1) * f.amp * f.turn)), col = colAt(c.sp, i + b); AR.erupt(p, col, 4, 0.75, 1.1, 0.8 + i * 0.12 * f.size); burst(p.clone().add(V(0, 0.4, 0)), col, 4, { up: 3, speed: 2, life: 0.5, add: true, size: 0.7 }); c.H(inR(p, 1.15), m, { up: Math.max(5, c.st.up || 0), from: p }); if (i === 6 && b === (n >> 1)) c.fin(p, 1.9 * f.size, m * 1.6); else if (i % 2) SFX.play(SND[c.sp.first], p); }); } },
+    sickle(c, f) { const n = Math.min(3, f.n), m = c.B / Math.pow(n, 0.7) / 1.7; for (let i = 0; i < n; i++) { const a = chest(), d = dirTo(a, aimAt(c.t)).setY(0).normalize().applyAxisAngle(V(0, 1, 0), (i - (n - 1) / 2) * 0.55), col = colAt(c.sp, i), g = AR.moon(col, 0.8 * f.size); g.userData.face = false; shot(c, { from: a, dir: d, speed: 17 * f.speed, mesh: g, col, pierce: true, noGround: true, back: 0.5, life: 1.7, r: 0.85 * f.size, dmg: m, path: { k: 'curve', a: 1.5 * f.amp, s: i % 2 ? -f.turn : f.turn, ph: 0 }, tick: (s, dt) => { s.m.rotation.y += dt * 22 * f.turn; s.m.position.y = Math.max(s.m.position.y, groundY(s.m.position.x, s.m.position.z) + 0.7); }, onHit: (e, p) => c.touch(p, m), onEnd: (p) => { if (i === 0) c.fin(p, 1.8, m * 0.7); } }, 0.6 * f.size); } SFX.play('throw'); },
+    drill(c, f) { const n = Math.min(4, 1 + f.n), m = c.B / Math.pow(n, 0.8) / 1.3, a = chest(), d = dirTo(a, aimAt(c.t)); for (let i = 0; i < n; i++) { const el = runeAt(c.sp, i); shot(c, { from: a, dir: d, speed: 15 * f.speed, mesh: bodyOf(c.sp, el, 0.17 * f.size), col: EL[el].c, pierce: true, life: 1, r: 0.7, dmg: m, path: { k: 'helix', a: 0.75 * f.size, s: f.turn, ph: i / n * 6.283 }, onHit: (e, p) => c.touch(p, m), onEnd: (p) => { if (i === 0) c.fin(p, 2 * f.size, m); } }, 0.32 * f.size); } SFX.play('charge'); },
+    // ---- the big ones ----
+    meteor(c, f) { const n = Math.min(5, f.n), m = c.B / Math.pow(n, 0.7), p0 = near2(c.t); AR.sigil(ground(p0.clone()), c.sp.runes, c.col, 3.4, 1.3); for (let i = 0; i < n; i++) later(0.1 + i * 0.22, () => { const e = c.t.e && !c.t.e.gone ? V(c.t.e.x, 0, c.t.e.z) : p0, a = rnd() * 6.283, r = i ? 1 + rnd() * 2.4 : 0, p = ground(V(e.x + Math.cos(a) * r, 0, e.z + Math.sin(a) * r)), s = (i ? 0.6 : 1) * f.size, from = p.clone().add(V(-6 * f.turn, 16, -4)); shot(c, { from, dir: p.clone().sub(from), speed: 25, mesh: AR.meteor(colAt(c.sp, i), 0.75 * s), noGround: false, life: 1.4, r: 0.6, onEnd: (q) => { c.fin(q, 2.9 * s, m, i > 2); shake(0.3 * s, q); } }, 1.1 * s); }); SFX.play('charge'); },
+    nova(c, f) { const n = 2 + Math.min(3, f.n), m = c.B / Math.pow(n, 0.65); AR.dome(P.pos, c.col, 2.2, 0.55); for (let i = 0; i < n; i++) later(i * 0.17, () => { const r = 2 + i * 1.45 * f.size, col = colAt(c.sp, i), k = 8 + i * 3; shockRing(P.pos, col[1], r, 0.4); for (let j = 0; j < k; j += 2) { const a = j / k * 6.283 + i * 0.3 * f.turn, p = ground(P.pos.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r))); if (j % 4 === 0) AR.plume(p, col, 1.7 * f.size, 0.42, 0.55); else AR.erupt(p, col, 2, 0.3, 0.8, 0.9 * f.size); } c.H((e) => { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); return d < r + 0.8 && d > r - 2.1; }, m); SFX.play(SND[runeAt(c.sp, i)]); shake(0.12); if (i === n - 1) endLook(c.sp.last, P.pos, 2.4); }); },
+    serpent(c, f) { const n = Math.min(3, 1 + (f.n >> 1)), m = c.B / Math.pow(n, 0.7) / 1.4; for (let i = 0; i < n; i++) later(i * 0.12, () => { const y = P.yaw + (i - (n - 1) / 2) * 0.35, col = colAt(c.sp, i), s = (n > 1 ? 0.8 : 1.05) * f.size, a = chest(y, 0.4), q = shot(c, { from: a, dir: fwdOf(y).add(V(0, 0.12, 0)), speed: 14 * f.speed, mesh: AR.dragon(col, 1.35 * s), col, tail: 44, pierce: true, noGround: true, life: 1.5, home: c.t.e, turn: 2.2, r: 1.15 * s, dmg: m, path: { k: 'helix', a: 0.8 * f.amp + 0.25, s: f.turn, ph: i * 2.4 }, tick: (s0) => { const g = groundY(s0.m.position.x, s0.m.position.z) + 0.7; if (s0.m.position.y < g) s0.m.position.y = g; if (rnd() < 0.7) burst(s0.m.position, col, 1, { up: 0.5, speed: 1.5, life: 0.5, g: 0, add: true, size: 1 }); }, onHit: (e, p) => { c.touch(p, m); shockRing(p, col[1], 1.6, 0.3); }, onEnd: (p) => { c.fin(p, 2.7 * s, m * 1.3); shake(0.25, p); } }, 0.95 * s); AR.trail(q, col[0], 0xffffff, 0.3 * s, 36); }); SFX.play('charge'); SFX.play(SND[c.sp.last]); },
+    rain(c, f) { const n = 9 + f.n * 2, m = c.B / Math.pow(n, 0.62) / 1.5, R = 3.2 + f.size, p0 = ground(near2(c.t)); AR.sigil(p0, c.sp.runes, c.col, R, 2); for (let i = 0; i < n; i++) later(0.12 + i * 0.085, () => { const o = c.t.e && !c.t.e.gone ? V(c.t.e.x, 0, c.t.e.z) : p0, a = i * 2.4, r = Math.sqrt((i + 0.5) / n) * R * (i % 3 ? 1 : 0.3), p = ground(V(o.x + Math.cos(a) * r, 0, o.z + Math.sin(a) * r)), el = runeAt(c.sp, i), from = p.clone().add(V(f.turn * 2, 11, 1)); shot(c, { from, dir: p.clone().sub(from), speed: 27, mesh: AR.shard(EL[el].c, 0.42 * f.size), col: EL[el].c, life: 0.8, onEnd: (q) => { if (i === n - 1) c.fin(q, 2.4, m * 1.5); else { c.H(inR(q, 1.3), m, { from: q }); shockRing(q, EL[el].c[1], 1.2, 0.3); burst(q.clone().add(V(0, 0.3, 0)), EL[el].c, 4, { up: 2.5, speed: 2, life: 0.4, add: true, size: 0.6 }); } } }, 0.22); }); SFX.play(SND[c.sp.last]); },
+    vortex(c, f) { const p = ground(near2(c.t)), r = 3 * f.size, T = 2.4, m = c.B; AR.vortex(p, c.col, r, T, f.turn); let k = 0; tagZone('vortex', 2, p, r * 1.5, T, { every: 0.3, look: 'none', fn: (q) => { affect(inR(q, r * 1.6), { pull: q }); hit(inR(q, r * 0.9), m * 0.08, { src: c.src, quiet: true, slow: 1 }); if (k++ % 3 === 0) SFX.play('wind', q); } }); later(T, () => { c.fin(p, r * 1.05, m * 0.65); rays(p.clone().add(V(0, 0.8, 0)), 0xffffff, r * 2.4, 0.2); shake(0.35, p); }); SFX.play('space', p); },
+    domain(c, f) { const p = ground(near2(c.t)), r = 4.2 + 0.8 * f.size, T = 4.5; AR.dome(p, c.col, r, T, { flat: 0.72 }); AR.sigil(p, c.sp.runes, c.col, r, T); let k = 0; tagZone('domain', 1, p, r, T, { every: 0.45, look: 'none', fn: (q) => { const e = foesNear(q, r), el = runeAt(c.sp, k++); c.H(inR(q, r), c.B * 0.13, { quiet: true, from: q, push: 0, up: 0 }); const w = e.length ? e[k % e.length] : null, at = w ? V(w.x, 0, w.z) : q.clone().add(V((rnd() - 0.5) * r, 0, (rnd() - 0.5) * r)); if (k % 2) endLook(el, at, 1.1); } }); later(T, () => c.fin(p, r * 0.8, c.B * 0.4)); SFX.play('light', p); },
+    prison(c, f) { const p = ground(near2(c.t)), r = 2.6 * f.size, T = 1.7; AR.cage(p, c.col, r, T); AR.sigil(p, c.sp.runes, c.col, r * 1.1, T); affect(inR(p, r), { root: T, slow: T, pull: p }); for (let i = 0; i < 4; i++) later(0.35 + i * 0.3, () => { c.H(inR(p, r), c.B * 0.1, { quiet: true, from: p, push: 0, up: 0 }); burst(p.clone().add(V(0, 1, 0)), colAt(c.sp, i), 6, { up: 1, speed: 3, life: 0.4, add: true }); }); later(T - 0.05, () => { c.fin(p, r * 1.1, c.B * 0.75); shake(0.3, p); }); SFX.play('charge', p); },
+    blade(c, f) { const n = Math.min(3, f.n), m = c.B / Math.pow(n, 0.65), p0 = ground(near2(c.t)), y = P.yaw; for (let i = 0; i < n; i++) later(i * 0.24, () => { const o = c.t.e && !c.t.e.gone ? V(c.t.e.x, 0, c.t.e.z) : p0, p = ground(o.clone().addScaledVector(fwdOf(y + 1.571), n > 1 ? (i - (n - 1) / 2) * 1.6 : 0)); AR.sigil(p, c.sp.runes, c.col, 2.2, 0.9); AR.sword(p, colAt(c.sp, i), y + 1.571, 1.75 * f.size * (n > 1 ? 0.85 : 1.15), 0.26, 1.4); later(0.25, () => { c.fin(p, 2.5 * f.size, m, i > 0); hitstop(0.05); shake(0.4, p); SFX.play('mine', p); }); }); SFX.play('charge'); },
+    storm(c, f) { const n = 6 + f.n, m = c.B / Math.pow(n, 0.55) / 1.5; AR.sigil(P.pos, c.sp.runes, c.col, 3.4, 0.2 * n, { follow: () => P.pos }); for (let i = 0; i < n; i++) later(0.08 + i * 0.17, () => { const L = foesNear(P.pos, 13), e = L.length ? L[(i * 7 + (c.sp.seed & 7)) % L.length] : null, p = ground(e ? V(e.x, 0, e.z) : P.pos.clone().add(V((rnd() - 0.5) * 12, 0, (rnd() - 0.5) * 12))), col = colAt(c.sp, i); AR.beam(p.clone().add(V(f.turn, 13, 0.5)), p, col, 0.17 * f.size, 0.35); c.H(inR(p, 1.5), m, { from: p }); shockRing(p, col[1], 1.7, 0.35); burst(p.clone().add(V(0, 0.4, 0)), col, 6, { up: 3, speed: 3, life: 0.45, add: true, size: 0.8 }); SFX.play(SND[runeAt(c.sp, i)], p); if (i === n - 1) c.fin(p, 2.2, m); }); },
+    lances(c, f) { const n = Math.min(10, 4 + f.n), m = c.B / Math.pow(n, 0.8); AR.wings(() => ({ x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw }), c.col, 1.3, 1); for (let i = 0; i < n; i++) { const a = -0.25 + (i / (n - 1)) * 3.64, el = runeAt(c.sp, i), hold = AR.shard(EL[el].c, 0.62 * f.size), at = () => P.pos.clone().addScaledVector(fwdOf(P.yaw + 1.571), Math.cos(a) * 1.5).addScaledVector(fwdOf(P.yaw), -0.5).add(V(0, 1.35 + Math.sin(a) * 1.1, 0)), T = 0.3 + i * 0.085; addFx(hold, T, (o, u) => { o.position.copy(at()); o.scale.setScalar(Math.min(1, u * 4)); o.lookAt(aimAt(c.t)); }); later(T, () => { const L = foesNear(P.pos, 16), e = c.t.e && !c.t.e.gone ? c.t.e : L.length ? L[i % L.length] : null, from = at(), to = e ? ADV.foeAim(e) : aimAt(c.t); shot(c, { from, dir: to.clone().sub(from), speed: 32 * f.speed, mesh: AR.shard(EL[el].c, 0.62 * f.size), col: EL[el].c, home: e, turn: 7, life: 1, r: 0.55, dmg: m, onHit: (w, p) => c.touch(p, m), onEnd: (p) => i === n - 1 ? c.fin(p, 2.3, m * 1.4) : burst(p, EL[el].c, 6, { up: 1.5, speed: 4, life: 0.35, add: true, size: 0.7 }) }, 0.28); SFX.play('throw'); }); } SFX.play('light'); },
+    legion(c, f) { const n = Math.min(3, 1 + f.n); AR.sigil(P.pos, c.sp.runes, c.col, 3.2, 1.3); for (let i = 0; i < n; i++) callAlly('wolf', 14, i); later(0.3, () => c.fin(c.t.e ? near2(c.t) : ahead(3), 2.6, c.B * 0.5)); SFX.play('babble'); },
+    // ---- on her own body ----
+    dash(c, f) { const y = moveInput().lengthSq() > 0.01 || P.joy ? P.yaw : c.t.yaw, a = chest(y, 0), D = 6 + f.size * 1.5; dash(y, D, 0.26, { inv: true, look: EL[c.sp.second].look, dmg: c.B * 0.7, hitO: { ...c.st, src: c.src }, r: 1.5 }); const o = new THREE.Object3D(); addFx(o, 0.5, (q) => { q.position.copy(P.pos).add(V(0, 0.95, 0)); }); o.position.copy(a); AR.trail(o, ...c.col, 1.1, 16); later(0.27, () => c.fin(P.pos, 2.1 * f.size, c.B * 0.6)); },
+    slam(c, f) { act(c.t, 'NinjaJump_Start', 0.9, { speed: 1.3, lock: null }); AR.wings(() => ({ x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw }), c.col, 0.9, 0.9); leap(c.t.e ? near2(c.t) : P.pos.clone().addScaledVector(fwdOf(c.t.yaw), 4), 8, () => { AR.sigil(P.pos, c.sp.runes, c.col, 3.2 * f.size, 0.9); c.fin(P.pos, 3.2 * f.size, c.B * 1.1); shake(0.35); }); },
+    blink(c, f) { const a = P.pos.clone(), d = c.t.e ? Math.min(9, c.t.d + 1.6) : 7, b = a.clone().addScaledVector(fwdOf(c.t.yaw), d); if (!blinkTo(b, c.col[1])) return; if (c.t.e) P.yaw = faceTo(c.t.e.x, c.t.e.z); AR.beam(a.clone().add(V(0, 1, 0)), P.pos.clone().add(V(0, 1, 0)), c.col, 0.2, 0.35); c.fin(a, 2.1 * f.size, c.B * 0.55); c.fin(P.pos, 2.1 * f.size, c.B * 0.55, true); },
+    shield(c, f) { shield(3, 6, EL[c.sp.second].look); AR.sigil(P.pos, c.sp.runes, c.col, 2.6, 1.1); c.H(inR(P.pos, 3.2), c.B * 0.5, { push: 8 }); endLook(c.sp.last, P.pos, 1.8); },
+    mirror(c, f) { shield(3, 4, EL[c.sp.second].look); SH.mir = c; AR.sigil(P.pos, c.sp.runes, c.col, 2.6, 1.1); for (let i = 0; i < 5; i++) { const g = AR.shard(colAt(c.sp, i), 0.7); g.children[0].rotation.x = 0; addFx(g, 4, (o, u) => { const a = clock * 2.2 * f.turn + i * 1.2566; o.position.set(P.pos.x + Math.cos(a) * 1.25, P.pos.y + 1.1, P.pos.z + Math.sin(a) * 1.25); o.rotation.y = -a; o.scale.setScalar(!SH?.mir ? 0.001 : Math.min(1, u * 12, (1 - u) * 12) + 0.001); }); } SFX.play('ice'); },
+    aura(c, f) { const r = 2.8 * f.size; AR.sigil(P.pos, c.sp.runes, c.col, r, 5, { follow: () => P.pos }); const n = 3 + Math.min(3, f.n); for (let i = 0; i < n; i++) { const g = bodyOf(c.sp, runeAt(c.sp, i), 0.15), ph = i / n * 6.283; addFx(g, 5, (o) => { const a = clock * 3.2 * f.turn + ph; o.position.set(P.pos.x + Math.cos(a) * r * 0.75, P.pos.y + 0.9 + Math.sin(a * 2) * 0.25, P.pos.z + Math.sin(a) * r * 0.75); }); AR.trail(g, ...colAt(c.sp, i), 0.22, 14); } let k = 0; tagZone('aura', 1, P.pos, r, 5, { every: 0.45, look: 'none', follow: true, fn: (p) => { if (c.H(inR(p, r), c.B * 0.17, { quiet: true, push: (c.st.push || 0) * 0.4, up: 0 }) && k++ % 3 === 0) endLook(runeAt(c.sp, k), at(closest(p, r + 1), p), 0.9); } }); SFX.play(SND[c.sp.second]); },
+    wall(c, f) { const y = P.yaw, fw = fwdOf(y), side = V(fw.z, 0, -fw.x), o = P.pos.clone().addScaledVector(fw, 2.6), n = 2; for (let i = -n; i <= n; i++) { const x = o.x + side.x * i * 0.95 - fw.x * Math.abs(i) * 0.3, z = o.z + side.z * i * 0.95 - fw.z * Math.abs(i) * 0.3, g = new THREE.Group(), q = AR.mesh(AR.G.shard, AR.mat(5, ...colAt(c.sp, i + n))); q.scale.set(1.9, 1.25 + (i & 1 ? 0 : 0.45), 1.5); q.position.y = 0.55; g.add(q); g.position.set(x, groundY(x, z) - 0.1, z); g.rotation.set(0, y, i * -0.07); g.scale.y = 0.01; scene.add(g); WALLS.push({ m: g, x, z, until: clock + 6, t: 0 }); } for (let i = 0; i < WALLS.length - 15; i++) WALLS[i].until = Math.min(WALLS[i].until, clock + 0.4); c.H(inLine(P.pos, y, 4, 2), c.B * 0.6); endLook(c.sp.last, o, 1.6); shake(0.2); },
+    veil(c, f) { buff('veil', 5); AR.vortex(P.pos, c.col, 2, 0.8, f.turn); affect(inR(P.pos, 5), { fear: 1.5, blind: 2 }); c.H(inR(P.pos, 2.6), c.B * 0.4); buffs.veil = clock + 5; SFX.play('shadow'); },
+  };
+  const at = (e, p) => e ? V(e.x, 0, e.z) : p;
+  const FAST = new Set(['dash', 'slam', 'blink', 'shield', 'mirror', 'aura', 'veil', 'wall']);
+  function throwSpell(sp, slot, t, echo) {
+    const f = sp[slot], pw = (slot === 'e' ? 3.3 : slot === 'q' ? 1.8 : 1.5) * base('x:' + sp.key) * (echo ? 0.45 : 1), c = ctx(sp, t, pw, echo);
+    CASTQ[f.form](c, f);
+    if (echo) return; if (sp.has('time') && !FAST.has(f.form)) later(0.6, () => throwSpell(sp, slot, t, true));   // time: the same spell again, weaker
+    if (sp.has('summon') && f.form !== 'legion' && ALLIES.filter((a) => !a.end && a.kind === 'wisp').length < 3) callAlly('wisp', 9, ALLIES.length % 3);
+  }
+  const MIXKITS = new Map();
+  function mixKit(k) {
+    if (MIXKITS.has(k)) return MIXKITS.get(k); const sp = spOf(k); if (!sp) return null; const kit = { sp };
+    for (const s of ['q', 'w', 'e']) { const f = sp[s]; kit[s] = [S(f.name, f.icon, f.d, (t) => { noteSpell(sp); if (FAST.has(f.form)) { throwSpell(sp, s, t); return; } AR.sigil(P.pos, sp.runes, sp.cols, 1.5 + sp.level * 0.28, 1); act(t, 'Spell_Simple_Shoot', s === 'e' ? 0.62 : 0.5, { speed: 1, at: 0.4, hit: () => throwSpell(sp, s, t) }); }, 16)]; }
+    if (MIXKITS.size > 60) MIXKITS.delete(MIXKITS.keys().next().value); MIXKITS.set(k, kit); return kit;
+  }
+  let blowN = 0;
+  function mixBlow(k) {   // the tap: quick bolts of the spell's own runes; every third one opens
+    const sp = spOf(k), t = target(18), big = ++blowN % 3 === 0, n = 1 + (sp.seed % 3 && sp.n > 1 ? 1 : 0) + (sp.n > 4 ? 1 : 0), m = base(k) * (big ? 1.5 : 1) / Math.pow(n, 0.8), c = ctx(sp, t, m, true); c.st = stat(sp, big ? 0.6 : 0.3); c.jumps = big ? 1 : 0; noteSpell(sp);
+    act(t, 'Spell_Simple_Shoot', 0.42, { speed: 1.2, at: 0.38, hit: () => { const a = chest(), d0 = dirTo(a, aimAt(t)); for (let i = 0; i < n; i++) { const el = runeAt(sp, i + blowN); shot(c, { from: a, dir: d0.clone().applyAxisAngle(V(0, 1, 0), (i - (n - 1) / 2) * 0.12), speed: 24, mesh: bodyOf(sp, el, big ? 0.2 : 0.14), col: EL[el].c, home: t.e, turn: 6, path: { k: sp.q.path, a: 0.28, s: i % 2 ? -1 : 1, ph: i * 3.14 }, onEnd: (p) => c.fin(p, big ? 1.6 : 0.95, m, !(big && i === 0)) }, big ? 0.32 : 0.2); } AR.sigil(chest(P.yaw, 0.7), sp.runes, sp.cols, big ? 0.75 : 0.5, 0.35, { yaw: P.yaw }); SFX.play('throw'); } });
+  }
+  function noteSpell(sp) {   // her own book of spells: what she has mixed and thrown
+    if (sp.n < 2) return; const M = A().mix = A().mix || { n: 0, L: [] }; if (M.L.includes(sp.key)) return; M.n++; M.L.unshift(sp.key); if (M.L.length > 40) M.L.pop(); toast(`Нова магия: ${sp.title}`, `№ ${M.n} в книгата ти`, 1.8); SFX.play('discover'); renderQuest(); save();
+  }
+
   // ---- the basic blow of an element: a bolt of its own kind ----
   const BOLT = {
     fire: { look: 'fire', speed: 22, size: 0.8, o: { burn: 2 }, end: (p) => boom(p, 'fire', 1, { quiet: true }) },
@@ -14220,28 +13845,31 @@ const SK = (() => {
     beast: { look: 'claw', speed: 26, size: 1, o: { burn: 1.5, burnC: LOOK.blood }, end: null },
   });
   function basic() {   // the "Удар" of an element slot; false: a weapon's own blow does it
-    const k = kitOf(); if (!isSchool(k)) return false;
+    const k = kitOf(); if (!isMagic(k)) return false;
     if (P.act || P.cd > 0 || P.swim || BM.on) return true;
-    K = k; const t = target(18), b = BOLT[k];
-    act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.42, hit: () => { const a = chest(); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: b.speed, look: b.look, size: b.size, home: t.e, turn: 4, dmg: base(k), hitO: b.o, pierce: b.pierce, grav: b.grav, onEnd: b.end, onHit: b.hit, src: k }); SFX.play(b.sfx || (k === 'air' ? 'wind' : 'throw')); } });
-    P.cd = 0.12; SYS.onCast(); return true;
+    K = k; if (isMix(k)) { mixBlow(k); P.cd = 0.05; SYS.onCast(); return true; }
+    const t = target(18), b = BOLT[k], el = SCHOOL[k].rune;
+    act(t, 'Spell_Simple_Shoot', 0.5, { speed: 1.1, at: 0.42, hit: () => { const a = chest(); AR.sigil(chest(P.yaw, 0.7), [el], EL[el].c, 0.45, 0.35, { yaw: P.yaw }); missile({ from: a, dir: dirTo(a, aimAt(t)), speed: b.speed, look: b.look, size: b.size, home: t.e, turn: 4, dmg: base(k), hitO: b.o, pierce: b.pierce, grav: b.grav, onEnd: b.end, onHit: b.hit, src: k }); SFX.play(b.sfx || (k === 'air' ? 'wind' : 'throw')); } });
+    P.cd = 0.05; SYS.onCast(); return true;
   }
 
   // ---- unlocking: the first choice of each slot opens with practice, the second later (mastery level) ----
   const NEED = { q: [1, 4], w: [2, 5], e: [3, 6] };
   const TAUGHT = { q: [1, 3], w: [2, 4], e: [3, 5] };   // v26: the rungs of a teacher's ladder (A().lad) that open a skill before practice does
   const lvl = (k) => SYS.ml(k);
-  const open = (k, slot, i) => TEST || lvl(k) >= NEED[slot][i] || (A().lad?.[k] | 0) >= TAUGHT[slot][i];
-  function choice(k, slot) { const c = sel()[k]?.[slot] | 0; return open(k, slot, c) ? c : 0; }
-  function skillOf(k, slot) { const kit = KITS[k]; if (!kit) return null; const i = choice(k, slot); return open(k, slot, i) ? kit[slot][i] : null; }
+  const open = (k, slot, i) => TEST || isMix(k) || lvl(k) >= NEED[slot][i] || (A().lad?.[k] | 0) >= TAUGHT[slot][i];
+  function choice(k, slot) { if (isMix(k)) return 0; const c = sel()[k]?.[slot] | 0; return open(k, slot, c) ? c : 0; }
+  function skillOf(k, slot) { const kit = kitDef(k); if (!kit) return null; const i = choice(k, slot); return open(k, slot, i) ? kit[slot][i] : null; }
+  let WAIT = null;
   function use(slot) {
     const k = kitOf(); if (!k || P.state !== 'play' || BM.on || BP.on || DR.on || panelOpen() || P.swim) return;
-    const s = skillOf(k, slot); if (!s) { const need = NEED[slot][0]; toast(`${KNAME[k]}: ${slot === 'e' ? 'голямото умение' : 'това умение'} още не е открито`, `упражнявай се: ${KNAME[k].toLowerCase()} ниво ${need}`); SFX.play('no'); return; }
-    const key = k + ':' + slot; if ((cd[key] || 0) > clock) { SFX.play('no'); return; }
-    if (P.act && !P.act.mob) return; if (P.act && P.act.mob && P.act.t < P.act.dur * 0.45) return;   // a blow already swinging finishes its strike first
+    const s = skillOf(k, slot); if (!s) { const need = NEED[slot][0]; toast(`${nameOf(k)}: ${slot === 'e' ? 'голямото умение' : 'това умение'} още не е открито`, `упражнявай се: ${KNAME[k].toLowerCase()} ниво ${need}`); SFX.play('no'); return; }
+    if (clock < nextUse) return;
+    if (P.act && !P.act.mob) return; if (P.act && P.act.mob && P.act.t < P.act.dur * 0.45) { WAIT = { slot, k, t: clock + 0.6 }; return; }   // a blow already swinging finishes its strike first, then this one comes by itself
+    WAIT = null;
     K = k; const t = target(s.tr || 14);
     if (P.act) { P.act = null; stopUp(0.1); }
-    cd[key] = clock + s.c; s.r(t); if (isSchool(k)) SYS.onCast();
+    nextUse = clock + 0.22; lastUse = clock; CUR = k + ':' + slot; s.r(t); if (isMagic(k)) SYS.onCast();
     if (V24K.includes(k)) SYS.mast(k, 1);   // v24: the new schools also grow with every cast, so the healing and calling spells train too
     if (typeof PETS !== 'undefined' && !s.calm) PETS.scare(P.pos, 6);
     AUTO.manual = clock; renderBtns(true);
@@ -14252,8 +13880,8 @@ const SK = (() => {
   function renderBtns(force) {
     const k = kitOf(), bar = $('skbar');
     // bare hands on a calm walk: no skill buttons in the way of the thumb that turns the view; a weapon, an element or a shadow nearby brings them
-    if ((fightT -= 1 / 60) <= 0 || force) { fightT = 0.5; fightOn = ADV.foes.some((e) => !e.gone && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < (e.dummy ? 7 : 24)) || Object.values(cd).some((t) => t > clock); }
-    document.body.classList.toggle('haskit', !!k && (k !== 'fist' || fightOn) && !BM.on && !DR.on);
+    if ((fightT -= 1 / 60) <= 0 || force) { fightT = 0.5; fightOn = ADV.foes.some((e) => !e.gone && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < (e.dummy ? 7 : 24)) || clock - lastUse < 6; }
+    document.body.classList.toggle('magic', isMagic(k)); document.body.classList.toggle('haskit', !!k && (k !== 'fist' || fightOn) && !BM.on && !DR.on);
     if (!bar) return;
     const sig = k + '|' + ['q', 'w', 'e'].map((s) => { const sk = k && skillOf(k, s); return sk ? sk.n : '-'; }).join('|');
     if (force || sig !== lastSig) {
@@ -14261,7 +13889,6 @@ const SK = (() => {
       ['q', 'w', 'e'].forEach((s, i) => { const b = bar.querySelector(`[data-k=Sk${i + 1}]`); if (!b) return; const sk = k && skillOf(k, s);
         b.innerHTML = sk ? `<span>${sk.i}</span><small>${TOUCH ? '' : ['Q', 'R', 'X'][i]}</small>` : `<span>🔒</span><small>${TOUCH ? '' : ['Q', 'R', 'X'][i]}</small>`; b.title = sk ? `${sk.n}: ${sk.d}` : 'още не е открито'; b.classList.toggle('lock', !sk); });
     }
-    if (k) ['q', 'w', 'e'].forEach((s, i) => { const b = bar.querySelector(`[data-k=Sk${i + 1}]`); if (!b) return; const sk = skillOf(k, s), left = Math.max(0, (cd[k + ':' + s] || 0) - clock), f = sk && left > 0 ? left / sk.c : 0; const v = f > 0 ? Math.ceil(left) : ''; if (b.dataset.cd !== String(v)) { b.dataset.cd = String(v); b.style.setProperty('--cd', (f * 360).toFixed(0) + 'deg'); b.classList.toggle('cool', f > 0); } else if (f > 0) b.style.setProperty('--cd', (f * 360).toFixed(0) + 'deg'); });
   }
   {
     const bar = document.createElement('div'); bar.id = 'skbar';
@@ -14283,7 +13910,7 @@ const SK = (() => {
     return `<li class="hd">Умения: на всяко оръжие и всяка стихия по три, с избор. Отключват се, като се упражняваш.</li>` + kitsOwned().map((k) => {
       const kit = KITS[k], lv = lvl(k);
       const slots = ['q', 'w', 'e'].map((s, si) => `<div class="sks"><span class="skk">${TOUCH ? ['1', '2', '3'][si] : ['Q', 'R', 'X'][si]}</span>${kit[s].map((sk, i) => { const ok = open(k, s, i), on = ok && choice(k, s) === i;
-        return `<button class="skc${on ? ' on' : ''}${ok ? '' : ' lock'}" data-skk="${k}" data-sks="${s}" data-ski="${i}" ${ok ? '' : 'disabled'} title="${sk.d}"><span>${ok ? sk.i : '🔒'}</span><b>${sk.n}</b><small>${ok ? sk.d + ` · ${sk.c} с` : `${KNAME[k].toLowerCase()} ниво ${NEED[s][i]}`}</small></button>`; }).join('')}</div>`).join('');
+        return `<button class="skc${on ? ' on' : ''}${ok ? '' : ' lock'}" data-skk="${k}" data-sks="${s}" data-ski="${i}" ${ok ? '' : 'disabled'} title="${sk.d}"><span>${ok ? sk.i : '🔒'}</span><b>${sk.n}</b><small>${ok ? sk.d : `${KNAME[k].toLowerCase()} ниво ${NEED[s][i]}`}</small></button>`; }).join('')}</div>`).join('');
       return `<li class="kit${cur === k ? ' eq' : ''}"><div class="kh"><b>${isSchool(k) ? SCHOOL[k].icon : ''} ${KNAME[k]}</b><small>ниво ${lv}</small></div>${slots}</li>`;
     }).join('');
   }
@@ -14300,7 +13927,8 @@ const SK = (() => {
       if (tapped.has('KeyX') || tapped.has('Sk3')) use('e');
     }
     for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= clock) { const f = timers[i].fn; timers.splice(i, 1); try { f(); } catch (e) { console.warn(e); } }
-    tickMissiles(dt);
+    if (WAIT && P.state === 'play') { const w = WAIT; if (w.t < clock || w.k !== kitOf()) WAIT = null; else if (!P.act || P.act.t >= P.act.dur * 0.45) { WAIT = null; use(w.slot); } }
+    AR.tick(dt); tickMissiles(dt);
     if (DASH) {
       if (clock > DASH.end) DASH = null;
       else { trail(DASH.look, P.pos.clone().add(V(0, 1, 0)), 1.2); trail(DASH.look, P.pos.clone().add(V(0, 0.4, 0)), 1);
@@ -14333,7 +13961,7 @@ const SK = (() => {
       e.burn -= dt; if (rnd() < dt * 9) burst(V(e.x + (rnd() - 0.5) * 0.5, e.y + 0.5 * e.sc, e.z + (rnd() - 0.5) * 0.5), e.burnC || LOOK.fire, 1, { up: 1.4, life: 0.5, add: true, size: 0.6, g: -1 });
       if ((e.burnT = (e.burnT || 0) - dt) <= 0) { e.burnT = 0.5; ADV.damage(e, 0.12, e, 'dot', null); }
     }
-    if (SH) { if (SH.until < clock) { SH = null; shM.visible = false; } else { shM.position.copy(P.pos).add(V(0, 1, 0)); shM.material.opacity = 0.18 + Math.sin(clock * 6) * 0.04; } }
+    if (SH) { if (SH.until < clock) { SH = null; shM.visible = false; } else { shM.position.copy(P.pos).add(V(0, 1, 0)); shM.material.uniforms.uF.value = 0.45 + 0.18 * SH.hp; } }
     if (buffOn('rage') && rnd() < 0.4) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.6, 0.4 + rnd(), (rnd() - 0.5) * 0.6)), LOOK.rage, 1, { up: 1.2, life: 0.5, add: true, size: 0.6, g: -1 });
     if (buffOn('armor') && rnd() < 0.3) burst(P.pos.clone().add(V((rnd() - 0.5) * 0.7, 0.3 + rnd(), (rnd() - 0.5) * 0.7)), LOOK.earth, 1, { up: 0.4, life: 0.6, size: 0.6 });
     // v24: helpers, portals, the past for the rewind, the veil and the ward
@@ -14359,7 +13987,7 @@ const SK = (() => {
     return '';
   }
   SK_V24 = { foeAI, onDeal, calmMul, learnArt, touchSpirit, spiritLabel, charm, allies: ALLIES, spirit: SPIRIT, buffs, past: PAST, get portals() { return PORT; }, walls: WALLS, zones: ZONES };   // v24: merged into SK right after it is made
-  return { onLevel, update, use, basic, absorb, speedMul, kitOf, armsHTML, bindArms, renderBtns, KITS, SCHOOL, KNAME, thrust: (c, l) => thrust(c, l), buffOn, cd, missiles: MS };
+  return { onLevel, update, use, basic, absorb, speedMul, kitOf, armsHTML, bindArms, renderBtns, KITS, SCHOOL, KNAME, thrust: (c, l) => thrust(c, l), buffOn, missiles: MS, AR, mixes: MIXKITS, cast: (sp, slot, t = target(16)) => throwSpell(sp, slot, t) };
 })();
 Object.defineProperties(SK, Object.getOwnPropertyDescriptors(SK_V24));   // v24
 
@@ -14577,7 +14205,7 @@ const SV = (() => {
     if (RUNES[r] && !learned.has(r)) {
       learned.add(r); SFX.play('learn'); magicCircle(p, RUNES[r].col, 3.5, 2.2); pillar(p, RUNES[r].col, 7, 0.8, 1.6);
       say(`Гледай: ${GLYPH[r]} ${GLYPH_NAME[r]}. Това е руната ${RUNES[r].name}. Сега е и твоя.`, n.name, posOf(v));
-      toast(`Нова руна: ${RUNES[r].icon} ${RUNES[r].name}`, `${TOUCH ? 'натисни „Руна“' : 'натисни Z'} и нарисувай ${GLYPH[r]} ${GLYPH_NAME[r]}`, 1.4); renderBook(); renderQuest();
+      toast(`Нова руна: ${RUNES[r].icon} ${RUNES[r].name}`, `${TOUCH ? '☰ → „Магии“' : 'натисни K'} и я смеси с други`, 1.4); renderBook(); renderQuest();
     } else if (!RUNES[r]) SK.learnArt(s);
     LAD()[s] = Math.max(LAD()[s] | 0, 1); SYS.gain(5); SK.renderBtns(true); save();
   }
@@ -15289,7 +14917,7 @@ function loop(now) {
 function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
   for (let i = 0; i < n; i++) { clock += sdt; guard('update', update, sdt); }
-  guard('world', updateWorld, dt, clock); guard('proj', updateProj, dt); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('catch', CATCH.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);   // v27: CATCH reads the taps (strike, reel in)
+  guard('world', updateWorld, dt, clock); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('catch', CATCH.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);   // v27: CATCH reads the taps (strike, reel in)
   guard('town', TOWN.update, dt);   // v24: far village houses drawn as one mesh each
   guard('zt', ZT.update, dt); if (!loop.zt) { loop.zt = true; guard('zt', ZT.hello); }   // v25: the zone's people and the gates' light; a village start's first hello
   guard('sv', SV.update, dt);   // v26: the services: drills, Зорана, the zone's task
@@ -15341,7 +14969,6 @@ function frame(dt, draw = true) {
   updateHair(dt);
   GATEHOUSE.tick(dt);   // v31: the room she is in, the wing doors
   updateGhost(); updateSites(dt); updateAim(dt);
-  if (P.charge > 0 && (P.act?.name === 'OverhandThrow' || P.act?.name === 'Spell_Simple_Shoot') && handBone) { handBone.getWorldPosition(proj.hand.position); proj.hand.visible = true; proj.hand.material.color.copy(runeColor(proj.runes.length && proj.on ? proj.runes : P.castR || ['wind'])); proj.hand.scale.setScalar(0.3 + P.act.t * 2.2); if (rnd() < 0.5) burst(proj.hand.position, proj.hand.material.color.getHex(), 1, { up: 0.5, speed: 1.2, life: 0.35, g: 0, add: true, size: 0.7 }); } else proj.hand.visible = false;
   { let fd = 0; for (const q of pieces) if ((q.type === 'fire' || q.type === 'hearth') && q.lit) fd = Math.max(fd, 1 - Math.hypot(q.x - P.pos.x, q.z - P.pos.z) / 9); MUS.tick(dt, musNow()); SFX.tick(dt, { night: W.night, fire: fd, high: clamp((P.pos.y - 8) / 20, 0, 1), spd: P.vel.length(), wild: STRANGEN || ZN?.biome === 'desert' ? 0 : ZN?.biome === 'snow' ? 0.35 : 1 }); }
   // camera: follow behind her when she moves and nobody is turning the camera
   const hs = Math.hypot(P.vel.x, P.vel.z);
@@ -15447,9 +15074,9 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, ZONES, MG, FLOES, RUNES, worldSpell, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, startCast, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
-  get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, MUS, musNow, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, resolveSpell, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
+  get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, MUS, musNow, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
   setCam(y, p, d) { if (d) camDist = d; camYaw = y; if (p !== undefined) camPitch = p; },
   hold: false,
