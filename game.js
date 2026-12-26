@@ -4,18 +4,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798247032';
-import { makeCat } from './cat.js?v=1798247032';
-import { makeFightCam } from './fcam.js?v=1798247032';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798247032';
-import { makeHud } from './hud.js?v=1798247032';
-import { makeMusic } from './music.js?v=1798247032';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798247032';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798247032';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798247032';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798247032';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798247032';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798247032';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798257296';
+import { makeCat } from './cat.js?v=1798257296';
+import { makeFightCam } from './fcam.js?v=1798257296';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798257296';
+import { makeHud } from './hud.js?v=1798257296';
+import { makeMusic } from './music.js?v=1798257296';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798257296';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798257296';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798257296';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798257296';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798257296';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798257296';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -118,6 +118,10 @@ renderer.toneMapping = THREE.NeutralToneMapping;   // keeps the pastel colours c
 $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe6f5, 40, 200);
+if (INVALLEY) THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{   // v56: clear mountain air: the far land turns blue and pale but keeps its shape; thick mist (a short fog) still closes everything
+    float airK = smoothstep(200.0, 500.0, fogFar); fogFactor *= mix(1.0, 0.8, airK);
+    vec3 airC = mix(fogColor, fogColor * vec3(0.74, 0.86, 1.04), airK * (1.0 - smoothstep(0.35, 1.0, fogFactor)));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, airC, fogFactor); }`);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1400);
 // ---- v33: the screen. On a phone the game is only ever played lying down (landscape): held upright, or with the rotation locked,
 //      the whole page is turned a quarter round inside the upright screen, so she turns the phone and plays as usual. The page's own
@@ -293,15 +297,17 @@ const BACK = (() => {
   // peaks: faceted cones with ridges, rock below, snow on the upper faces, hazy at the foot
   const pos = [], col = [], cA = new THREE.Color(), rock = new THREE.Color(0x8d8aa6), rock2 = new THREE.Color(0x6f7c9a), snow = new THREE.Color(0xf6f8ff), green = new THREE.Color(0x6f9a7a);
   let PAL = { lo: rock2, hi: rock, top: snow, snowAt: 0.58, mesa: false };   // v25: each land paints its own horizon
-  function peak(ang, dist, hgt, rad, seg = 9) {
-    const cx = Math.sin(ang) * dist, cz = -Math.cos(ang) * dist, base = -40, top = new V3(cx + (rnd() - 0.5) * rad * 0.2, hgt, cz + (rnd() - 0.5) * rad * 0.2), M = PAL.mesa;
-    const ring = (k, r, y) => Array.from({ length: seg }, (_, i) => { const a = i / seg * Math.PI * 2 + k * 0.3, rr = r * (M ? 0.9 + rnd() * 0.2 : 0.75 + rnd() * 0.5); return new V3(cx + Math.cos(a) * rr, y + (rnd() - 0.5) * hgt * (M ? 0.02 : 0.08), cz + Math.sin(a) * rr); });
-    const r0 = ring(0, rad, base), r1 = M ? ring(1, rad * 0.92, hgt * 0.8) : ring(1, rad * 0.62, hgt * 0.38), r2 = M ? ring(2, rad * 0.86, hgt) : ring(2, rad * 0.3, hgt * 0.72);   // a mesa: steep striped walls, a flat top
-    if (M) top.y = hgt;
-    const put = (v) => { pos.push(v.x, v.y, v.z); const u = clamp((v.y - base) / (hgt - base), 0, 1), sn = u > PAL.snowAt + rnd() * 0.12 ? 1 : 0;
-      cA.copy(PAL.lo).lerp(PAL.hi, u).lerp(green, clamp(0.35 - u, 0, 0.35) * 2); if (sn) cA.copy(PAL.top); col.push(cA.r, cA.g, cA.b); };
-    const band = (a, b) => { for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; [a[i], b[i], a[j], a[j], b[i], b[j]].forEach(put); } };
-    band(r0, r1); band(r1, r2); for (let i = 0; i < seg; i++) [r2[i], top, r2[(i + 1) % seg]].forEach(put);
+  function peak(ang, dist, hgt, rad, seg = 9) {   // v56: a mountain with ridges running down from its summit, valleys between them, side ridges on the ridges
+    const M = PAL.mesa, big = hgt > 150, NA = big ? 72 : 44, NR = big ? 18 : 11, cx = Math.sin(ang) * dist, cz = -Math.cos(ang) * dist, base = -40, H = hgt - base, sd = rnd() * 50, nr = 4 + Math.floor(rnd() * 3), tw = (rnd() - 0.5) * 1.4, P = [];
+    const rg = (a, k) => { const w = a / 6.2832 * nr + tw * k * 0.5 + (vnoise(Math.cos(a) * 1.6 + sd, Math.sin(a) * 1.6 + k * 1.5) - 0.5) * 0.9; return Math.abs((w - Math.floor(w)) * 2 - 1); };   // 1 on a ridge, 0 in a valley
+    for (let j = 0; j <= NR; j++) for (let i = 0; i < NA; i++) { const k = j / NR, a = i / NA * 6.2832, r = rg(a, k), f = vnoise(Math.cos(a) * 5 + sd + k * 4, Math.sin(a) * 5 - k * 5), f2 = vnoise(Math.cos(a) * 13 + k * 11, Math.sin(a) * 13 + sd);
+      let y, rr; if (M) { y = k < 0.12 ? 1 : k < 0.42 ? 1 - (k - 0.12) / 0.3 * 0.8 : 0.2 * (1 - (k - 0.42) / 0.58); rr = rad * (0.25 + k * 0.85) * (0.85 + r * 0.3 + (f - 0.5) * 0.2); }
+      else { const sl = Math.pow(1 - k, 1.35); y = j ? sl * (0.68 + 0.38 * r) + (f - 0.5) * 0.2 * k * (1 - k) * 2.2 + (f2 - 0.5) * 0.055 * (1 - k) : 1; if (k > 0.9) y = Math.min(y, 1 - k); rr = rad * 1.25 * k * (0.92 + r * 0.22); }
+      P.push(new V3(cx + Math.cos(a) * rr, base + H * clamp(y, 0, 1), cz + Math.sin(a) * rr)); }
+    const n1 = new V3(), e1 = new V3(), e2 = new V3(), tri = (A, B, C) => { n1.crossVectors(e1.subVectors(B, A), e2.subVectors(C, A)).normalize(); const up = Math.abs(n1.y);
+      for (const v of [A, B, C]) { pos.push(v.x, v.y, v.z); const u = clamp((v.y - base) / H, 0, 1), sn = u > PAL.snowAt - 0.12 + (1 - up) * 0.4 + (vnoise(v.x * 0.05, v.z * 0.05 + v.y * 0.04) - 0.5) * 0.24;
+        cA.copy(PAL.lo).lerp(PAL.hi, clamp(u + (0.7 - up) * 0.5, 0, 1)).lerp(green, clamp(0.45 - u, 0, 0.45) * 1.9 * sstep(0.35, 0.75, up)); if (sn) cA.copy(PAL.top); col.push(cA.r, cA.g, cA.b); } };
+    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * NA + i, b = j * NA + (i + 1) % NA, c = a + NA, d = b + NA; if (j) tri(P[a], P[b], P[c]); tri(P[b], P[d], P[c]); }
   }
   if (INVALLEY) {
     peak(0.12, 600, 235, 190, 11);   // the hero peak, north
@@ -321,47 +327,42 @@ const BACK = (() => {
     if (LK && LK.land === 'morenia') for (let i = 0, k = 0; i < 80 && k < 6; i++) { const a = rnd() * Math.PI * 2; if (sea(a) && sea(a + 0.08) && sea(a - 0.08)) { PAL = { lo: C(0x3e6c56), hi: C(0x6a9a6a), top: C(0x7aa872), snowAt: 2, mesa: false }; peak(a, 600 + rnd() * 120, 10 + rnd() * 24, 26 + rnd() * 36, 7); k++; } }   // v26: islands far out at sea
     if (LK && LK.volc) { PAL = { lo: C(0x3a2a30), hi: C(0x6a3c34), top: C(0xff7a30), snowAt: 0.88, mesa: false }; peak(LK.volc[0], 690, LK.volc[1], 300, 14); }   // v26: the volcano Гръмник
   }
-  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); mg.computeVertexNormals();
-  const mm = new THREE.ShaderMaterial({ fog: false, vertexColors: true, uniforms: skyU,
+  const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); mg.computeVertexNormals(); { const n = mg.attributes.normal, p = mg.attributes.position; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
+  const mm = new THREE.ShaderMaterial({ fog: false, vertexColors: true, side: THREE.DoubleSide, uniforms: skyU,
     vertexShader: 'varying vec3 vC, vN; varying float vY; void main(){ vC = color; vN = normalize(normal); vY = position.y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; varying vec3 vC, vN; varying float vY;
-      void main(){ float l = 0.55 + 0.65 * max(dot(vN, normalize(sunDir + vec3(0., .2, 0.))), 0.0);
+      void main(){ float l = 0.42 + 0.85 * max(dot(normalize(vN), normalize(sunDir + vec3(0., .2, 0.))), 0.0);
         vec3 c = vC * mix(vec3(1.), sunCol, 0.35) * l * (1.0 - night * 0.72);
         c = mix(c, mix(c * vec3(.75,.8,1.05), vec3(.62,.66,.86), .4), (1.0 - step(0.98, vC.b)) * (1.0 - l) * 0.6);   // cool violet in the shade
-        float haze = 0.38 + 0.55 * (1.0 - smoothstep(-30.0, 90.0, vY));
-        gl_FragColor = vec4(mix(c, hor, haze), 1.0); }` });
+        float haze = 0.3 + 0.45 * (1.0 - smoothstep(-30.0, 120.0, vY));
+        gl_FragColor = vec4(mix(c, mix(hor, hor * vec3(0.72, 0.85, 1.05), 0.55 * (1.0 - night)), haze), 1.0); }` });
   const mtn = new THREE.Mesh(mg, mm); mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
   // clouds: painted cumulus on a canvas atlas, all quads in one mesh
-  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const x = cv.getContext('2d');
-  function cloud(ox, oy, w, h, sd) {
-    const r = mulberry(sd), puffs = [];
-    for (let i = 0; i < 9; i++) { const u = (i + 0.5) / 9, pr = h * (0.18 + 0.3 * Math.sin(u * Math.PI) * (0.7 + r() * 0.5)); puffs.push([ox + w * (0.08 + u * 0.84), oy + h * 0.78 - pr * 0.75, pr]); }
-    for (let i = 0; i < 5; i++) { const u = 0.25 + r() * 0.5, pr = h * (0.2 + r() * 0.16); puffs.push([ox + w * u, oy + h * (0.4 + r() * 0.15), pr]); }
-    x.save(); x.beginPath(); x.rect(ox, oy, w, h * 0.8); x.clip();
-    for (const [px, py, pr] of puffs) { const gr = x.createRadialGradient(px - pr * 0.3, py - pr * 0.45, pr * 0.1, px, py, pr);
-      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#f7f6fb'); gr.addColorStop(0.85, '#d9dcef'); gr.addColorStop(1, 'rgba(205,210,235,0)');
-      x.fillStyle = gr; x.beginPath(); x.arc(px, py, pr, 0, Math.PI * 2); x.fill(); }
-    const fb = x.createLinearGradient(0, oy + h * 0.55, 0, oy + h * 0.8); fb.addColorStop(0, 'rgba(190,196,228,0)'); fb.addColorStop(1, 'rgba(176,182,220,0.75)');   // flat, shaded underside
-    x.globalCompositeOperation = 'source-atop'; x.fillStyle = fb; x.fillRect(ox, oy, w, h); x.restore(); x.globalCompositeOperation = 'source-over';
-  }
-  for (let k = 0; k < 4; k++) cloud((k % 2) * 512, (k >> 1) * 256, 512, 256, 31 + k * 17);
-  const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace;
+  const ct = new THREE.TextureLoader().load(AV('assets/tex/clouds.webp')); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4;   // v56: six painted cumulus clouds
+  const CC = [[0.0039, 0.6706, 0.4922, 0.3151, 0.64], [0.5039, 0.6706, 0.4922, 0.1803, 0.366], [0.0039, 0.3372, 0.4922, 0.2083, 0.423], [0.5039, 0.3372, 0.4922, 0.2103, 0.427], [0.0039, 0.0039, 0.4922, 0.2324, 0.472], [0.5039, 0.0039, 0.4922, 0.2467, 0.501]];   // u, v, width, height, height by width
   const cp = [], cu = [], ci = [];
-  for (let i = 0; i < 24; i++) {
-    const a = i / 24 * Math.PI * 2 + rnd() * 0.2, d = 470 + rnd() * 140, w = 130 + rnd() * 170, h = w * 0.5, y = 70 + rnd() * 190, k = i % 4;
+  for (let i = 0; i < 26; i++) {
+    const low = i % 2, a = i / 26 * Math.PI * 2 + rnd() * 0.2, d = 1000 + rnd() * 120, k = Math.floor(rnd() * 6), c = CC[k], w = (low ? 190 : 300) + rnd() * 220, h = w * c[4], y = low ? 40 + rnd() * 60 : 190 + rnd() * 260, fl = rnd() < 0.5;
     const cx = Math.sin(a) * d, cz = -Math.cos(a) * d, tx = Math.cos(a), tz = Math.sin(a), n = cp.length / 3;
     for (const [sx, sy] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) cp.push(cx + tx * sx * w / 2, y + sy * h, cz + tz * sx * w / 2);
-    const u0 = (k % 2) * 0.5, v0 = 1 - (k >> 1) * 0.5;
-    cu.push(u0, v0 - 0.5 * 0.8 + 0.0, u0 + 0.5, v0 - 0.5 * 0.8, u0 + 0.5, v0, u0, v0);
+    const u0 = fl ? c[0] + c[2] : c[0], u1 = fl ? c[0] : c[0] + c[2]; cu.push(u0, c[1], u1, c[1], u1, c[1] + c[3], u0, c[1] + c[3]);
     ci.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); cg.setIndex(ci);
-  const cmat = new THREE.MeshBasicMaterial({ map: ct, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const cl = new THREE.Mesh(cg, cmat); cl.renderOrder = -5; cl.frustumCulled = false; g.add(cl);
+  const cmat = new THREE.MeshBasicMaterial({ map: ct, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
+  const cl = new THREE.Mesh(cg, cmat); cl.renderOrder = -7; cl.frustumCulled = false; g.add(cl);   // behind the peaks
+  // v56: sunbeams falling through the clouds: long soft shafts far out under the sun, they breathe slowly
+  const RAY = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...skyU, uT: { value: 0 }, uK: { value: 0 } },
+    vertexShader: 'attribute float ph; varying vec2 vU; varying float vPh; void main(){ vU = uv; vPh = ph; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `uniform vec3 sunCol; uniform float uT, uK; varying vec2 vU; varying float vPh;
+      void main(){ float e = smoothstep(0.0, 0.5, vU.x) * smoothstep(1.0, 0.5, vU.x), v = smoothstep(0.0, 0.35, vU.y) * smoothstep(1.0, 0.8, vU.y); gl_FragColor = vec4(mix(vec3(1.0), sunCol, 0.6), e * v * uK * (0.55 + 0.45 * sin(uT * 0.35 + vPh))); }` });
+  { const p = [], u = [], ph = [], ix = []; for (let i = 0; i < 9; i++) { const x0 = -170 + i * 40 + rnd() * 22, w0 = 9 + rnd() * 12, w1 = w0 * (2.6 + rnd()), dx = 190 + x0 * 0.5, n = p.length / 3; p.push(x0 + dx - w1, -30, 0, x0 + dx + w1, -30, 0, x0 + w0, 330, 0, x0 - w0, 330, 0); u.push(0, 0, 1, 0, 1, 1, 0, 1); const q = rnd() * 6.3; ph.push(q, q, q, q); ix.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+    const rgeo = new THREE.BufferGeometry(); rgeo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); rgeo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); rgeo.setAttribute('ph', new THREE.Float32BufferAttribute(ph, 1)); rgeo.setIndex(ix); const rm = new THREE.Mesh(rgeo, RAY); rm.renderOrder = 7; rm.frustumCulled = false; rm.name = 'rays'; g.add(rm); }
   const tint = new THREE.Color();
   return {
-    update(dt) { g.position.set(camera.position.x, 0, camera.position.z); cl.rotation.y += dt * 0.0035; },
-    look() { tint.copy(skyU.sunCol.value).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1 - skyU.night.value * 0.75); cmat.color.copy(tint); cmat.opacity = 1 - skyU.night.value * 0.55; },
+    update(dt) { g.position.set(camera.position.x, 0, camera.position.z); cl.rotation.y += dt * 0.0022;
+      const r = g.getObjectByName('rays'), s = skyU.sunDir.value, l = Math.hypot(s.x, s.z) || 1, up = sstep(0.05, 0.25, s.y) * (1 - sstep(0.75, 0.98, s.y)); RAY.uniforms.uT.value += dt; RAY.uniforms.uK.value = INVALLEY ? 0.15 * up * (1 - skyU.night.value) : 0; r.visible = RAY.uniforms.uK.value > 0.004; r.position.set(s.x / l * 420, 0, s.z / l * 420); r.rotation.y = Math.atan2(-s.x, -s.z); },
+    look() { tint.copy(skyU.sunCol.value).lerp(new THREE.Color(1, 1, 1), 0.7).multiplyScalar((1 - skyU.night.value * 0.78) * 1.1); tint.b *= 1.05; cmat.color.copy(tint); cmat.opacity = 1 - skyU.night.value * 0.55; },
   };
 })();
 if (LK) {   // v26: the painted clouds take the land's colour (storm grey, ash brown, thin and warm over the desert); Гръмник glows and smokes
@@ -397,6 +398,7 @@ const LOOKS = [
   { t: 0.86, ...NIGHT },
   { t: 1.0, ...NIGHT },
 ];
+if (INVALLEY) for (const l of LOOKS) if (l.t > 0.22 && l.t < 0.84) { l.near *= 0.9; l.far *= 2; }   // v56: one can see across the valley
 const DAY_LEN = 480;
 const FOGT = INVALLEY ? null : new THREE.Color({ snow: 0xdde8f8, desert: 0xf4c08a, coast: 0xbfe8ec, forest: 0xb4d4aa }[ZN.biome] || 0xffffff);   // v25: each land's own air
 if (LK) { [2, 3, 4, 5, 6].forEach((i, k) => Object.assign(LOOKS[i], LK.sky[k])); for (const i of [0, 1, 7, 8]) Object.assign(LOOKS[i], LK.sky[5]); }   // v26: the land's own sky, air and light by the hour
@@ -520,6 +522,7 @@ const ART = (() => {
   const v3 = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   // the tutorial's own colours, measured off its finished frame: what she sees on lit grass at midday (K = what midday light multiplies by)
   const TUT = { ga: 0x5c9f6e, gb: 0x92c595, pd: 0xb8ad90, pl: 0xd2c8ab, orange: 0xe8834a, blue: 0x3f68b0, heart: 0xf2c94c, bot: [0.2, 0.26, 0.25], shade: [0.5, 0.58, 0.76], K: 1.02, NOON: [1.043, 0.998, 0.895] };
+  if (INVALLEY) Object.assign(TUT, { ga: 0x5c9438, gb: 0x9dc552, orange: 0xf6cf45, blue: 0x7a72dc, heart: 0xfff3c4, bot: [0.2, 0.27, 0.2], shade: [0.46, 0.57, 0.66] });   // v56: sunny alpine grass, buttercups and violet bells
   if (LK) Object.assign(TUT, LK.TUT);   // v26: each land's own grass, paths and meadow flowers
   const v3k = (c) => { const k = new THREE.Color(c); return v3(k.setRGB((k.r + 0.04) / TUT.K, (k.g + 0.04) / TUT.K, (k.b + 0.04) / TUT.K)); };   // + what the tone mapping takes off the darks
   const kOf = (a, b) => { const A = new THREE.Color(a), B = new THREE.Color(b); return v3(new THREE.Color(A.r / B.r, A.g / B.g, A.b / B.b)); };   // linear ratio
@@ -1454,7 +1457,8 @@ function heightFn(x, z) {
   let h = 7 + (n1 - 0.5) * 34 + Math.max(0, n2 - 0.5) * 70 + (n3 - 0.5) * 7;
   const dm = Math.hypot((x - 60) / 1.15, z + 560);
   h += 125 * Math.exp(-(dm / 165) * (dm / 165)) * (0.75 + 0.5 * n2);                    // Връх Снежанка
-  h += 70 * sstep(-430, -610, z) * (0.8 + 0.4 * n2);                                    // the mountain wall closes the north
+  h += 70 * sstep(-430, -610, z) * (0.8 + 0.4 * n2);
+  { const u = sstep(34, 95, h); if (u > 0) { const r1 = 1 - Math.abs(fbm(x * 0.011 + 40, z * 0.011 - 9) * 2 - 1), r2 = 1 - Math.abs(fbm(x * 0.03 - 17, z * 0.03 + 23) * 2 - 1); h += u * ((r1 * r1 - 0.55) * 46 + (r2 * r2 - 0.55) * 13); } }   // v56: ridges and gullies, no smooth cones                                    // the mountain wall closes the north
   h += 24 * Math.exp(-((x - 240) ** 2 + (z - 170) ** 2) / 2900);                        // the windmill hill
   h = lerp(h, 5 + (n3 - 0.5) * 3, 0.75 * (1 - sstep(90, 170, Math.hypot(x - 200, z - 120))));   // the wheat fields lie gently
   h = lerp(h, 42 + (n3 - 0.5) * 1.5, 1 - sstep(55, 110, Math.hypot(x - 380, z + 180)));   // the ruins plateau
@@ -1533,8 +1537,9 @@ function biomeColor(c, x, z, h, sl, roads) {
   const me = REG.meadow(x, z); if (me > 0) { c.lerp(BC.g3, me * 0.35); c.lerp(BC.bloom, me * sstep(0.62, 0.72, fbm(x * 0.05 + 3, z * 0.05 - 8)) * 0.45); }
   const fi = REG.fields(x, z);
   if (fi > 0 && sl < 0.25) c.lerp(BC.wheat, 0.92 * sstep(0.3, 0.55, fi + (fbm(x * 0.03 + 4, z * 0.03 - 2) - 0.5) * 0.3));   // v24: one golden wheat field with a wavy edge, no green squares; its rows are drawn by the ground shader
-  if (h > 60) c.lerp(BC.rock2, sstep(60, 95, h) * 0.7);
-  c.lerp(BC.rock, sstep(0.55, 0.85, sl) * 0.9);
+  { const w = sstep(16, 30, h) * sstep(0.2, 0.42, sl) * (1 - sstep(92, 118, h)), m = fbm(x * 0.035 + 71, z * 0.035 - 33); if (w > 0) c.lerp(BC.forest, w * (0.55 + 0.45 * sstep(0.35, 0.6, m))).multiplyScalar(1 - w * 0.22 * m); }   // v56: the slopes are wooded, dark green from afar
+  if (h > 78) c.lerp(BC.rock2, sstep(78, 112, h + (n - 0.5) * 30) * 0.8);
+  { const k = fbm(x * 0.05 - 13, z * 0.05 + 57), r = sstep(0.8, 1.15, sl + (k - 0.5) * 0.9); c.lerp(BC.rock, r * 0.95); if (r > 0) c.multiplyScalar(1 - r * 0.28 * sstep(0.45, 0.62, vnoise(x * 0.05, h * 0.3 + z * 0.05))); }   // bare rock only where it is truly steep, in bands
   if (h > 118) c.lerp(BC.snow, sstep(118, 132, h + (n - 0.5) * 16) * (1 - sstep(0.9, 1.3, sl) * 0.6));
   const rd = roads ? roadD(x, z) : 99; if (rd < 2) c.lerp(BC.soil, (1 - sstep(-0.6, 1.6, rd + (n - 0.5) * 0.8)) * 0.92);
   const r = Math.hypot(x, z);
@@ -1543,6 +1548,7 @@ function biomeColor(c, x, z, h, sl, roads) {
   c.lerp(BC.sand, 1 - sstep(0.4, 1.3, h)); c.lerp(BC.deep, 1 - sstep(-2.5, -0.4, h));
   return c;
 }
+if (INVALLEY) for (const [k, c] of Object.entries({ g1: 0x679c40, g2: 0x4c8436, g3: 0xa2c656, forest: 0x3c7034, rock: 0xa89f90, rock2: 0x8c867e, bloom: 0xc3b4e6 })) BC[k].set(c);   // v56
 const groundMat = clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad }));
 { const ob = groundMat.onBeforeCompile; groundMat.onBeforeCompile = (sh) => { ob(sh); ART.groundShader(sh); }; }
 const CG = new Float32Array(G1 * G1 * 3);   // the ground colour near her, for the grass
