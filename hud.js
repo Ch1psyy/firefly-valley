@@ -12,7 +12,7 @@ export function makeHud(o) {
   document.body.append(btn, box);
   const click = (id) => () => $(id).click(), press = (k) => () => o.press(k);
   const ITEMS = [['🎒', 'Раница', click('bbag')], ['🗺️', 'Карта', click('bmap')], ['📜', 'Мисии', click('bmis')], ['⚔️', 'Оръжия', click('barm')], ['🐾', 'Приятели', click('bpet')], ['📊', 'Статус', click('bst')],
-    ['🔨', 'Строй', press('KeyB'), null, null, false, (s) => s.fight], ['✨', 'Руна', press('Draw'), (s) => s.rune], ['👁', 'Камера', press('KeyC')], ['🤖', 'Авто', press('KeyT'), null, (s) => s.auto], ['🎮', () => o.moveName(), () => o.moveNext(), null, null, true], [() => $('mute').textContent, 'Звук', click('mute'), null, null, true], ['🎵', 'Музика', () => o.mus.toggle(), null, null, true, () => !o.mus.on]];
+    ['🔨', 'Строй', press('KeyB'), null, null, false, (s) => s.fight], ['✨', 'Магии', press('KeyK'), (s) => s.rune], ['👁', 'Камера', press('KeyC')], ['🤖', 'Авто', press('KeyT'), null, (s) => s.auto], ['🎮', () => o.moveName(), () => o.moveNext(), null, null, true], [() => $('mute').textContent, 'Звук', click('mute'), null, null, true], ['🎵', 'Музика', () => o.mus.toggle(), null, null, true, () => !o.mus.on]];
   const val = (v) => typeof v === 'function' ? v() : v;
   function render() {
     const s = o.state();
