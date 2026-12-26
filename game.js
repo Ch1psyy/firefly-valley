@@ -4,18 +4,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798257296';
-import { makeCat } from './cat.js?v=1798257296';
-import { makeFightCam } from './fcam.js?v=1798257296';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, DIRS } from './pad.js?v=1798257296';
-import { makeHud } from './hud.js?v=1798257296';
-import { makeMusic } from './music.js?v=1798257296';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798257296';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798257296';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798257296';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798257296';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798257296';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798257296';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798261265';
+import { makeCat } from './cat.js?v=1798261265';
+import { makeFightCam } from './fcam.js?v=1798261265';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, DIRS } from './pad.js?v=1798261265';
+import { makeHud } from './hud.js?v=1798261265';
+import { makeMusic } from './music.js?v=1798261265';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798261265';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798261265';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798261265';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798261265';
+import { makeLand, LANDK } from './land.js?v=1798261265';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798261265';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798261265';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -334,8 +335,8 @@ const BACK = (() => {
       void main(){ float l = 0.42 + 0.85 * max(dot(normalize(vN), normalize(sunDir + vec3(0., .2, 0.))), 0.0);
         vec3 c = vC * mix(vec3(1.), sunCol, 0.35) * l * (1.0 - night * 0.72);
         c = mix(c, mix(c * vec3(.75,.8,1.05), vec3(.62,.66,.86), .4), (1.0 - step(0.98, vC.b)) * (1.0 - l) * 0.6);   // cool violet in the shade
-        float haze = 0.3 + 0.45 * (1.0 - smoothstep(-30.0, 120.0, vY));
-        gl_FragColor = vec4(mix(c, mix(hor, hor * vec3(0.72, 0.85, 1.05), 0.55 * (1.0 - night)), haze), 1.0); }` });
+        float haze = 0.34 + 0.5 * (1.0 - smoothstep(-30.0, 130.0, vY));
+        gl_FragColor = vec4(mix(c, mix(hor, hor * vec3(0.8, 0.9, 1.04), 0.55 * (1.0 - night)), haze), 1.0); }` });
   const mtn = new THREE.Mesh(mg, mm); mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
   // clouds: painted cumulus on a canvas atlas, all quads in one mesh
   const ct = new THREE.TextureLoader().load(AV('assets/tex/clouds.webp')); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4;   // v56: six painted cumulus clouds
@@ -1879,13 +1880,14 @@ function addTree(x, z, o = {}) {
 const STN = makeStones({ THREE, renderer, clouds, url: AV, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0,
   warm: (geo, mat, sort) => { const g = new THREE.Group(), a = new THREE.InstancedMesh(geo[0], mat, 1); if (sort === 'tree') a.setColorAt(0, new THREE.Color(1, 1, 1)); g.add(a); if (!sort) g.add(new THREE.Mesh(geo[0], mat)); g.traverse((o) => { o.receiveShadow = true; }); return renderer.compileAsync(g, camera, scene).finally(() => a.dispose()); } }), STNM = {};
 // what is nowhere near her gives its graphics memory back: all the kinds of trees and stones together are more than a phone's page may hold
+let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the valley)
 const SSTAT = [], KSEEN = {}; let restT = 0;   // SSTAT: the single stones of the gardens
 function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
   for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk));
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
     if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.m.geometry = d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
-  for (const k of STN.have()) { if (use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
+  for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
     const out = (pool, ms) => { for (const m of ms) if (m) { const a = POOLS[pool].meshes, i = a.indexOf(m); if (i >= 0) a.splice(i, 1); scene.remove(m); m.dispose(); } };
     if (/^[ty]/.test(k)) { const D = TRT.KD[k]; if (D) { if (!D.hi) continue; out('tree', [D.hi, D.lo]); D.hi = D.lo = null; D.job = 0; } }
     else if (/^[pq]/.test(k)) { const F = FIBM[k]; if (F) { out('fibre', [F.hi, F.lo]); delete FIBM[k]; } }
@@ -2644,7 +2646,7 @@ const LANDFX = !LK ? null : (() => {
       U.uT.value += dt; U.uCam.value.copy(camera.position); U.uPx.value = renderer.domElement.height * 0.5 / Math.tan(camera.fov * Math.PI / 360);
       const n = W.night;
       if (ff) ff.uA.value = 0.3 + 0.7 * n; if (sp) sp.uA.value = 0.75 - 0.5 * n; if (emb) emb.uA.value = 0.6 + 0.4 * n;
-      if (DECO) { DECO.stream(false, clock); DECO.glow(n); } if (LAND) LAND.stream();
+      if (DECO) { DECO.stream(false, clock); DECO.glow(n); } if (BIGL) LAND.stream();
       if (gullM) for (let i = 0; i < gulls.length; i++) { const q = gulls[i];
         if (!q.c || Math.hypot(q.c[0] - P.pos.x, q.c[1] - P.pos.z) > 140) q.c = [P.pos.x + (hash2(i, clock * 0.01) - 0.5) * 120, P.pos.z + (hash2(clock * 0.01, i) - 0.5) * 120];
         q.a += q.w * dt; const x = q.c[0] + Math.cos(q.a) * q.r, zz = q.c[1] + Math.sin(q.a) * q.r, y = Math.max(terrainH(x, zz), WATER) + q.y + Math.sin(q.a * 3) * 1.5;
@@ -3161,6 +3163,7 @@ function buildRuins() {
 function groundAt(x, z, y) {          // terrain, or a floor, path or bed you can step onto
   let g = terrainH(x, z);
   { const b = bridgeAt(x, z); if (b !== null && b <= y + 0.9) g = Math.max(g, b); }
+  if (BIGL) { const t = BIGL.top(x, z, y + 0.55); if (t !== null && t > g) g = t; }
   { const gh = GATEHOUSE.ground(x, z, y); if (gh !== null && gh > g) g = gh; }   // v31: the gatehouse's floors and stair
   if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18) for (const b of RUINS.boxes) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.55) g = Math.max(g, b.max.y);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
@@ -5421,6 +5424,7 @@ function siteCheck(kind, x, z, rot, par) {   // where the floor would sit, and '
   if (par && hi > y + 0.2) return R('земята тук е по-висока от пода на къщата');
   if (!par && K.door) { const [dx, dz] = sW(s, K.door.x, K.hz + 1.3); if (y + 0.2 - terrainH(dx, dz) > 1.7) return R('пред входа е твърде стръмно: завърти къщата'); }
   const inRect = (wx, wz, m) => { const [lx, lz] = sL(s, wx, wz); return Math.abs(lx) < K.hx + m && lz > -K.hz - m && lz < K.hz + K.front + m; };
+  if (BIGL) for (const a of [-0.9, 0, 0.9]) for (const b of [-0.9, 0, 0.9]) { const [wx, wz] = sW(s, a * K.hx, b * K.hz); if (BIGL.blocked(wx, wz)) return R('пречи скала'); }
   if (near(x, z, 5, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock') && inRect(n.x, n.z, 0.25 + (n.r || 0.3))).length) return R('пречи дърво, камък или нещо от селото');
   for (const p of pieces) if (Math.abs(p.x - x) < 6 && Math.abs(p.z - z) < 6 && inRect(p.x, p.z, p.key ? 0.3 : 1) && !siteInterior(p.x, p.z)) return R(p.mine ? 'пречи нещо, което вече си построила' : 'твърде близо до селото');
   const A = siteRect({ kind, x, z, rot });
@@ -5729,7 +5733,7 @@ function buildTarget() {
 function whyNot(t) {   // '' when the selected piece may stand on the target, else one short line that says why not
   const type = BM.type, P0 = PIECES[type], x = t.i * CELL, z = t.j * CELL;
   { const e = P0.edge ? edgePos(t.i, t.j, t.r) : null, w = TOWN.buildWhy(e ? e.x : t.free ? t.tx : x, e ? e.z : t.free ? t.tz : z); if (w) return w; }   // v24: in the village only on her own floor
-  const blocked = (px, pz, r) => near(px, pz, r, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock')).length > 0;
+  const blocked = (px, pz, r) => !!BIGL?.blocked(px, pz, r) || near(px, pz, r, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock')).length > 0;
   if (P0.edge) {
     const e = edgePos(t.i, t.j, t.r);
     if (pieces.some((p) => p.key === e.key)) return 'тук вече има нещо';
@@ -5771,6 +5775,7 @@ function whyNotFree(t) {   // v22: a piece of furniture or a workshop may stand 
   for (const b of boxesNear(x, z, 2)) if (b.max.y > base + 0.35 && b.min.y < base + 1.6 && b.max.y - b.min.y < 5.9 && x + hx > b.min.x + 0.04 && x - hx < b.max.x - 0.04 && z + hz > b.min.z + 0.04 && z - hz < b.max.z - 0.04 && !pieces.some((p) => !p.key && p.boxes.includes(b))) return 'пречи стена';
   if (!onSite) {
     if (terrainH(x, z) < WATER + 0.2) return 'във водата не може';
+    if (BIGL?.blocked(x, z, Math.max(hx, hz))) return 'пречи скала';
     if (near(x, z, Math.max(hx, hz) + 0.6, (n) => !n.dead && !n.fall && (n.solid || n.type === 'tree' || n.type === 'rock')).length) return 'пречи дърво, камък или нещо от селото';
     const fl = pieces.some((q) => (q.type === 'floor' || q.type === 'path') && Math.abs(q.x - x) <= 1 && Math.abs(q.z - z) <= 1);
     if (!fl && cornersMax(x, z, 0.7) - cornersMin(x, z, 0.7) > 1.0) return 'тук е твърде стръмно';
@@ -6119,6 +6124,7 @@ const NAV = (() => {
       const x = x0 + (i + 0.5) * RES, z = z0 + (j + 0.5) * RES, bh = bridgeAt(x, z), y = bh ?? terrainH(x, z); let bl = y < WATER - 0.15;
       if (!bl) for (const b of bk.get(K(Math.floor(x / 4), Math.floor(z / 4))) || []) if (x > b.min.x - BODY && x < b.max.x + BODY && z > b.min.z - BODY && z < b.max.z + BODY && b.max.y > y + 0.45 && b.min.y < y + 1.7) { bl = true; break; }
       if (!bl) bl = near(x, z, 1.4, (n) => (n.solid || (n.type === 'tree' && !n.dead && !n.fall) || (n.type === 'rock' && !n.dead)) && Math.hypot(n.x - x, n.z - z) < (n.type === 'tree' ? 0.45 : n.r || 0.5) + BODY).length > 0;
+      if (!bl && BIGL && bh === null) bl = BIGL.blocked(x, z);
       cache[i + j * W] = bl ? 2 : 1; return !bl;
     };
     return { x0, z0, W, H, free, cell: (x, z) => [Math.floor((x - x0) / RES), Math.floor((z - z0) / RES)], at: (i, j) => ({ x: x0 + (i + 0.5) * RES, z: z0 + (j + 0.5) * RES }) };
@@ -6483,6 +6489,7 @@ function pushOut(p) {
       else { const ex = [b.min.x - R - p.x, b.max.x + R - p.x], ez = [b.min.z - R - p.z, b.max.z + R - p.z]; const mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1]; if (Math.abs(mx) < Math.abs(mz)) p.x += mx; else p.z += mz; }
     }
   }
+  if (BIGL) BIGL.push(p, R);
   GATEHOUSE.push(p, R);   // and the gatehouse's walls
   if (P.ride && !P.nose && !P.air) { P.nose = true; const sx = Math.sin(P.yaw), sz = Math.cos(P.yaw); for (const t of [-0.8, 1.15]) { const q = new V3(p.x + sx * t, p.y, p.z + sz * t), x = q.x, z = q.z; pushOut(q); p.x += q.x - x; p.z += q.z - z; } P.nose = false; }   // in the saddle: the animal's head and rump stay out of the walls too
   p.x = clamp(p.x, -632, 632); p.z = clamp(p.z, -632, 632);   // v25: land all round now: she can walk up to the gates at the edge
@@ -9668,13 +9675,18 @@ function stoneGarden() {
   const W0 = ['', 'Звездна пътека Т4', 'Звездна пътека Т6', 'Звездна пътека Т8', 'Градът на боговете', 'Огнено измерение'];
   for (let i = 1; i <= 5; i++) put('x' + i, 19.5 - Math.abs(i - 3) * 0.7, (i - 3) * 3.7, -Math.PI / 2, STRANGE[i], W0[i]);
 }
+function startLand() { BIGL = makeLand({ THREE, scene, STN, terrainH, slopeAt, roadD, riverD, mulberry, hash2, REG, camera, hero: () => P.pos, WATER, skyU, back: () => scene.getObjectByName('backdrop'),
+  keep: (x, z, r) => near(x, z, r + 8, (n) => (n.type === 'runestone' || n.type === 'treasure' || n.type === 'spiritstone' || n.type === 'deco') && Math.hypot(n.x - x, n.z - z) < r + 5).length > 0 || TBEDS.some((b) => Math.hypot(b.x - x, b.z - z) < r + 16) || (SGARD && Math.hypot(SGARD.x - x, SGARD.z - z) < r + 30) || Math.hypot(x - RUINS.c.x, z - RUINS.c.z) < r + 34,
+  taken: (x, z, r) => pieces.some((p) => p.mine && Math.hypot(p.x - x, p.z - z) < r + 3) || SITES.some((s) => Math.hypot(s.x - x, s.z - z) < r + 9),
+  clear: (it, under) => { for (const n of near(it.x, it.z, it.R, (n) => /^(tree|rock|bush|flower|fibre|ground)$/.test(n.type) && !n.removed)) { if (!under(n.x, n.z, n.y) || (it.k === 'tw' && !/^(tree|rock|bush)$/.test(n.type) && BIGL && BIGL.top(n.x, n.z, n.y + 5) === null)) continue; n.dead = true; n.removed = true; n.respawn = 0; n.fall = 0; if (n.fi >= 0) FAR.hideOne(n); drop(n); unindex(n); } } }); }
 function stoneTick(dt) {
+  BIGL?.tick(dt);
   if ((sgT -= dt) > 0) return; sgT = 0.5; stoneRest(); STN.light(Math.max(0.12, hemi.intensity / 1.1));
   for (const n of POOLS.rock.act) if (!n.sm && !n.dead && !n.shake) setRock(n);   // a kind that has just arrived, or a tier that is now known
   { let q = null, qd = 78; TBEDS.forEach((b, i) => { if (b.on || b.off) return; const d = Math.hypot(P.pos.x - b.x, P.pos.z - b.z); if (d < qd) { qd = d; q = i; } }); if (q !== null && P.state === 'play') { const b = TBEDS[q]; if (pieces.some((p) => Math.abs(p.x - b.x) < HU && Math.abs(p.z - b.z) < HV)) b.off = true; else treeBed(b, q); } }   // one bed at a time, the nearest first
   if (SGARD) { const d = Math.hypot(P.pos.x - SGARD.x, P.pos.z - SGARD.z); if (!sgOn && d < 75) stoneGarden(); for (const l of SGL) l.visible = Math.hypot(P.pos.x - l.position.x, P.pos.z - l.position.z) < 13; }
 }
-if (LAND) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
+if (BIGL) guard('land', () => LAND.build());   // v26: giant trees, stone pillars, sea stacks
 await buildStep(0.45);
 const RS = !INVALLEY ? [] : [['water', -50, -215], ['growth', -300, 150], ['earth', 210, 95], ['fire', -200, -100], ['wind', 392, -168], ['lightning', 520, 40], ['light', -120, -170], ['space', 420, -420], ['ice', 60, -420], ['shadow', SHADOWZ.x - 9, SHADOWZ.z + 9], ['time', 30, 520]];
 const RSN = RS.map(([r, x, z]) => makeRunestone(r, x, z));
@@ -10329,7 +10341,7 @@ assetsP.then(async ([hero, mine, her, cat]) => {
   GODS.spawn(body, clips);   // v26: Елица by the gate; the teachers of the city at their temples
   $('mute').textContent = SFX.muted ? '🔇' : '🔊';
   $('mute').onclick = (e) => { e.stopPropagation(); $('mute').textContent = SFX.toggle() ? '🔇' : '🔊'; };
-  loadSave(); if (CAT.on) for (const k of ['shovel', 'hoe']) CRAFT.grant(k); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);   // v44: the shovel and the hoe are hers from the start
+  loadSave(); if (INVALLEY) guard('land', startLand); if (CAT.on) for (const k of ['shovel', 'hoe']) CRAFT.grant(k); CRAFT.dress(); hbSync(); hbSelect(HB.i, true);   // v44: the shovel and the hoe are hers from the start
   streamGround(true); streamNature(true); tuftRing(true);
   if (INVALLEY && !QUESTS[qi]?.started && qi === 0 && TUT.i === 0) toast('Добре дошла в долината!', !GUIDED() ? 'разходи се и се огледай' : TOUCH ? 'иди при Баба Роза и натисни „Говори“' : 'иди при Баба Роза: десен бутон или F');
   else if (qi > 0) { const r = bedRecap(); if (r) toast('Добре дошла отново', r); }
@@ -11267,6 +11279,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
       const ex = [b.min.x - r - p.x, b.max.x + r - p.x], ez = [b.min.z - r - p.z, b.max.z + r - p.z], mx = Math.abs(ex[0]) < Math.abs(ex[1]) ? ex[0] : ex[1], mz = Math.abs(ez[0]) < Math.abs(ez[1]) ? ez[0] : ez[1];
       if (Math.abs(mx) < Math.abs(mz)) p.x += mx; else p.z += mz;
     }
+    if (BIGL) BIGL.push(p, r);
     { const vy = P.vel.y, q = { x: p.x, y: p.y, z: p.z }; GATEHOUSE.push(q, r); P.vel.y = vy; if (Math.hypot(q.x - p.x, q.z - p.z) < 1.5) { p.x = q.x; p.z = q.z; } }   // (it is written for her: her own speed is not touched)
     return p;
   }
@@ -15080,7 +15093,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, get BIGL() { return BIGL; }, rockLook, rockName, mine, TIERS_: () => TIERS, FC, LOOK, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   get PAD() { return PAD; }, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, MUS, musNow, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
