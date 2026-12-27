@@ -4,19 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798351278';
-import { makeCat } from './cat.js?v=1798351278';
-import { makeFightCam } from './fcam.js?v=1798351278';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798351278';
-import { makeHud } from './hud.js?v=1798351278';
-import { makeMusic } from './music.js?v=1798351278';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798351278';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798351278';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798351278';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798351278';
-import { makeLand, LANDK } from './land.js?v=1798351278';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798351278';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798351278';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798362280';
+import { makeCat } from './cat.js?v=1798362280';
+import { makeFightCam } from './fcam.js?v=1798362280';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798362280';
+import { makeHud } from './hud.js?v=1798362280';
+import { makeMusic } from './music.js?v=1798362280';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798362280';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798362280';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798362280';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798362280';
+import { makeLand, LANDK } from './land.js?v=1798362280';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798362280';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798362280';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798362280';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -271,11 +272,19 @@ const LK = INVALLEY || !ZNAT || ZN.sky ? null : (() => {   // v26 merge: above t
 
 // ---------------- sky, light, day timetable ----------------
 const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new V3() }, sunCol: { value: new THREE.Color() }, night: { value: 0 } };
+// the clouds: one broken sheet high over the land, after her own photos: tufts with thin blue cracks between them, torn see-through edges, brilliant
+// near the sun and blue-grey away from it, small flat rows toward the horizon. sky.webp: thickness, torn fibres, where the sheet is
+const cloudT = (() => { const d = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); d.needsUpdate = true; const u = { uCl: { value: d }, uCT: { value: 0 }, uCC: { value: new THREE.Color(1, 1, 1) }, uCA: { value: 1 } };
+  new THREE.TextureLoader().load(AV('assets/tex/sky.webp'), (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; u.uCl.value = t; }); return u; })();
 const sky = new THREE.Mesh(new THREE.SphereGeometry(690, 32, 16), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...skyU, ...cloudT },
   vertexShader: 'varying vec3 p; void main(){ p = normalize(position); vec4 q = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*q; }',
-  fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; varying vec3 p;
+  fragmentShader: `uniform vec3 top,hor,sunDir,sunCol,uCC; uniform float night, uCT, uCA; uniform sampler2D uCl; varying vec3 p;
     float h(vec3 q){ return fract(sin(dot(q, vec3(12.9898,78.233,45.164)))*43758.5453); }
+    float sheet(vec2 q){   // how thick the cloud is here
+      vec3 a = texture2D(uCl, q).rgb, b = texture2D(uCl, q * 0.31 + vec2(0.37, uCT * 0.0011)).rgb; float f = texture2D(uCl, q * 2.7 + 0.21).g;
+      float where = b.b * 0.62 + b.r * 0.38;   // big open places and full ones
+      return a.r * 0.74 + (f - 0.6) * 0.34 + (where - 0.5) * 1.15; }
     void main(){
       float y = clamp(p.y, -0.2, 1.0);
       vec3 c = mix(hor, top, smoothstep(0.0, 0.55, y));
@@ -286,6 +295,16 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(690, 32, 16), new THREE.Shad
       vec3 g = floor(p * 260.0);
       float st = step(0.9975, h(g)) * smoothstep(0.05, 0.4, y) * night;
       c += vec3(st);
+      if (p.y > 0.004) {
+        vec2 q = p.xz / (p.y + 0.10) * 0.21 + vec2(uCT * 0.0016, uCT * 0.0009); float d = sheet(q), a = smoothstep(0.30, 0.66, d);
+        if (a > 0.003) {
+          vec2 L = normalize(sunDir.xz + 1e-4) * 0.011; float d2 = texture2D(uCl, q + L).r - texture2D(uCl, q - L).r;   // the tufts have a bright and a dull side
+          float near = pow(s * 0.5 + 0.5, 2.6) , day = 1.0 - night;
+          vec3 dull = mix(top, vec3(0.80, 0.85, 0.93), 0.74), lit = mix(vec3(0.93, 0.955, 1.0), vec3(1.0, 0.995, 0.98), near) * mix(vec3(1.0), sunCol, 0.45);
+          float k = clamp(0.34 + near * 0.62 + (d - 0.55) * 0.55 - d2 * 0.55, 0.0, 1.0);
+          vec3 w = mix(dull * mix(vec3(1.0), sunCol, 0.3), lit * 1.06, k) * uCC; w += sunCol * pow(s, 40.0) * 0.25 * day;
+          w = mix(w, hor * 1.02, 0.55 * exp(-p.y * 9.0)); w *= 1.0 - night * 0.86;
+          c = mix(c, w, a * mix(0.80, 0.97, smoothstep(0.5, 0.95, d)) * smoothstep(0.004, 0.09, p.y) * uCA * (1.0 - 0.35 * night)); } }
       gl_FragColor = vec4(c, 1.0);
     }`,
 }));
@@ -311,10 +330,7 @@ const BACK = (() => {
     for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * NA + i, b = j * NA + (i + 1) % NA, c = a + NA, d = b + NA; if (j) tri(P[a], P[b], P[c]); tri(P[b], P[d], P[c]); }
   }
   if (INVALLEY) {
-    peak(0.12, 600, 235, 190, 11);   // the hero peak, north
-    for (let i = 0; i < 26; i++) { const a = -1.5 + i * 0.12 + (rnd() - 0.5) * 0.08; if (Math.abs(a - 0.12) < 0.18) continue; peak(a, 630 + rnd() * 40, 60 + rnd() * 110 * (1 - Math.abs(a) / 2), 70 + rnd() * 60, 7); }   // the range on both sides
-    PAL = { lo: new THREE.Color(0x4f6f5c), hi: new THREE.Color(0x7d9a78), top: new THREE.Color(0x8fae84), snowAt: 2, mesa: false };   // v25: the sea is gone: low wooded hills all round the south, the lands beyond
-    for (let i = 0; i < 16; i++) { const a = 1.62 + i * 0.19 + rnd() * 0.08; peak(a, 640, 40 + rnd() * 50, 80 + rnd() * 60, 7); }
+    /* the valley's range is one piece of land, below */
   } else {   // v25: a zone: its land's own horizon, nothing where its sea is
     const H = WZ.zoneHeight(ZID), B = ZN.biome, sea = (a) => H(Math.sin(a) * 600, -Math.cos(a) * 600) < 0 && H(Math.sin(a) * 520, -Math.cos(a) * 520) < 2;
     const C = (h) => new THREE.Color(h);
@@ -337,21 +353,34 @@ const BACK = (() => {
         c = mix(c, mix(c * vec3(.75,.8,1.05), vec3(.62,.66,.86), .4), (1.0 - step(0.98, vC.b)) * (1.0 - l) * 0.6);   // cool violet in the shade
         float haze = 0.34 + 0.5 * (1.0 - smoothstep(-30.0, 130.0, vY));
         gl_FragColor = vec4(mix(c, mix(hor, hor * vec3(0.8, 0.9, 1.04), 0.55 * (1.0 - night)), haze), 1.0); }` });
-  const mtn = new THREE.Mesh(mg, mm); mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
-  // clouds: painted cumulus on a canvas atlas, all quads in one mesh
-  const ct = new THREE.TextureLoader().load(AV('assets/tex/clouds.webp')); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4;   // v56: six painted cumulus clouds
-  const CC = [[0.0039, 0.6706, 0.4922, 0.3151, 0.64], [0.5039, 0.6706, 0.4922, 0.1803, 0.366], [0.0039, 0.3372, 0.4922, 0.2083, 0.423], [0.5039, 0.3372, 0.4922, 0.2103, 0.427], [0.0039, 0.0039, 0.4922, 0.2324, 0.472], [0.5039, 0.0039, 0.4922, 0.2467, 0.501]];   // u, v, width, height, height by width
-  const cp = [], cu = [], ci = [];
-  for (let i = 0; i < 26; i++) {
-    const low = i % 2, a = i / 26 * Math.PI * 2 + rnd() * 0.2, d = 1000 + rnd() * 120, k = Math.floor(rnd() * 6), c = CC[k], w = (low ? 190 : 300) + rnd() * 220, h = w * c[4], y = low ? 40 + rnd() * 60 : 190 + rnd() * 260, fl = rnd() < 0.5;
-    const cx = Math.sin(a) * d, cz = -Math.cos(a) * d, tx = Math.cos(a), tz = Math.sin(a), n = cp.length / 3;
-    for (const [sx, sy] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) cp.push(cx + tx * sx * w / 2, y + sy * h, cz + tz * sx * w / 2);
-    const u0 = fl ? c[0] + c[2] : c[0], u1 = fl ? c[0] : c[0] + c[2]; cu.push(u0, c[1], u1, c[1], u1, c[1] + c[3], u0, c[1] + c[3]);
-    ci.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  let mtn = new THREE.Mesh(mg, mm);
+  if (INVALLEY) {   // the range round the valley: one ring of land with crests, side ridges and gullies, snow where it holds; the rock is the ground's own picture
+    const NA = 560, NR = 26, P = [], C = [], ix = [], sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const rid = (x, z) => { let o = 0, am = 0.5, w = 1, f = 1; for (let k = 0; k < 5; k++) { let n = 1 - Math.abs(vnoise(x * f + k * 17.3, z * f - k * 9.1) * 2 - 1); n *= n * w; w = clamp(n * 1.9, 0, 1); o += n * am; am *= 0.5; f *= 2.07; } return o; };   // ridges on ridges
+    const HERO = 0.12, env = (a) => { const d = Math.abs(Math.atan2(Math.sin(a - HERO), Math.cos(a - HERO))); return 62 + 150 * (1 - sm(0.35, 1.9, d)) + 95 * Math.exp(-(d / 0.17) * (d / 0.17)); };   // highest in the north, low wooded hills in the south
+    const hAt = (a, k) => { const R = 600 + k * 330, x = Math.sin(a) * R, z = -Math.cos(a) * R, e = env(a), crest = 0.5 + 0.16 * (vnoise(Math.cos(a) * 3 + 5, Math.sin(a) * 3) - 0.5) * 2, up = k < crest ? Math.pow(k / crest, 1.25) : 1 - 0.55 * (k - crest) / (1 - crest), n = rid(x * 0.0062 + 3, z * 0.0062 - 8), m = vnoise(x * 0.004 - 20, z * 0.004 + 11);
+      return -30 + (e + 30) * up * (0.34 + 0.62 * m + 0.62 * n) + (n - 0.35) * e * 0.34 * sm(0.05, 0.3, up); };
+    for (let j = 0; j <= NR; j++) for (let i = 0; i < NA; i++) { const k = j / NR, a = i / NA * Math.PI * 2, R = 600 + k * 330; P.push(Math.sin(a) * R, j ? hAt(a, k) : -260, -Math.cos(a) * R); C.push(env(a)); }
+    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * NA + i, b = j * NA + (i + 1) % NA; ix.push(a, b, a + NA, b, b + NA, a + NA); }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); rg.setAttribute('env', new THREE.Float32BufferAttribute(C, 1)); rg.setIndex(ix); rg.computeVertexNormals(); { const n = rg.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
+    mtn = new THREE.Mesh(rg, new THREE.ShaderMaterial({ fog: false, side: THREE.DoubleSide, uniforms: { ...skyU, uMat: { value: null } },
+      vertexShader: 'attribute float env; varying vec3 vP, vN; varying float vE; void main(){ vP = position; vN = normal; vE = env; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; uniform mediump sampler2DArray uMat; varying vec3 vP, vN; varying float vE;
+        void main(){ vec3 n = normalize(vN), w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
+          vec4 X = texture(uMat, vec3(vP.zy / 105.0, 1.0)), Y = texture(uMat, vec3(vP.xz / 105.0, 1.0)), Z = texture(uMat, vec3(vP.xy / 105.0, 1.0)), T = X * w.x + Y * w.y + Z * w.z;
+          vec4 t2 = abs(n.x) > abs(n.z) ? texture(uMat, vec3(vP.zy / 34.0, 1.0)) : texture(uMat, vec3(vP.xy / 34.0, 1.0));
+          vec3 b = vec3(0.0, X.y - 0.5, X.x - 0.5) * w.x + vec3(Y.x - 0.5, 0.0, Y.y - 0.5) * w.y + vec3(Z.x - 0.5, Z.y - 0.5, 0.0) * w.z, m = normalize(n + b * 1.5 + (abs(n.x) > abs(n.z) ? vec3(0.0, t2.y - 0.5, t2.x - 0.5) : vec3(t2.x - 0.5, t2.y - 0.5, 0.0)) * 0.7);
+          float h = vP.y + (T.w - 0.5) * 26.0 + (t2.w - 0.5) * 10.0;
+          vec3 c = mix(vec3(0.30, 0.33, 0.42), vec3(0.47, 0.49, 0.56), T.z) * (0.72 + 0.56 * t2.z);
+          float grass = smoothstep(0.46, 0.66, n.y + (T.w - 0.5) * 0.3) * (1.0 - smoothstep(62.0, 100.0, h)); c = mix(c, mix(vec3(0.10, 0.22, 0.13), vec3(0.22, 0.38, 0.17), T.z * 0.7 + t2.z * 0.3), grass);
+          float snow = smoothstep(92.0, 128.0, h) * smoothstep(0.30, 0.50, n.y + b.y * 0.9 + (T.w - 0.5) * 0.35 + smoothstep(140.0, 230.0, h) * 0.22); c = mix(c, vec3(0.90, 0.94, 1.0), snow);
+          float l = max(dot(m, normalize(sunDir + vec3(0.0, 0.12, 0.0))), 0.0); vec3 sky2 = mix(hor, top, 0.45);
+          c *= mix(vec3(1.0), sunCol, 0.6) * l * 1.12 + sky2 * (0.34 + 0.22 * m.y); c *= 1.0 - night * 0.8;
+          float haze = 0.20 + 0.48 * (1.0 - smoothstep(-20.0, 120.0, vP.y)) + 0.10 * (1.0 - smoothstep(80.0, 220.0, vE)); c = mix(c, mix(hor, mix(hor, top, 0.35), 0.45 * (1.0 - night)), haze);
+          gl_FragColor = vec4(c, 1.0); }` })); mtn.name = 'range';
   }
-  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(cu, 2)); cg.setIndex(ci);
-  const cmat = new THREE.MeshBasicMaterial({ map: ct, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
-  const cl = new THREE.Mesh(cg, cmat); cl.renderOrder = -7; cl.frustumCulled = false; g.add(cl);   // behind the peaks
+  mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
+  mtn.onAfterRender = (rr) => rr.clearDepth();   // painted first and far behind everything: it can never stand in front of the land when she looks down from a height
   // v56: sunbeams falling through the clouds: long soft shafts far out under the sun, they breathe slowly
   const RAY = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...skyU, uT: { value: 0 }, uK: { value: 0 } },
     vertexShader: 'attribute float ph; varying vec2 vU; varying float vPh; void main(){ vU = uv; vPh = ph; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -361,14 +390,13 @@ const BACK = (() => {
     const rgeo = new THREE.BufferGeometry(); rgeo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); rgeo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); rgeo.setAttribute('ph', new THREE.Float32BufferAttribute(ph, 1)); rgeo.setIndex(ix); const rm = new THREE.Mesh(rgeo, RAY); rm.renderOrder = 7; rm.frustumCulled = false; rm.name = 'rays'; g.add(rm); }
   const tint = new THREE.Color();
   return {
-    update(dt) { g.position.set(camera.position.x, 0, camera.position.z); cl.rotation.y += dt * 0.0022;
+    update(dt) { g.position.set(camera.position.x, 0, camera.position.z); cloudT.uCT.value += dt;
       const r = g.getObjectByName('rays'), s = skyU.sunDir.value, l = Math.hypot(s.x, s.z) || 1, up = sstep(0.05, 0.25, s.y) * (1 - sstep(0.75, 0.98, s.y)); RAY.uniforms.uT.value += dt; RAY.uniforms.uK.value = INVALLEY ? 0.15 * up * (1 - skyU.night.value) : 0; r.visible = RAY.uniforms.uK.value > 0.004; r.position.set(s.x / l * 420, 0, s.z / l * 420); r.rotation.y = Math.atan2(-s.x, -s.z); },
-    look() { tint.copy(skyU.sunCol.value).lerp(new THREE.Color(1, 1, 1), 0.7).multiplyScalar((1 - skyU.night.value * 0.78) * 1.1); tint.b *= 1.05; cmat.color.copy(tint); cmat.opacity = 1 - skyU.night.value * 0.55; },
+    look() { tint.copy(skyU.sunCol.value).lerp(new THREE.Color(1, 1, 1), 0.7).multiplyScalar((1 - skyU.night.value * 0.78) * 1.1); tint.b *= 1.05; },
   };
 })();
 if (LK) {   // v26: the painted clouds take the land's colour (storm grey, ash brown, thin and warm over the desert); Гръмник glows and smokes
-  const bg = scene.getObjectByName('backdrop'), cm = bg.children[1].material, ck = new THREE.Color(LK.cloudK), lk = BACK.look;
-  BACK.look = () => { lk(); cm.color.multiply(ck); cm.opacity *= LK.cloudA; };
+  const bg = scene.getObjectByName('backdrop'); cloudT.uCC.value.set(LK.cloudK); cloudT.uCA.value = LK.cloudA;
   if (LK.volc) { const [a, h] = LK.volc, x = Math.sin(a) * 690, z = -Math.cos(a) * 690, cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const g2 = cv.getContext('2d'), gr = g2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,200,120,1)'); gr.addColorStop(0.35, 'rgba(255,110,40,.6)'); gr.addColorStop(1, 'rgba(255,60,20,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
@@ -761,6 +789,7 @@ const ART = (() => {
   } catch (e) { console.warn('ground', e); } }; im.src = AV('assets/tex/ground.webp'); }
   const GM_FN = `uniform mediump sampler2DArray uMat;
     vec3 gmO = vec3(0.0); float gmA = 0.0, gmH = 0.5, gmW = 0.0, gmLit = 1.0;   // bump (world), painted light, height, damp, sun
+    vec4 gmRock(vec3 P, vec3 dx, vec3 dy, int a, float k) { vec2 u = a == 0 ? P.zy : a == 1 ? P.xz : P.xy, x = a == 0 ? dx.zy : a == 1 ? dx.xz : dx.xy, y = a == 0 ? dy.zy : a == 1 ? dy.xz : dy.xy; vec4 t = textureGrad(uMat, vec3(u * k, 1.0), x * k, y * k); return vec4(t.xyz * 2.0 - 1.0, t.w); }
     vec4 gmTap(vec2 uv, float l, vec2 dx, vec2 dy, float n) {   // two looks at the sheet, one turned and bigger, in drifting patches: the 3 m square never shows
       const mat2 R = mat2(0.7986, -0.6018, 0.6018, 0.7986);
       vec4 a = textureGrad(uMat, vec3(uv, l), dx, dy), b = l == 1.0 ? a : textureGrad(uMat, vec3(R * uv * 0.83 + 0.37, l), R * dx * 0.83, R * dy * 0.83);
@@ -784,17 +813,25 @@ const ART = (() => {
         float wwg = wheatW(vColor) * land * (1.0 - smoothstep(150.0, 165.0, length(wq - vec2(${INVALLEY ? '200.0, 120.0' : '9.0e5, 9.0e5'})))), wrq = wq.y / uWF.w, wnr = step(1.0, uWF.z) * (1.0 - smoothstep(uWF.z * 0.75, uWF.z, length(wq - uWF.xy)));   // v24: wheat land
         diffuseColor.rgb *= 1.0 + wwg * 0.035 * sin(wq.y * 1.96) * (1.0 - smoothstep(0.3, 1.0, fwidth(wq.y * 1.96)));   // faint broad stripes along the rows, far off too
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.7, 0.55) * (1.0 - 0.12 * (1.0 - smoothstep(0.25, 0.6, fwidth(wrq))) * (0.5 + 0.5 * cos(wrq * 6.2832))), wwg * wnr);   // near her: soil between the stalks, darker between two rows
-        ${INVALLEY ? `vec3 gwn = inverseTransformDirection(normalize(vNormal), viewMatrix); float gsteep = 1.0 - smoothstep(0.72, 0.86, gwn.y), snowy = smoothstep(0.6, 0.8, min(vColor.r, min(vColor.g, vColor.b)));
+        ${INVALLEY ? `vec3 gwn = inverseTransformDirection(normalize(vNormal), viewMatrix); float gsteep = 1.0 - smoothstep(0.80, 0.90, gwn.y), snowy = smoothstep(0.6, 0.8, min(vColor.r, min(vColor.g, vColor.b)));
         float wR = (1.0 - mw) * gsteep * (1.0 - snowy) * (1.0 - smoothstep(0.3, 0.6, pm)), wS = (1.0 - smoothstep(1.1, 1.8, vCWP.y)) * (1.0 - mw) * (1.0 - gsteep), wP = smoothstep(0.1, 0.35, pm) * land;
-        float gl = wP > 0.02 ? 0.0 : wR > wS ? 1.0 : 2.0, side = step(abs(gwn.x), abs(gwn.z)); vec2 wuv = vec2(side > 0.5 ? vCWP.x : vCWP.z, vCWP.y) / 3.8;
-        vec2 gdx = dFdx(wq), gdy = dFdy(wq), rdx = vec2(side > 0.5 ? dFdx(vCWP.x) : dFdx(vCWP.z), dFdx(vCWP.y)) / 3.8, rdy = vec2(side > 0.5 ? dFdy(vCWP.x) : dFdy(vCWP.z), dFdy(vCWP.y)) / 3.8;
+        float gl = wP > 0.02 ? 0.0 : wR > wS ? 1.0 : 2.0;
+        vec2 gdx = dFdx(wq), gdy = dFdy(wq); vec3 rdx = dFdx(vCWP), rdy = dFdy(vCWP);
         float gn = cn(wq * 0.23 + 11.0), far = length(cameraPosition - vCWP);
-        vec4 gt = vec4(0.0, 0.0, 0.0, 0.3), gb = vec4(0.0);
+        vec4 gt = vec4(0.0, 0.0, 0.0, 0.3); vec3 rockO = vec3(0.0);
         if (max(wP, max(wR, wS)) > 0.01) {   // the meadow pays nothing for this
-          gt = gl == 1.0 ? gmTap(wuv, 1.0, rdx, rdy, 0.0) : gmTap(wq / 3.0, gl, gdx / 3.0, gdy / 3.0, gn);
-          if (gl == 1.0) { float w1 = 1.0 - smoothstep(60.0, 200.0, far);   // the same rock five and twenty times as big: the shape of a cliff seen from afar, never a pattern
-            if (w1 > 0.0) gb = (textureGrad(uMat, vec3(wuv * 0.21 + 0.13, 1.0), rdx * 0.21, rdy * 0.21) * 2.0 - 1.0) * w1;
-            const mat2 R2 = mat2(0.94, 0.342, -0.342, 0.94); gb += (textureGrad(uMat, vec3(R2 * wuv * 0.037 + 0.41, 1.0), R2 * rdx * 0.037, R2 * rdy * 0.037) * 2.0 - 1.0) * (1.0 - w1) * 0.8; gt.xyz *= 1.0 - smoothstep(50.0, 140.0, far); } }` : ''}
+          if (gl == 1.0) {   // the rock is laid on from the two sides the slope faces most, mixed softly: never stretched, no seams; big shapes far off, chips near her
+            vec3 an = abs(gwn); int ma = an.x > an.y && an.x > an.z ? 0 : an.y > an.z ? 1 : 2, mi = an.x <= an.y && an.x <= an.z ? 0 : an.y <= an.z ? 1 : 2, me = 3 - ma - mi;
+            float wa = smoothstep(0.0, 1.0, clamp((an[ma] - an[me]) / 0.28 * 0.5 + 0.5, 0.0, 1.0)), w0 = 1.0 - smoothstep(40.0, 120.0, far), w2 = smoothstep(70.0, 230.0, far), w1 = 1.0 - w2; vec3 oA, oB; float hh = 0.0, al = 0.0;
+            for (int q = 0; q < 2; q++) { int ax = q == 0 ? ma : me; float wt = q == 0 ? wa : 1.0 - wa; if (wt < 0.02) continue; vec4 k = vec4(0.0);
+              if (w0 > 0.01) { vec4 v = gmRock(vCWP, rdx, rdy, ax, 0.27); k += v * vec4(1.0, 1.0, 0.9, 1.0) * w0; }
+              if (w1 > 0.01) k += gmRock(vCWP + 7.3, rdx, rdy, ax, 0.052) * vec4(0.8, 0.8, 1.0, 0.45) * w1;
+              if (w2 > 0.01) k += gmRock(vCWP - 31.0, rdx, rdy, ax, 0.0125) * vec4(1.0, 1.0, 1.1, 0.6) * w2;
+              rockO += wt * (ax == 0 ? vec3(0.0, k.y, k.x) : ax == 1 ? vec3(k.x, 0.0, k.y) : vec3(k.x, k.y, 0.0)); al += wt * k.z; hh += wt * k.w; }
+            gt = vec4(0.0, 0.0, al, clamp(hh / max(w0 + 0.45 * w1 + 0.6 * w2, 0.01), 0.0, 1.0)); }
+          else gt = gmTap(wq / 3.0, gl, gdx / 3.0, gdy / 3.0, gn); }
+        if (gl == 1.0) {   // where rock meets grass there is an edge: grass in the hollows, bare stone above it, no olive smear between them
+          float g2 = smoothstep(0.38, 0.62, mw + (0.5 - gt.w) * 0.75); vec3 stone = mix(vColor, vec3(0.392, 0.352, 0.292), smoothstep(0.0, 0.35, mw)); float st2 = smoothstep(0.0, 0.7, gsteep); vec3 gr = mix(diffuseColor.rgb, tutGrass(wq) * 0.86, 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, mix(stone, gr, g2), st2 * (1.0 - snowy)); wR = (1.0 - g2) * (1.0 - snowy) * smoothstep(0.0, 0.5, gsteep); mw = mix(mw, g2, st2); }` : ''}
         float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55${INVALLEY ? ' + (gt.w - 0.3) * 0.45 * step(gl, 0.5)' : ''}) * land;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.78, 0.7), smoothstep(0.12, 0.3, pm) * (1.0 - e) * 0.7 * land);
         vec3 dc = pathTone(wq);   // pink-tan path in the patch's flat tones
@@ -804,9 +841,9 @@ const ART = (() => {
         }` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, dc, e);
         ${INVALLEY ? `float gk = gl < 0.5 ? e : gl < 1.5 ? smoothstep(0.1, 0.5, wR) : wS * smoothstep(-1.2, 0.3, vCWP.y); gmW *= e; gmH = gt.w;
-        if (gl > 0.5 && gl < 1.5) { gt.z = gt.z + gb.z * 1.1; gt.xy += gb.xy * 0.7; diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.90, 0.96, 1.07), vec3(1.03, 1.0, 0.95), cn(vec2(vCWP.y * 0.5, gn * 2.0))), gk); }
+        if (gl > 0.5 && gl < 1.5) { diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.90, 0.96, 1.07), vec3(1.03, 1.0, 0.95), cn(vec2(vCWP.y * 0.5, gn * 2.0))), gk); }
         diffuseColor.rgb *= 1.0 + clamp(gt.z * 1.5, -0.5, 0.5) * gk;
-        gt.xy *= gk; gmO = gl == 1.0 ? (side > 0.5 ? vec3(gt.x, -gt.y, 0.0) : vec3(0.0, -gt.y, gt.x)) : vec3(gt.x, 0.0, gt.y); gmA = gk;` : ''} }`)
+        gt.xy *= gk; gmO = gl == 1.0 ? rockO * gk : vec3(gt.x, 0.0, gt.y); gmA = gk;` : ''} }`)
       .replace('#include <normal_fragment_maps>', INVALLEY ? '#include <normal_fragment_maps>\n vec3 gmN = normalize(normal + (viewMatrix * vec4(gmO, 0.0)).xyz); vec3 gmG = normal; normal = normalize(mix(gmN, normal, uDay));   // by night the moon and the lamps light the bumps; by day the lines below do' : '#include <normal_fragment_maps>')
       .replace('#include <aomap_fragment>', !INVALLEY ? SHADE : SHADE.replace('float lit = ', 'float lit = gmLit = ').replace('#include <aomap_fragment>', `
       #if NUM_DIR_LIGHTS > 0
@@ -827,9 +864,10 @@ const ART = (() => {
     sh.fragmentShader = shadeOnce(sh.fragmentShader);
   }
   Object.assign(ART_EX, { blobsGeo, crown, ramp, SOLID });   // v26: the plant makers, for the lands' own trees
-  return { shadeOnce, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
+  return { GMAT, shadeOnce, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
 })();
 
+if (INVALLEY) scene.getObjectByName('range').material.uniforms.uMat = ART.GMAT.uMat;   // the far range wears the same rock as the cliffs near her
 // ---------------- terrain: a big painted valley, 1280 m across ----------------
 // one height grid for the whole world (2 m apart: physics, the map and the AI never wait), the ground drawn in 64 m chunks near her
 // and one coarse mesh for everything far away
@@ -1503,6 +1541,7 @@ function heightFn(x, z) {
   const dm = Math.hypot((x - 60) / 1.15, z + 560);
   h += 125 * Math.exp(-(dm / 165) * (dm / 165)) * (0.75 + 0.5 * n2);                    // Връх Снежанка
   h += 70 * sstep(-430, -610, z) * (0.8 + 0.4 * n2);
+  { const q = Math.hypot(x - 62, z + 566), v = 1 - sstep(30, 88, q); if (v > 0) h += v * 62 * Math.exp(-Math.pow(q / 46, 1.1)); }   // its summit rises to a point
   { const u = sstep(34, 95, h); if (u > 0) { const r1 = 1 - Math.abs(fbm(x * 0.011 + 40, z * 0.011 - 9) * 2 - 1), r2 = 1 - Math.abs(fbm(x * 0.03 - 17, z * 0.03 + 23) * 2 - 1); h += u * ((r1 * r1 - 0.55) * 46 + (r2 * r2 - 0.55) * 13); } }   // v56: ridges and gullies, no smooth cones                                    // the mountain wall closes the north
   h += 24 * Math.exp(-((x - 240) ** 2 + (z - 170) ** 2) / 2900);                        // the windmill hill
   h = lerp(h, 5 + (n3 - 0.5) * 3, 0.75 * (1 - sstep(90, 170, Math.hypot(x - 200, z - 120))));   // the wheat fields lie gently
@@ -1935,7 +1974,7 @@ let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the vall
 const SSTAT = [], KSEEN = {}; let restT = 0;   // SSTAT: the single stones of the gardens
 function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
-  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk));
+  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k);
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
     if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.m.geometry = d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
   for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
@@ -3248,27 +3287,35 @@ function groundAt(x, z, y) {          // terrain, or a floor, path or bed you ca
 
 // ---------------- crops ----------------
 const CROP_TIME = 45;
-function cropMesh(stage) {
-  const g = new THREE.Group();
-  if (stage === 0) { for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) box(0.1, 0.06, 0.1, x, 0.18, z, toon(0x5a3a26), g); }
-  else if (stage < 3) {
-    for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) for (let k = 0; k < (stage === 1 ? 2 : 4); k++) {
-      const l = new THREE.Mesh(new THREE.SphereGeometry(stage === 1 ? 0.08 : 0.17, 6, 4).scale(1, 0.4, 0.6), toon(0x6fd05a)); l.position.set(x + Math.cos(k * 1.57) * 0.08 * stage, 0.22 + stage * 0.05, z + Math.sin(k * 1.57) * 0.08 * stage); l.rotation.y = k * 1.57; g.add(l);
-    }
-  } else {
-    for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) {
-      const pk = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 7).scale(1, 0.78, 1), toon(0xff9a2e)); pk.position.set(x, 0.38, z); pk.castShadow = true; g.add(pk);
-      box(0.05, 0.14, 0.05, x, 0.64, z, toon(0x5a7a2a), g);
-      const lf = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4).scale(1, 0.3, 0.7), toon(0x6fd05a)); lf.position.set(x + 0.2, 0.25, z + 0.1); g.add(lf);
-    }
-  }
-  return g;
-}
+const CROPS = makeCrops({ THREE, clouds, grad, mulberry });
+// v59: her vegetables are real models, seen from every side: a ripe one and a young one of each kind. The roots (carrot, onion, potato) grow under the earth, so their young ones are the same plant, smaller and deeper
+const CROP3 = (() => {
+  const G4 = [[-0.42, -0.42], [0.42, -0.4], [-0.4, 0.42], [0.42, 0.42]], G5 = [[-0.5, -0.5], [0.5, -0.48], [-0.48, 0.5], [0.5, 0.5], [0, 0]], G9 = [-0.55, 0, 0.55].flatMap((z) => [-0.55, 0, 0.55].map((x) => [x, z])), G2 = [[-0.36, 0.3], [0.38, -0.34]];
+  const D = {   // [model, size, how deep it stands (of its height)] for the small, the growing and the ripe one
+    carrot: { at: G9, s: [['vcarrot', 0.55, 0.36], ['vcarrot', 0.82, 0.33], ['vcarrot', 1, 0.17]] }, onion: { at: G9, s: [['vonion', 0.55, 0.4], ['vonion', 0.8, 0.33], ['vonion', 1, 0.13]] },
+    potato: { at: G5, s: [['vpotato', 0.55, 0.32], ['vpotato', 0.85, 0.28], ['vpotato', 1, 0.05]] }, tomato: { at: G4, s: [['vtomatoy', 0.5, 0.06], ['vtomatoy', 1, 0.05], ['vtomato', 1, 0.04]] },
+    corn: { at: G4, s: [['vcorny', 0.45, 0.05], ['vcorny', 1, 0.04], ['vcorn', 1, 0.03]] }, pepper: { at: G4, s: [['vpeppery', 0.5, 0.06], ['vpeppery', 1, 0.05], ['vpepper', 1, 0.05]] }, pumpkin: { at: G2, s: [['vpumpkiny', 0.5, 0.08], ['vpumpkiny', 1, 0.06], ['vpumpkin', 1, 0.06]] } };
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), PP = new V3(), SS = new V3(), UPY = new V3(0, 1, 0), dry = new THREE.Color(1, 1, 1), wetC = new THREE.Color(0.996, 1, 1);
+  let next = 0;
+  const show = (g) => { const d = Math.hypot(g.userData.x - P.pos.x, g.userData.z - P.pos.z); if (!g.userData.hi) return; const n = d < (TOUCH ? 6.5 : 12); g.userData.hi.visible = n; g.userData.lo.visible = !n && d < 130; };
+  function mesh(kind, stage, x, z, wet) {
+    const g = new THREE.Group(), C = D[kind], [k, s, deep] = C.s[stage - 1]; g.userData = { x, z };
+    STN.get(k).then((d) => { if (!d || g.userData.gone) return;
+      const r = mulberry(Math.abs(Math.round(x * 31 + z * 77)) + 5), mk = (geo) => { const m = new THREE.InstancedMesh(geo, d.mat, C.at.length); m.name = 'crop'; m.castShadow = m.receiveShadow = true; g.add(m); return m; }, hi = mk(d.geo[0]), lo = mk(d.geo[1]);
+      C.at.forEach(([a, b], i) => { const q = s * (0.92 + r() * 0.16); M.compose(PP.set(a + (r() - 0.5) * 0.07, 0.15 - deep * d.h * q, b + (r() - 0.5) * 0.07), Q.setFromAxisAngle(UPY, r() * 6.283), SS.setScalar(q)); for (const m of [hi, lo]) { m.setMatrixAt(i, M); m.setColorAt(i, wet ? wetC : dry); } });
+      for (const m of [hi, lo]) { m.computeBoundingSphere(); m.boundingSphere.radius += 0.2; } g.userData.hi = hi; g.userData.lo = lo; show(g); });
+    if (C.s[stage] && C.s[stage][0] !== k) STN.get(C.s[stage][0]);   // the next one is brought in good time
+    return g; }
+  return { D, has: (k) => !!D[k], mesh, keys: (c) => { const s = (D[c.kind || 'pumpkin'] || { s: [] }).s; return [s[c.stage - 1], s[c.stage]].filter(Boolean).map((q) => q[0]); },
+    drop(g) { g.userData.gone = true; for (const m of [g.userData.hi, g.userData.lo]) if (m) m.dispose(); },
+    near() { if (clock < next) return; next = clock + 0.3; for (const p of pieces) if (p.type === 'bed' && p.cropMesh?.userData.hi) show(p.cropMesh); } };
+})();
 function setCrop(p) {
-  if (p.cropMesh) { p.g.remove(p.cropMesh); p.cropMesh = null; }
+  if (p.cropMesh) { p.g.remove(p.cropMesh); if (p.cropMesh.userData.x !== undefined) CROP3.drop(p.cropMesh); p.cropMesh = null; }
+  const so = p.g.getObjectByName('soil'); if (so) so.material = CROPS.soil(!!(p.crop && p.crop.watered));   // watered earth is dark
   if (!p.crop) return;
-  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : CROP27[p.crop.kind] ? vegMesh(p.crop.kind, p.crop.stage) : cropMesh(p.crop.stage); p.g.add(p.cropMesh);   // v27: the new crops
-  if (p.crop.watered) p.g.children[0].material = toon(0x4e3322); else p.g.children[0].material = SOIL;
+  const k = CROP27[p.crop.kind] ? p.crop.kind : 'pumpkin', st = Math.min(3, p.crop.stage), wet = !!p.crop.watered;
+  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : st >= 1 ? CROP3.mesh(k, st, p.x, p.z, wet) : CROPS.seeds(k, p.x, p.z, wet); p.g.add(p.cropMesh);
 }
 function bedRecap() {   // what is waiting in her garden, in a few words
   const beds = pieces.filter((p) => p.mine && p.type === 'bed' && p.crop), ripe = beds.filter((p) => p.crop.stage >= 3).length, dry = beds.filter((p) => p.crop.stage < 3 && !p.crop.watered).length, out = [];
@@ -3282,6 +3329,7 @@ function wakeUp() {   // morning after a night in her own bed: full hearts, what
   toast('Добро утро · ден ' + W.day, bedRecap() || 'нов ден в долината', 1.4); SFX.play('discover'); save();
 }
 function growCrops(dt) {
+  CROP3.near();
   for (const p of pieces) if (p.type === 'bed' && p.crop && p.crop.stage < 3) {
     p.crop.t += dt * (p.crop.watered ? 2.2 : 1) * (p.crop.sun > 0 ? 2 : 1) * (p.crop.fast > 0 ? 4 : 1);
     if (p.crop.sun > 0) p.crop.sun -= dt; if (p.crop.fast > 0) p.crop.fast -= dt;
@@ -3553,7 +3601,7 @@ function buildMesh(type, g) {
     const tri = new THREE.Shape([new THREE.Vector2(-1.05, 0), new THREE.Vector2(1.05, 0), new THREE.Vector2(0, 1.4)]);
     for (const s of [-1, 1]) { const gm = new THREE.Mesh(new THREE.ShapeGeometry(tri), M.plaster); gm.position.set(s * 1.0, 2.68, 0); gm.rotation.y = s * Math.PI / 2; g.add(gm); const kp = tbox(0.14, 1.3, 0.14, s * 1.02, 3.3, 0, M.timber, g); }
   } else if (type === 'bed') {
-    tbox(1.9, 1.6, 1.9, 0, -0.9, 0, M.timber, g); tbox(1.7, 0.32, 1.7, 0, 0.0, 0, SOIL, g);
+    tbox(1.9, 1.6, 1.9, 0, -0.9, 0, M.timber, g); tbox(1.7, 0.16, 1.7, 0, 0.0, 0, SOIL, g); g.add(CROPS.soilMesh());
     for (const [w, d, x, z] of [[2, 0.2, 0, 0.9], [2, 0.2, 0, -0.9], [0.2, 2, 0.9, 0], [0.2, 2, -0.9, 0]]) tbox(w, 0.42, d, x, 0.02, z, M.plank, g);
     for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) tbox(0.26, 0.55, 0.26, x, 0.06, z, M.timber, g);
   } else if (type === 'fire') {
@@ -4479,14 +4527,14 @@ Object.assign(ITEMS, { silver: ['🥈', 'сребърна руда'], copper: ['
 Object.assign(ITEMS, { coin: ['🪙', 'жълтици'] });   // v26: the coins of the lands: merchants, the bank, teachers and inns
 // v27: what the shores, the meadows and the trees give, four new crops and their seeds, honey from her hive, what the rod and the net bring in, and the new dishes and potions of the pot
 Object.assign(ITEMS, { shell: ['🐚', 'мидички'], feather: ['🪶', 'пера'], apple: ['🍎', 'ябълки'], strawberry: ['🍓', 'ягоди'],
-  carrot: ['🥕', 'моркови'], tomato: ['🍅', 'домати'], potato: ['🥔', 'картофи'], pepper: ['🫑', 'чушки'], sd_carrot: ['🔸', 'семена от морков'], sd_tomato: ['🔴', 'семена от домат'], sd_potato: ['🟤', 'семенни картофи'], sd_pepper: ['🟩', 'семена от чушка'], honey: ['🍯', 'мед'],
+  carrot: ['🥕', 'моркови'], tomato: ['🍅', 'домати'], potato: ['🥔', 'картофи'], pepper: ['🫑', 'чушки'], sd_carrot: ['🔸', 'семена от морков'], sd_tomato: ['🔴', 'семена от домат'], sd_potato: ['🟤', 'семенни картофи'], sd_pepper: ['🟩', 'семена от чушка'], corn: ['🌽', 'царевица'], onion: ['🧅', 'лук'], sd_corn: ['🟨', 'семена от царевица'], sd_onion: ['⚪', 'арпаджик'], honey: ['🍯', 'мед'],
   fish_carp: ['🎏', 'шарани'], fish_perch: ['🐠', 'костури'], fish_catfish: ['🐳', 'сомове'], fish_gold: ['🐡', 'златни рибки'], fish_trout: ['🐟', 'пъстърви'], fish_sprat: ['🔹', 'цаци'], fish_mackerel: ['🦈', 'скумрии'],
   fish_squid: ['🦑', 'калмари'], fish_crab: ['🦀', 'раци'], fish_star: ['⭐', 'морски звезди'], fish_ice: ['🧊', 'ледени рибки'], fish_fire: ['🏮', 'огнени рибки'], fish_moon: ['🌙', 'лунни рибки'], boot: ['🥾', 'стари обувки'],
   bug_butterfly: ['🦋', 'пеперуди'], bug_firefly: ['💫', 'светулки'], bug_ladybug: ['🐞', 'калинки'], bug_bee: ['🐝', 'пчели'], bug_dragonfly: ['🪽', 'водни кончета'], bug_cricket: ['🦗', 'щурци'], bug_snail: ['🐌', 'охлюви'], bug_beetle: ['🪲', 'бръмбари рогачи'], bug_moth: ['🍃', 'лунни пеперуди'],
   d_fishsoup: ['🍜', 'рибена чорба'], d_carp: ['🍛', 'шаран на фурна'], d_trout: ['🍢', 'пъстърва на скара'], d_sprat: ['🍟', 'пържена цаца'], d_mackerel: ['🪢', 'сушена скумрия'], d_plakia: ['🫕', 'рибна плакия'],
-  d_applepie: ['🍏', 'ябълков пай'], d_cake: ['🎂', 'ягодова торта'], d_cookies: ['🍪', 'медени питки'], d_salad: ['🥗', 'лятна салата'], d_lyutenitsa: ['🌶️', 'лютеница'], d_potatoes: ['🍠', 'печени картофи'], d_peppers: ['🫔', 'пълнени чушки'], d_cjuice: ['🥤', 'морковен сок'],
+  d_applepie: ['🍏', 'ябълков пай'], d_cake: ['🎂', 'ягодова торта'], d_cookies: ['🍪', 'медени питки'], d_salad: ['🥗', 'лятна салата'], d_lyutenitsa: ['🌶️', 'лютеница'], d_potatoes: ['🍠', 'печени картофи'], d_peppers: ['🫔', 'пълнени чушки'], d_cjuice: ['🥤', 'морковен сок'], d_corn: ['🍡', 'варена царевица'], d_onionsoup: ['🥣', 'лучена чорба'],
   p_speed: ['🧪', 'отвара на бързината'], p_str: ['⚗️', 'отвара на силата'], p_heal: ['💖', 'лечебна отвара'], p_glow: ['🌟', 'светулкова отвара'], p_luck: ['🍀', 'отвара на късмета'] });
-const SEED27 = ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper'];   // v27: the new seeds, for the flowers, the chests and the bottles
+const SEED27 = ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper', 'sd_corn', 'sd_onion'];   // v27: the new seeds, for the flowers, the chests and the bottles
 const HELD27 = { tip: null }, HOOK27 = {};   // v27: HELD27.tip is the rod's tip in her hand, where the line starts; through HOOK27 the bag asks CATCH to group its things and show the journal
 // v27: four new crops for her beds, sown from their own seeds; they grow like the pumpkins and give back a seed or two
 const CROP27 = {
@@ -4494,8 +4542,10 @@ const CROP27 = {
   tomato: { seed: 'sd_tomato', nm: 'домат', plant: 'Засади домати', reap: 'Обери доматите', n: [3, 5] },
   potato: { seed: 'sd_potato', nm: 'картоф', plant: 'Засади картофи', reap: 'Изкопай картофите', n: [3, 6] },
   pepper: { seed: 'sd_pepper', nm: 'чушка', plant: 'Засади чушки', reap: 'Обери чушките', n: [2, 4] },
+  corn: { seed: 'sd_corn', nm: 'царевица', plant: 'Засади царевица', reap: 'Обери царевицата', n: [3, 5] },
+  onion: { seed: 'sd_onion', nm: 'лук', plant: 'Засади лук', reap: 'Извади лука', n: [3, 6] },
 };
-Object.assign(ONE, { shell: 'мидичка', feather: 'перо', apple: 'ябълка', strawberry: 'ягода', carrot: 'морков', tomato: 'домат', potato: 'картоф', pepper: 'чушка', fish_carp: 'шаран', fish_perch: 'костур', fish_catfish: 'сом', fish_gold: 'златна рибка', fish_trout: 'пъстърва',
+Object.assign(ONE, { shell: 'мидичка', feather: 'перо', apple: 'ябълка', strawberry: 'ягода', carrot: 'морков', tomato: 'домат', potato: 'картоф', pepper: 'чушка', corn: 'царевица', onion: 'глава лук', fish_carp: 'шаран', fish_perch: 'костур', fish_catfish: 'сом', fish_gold: 'златна рибка', fish_trout: 'пъстърва',
   fish_sprat: 'цаца', fish_mackerel: 'скумрия', fish_squid: 'калмар', fish_crab: 'рак', fish_star: 'морска звезда', fish_ice: 'ледена рибка', fish_fire: 'огнена рибка', fish_moon: 'лунна рибка', boot: 'стара обувка',
   bug_butterfly: 'пеперуда', bug_firefly: 'светулка', bug_ladybug: 'калинка', bug_bee: 'пчела', bug_dragonfly: 'водно конче', bug_cricket: 'щурец', bug_snail: 'охлюв', bug_beetle: 'бръмбар рогач', bug_moth: 'лунна пеперуда' });
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
@@ -6031,23 +6081,6 @@ function vegGive(k, gold) { const C = CROP27[k], n = (C.n[0] + Math.floor(rnd() 
 function harvestVeg(p) {
   startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { if (!p.crop) return; SFX.play('pick'); SFX.play('discover'); const k = p.crop.kind, gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p);
     const [n, s] = vegGive(k, gold); stats.harvest++; burst(new V3(p.x, p.base + 0.6, p.z), [0xffd36a, 0xffffff], 10, { up: 1.6, life: 0.6 }); toast(`${ic(k, 26)} +${n} ${ITEMS[k][1]} · ${ic(CROP27[k].seed, 22)} +${s}`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
-}
-const VEGM = {};
-function vegMesh(k, stage) {   // sprouts like every bed; ripe, each its own: feathery carrot tops, a staked tomato, a flowering potato, a pepper bush
-  if (stage < 3) { const g = cropMesh(stage); if (stage === 2) g.traverse((o) => { if (o.isMesh) o.material = toon({ carrot: 0x7fd85a, tomato: 0x5fbf4a, potato: 0x4f9e48, pepper: 0x6ccf5a }[k]); }); return g; }
-  const g = new THREE.Group(), lf = toon(0x4f9e48), lf2 = toon(0x6fd05a), P4 = [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]];
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; g.add(o); return o; };
-  const G = VEGM.g || (VEGM.g = { sph: new THREE.SphereGeometry(1, 8, 6), cone: new THREE.ConeGeometry(1, 1, 7), cyl: new THREE.CylinderGeometry(1, 1, 1, 6) });
-  for (const [x, z] of P4) {
-    if (k === 'carrot') { add(G.cone, toon(0xff9a2e), x, 0.27, z, Math.PI).scale.set(0.12, 0.2, 0.12); for (let i = 0; i < 5; i++) { const a = i * 1.26; add(G.sph, i % 2 ? lf2 : lf, x + Math.cos(a) * 0.07, 0.5, z + Math.sin(a) * 0.07, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45).scale.set(0.035, 0.17, 0.07); } }
-    else if (k === 'tomato') { add(G.cyl, toon(0xa8864a), x, 0.55, z).scale.set(0.02, 0.8, 0.02); for (const [a, b, c] of [[0, 0.5, 0], [0.08, 0.66, 0.05], [-0.07, 0.4, -0.04]]) add(G.sph, lf, x + a, b, z + c).scale.set(0.15, 0.12, 0.15);
-      for (const [a, b, c] of [[0.13, 0.46, 0.06], [-0.1, 0.56, 0.1], [0.05, 0.7, -0.12], [-0.13, 0.38, -0.06]]) add(G.sph, toon(0xff3a2e), x + a, b, z + c).scale.setScalar(0.065); }
-    else if (k === 'potato') { for (let i = 0; i < 5; i++) { const a = i * 1.26; add(G.sph, i % 2 ? lf : lf2, x + Math.cos(a) * 0.1, 0.33, z + Math.sin(a) * 0.1).scale.set(0.13, 0.09, 0.13); }
-      for (let i = 0; i < 3; i++) add(G.sph, toon(i % 2 ? 0xffffff : 0xc9a4ff), x + Math.cos(i * 2.1) * 0.07, 0.43, z + Math.sin(i * 2.1) * 0.07).scale.setScalar(0.03); add(G.sph, toon(0xc99858), x + 0.12, 0.2, z - 0.1).scale.set(0.07, 0.05, 0.06); }
-    else { for (let i = 0; i < 4; i++) { const a = i * 1.57; add(G.sph, i % 2 ? lf : lf2, x + Math.cos(a) * 0.08, 0.42, z + Math.sin(a) * 0.08).scale.set(0.12, 0.13, 0.12); }
-      for (const [a, c, col] of [[0.15, 0.05, 0xff3a3a], [-0.1, 0.13, 0xff3a3a], [0.03, -0.16, 0x6ccf4a], [-0.14, -0.06, 0xff3a3a]]) add(G.cone, toon(col), x + a, 0.33, z + c, Math.PI, 0, a * 2).scale.set(0.06, 0.19, 0.06); }
-  }
-  return g;
 }
 
 // ---------------- player update ----------------
@@ -13258,8 +13291,8 @@ const WHEAT = (() => {
           for (let s = 0; s <= 3; s++) { const t = s / 3, p = new V3(x, 0.16, z).addScaledVector(o, len * 0.55 * t).add(new V3(0, len * (1.15 * t - 0.45 * t * t), 0)), hw = s === 3 ? 0 : 0.034 * (s ? 1 - 0.3 * t : 0.5), kk = 0.7 + 0.3 * t;
             for (const sg of [-1, 1]) { const q2 = p.clone().addScaledVector(sd, sg * hw); pos.push(q2.x, q2.y, q2.z); nor.push(n.x, n.y, n.z); col.push(c.r * kk, c.g * kk, c.b * kk); } }
           for (let s = 0; s < 3; s++) { const i0 = b0 + s * 2; idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); } } };
-      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {   // four rows of four, a little uneven
-        const x = -0.6 + i * 0.4 + (r() - 0.5) * 0.12 + (j % 2) * 0.08, z = -0.6 + j * 0.4 + (r() - 0.5) * 0.1, yaw = r() * 6.28, h = 0.85 + r() * 0.25;
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {   // v29: a full stand, six rows of six, a little uneven
+        const x = -0.67 + i * 0.255 + (r() - 0.5) * 0.10 + (j % 2) * 0.06, z = -0.66 + j * 0.264 + (r() - 0.5) * 0.08, yaw = r() * 6.28, h = 0.85 + r() * 0.25;
         q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.16, yaw, (r() - 0.5) * 0.16));
         if (stage === 0) { for (let k = 0; k < 3; k++) grain(x + (r() - 0.5) * 0.16, z + (r() - 0.5) * 0.16, r() * 6.28); continue; }   // sown grain lying on the soil
         if (stage === 1) { sprout(x, z, r() * 6.28, h); continue; }   // three broad leaves straight from the soil
@@ -14211,17 +14244,17 @@ const SV = (() => {
     copper: 9, silver: 10, seaglass: 10, amber: 10, crystal: 20, fireopal: 22, pearl: 22, jade: 22, frost: 36, obsidian: 38, coral: 38, heartwood: 38,
     d_juice: 6, d_tea: 6, d_roast: 8, d_bread: 8, d_stonesoup: 9, d_soup: 10, d_pie: 14, d_stew: 14, d_tikvenik: 16,
     // v27: the shore, the garden, the hive, the rod and the net; dishes and potions (an old boot is worth nothing)
-    shell: 2, feather: 2, apple: 2, strawberry: 2, carrot: 3, tomato: 3, potato: 3, pepper: 3, sd_carrot: 2, sd_tomato: 2, sd_potato: 2, sd_pepper: 2, honey: 6,
+    shell: 2, feather: 2, apple: 2, strawberry: 2, carrot: 3, tomato: 3, potato: 3, pepper: 3, corn: 3, onion: 2, sd_corn: 2, sd_onion: 2, sd_carrot: 2, sd_tomato: 2, sd_potato: 2, sd_pepper: 2, honey: 6,
     fish_sprat: 3, fish_perch: 5, fish_carp: 6, fish_crab: 6, fish_trout: 7, fish_mackerel: 7, fish_star: 10, fish_squid: 12, fish_ice: 12, fish_fire: 12, fish_catfish: 14, fish_gold: 30, fish_moon: 40,
     bug_snail: 2, bug_butterfly: 3, bug_firefly: 3, bug_ladybug: 3, bug_cricket: 3, bug_bee: 4, bug_dragonfly: 6, bug_moth: 9, bug_beetle: 15,
-    d_cookies: 6, d_cjuice: 8, d_sprat: 9, d_potatoes: 9, d_salad: 10, d_trout: 12, d_mackerel: 12, d_lyutenitsa: 12, d_fishsoup: 14, d_applepie: 14, d_carp: 16, d_peppers: 16, d_cake: 22, d_plakia: 24,
+    d_cookies: 6, d_corn: 7, d_onionsoup: 11, d_cjuice: 8, d_sprat: 9, d_potatoes: 9, d_salad: 10, d_trout: 12, d_mackerel: 12, d_lyutenitsa: 12, d_fishsoup: 14, d_applepie: 14, d_carp: 16, d_peppers: 16, d_cake: 22, d_plakia: 24,
     p_glow: 16, p_speed: 18, p_heal: 20, p_luck: 20, p_str: 22 };
   const TIER_OF = { silver: 3, copper: 3, seaglass: 3, amber: 3, crystal: 4, fireopal: 4, pearl: 4, jade: 4, frost: 6, obsidian: 6, coral: 6, heartwood: 6 };
   const HOME = { vetria: ['fiber', 'fluff', 'cloth', 'silver', 'crystal', 'frost', 'd_tea'], zharania: ['coal', 'ore', 'ingot', 'glass', 'copper', 'fireopal', 'obsidian', 'd_roast', 'd_juice'],
     morenia: ['salt', 'herb', 'seaglass', 'pearl', 'coral', 'd_soup', 'd_stonesoup'], gorania: ['wood', 'plank', 'stone', 'clay', 'mushroom', 'seeds', 'berries', 'amber', 'jade', 'heartwood', 'd_stew', 'd_pie'],
     valley: ['berries', 'pumpkin', 'seeds', 'wheat', 'wseed', 'flour', 'flowers', 'd_bread', 'd_tikvenik', 'd_juice'] };
   for (const [k, l] of Object.entries({ vetria: ['fish_ice', 'feather', 'd_cookies'], zharania: ['fish_fire', 'pepper', 'sd_pepper', 'd_lyutenitsa'], morenia: ['shell', 'fish_sprat', 'fish_mackerel', 'fish_squid', 'fish_crab', 'fish_star', 'd_fishsoup', 'd_sprat', 'd_mackerel'],
-    gorania: ['apple', 'strawberry', 'honey', 'feather', 'fish_trout', 'bug_beetle', 'd_applepie', 'd_cake'], valley: ['carrot', 'tomato', 'potato', 'pepper', 'apple', 'fish_carp', 'fish_perch', 'sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper', 'd_salad', 'd_potatoes'] })) HOME[k].push(...l);   // v27
+    gorania: ['apple', 'strawberry', 'honey', 'feather', 'fish_trout', 'bug_beetle', 'd_applepie', 'd_cake'], valley: ['carrot', 'tomato', 'potato', 'pepper', 'apple', 'fish_carp', 'fish_perch', 'corn', 'onion', ...SEED27, 'd_salad', 'd_potatoes'] })) HOME[k].push(...l);   // v27
   const WARES = {   // what the stalls of each land hold: food, materials, metal, the land's stones
     vetria: { food: ['d_tea', 'd_bread', 'd_soup', 'berries'], mat: ['fiber', 'fluff', 'cloth', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'crystal', 'frost'] },
     zharania: { food: ['d_roast', 'd_juice', 'd_bread', 'pumpkin'], mat: ['clay', 'glass', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['copper', 'fireopal', 'obsidian'] },
@@ -14230,7 +14263,7 @@ const SV = (() => {
     valley: { food: ['d_bread', 'd_juice', 'd_tikvenik', 'pumpkin', 'berries', 'flour'], mat: ['wood', 'plank', 'stone', 'cloth', 'glass', 'seeds', 'wseed'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'copper', 'seaglass', 'amber'] },
   };
   for (const [k, f, m] of [['vetria', ['d_cookies', 'fish_ice'], ['feather']], ['zharania', ['pepper', 'd_lyutenitsa'], ['sd_pepper']], ['morenia', ['fish_sprat', 'fish_mackerel', 'd_fishsoup', 'd_sprat'], ['shell']],
-    ['gorania', ['apple', 'strawberry', 'honey', 'd_applepie'], ['feather', 'sd_potato']], ['valley', ['apple', 'carrot', 'tomato', 'honey'], ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper']]]) { WARES[k].food.push(...f); WARES[k].mat.push(...m); }   // v27: the stalls hold the new things too
+    ['gorania', ['apple', 'strawberry', 'honey', 'd_applepie'], ['feather', 'sd_potato']], ['valley', ['apple', 'carrot', 'tomato', 'onion', 'corn', 'honey'], [...SEED27]]]) { WARES[k].food.push(...f); WARES[k].mat.push(...m); }   // v27: the stalls hold the new things too
   const CATN = { food: 'храна', mat: 'материали', metal: 'руда и метал', gem: 'скъпоценни камъни' };
   const WR = WARES[LAND] || WARES.valley, local = (k) => (HOME[LAND] || []).includes(k), okTier = (k) => !TIER_OF[k] || TIER_OF[k] <= TMAX;
   // a merchant sells her the land's own things cheaper and buys them for less; higher lands are dearer and pay better; buying is always dearer than selling
@@ -14339,7 +14372,7 @@ const SV = (() => {
   // ---- the masters: their workshop, their lessons, a few of their wares ----
   const CRAFTK = { weave: ['tailor', ['fiber', 'fluff', 'cloth'], '🧵'], cloth: ['tailor', ['fluff', 'cloth'], '🧵'], bows: ['carp', ['wood', 'plank'], '🏹'], smelt: ['smith', ['ore', 'coal', 'ingot'], '🔥'], metal: ['smith', ['ore', 'coal', 'ingot'], '🔥'],
     weapons: ['smith', ['ingot', 'coal'], '⚔️'], fish: ['rosa', ['salt', 'fish_sprat', 'fish_mackerel', 'd_fishsoup', 'd_sprat'], '🎣'], cook: ['rosa', ['d_soup', 'd_stonesoup', 'd_tea', 'salt', 'd_salad', 'd_potatoes'], '🍲'], potions: ['rosa', ['herb', 'd_tea', 'seaglass', 'honey', 'p_heal', 'p_speed'], '🌿'], harbour: [null, ['ingot', 'cloth', 'amber', 'copper', 'silver', 'glass'], '⚓'],
-    leather: ['carp', ['cloth', 'fiber'], '🧥'], wood: ['carp', ['wood', 'plank'], '🪓'], stone: [null, ['stone', 'clay'], '🪨'], herbs: ['rosa', ['herb', 'mushroom', 'seeds', 'berries', 'sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper'], '🌿'], plank: ['carp', ['wood', 'plank'], '🪚'] };
+    leather: ['carp', ['cloth', 'fiber'], '🧥'], wood: ['carp', ['wood', 'plank'], '🪓'], stone: [null, ['stone', 'clay'], '🪨'], herbs: ['rosa', ['herb', 'mushroom', 'seeds', 'berries', ...SEED27], '🌿'], plank: ['carp', ['wood', 'plank'], '🪚'] };
   const craftOf = (n) => { const c = ZN.craft || [], r = roleOf(n); return r === 'craft2' ? c[1] || c[0] : c[0]; };
   function masterHTML(o) {
     const n = o.n, c = craftOf(n), K = c && CRAFTK[c.k], spec = K?.[0], st = CRAFT.STN.filter((q) => q.who === n.id);
@@ -14722,6 +14755,8 @@ const CATCH = (() => {
     d_potatoes: { eat: [55, 0], heal: 1, how: 'Изяж', d: 'златисти и хрупкави: засища добре, връща сърце' },
     d_peppers: { eat: [70, 10], heal: 1, buff: ['str', 300], how: 'Изяж', d: 'като у баба: засища, връща сърце; удряш по-силно 5 минути' },
     d_cjuice: { eat: [8, 55], buff: ['glow', 240], how: 'Изпий', d: 'за хубаво зрение: светиш в тъмното 4 минути' },
+    d_corn: { eat: [45, 5], buff: ['haste', 180], how: 'Изяж', d: 'гореща и сладка: засища; тичаш по-бързо 3 минути' },
+    d_onionsoup: { eat: [55, 25], heal: 1, buff: ['regen', 240], how: 'Изяж', d: 'стопля в студен ден: засища, връща сърце, сърцата се пълнят по-бързо 4 минути' },
     p_speed: { eat: [0, 12], buff: ['haste', 480], how: 'Изпий', d: 'с крилце от водно конче: тичаш по-бързо 8 минути' },
     p_str: { eat: [0, 12], buff: ['str', 480], how: 'Изпий', d: 'силата на бръмбара рогач: удряш по-силно 8 минути' },
     p_heal: { eat: [0, 18], heal: 99, buff: ['regen', 300], how: 'Изпий', d: 'мед и билки: пълни всички сърца' },
@@ -14731,11 +14766,11 @@ const CATCH = (() => {
   Object.assign(FOOD.RAW, { apple: [8, 4, 'Изяж ябълката'], strawberry: [4, 3, 'Изяж ягодите'], carrot: [6, 2, 'Схрупай моркова'], tomato: [5, 6, 'Изяж домата'], pepper: [4, 3, 'Схрупай чушката'], honey: [6, 0, 'Хапни лъжица мед'] });
   const DISH27 = { d_fishsoup: { fish_perch: 2, potato: 1, herb: 1 }, d_carp: { fish_carp: 1, potato: 2, herb: 1 }, d_trout: { fish_trout: 1, herb: 1, wood: 1 }, d_sprat: { fish_sprat: 3, flour: 1 },
     d_mackerel: { fish_mackerel: 1, salt: 1 }, d_plakia: { fish_catfish: 1, tomato: 2, pepper: 1 }, d_applepie: { apple: 3, flour: 1 }, d_cake: { strawberry: 3, flour: 2, honey: 1 },
-    d_cookies: { flour: 1, honey: 1 }, d_salad: { tomato: 2, pepper: 1, herb: 1 }, d_lyutenitsa: { pepper: 3, tomato: 2 }, d_potatoes: { potato: 2, wood: 1 }, d_peppers: { pepper: 2, potato: 1, mushroom: 1 }, d_cjuice: { carrot: 2, apple: 1 },
+    d_cookies: { flour: 1, honey: 1 }, d_salad: { tomato: 2, pepper: 1, herb: 1 }, d_lyutenitsa: { pepper: 3, tomato: 2 }, d_potatoes: { potato: 2, wood: 1 }, d_peppers: { pepper: 2, potato: 1, mushroom: 1 }, d_cjuice: { carrot: 2, apple: 1 }, d_corn: { corn: 2, salt: 1 }, d_onionsoup: { onion: 3, potato: 1, herb: 1 },
     p_speed: { bug_dragonfly: 1, herb: 1, berries: 2 }, p_str: { bug_beetle: 1, pepper: 1, herb: 1 }, p_heal: { honey: 1, herb: 2, mushroom: 1 }, p_glow: { bug_firefly: 3, herb: 1 }, p_luck: { bug_ladybug: 1, bug_butterfly: 1, flowers: 2 } };
   for (const [k, cost] of Object.entries(DISH27)) R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
   Object.assign(CRAFT.TEACH, { d_fishsoup: { fish_perch: 1 }, d_carp: { fish_carp: 1 }, d_trout: { fish_trout: 1 }, d_sprat: { fish_sprat: 1 }, d_mackerel: { fish_mackerel: 1 }, d_plakia: { fish_catfish: 1 },
-    d_applepie: { apple: 1 }, d_cake: { strawberry: 2 }, d_cookies: { honey: 1 }, d_salad: { tomato: 1 }, d_lyutenitsa: { pepper: 1 }, d_peppers: { pepper: 1 }, p_speed: { herb: 2 }, p_str: { herb: 2 }, p_heal: { honey: 1 }, p_glow: { bug_firefly: 1 }, p_luck: { flowers: 3 } });
+    d_applepie: { apple: 1 }, d_cake: { strawberry: 2 }, d_cookies: { honey: 1 }, d_salad: { tomato: 1 }, d_lyutenitsa: { pepper: 1 }, d_peppers: { pepper: 1 }, d_corn: { corn: 1 }, d_onionsoup: { onion: 1 }, p_speed: { herb: 2 }, p_str: { herb: 2 }, p_heal: { honey: 1 }, p_glow: { bug_firefly: 1 }, p_luck: { flowers: 3 } });
   // ---- Тошо's three new lessons for the cozy furniture ----
   for (const [id, [name, ico, list, pr]] of Object.entries({ fl_cozy: ['Уютен дом', 'bookshelf', ['bookshelf', 'armchair', 'wardrobe', 'pouf', 'flowerpot'], null],
     fl_bees: ['Градина и пчели', 'hive', ['hive', 'scarecrow', 'birdhouse', 'jacklantern', 'bootpot'], { wood: 3 }], fl_glow: ['Стъкло и светлинки', 'aquarium', ['aquarium', 'ffjar'], { glass: 1 }] })) {
@@ -14764,7 +14799,7 @@ const CATCH = (() => {
 
   // ---- what each new thing is for and where it comes from (the bag's detail line) ----
   Object.assign(CRAFT.USE, { shell: 'За аквариум; търговците по брега ги купуват', feather: 'За фотьойл и къщичка за птици', apple: 'Яде се сурова; за ябълков пай и морковен сок', strawberry: 'Ядат се сурови; за ягодова торта',
-    carrot: 'Яде се; за морковен сок', tomato: 'За лятна салата, лютеница и рибна плакия', potato: 'За печени картофи, рибена чорба и пълнени чушки', pepper: 'За лютеница, пълнени чушки и лятна салата',
+    carrot: 'Яде се; за морковен сок', tomato: 'За лятна салата, лютеница и рибна плакия', potato: 'За печени картофи, рибена чорба и пълнени чушки', pepper: 'За лютеница, пълнени чушки и лятна салата', corn: 'За варена царевица', onion: 'За лучена чорба',
     honey: 'Хапваш лъжица; за медени питки, ягодова торта и лечебна отвара', boot: 'Направи от нея обувка с цветя на тезгяха', fish_perch: 'За рибена чорба на котлето', fish_carp: 'За шаран на фурна',
     fish_trout: 'За пъстърва на скара', fish_sprat: 'За пържена цаца', fish_mackerel: 'За сушена скумрия', fish_catfish: 'За рибна плакия', fish_gold: 'За аквариум; рядка и скъпа',
     fish_squid: 'Търговците по брега го купуват скъпо', fish_crab: 'Търговците го купуват', fish_star: 'Красива: търговците я купуват', fish_ice: 'Рибата на снеговете: търговците я купуват скъпо', fish_fire: 'Рибата на огнените земи: търговците я купуват скъпо',

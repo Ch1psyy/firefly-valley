@@ -6,7 +6,7 @@ export const STRANGE = ['', 'Лунен камък', 'Небесен камък'
 const GEM = { clay: 's3', copper: 'o1', silver: 'o4', obsidian: 's9', crystal: 's10', frost: 's10', coal: 'o11', salt: 'o12', seaglass: 'o13', pearl: 'o14', coral: 'o15', amber: 'o16', heartwood: 'o16', jade: 'o17', fireopal: 'o18' };
 export const lookOf = (t, ore, isOre, strange) => strange ? 'x' + strange : !isOre ? 's' + t : ore && ore !== 'ore' ? GEM[ore] || 'o' + t : 'o' + t;
 
-import { LANDK } from './land.js?v=1798351278';
+import { LANDK } from './land.js?v=1798362280';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
   const U = { uSnow: { value: snow } }, mats = [], jobs = {}, ready = {}, again = {}; let frames = Promise.resolve(); const frame = () => frames = frames.then(() => new Promise((ok) => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); ok(); }); })); let env = null, rockT = null, ktx = null, busy = 0; const line = [];
@@ -19,19 +19,19 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
     const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); pm.dispose(); t.dispose(); return rt.texture;
   };
   async function load(k) {
-    const b = await fetch(url(`assets/${LANDK[k] ? 'land' : /^[typq]/.test(k) ? 'tree' : 'stone'}/${k}.bin`), again[k] ? { cache: 'force-cache' } : undefined).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
+    const b = await fetch(url(`assets/${LANDK[k] ? 'land' : /^[typqv]/.test(k) ? 'tree' : 'stone'}/${k}.bin`), again[k] ? { cache: 'force-cache' } : undefined).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
     const n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)).trim()), o = 4 + n;
     const geo = H.g.map(([p, q, u, i]) => { const g = new THREE.BufferGeometry(), P = new Int16Array(b, o + p[0], p[1] / 2), F = new Float32Array(P.length); for (let j = 0; j < P.length; j++) F[j] = P[j] / 32767 * H.s;
       g.setAttribute('position', new THREE.BufferAttribute(F, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q[0], q[1]).slice(), 3, true));
       g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, o + u[0], u[1] / 2).slice(), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + i[0], i[1] / 2).slice(), 1)); g.computeBoundingSphere(); return g; });
     const T = {}; if (H.x) {   // the trees' pictures stay packed in the graphics memory (an eighth of the room, the same size)
       ktx ||= new KTX2Loader().setTranscoderPath('./vendor/three/examples/jsm/libs/basis/').detectSupport(renderer);
-      await Promise.all(Object.entries(H.t).map(([c, [a, l]]) => new Promise((ok, no) => ktx.parse(b.slice(o + a, o + a + l), (t) => { t.anisotropy = c === 'c' ? 4 : 1; t.colorSpace = c === 'c' ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; T[c] = t; ok(); }, no))));
+      await Promise.all(Object.entries(H.t).map(([c, [a, l]]) => new Promise((ok, no) => ktx.parse(b.slice(o + a, o + a + l), (t) => { t.anisotropy = c === 'c' ? 4 : 1; t.colorSpace = c === 'c' ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (k[0] === 'v') t.mipmaps.splice(4); t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; T[c] = t; ok(); }, no))));
     } else await Promise.all(Object.entries(H.t).map(async ([c, [a, l]]) => {
       const src = URL.createObjectURL(new Blob([new Uint8Array(b, o + a, l)], { type: 'image/webp' })), im = new Image(); im.src = src; try { await im.decode(); } catch (e) { await new Promise((ok, no) => { if (im.complete && im.naturalWidth) ok(); else { im.onload = ok; im.onerror = no; } }); }
       const t = T[c] = new THREE.Texture(im); t.flipY = false; t.anisotropy = c === 'c' ? 4 : 1; if (c === 'c' || c === 'e') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }));
     env ||= sky();
-    const m = clouds(new THREE.MeshStandardMaterial({ map: T.c, normalMap: T.n, roughnessMap: T.m, metalnessMap: T.m, roughness: 1, metalness: 0.85, envMap: env, envMapIntensity: 0.4 })), live = /^[typq]/.test(k), sort = !live ? '' : /^[ty]/.test(k) ? 'tree' : 'plant';
+    const m = clouds(new THREE.MeshStandardMaterial({ map: T.c, normalMap: T.n, roughnessMap: T.m, metalnessMap: T.m, roughness: 1, metalness: 0.85, envMap: env, envMapIntensity: 0.4 })), live = /^[typqv]/.test(k), sort = !live ? '' : /^[ty]/.test(k) ? 'tree' : k[0] === 'v' ? 'crop' : 'plant';
     if (T.e) { m.emissiveMap = T.e; m.emissive.set(0xffffff); m.emissiveIntensity = 1.1; }
     if (live) { m.emissiveMap = T.c; m.emissive.set(0xffffff); m.userData.em = /^[yq]/.test(k) ? 0.42 : 0.3; m.userData.min = /^[yq]/.test(k) ? 0.14 : 0; m.emissiveIntensity = m.userData.em; m.envMapIntensity = 0.7; }   // light through the leaves, by day; the strange ones shine a little at night too
     if (LANDK[k] && !live) { m.emissiveMap = T.c; m.emissive.set(0xffffff); m.userData.em = 0.26; m.userData.min = 0; m.emissiveIntensity = 0.26; m.metalness = 0; m.envMapIntensity = 0.7; }   // the great rocks: soft light in the shade
@@ -45,6 +45,10 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
         float wu = clamp(position.y / uWh, 0.0, 1.2), wk = wu * wu * ${a.toFixed(2)}, wl = smoothstep(${tree ? '0.38, 0.6' : '0.1, 0.7'}, wu) * ${tree ? '0.022' : '0.006'};
         transformed.x += sin(uT * 1.3 + wph) * wk + sin(uT * 3.1 + position.y * 2.7 + position.z * 3.3 + wph) * wl;
         transformed.z += cos(uT * 1.05 + wph) * wk * 0.7 + sin(uT * 2.7 + position.x * 3.1 + wph) * wl;`); }; }
+    if (sort === 'crop') { m.metalness = 0; const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh);   // her vegetables: a watered bed (its colour a hair under white) has dark, wet earth round the foot
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUp = position.y / uWh;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <color_fragment>', `#include <color_fragment>
+        { float wet = 1.0 - step(0.998, vColor.r), e = (1.0 - smoothstep(0.26, 0.42, vUp)) * step(diffuseColor.g, diffuseColor.r) * (1.0 - smoothstep(0.16, 0.36, diffuseColor.r)); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.75, 1.6, 1.45), vec3(0.62, 0.58, 0.6), wet), e); totalEmissiveRadiance *= mix(1.0, 0.6, wet * e); }`); }; }
     if (snow) { const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, U);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float up = inverseTransformDirection(normal, viewMatrix).y, sn = smoothstep(0.5, 0.72, up) * uSnow; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), sn); metalnessFactor *= 1.0 - sn; roughnessFactor = mix(roughnessFactor, 0.85, sn); }`); }; m.customProgramCacheKey = () => 'stonesnow' + sort; }
