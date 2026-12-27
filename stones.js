@@ -6,11 +6,15 @@ export const STRANGE = ['', 'Лунен камък', 'Небесен камък'
 const GEM = { clay: 's3', copper: 'o1', silver: 'o4', obsidian: 's9', crystal: 's10', frost: 's10', coal: 'o11', salt: 'o12', seaglass: 'o13', pearl: 'o14', coral: 'o15', amber: 'o16', heartwood: 'o16', jade: 'o17', fireopal: 'o18' };
 export const lookOf = (t, ore, isOre, strange) => strange ? 'x' + strange : !isOre ? 's' + t : ore && ore !== 'ore' ? GEM[ore] || 'o' + t : 'o' + t;
 
-import { LANDK } from './land.js?v=1798379996';
+import { LANDK } from './land.js?v=1798386751';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
+export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0, low = false, workers = 4 }) {
   const U = { uSnow: { value: snow } }, mats = [], jobs = {}, ready = {}, again = {}; let frames = Promise.resolve(); const frame = () => frames = frames.then(() => new Promise((ok) => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); ok(); }); })); let env = null, rockT = null, ktx = null, busy = 0; const line = [];
   const turn = () => new Promise((ok) => { if (busy < 4) { busy++; ok(); } else line.push(ok); }), done = () => { const n = line.shift(); if (n) n(); else busy--; };   // four at a time
+  // v63: the unpackers (each a program of its own with its own memory) are started when a picture comes and sent home when none has come for a while
+  let kN = 0, kT = 0;
+  const K2 = (d = 1) => { kN = Math.max(0, kN + d); clearTimeout(kT); if (!kN) kT = setTimeout(() => { if (kN || !ktx) return; ktx.dispose(); ktx = null; }, 12000); return ktx ||= new KTX2Loader().setTranscoderPath('./vendor/three/examples/jsm/libs/basis/').setWorkerLimit(workers).detectSupport(renderer); };
+  const lean = (t) => { if (low && t.mipmaps.length > 6 && t.mipmaps[0].width >= 1024) t.mipmaps.splice(0, 1); };   // the light mode after a crash: every big picture at half its size, a quarter of the memory
   const sky = () => {   // a small soft sky for the metals and the glass to mirror
     const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64);
     for (const [k, v] of [[0, '#7fb0ea'], [0.42, '#e8f2ff'], [0.5, '#fff3da'], [0.54, '#8a9a72'], [1, '#4c5640']]) g.addColorStop(k, v); x.fillStyle = g; x.fillRect(0, 0, 128, 64);
@@ -25,8 +29,8 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
       g.setAttribute('position', new THREE.BufferAttribute(F, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q[0], q[1]).slice(), 3, true));
       g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, o + u[0], u[1] / 2).slice(), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + i[0], i[1] / 2).slice(), 1)); g.computeBoundingSphere(); return g; });
     const T = {}; if (H.x) {   // the trees' pictures stay packed in the graphics memory (an eighth of the room, the same size)
-      ktx ||= new KTX2Loader().setTranscoderPath('./vendor/three/examples/jsm/libs/basis/').detectSupport(renderer);
-      await Promise.all(Object.entries(H.t).map(([c, [a, l]]) => new Promise((ok, no) => ktx.parse(b.slice(o + a, o + a + l), (t) => { t.anisotropy = c === 'c' ? 4 : 1; t.colorSpace = c === 'c' ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (k[0] === 'v') t.mipmaps.splice(4); t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; T[c] = t; ok(); }, no))));
+      K2();
+      await Promise.all(Object.entries(H.t).map(([c, [a, l]]) => new Promise((ok, no) => K2().parse(b.slice(o + a, o + a + l), (t) => { K2(-1); lean(t); t.anisotropy = c === 'c' ? 4 : 1; t.colorSpace = c === 'c' || c === 'e' ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (k[0] === 'v') t.mipmaps.splice(4); t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; T[c] = t; ok(); }, no))));
     } else await Promise.all(Object.entries(H.t).map(async ([c, [a, l]]) => {
       const src = URL.createObjectURL(new Blob([new Uint8Array(b, o + a, l)], { type: 'image/webp' })), im = new Image(); im.src = src; try { await im.decode(); } catch (e) { await new Promise((ok, no) => { if (im.complete && im.naturalWidth) ok(); else { im.onload = ok; im.onerror = no; } }); }
       const t = T[c] = new THREE.Texture(im); t.flipY = false; t.anisotropy = c === 'c' ? 4 : 1; if (c === 'c' || c === 'e') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }));
@@ -67,9 +71,11 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
     mats.push(m); return ready[k] = { geo, mat: m, tex: Object.values(T), h: H.h, w: H.w };
   }
   const PIC = {};   // a ground picture, packed for the graphics chip
-  const pic = (k) => PIC[k] ||= (async () => { ktx ||= new KTX2Loader().setTranscoderPath('./vendor/three/examples/jsm/libs/basis/').detectSupport(renderer); const b = await fetch(url(`assets/tex/${k}.ktx2`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
-    return new Promise((ok, no) => ktx.parse(b, (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; ok(t); }, no)); })().catch((e) => { console.warn('pic', k, e); PIC[k] = null; return null; });
-  return { pic, get: (k) => jobs[k] ||= turn().then(() => load(k)).finally(done).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), have: () => Object.keys(ready),
+  const pic = (k) => PIC[k] ||= (async () => { const b = await fetch(url(`assets/tex/${k}.ktx2`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
+    return new Promise((ok, no) => K2().parse(b, (t) => { K2(-1); lean(t); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; ok(t); }, no)); })().catch((e) => { console.warn('pic', k, e); PIC[k] = null; return null; });
+  const lazy = (k, rep = 1) => { const t = new THREE.CompressedTexture([], 4, 4, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;   // stands in its materials at once, filled when the picture has come
+    pic(k).then((s) => { if (!s) return; t.mipmaps = s.mipmaps; t.image = s.image; t.format = s.format; t.type = s.type; t.minFilter = s.minFilter; t.magFilter = s.magFilter; s.onUpdate = null; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; }); return t; };
+  return { pic, lazy, k2: K2, get: (k) => jobs[k] ||= turn().then(() => load(k)).finally(done).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), have: () => Object.keys(ready),
     drop(k) { const d = ready[k]; if (!d) return; delete ready[k]; delete jobs[k]; again[k] = 1; mats.splice(mats.indexOf(d.mat), 1); for (const o of [...d.geo, ...d.tex, d.mat]) o.dispose(); },   // its room in the graphics memory goes back; get() brings it again
     light: (v) => { for (const m of mats) { m.envMapIntensity = (m.userData.em ? 0.7 : 0.4) * v; if (m.userData.em) m.emissiveIntensity = Math.max(m.userData.min, m.userData.em * Math.min(1.1, v)); } }, mats };
 }
