@@ -113,7 +113,7 @@ export function makeLand(G) {
       vertexShader: 'varying vec2 vU; varying vec3 vN; varying float vY; void main(){ vU = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; uniform sampler2D map; varying vec2 vU; varying vec3 vN; varying float vY;
         void main(){ float l = 0.5 + 0.8 * max(dot(normalize(vN), normalize(sunDir + vec3(0., .2, 0.))), 0.0); vec3 t = texture2D(map, vU).rgb; t = pow(t, vec3(0.8)) * 1.15; vec3 c = t * mix(vec3(1.), sunCol, 0.35) * l * (1.0 - night * 0.72);
-          float haze = 0.26 + 0.5 * (1.0 - smoothstep(-20.0, 130.0, vY)); gl_FragColor = vec4(mix(c, mix(hor, hor * vec3(0.72, 0.85, 1.05), 0.55 * (1.0 - night)), haze), 1.0); }` });
+          float haze = 0.58 + 0.26 * (1.0 - smoothstep(-20.0, 130.0, vY)); gl_FragColor = vec4(mix(c, mix(hor, hor * vec3(0.72, 0.85, 1.05), 0.55 * (1.0 - night)), haze), 1.0); }` });
     for (const [a, r, s, yaw] of [[-0.62, 760, 1.05, 0.5], [0.72, 740, 0.95, 2.4], [1.32, 790, 0.85, 4.1], [-1.28, 800, 0.8, 5.2]]) { const q = new THREE.Mesh(d.geo[0], m); q.position.set(Math.sin(a) * r, -46, -Math.cos(a) * r); q.rotation.y = yaw; q.scale.setScalar(s); q.renderOrder = -6; q.frustumCulled = false; back.add(q); } }
   (async () => { for (const k of ['tw', 'la', 'lt1', 'lt2', 'lt3', 'lm', 'lc1', 'lb1', 'lc2', 'pl', 'lb2', 'pa']) for (let i = 0; i < 6; i++) { const d = await STN.get(k); if (d) { try { arrive(k, d); } catch (e) { console.warn('land', k, e); } break; } await new Promise((ok) => setTimeout(ok, 21000)); } })();
   return { items, top, push, blocked, tick, COL, FL, bed, has: (k) => !!D[k] };

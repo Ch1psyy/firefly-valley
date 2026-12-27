@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798362809';
-import { makeCat } from './cat.js?v=1798362809';
-import { makeFightCam } from './fcam.js?v=1798362809';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798362809';
-import { makeHud } from './hud.js?v=1798362809';
-import { makeMusic } from './music.js?v=1798362809';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798362809';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798362809';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798362809';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798362809';
-import { makeLand, LANDK } from './land.js?v=1798362809';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798362809';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798362809';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798362809';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798379996';
+import { makeCat } from './cat.js?v=1798379996';
+import { makeFightCam } from './fcam.js?v=1798379996';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798379996';
+import { makeHud } from './hud.js?v=1798379996';
+import { makeMusic } from './music.js?v=1798379996';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798379996';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798379996';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798379996';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798379996';
+import { makeLand, LANDK } from './land.js?v=1798379996';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798379996';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798379996';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798379996';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -121,7 +121,7 @@ $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe6f5, 40, 200);
 if (INVALLEY) THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{   // v56: clear mountain air: the far land turns blue and pale but keeps its shape; thick mist (a short fog) still closes everything
-    float airK = smoothstep(200.0, 500.0, fogFar); fogFactor *= mix(1.0, 0.8, airK);
+    float airK = smoothstep(200.0, 500.0, fogFar); fogFactor = mix(fogFactor, 0.5 * pow(fogFactor, 1.35), airK);   // v61: the mountain in the valley stays clear and strong; only the range behind it is pale
     vec3 airC = mix(fogColor, fogColor * vec3(0.74, 0.86, 1.04), airK * (1.0 - smoothstep(0.35, 1.0, fogFactor)));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, airC, fogFactor); }`);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1400);
@@ -242,6 +242,7 @@ const LK = INVALLEY || !ZNAT || ZN.sky ? null : (() => {   // v26 merge: above t
   // the ground's own touches, drawn per pixel over the land's colours: soft snow with glints; cracked clay, glowing lava and hot cracks in the basalt; rippled sand
   const ice = `{ vec3 vc = vColor; float sn = smoothstep(0.45, 0.62, min(vc.r, min(vc.g, vc.b))) * smoothstep(-0.02, 0.03, vc.b - vc.r);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 1.0) * mix(0.93, 1.03, texture2D(uDet, vCWP.xz * 0.03).r), sn * 0.8);   // snow lies soft: no brush grit
+      { float s1 = texture2D(uFar, vCWP.xz / 7.0).g - 0.5, s2 = texture2D(uFar, mat2(0.8, -0.6, 0.6, 0.8) * vCWP.xz / 31.0).g - 0.5, sd = s1 * 0.6 + s2 * 0.5; diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0) + sd * vec3(0.75, 0.55, 0.28), sn); }   // v62: drifts blown by the wind, blue in the hollows
       vec2 gq = floor(vCWP.xz * 3.0); float gh = fract(sin(dot(gq, vec2(12.9898, 78.233))) * 43758.5453);
       totalEmissiveRadiance += vec3(0.75, 0.85, 1.0) * sn * step(0.993, gh) * max(0.0, sin(uT * 2.3 + gh * 60.0)) * (1.0 - smoothstep(8.0, 26.0, distance(vCWP.xz, cameraPosition.xz))); }`;   // glints near her
   const LAVAK = z === 'pepelnite' ? '1.4' : z === 'chervena' ? '1.1' : '0.0';
@@ -250,7 +251,7 @@ const LK = INVALLEY || !ZNAT || ZN.sky ? null : (() => {   // v26 merge: above t
       for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), h = fract(sin(vec2(dot(qi + o, vec2(127.1, 311.7)), dot(qi + o, vec2(269.5, 183.3)))) * 43758.5453), r = o + h - qf; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
       float edge = 1.0 - smoothstep(0.0, 0.08, sqrt(d2) - sqrt(d1)), aa = 1.0 - smoothstep(0.06, 0.2, fwidth(q.x));
       float clay = smoothstep(0.44, 0.3, vc.g) * smoothstep(0.1, 0.25, vc.r - vc.b) * flt * smoothstep(0.45, 0.6, texture2D(uDet, vCWP.xz * 0.0035).r + 0.12);
-      diffuseColor.rgb *= 1.0 - edge * aa * clay * 0.42;
+      { float c1 = texture2D(uCrk, vCWP.xz / 4.6).r - 0.5, c2 = texture2D(uCrk, mat2(0.8, -0.6, 0.6, 0.8) * vCWP.xz / 19.0).r - 0.5; diffuseColor.rgb *= 1.0 + (c1 * 0.95 + c2 * 0.5) * clay; }   // v62: real curled plates of dried mud
       float bas = 1.0 - smoothstep(0.07, 0.16, max(vc.r, max(vc.g, vc.b)));   // black basalt: hot cracks glow in it
       float pulse = 0.75 + 0.25 * sin(uT * 1.7 + vCWP.x * 0.21 + vCWP.z * 0.17);
       totalEmissiveRadiance += vec3(1.0, 0.32, 0.05) * edge * bas * aa * pulse * ${LAVAK}; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.25, 0.05), edge * bas * aa * 0.6 * min(1.0, ${LAVAK}));
@@ -260,7 +261,7 @@ const LK = INVALLEY || !ZNAT || ZN.sky ? null : (() => {   // v26 merge: above t
         diffuseColor.rgb = mix(diffuseColor.rgb, hot * 0.35, lv); totalEmissiveRadiance += hot * lv * (1.0 + 0.3 * pulse); } }`;
   const sea = `{ vec3 vc = vColor; float sd = smoothstep(0.7, 0.85, vc.r) * smoothstep(0.6, 0.72, vc.g) * smoothstep(0.6, 0.45, vc.b);   // beach sand: wind ripples
       float rp = sin(dot(vCWP.xz, vec2(0.83, 0.55)) * 3.1 + sin(vCWP.x * 0.21) * 2.0 + sin(vCWP.z * 0.17) * 1.6);
-      diffuseColor.rgb *= 1.0 - sd * (0.035 + 0.035 * rp) * (1.0 - smoothstep(0.15, 0.45, fwidth(vCWP.x * 3.1))); }`;
+      diffuseColor.rgb *= 1.0 + sd * ((texture2D(uFar, vCWP.xz / 4.0).b - 0.5) * 0.4 + (texture2D(uFar, mat2(0.8, -0.6, 0.6, 0.8) * vCWP.xz / 17.0).b - 0.5) * 0.25 - 0.01 * rp); }`;
   const frag = { vetria: ice, zharania: fire, morenia: sea, gorania: '' }[L];
   const groundFrag = frag ? (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + frag); } : null;
   const volc = { zharava: [1.32, 230], iskrovets: [1.73, 260], plamengrad: [0.83, 245], pepelnite: [-0.1, 300] }[z] || null;   // Гръмник on the horizon: its bearing from each zone, read off the world map
@@ -376,7 +377,7 @@ const BACK = (() => {
           float snow = smoothstep(92.0, 128.0, h) * smoothstep(0.30, 0.50, n.y + b.y * 0.9 + (T.w - 0.5) * 0.35 + smoothstep(140.0, 230.0, h) * 0.22); c = mix(c, vec3(0.90, 0.94, 1.0), snow);
           float l = max(dot(m, normalize(sunDir + vec3(0.0, 0.12, 0.0))), 0.0); vec3 sky2 = mix(hor, top, 0.45);
           c *= mix(vec3(1.0), sunCol, 0.6) * l * 1.12 + sky2 * (0.34 + 0.22 * m.y); c *= 1.0 - night * 0.8;
-          float haze = 0.20 + 0.48 * (1.0 - smoothstep(-20.0, 120.0, vP.y)) + 0.10 * (1.0 - smoothstep(80.0, 220.0, vE)); c = mix(c, mix(hor, mix(hor, top, 0.35), 0.45 * (1.0 - night)), haze);
+          float haze = 0.60 + 0.24 * (1.0 - smoothstep(-20.0, 120.0, vP.y)) + 0.05 * (1.0 - smoothstep(80.0, 220.0, vE)); c = mix(c, mix(hor, mix(hor, top, 0.35), 0.45 * (1.0 - night)), haze);
           gl_FragColor = vec4(c, 1.0); }` })); mtn.name = 'range';
   }
   mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
@@ -427,7 +428,7 @@ const LOOKS = [
   { t: 0.86, ...NIGHT },
   { t: 1.0, ...NIGHT },
 ];
-if (INVALLEY) for (const l of LOOKS) if (l.t > 0.22 && l.t < 0.84) { l.near *= 0.9; l.far *= 2; }   // v56: one can see across the valley
+if (INVALLEY) for (const l of LOOKS) if (l.t > 0.22 && l.t < 0.84) { l.near *= 0.9; l.far *= 2; } else l.far *= 2;   // v56: one can see across the valley (v61: by moonlight too)
 const DAY_LEN = 480;
 const FOGT = INVALLEY ? null : new THREE.Color({ snow: 0xdde8f8, desert: 0xf4c08a, coast: 0xbfe8ec, forest: 0xb4d4aa }[ZN.biome] || 0xffffff);   // v25: each land's own air
 if (LK) { [2, 3, 4, 5, 6].forEach((i, k) => Object.assign(LOOKS[i], LK.sky[k])); for (const i of [0, 1, 7, 8]) Object.assign(LOOKS[i], LK.sky[5]); }   // v26: the land's own sky, air and light by the hour
@@ -781,7 +782,9 @@ const ART = (() => {
   // the ground's materials: trodden earth with pebbles, layered rock, rippled sand. One picture, drawn for the game: left the bumps (red, green)
   // and the painted light (blue), right the height; three squares of 3 m under each other, kept as one texture with three layers
   const GMAT = { uMat: { value: (() => { const t = new THREE.DataArrayTexture(new Uint8Array(12).fill(128), 1, 1, 3); t.needsUpdate = true; return t; })() } };
-  if (INVALLEY) { const im = new Image(); im.onload = () => { try {
+  const GMON = true, detT = (f) => { const t = new THREE.TextureLoader().load(AV('assets/tex/' + f)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; };   // v62: every land has the real earth, rock and sand under its own colours
+  const FARD = { uFar: { value: detT('far.webp') }, uCrk: { value: LK && LK.land === 'zharania' ? detT('cracks.webp') : null } };   // light and dark only: red the meadow from afar, green snow, blue sand; the desert's cracked clay
+  { const im = new Image(); im.onload = () => { try {
     const S = im.width / 2, c = document.createElement('canvas'); c.width = S * 2; c.height = S; const x = c.getContext('2d', { willReadFrequently: true }), d = new Uint8Array(S * S * 12);
     for (let l = 0; l < 3; l++) { x.drawImage(im, 0, -S * l); const q = x.getImageData(0, 0, S * 2, S).data; for (let j = 0, o = S * S * 4 * l; j < S; j++) for (let i = 0; i < S; i++, o += 4) { const a = (j * S * 2 + i) * 4; d[o] = q[a]; d[o + 1] = q[a + 1]; d[o + 2] = q[a + 2]; d[o + 3] = q[a + S * 4]; } }
     const t = new THREE.DataArrayTexture(d, S, S, 3); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
@@ -796,9 +799,9 @@ const ART = (() => {
       vec4 A = vec4(a.xyz * 2.0 - 1.0, a.w), B = vec4(b.xyz * 2.0 - 1.0, b.w); if (l != 1.0) B.xy = B.xy * R;
       return mix(A, B, smoothstep(-0.12, 0.12, n - 0.5 + (B.w - A.w) * 0.25)); }`;
   function groundShader(sh) {
-    sh.uniforms.uPath = { value: pathTex }; sh.uniforms.uDet = { value: det }; sh.uniforms.uDirt = { value: dirt }; Object.assign(sh.uniforms, GR); if (INVALLEY) Object.assign(sh.uniforms, GMAT);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPath, uDet, uDirt;\n' + (INVALLEY ? GM_FN : '') + MEADOW)
-      .replace('#include <common>', '#include <common>\nuniform vec4 uWF;\n' + WHEATW)   // v24: the wheat field
+    sh.uniforms.uPath = { value: pathTex }; sh.uniforms.uDet = { value: det }; sh.uniforms.uDirt = { value: dirt }; Object.assign(sh.uniforms, GR); Object.assign(sh.uniforms, GMAT, FARD);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPath, uDet, uDirt;\n' + GM_FN + MEADOW)
+      .replace('#include <common>', '#include <common>\nuniform vec4 uWF; uniform sampler2D uFar, uCrk;\n' + WHEATW)   // v24: the wheat field
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 wq = vCWP.xz;
         float pm = texture2D(uPath, (wq + ${(WORLD / 2).toFixed(1)}) / ${WORLD.toFixed(1)}).r;
@@ -809,11 +812,13 @@ const ART = (() => {
         diffuseColor.rgb = mix(diffuseColor.rgb, tutGrass(wq), mw);   // step 3: green land is the tutorial's grass colour, in its flat patches
         float gp = meadowW(vColor) * smoothstep(0.9, 1.6, vCWP.y) * (1.0 - smoothstep(0.12, 0.3, pm)) * (1.0 - smoothstep(uGF.z * 0.66, uGF.z, length(wq - uGF.xy)));
         diffuseColor.rgb *= mix(vec3(1.0), mix(TUT_BOT, vec3(1.0), 0.62), gp);   // step 7: down between the leaves the ground is the bottom colour
+        { float fk = smoothstep(uGF.z * 0.45, uGF.z * 1.1, length(wq - uGF.xy)), da = texture2D(uFar, wq / 6.5).r, db = texture2D(uFar, mat2(0.8, -0.6, 0.6, 0.8) * wq / 23.0).r;   // v62: past the blades the meadow is still grass: tufts and clumps, not flat paint
+          diffuseColor.rgb *= 1.0 + ((da - 0.5) * 0.75 + (db - 0.5) * 0.65) * mw * land * mix(0.4, 1.0, fk); }
         diffuseColor.rgb *= mix(vec3(1.0), dt, 0.3 * land * (1.0 - 0.35 * mw));     // a hint of brush left, barely any on the meadow
         float wwg = wheatW(vColor) * land * (1.0 - smoothstep(150.0, 165.0, length(wq - vec2(${INVALLEY ? '200.0, 120.0' : '9.0e5, 9.0e5'})))), wrq = wq.y / uWF.w, wnr = step(1.0, uWF.z) * (1.0 - smoothstep(uWF.z * 0.75, uWF.z, length(wq - uWF.xy)));   // v24: wheat land
         diffuseColor.rgb *= 1.0 + wwg * 0.035 * sin(wq.y * 1.96) * (1.0 - smoothstep(0.3, 1.0, fwidth(wq.y * 1.96)));   // faint broad stripes along the rows, far off too
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.7, 0.55) * (1.0 - 0.12 * (1.0 - smoothstep(0.25, 0.6, fwidth(wrq))) * (0.5 + 0.5 * cos(wrq * 6.2832))), wwg * wnr);   // near her: soil between the stalks, darker between two rows
-        ${INVALLEY ? `vec3 gwn = inverseTransformDirection(normalize(vNormal), viewMatrix); float gsteep = 1.0 - smoothstep(0.80, 0.90, gwn.y), snowy = smoothstep(0.6, 0.8, min(vColor.r, min(vColor.g, vColor.b)));
+        ${GMON ? `vec3 gwn = inverseTransformDirection(normalize(vNormal), viewMatrix); float gsteep = 1.0 - smoothstep(0.80, 0.90, gwn.y), snowy = smoothstep(0.6, 0.8, min(vColor.r, min(vColor.g, vColor.b)));
         float wR = (1.0 - mw) * gsteep * (1.0 - snowy) * (1.0 - smoothstep(0.3, 0.6, pm)), wS = (1.0 - smoothstep(1.1, 1.8, vCWP.y)) * (1.0 - mw) * (1.0 - gsteep), wP = smoothstep(0.1, 0.35, pm) * land;
         float gl = wP > 0.02 ? 0.0 : wR > wS ? 1.0 : 2.0;
         vec2 gdx = dFdx(wq), gdy = dFdy(wq); vec3 rdx = dFdx(vCWP), rdy = dFdy(vCWP);
@@ -821,7 +826,7 @@ const ART = (() => {
         vec4 gt = vec4(0.0, 0.0, 0.0, 0.3); vec3 rockO = vec3(0.0);
         if (max(wP, max(wR, wS)) > 0.01) {   // the meadow pays nothing for this
           if (gl == 1.0) {   // the rock is laid on from the two sides the slope faces most, mixed softly: never stretched, no seams; big shapes far off, chips near her
-            vec3 an = abs(gwn); int ma = an.x > an.y && an.x > an.z ? 0 : an.y > an.z ? 1 : 2, mi = an.x <= an.y && an.x <= an.z ? 0 : an.y <= an.z ? 1 : 2, me = 3 - ma - mi;
+            vec3 an = abs(${INVALLEY ? 'gwn' : 'normalize(cross(rdx, rdy))'}); int ma = an.x > an.y && an.x > an.z ? 0 : an.y > an.z ? 1 : 2, mi = an.x <= an.y && an.x <= an.z ? 0 : an.y <= an.z ? 1 : 2, me = 3 - ma - mi;
             float wa = smoothstep(0.0, 1.0, clamp((an[ma] - an[me]) / 0.28 * 0.5 + 0.5, 0.0, 1.0)), w0 = 1.0 - smoothstep(40.0, 120.0, far), w2 = smoothstep(70.0, 230.0, far), w1 = 1.0 - w2; vec3 oA, oB; float hh = 0.0, al = 0.0;
             for (int q = 0; q < 2; q++) { int ax = q == 0 ? ma : me; float wt = q == 0 ? wa : 1.0 - wa; if (wt < 0.02) continue; vec4 k = vec4(0.0);
               if (w0 > 0.01) { vec4 v = gmRock(vCWP, rdx, rdy, ax, 0.27); k += v * vec4(1.0, 1.0, 0.9, 1.0) * w0; }
@@ -832,20 +837,20 @@ const ART = (() => {
           else gt = gmTap(wq / 3.0, gl, gdx / 3.0, gdy / 3.0, gn); }
         if (gl == 1.0) {   // where rock meets grass there is an edge: grass in the hollows, bare stone above it, no olive smear between them
           float g2 = smoothstep(0.38, 0.62, mw + (0.5 - gt.w) * 0.75); vec3 stone = mix(vColor, vec3(0.392, 0.352, 0.292), smoothstep(0.0, 0.35, mw)); float st2 = smoothstep(0.0, 0.7, gsteep); vec3 gr = mix(diffuseColor.rgb, tutGrass(wq) * 0.86, 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, mix(stone, gr, g2), st2 * (1.0 - snowy)); wR = (1.0 - g2) * (1.0 - snowy) * smoothstep(0.0, 0.5, gsteep); mw = mix(mw, g2, st2); }` : ''}
-        float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55${INVALLEY ? ' + (gt.w - 0.3) * 0.45 * step(gl, 0.5)' : ''}) * land;
+        float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55${GMON ? ' + (gt.w - 0.3) * 0.45 * step(gl, 0.5)' : ''}) * land;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.78, 0.7), smoothstep(0.12, 0.3, pm) * (1.0 - e) * 0.7 * land);
         vec3 dc = pathTone(wq);   // pink-tan path in the patch's flat tones
-        ${INVALLEY ? `if (gl < 0.5) {   // the path: lighter where feet pass, browner and damper at the rim, pebbles greyer than the earth
+        ${GMON ? `if (gl < 0.5) {   // the path: lighter where feet pass, browner and damper at the rim, pebbles greyer than the earth
           float worn = smoothstep(0.45, 0.95, pm + (cn(wq * 0.35) - 0.5) * 0.5), peb = smoothstep(0.45, 0.62, gt.w); gmW = smoothstep(0.6, 0.78, cn(wq * 0.11 + 5.0)) * (1.0 - 0.7 * peb);
           dc *= mix(vec3(0.74, 0.61, 0.46), vec3(0.97, 0.91, 0.82), worn) * (0.94 + 0.14 * gn); dc = mix(dc, vec3(dot(dc, vec3(0.33))) * vec3(1.06, 1.04, 1.03), peb * 0.75); dc *= mix(vec3(1.0), vec3(0.74, 0.70, 0.66), gmW);
         }` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, dc, e);
-        ${INVALLEY ? `float gk = gl < 0.5 ? e : gl < 1.5 ? smoothstep(0.1, 0.5, wR) : wS * smoothstep(-1.2, 0.3, vCWP.y); gmW *= e; gmH = gt.w;
+        ${GMON ? `float gk = gl < 0.5 ? e : gl < 1.5 ? smoothstep(0.1, 0.5, wR) : wS * smoothstep(-1.2, 0.3, vCWP.y); gmW *= e; gmH = gt.w;
         if (gl > 0.5 && gl < 1.5) { diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.90, 0.96, 1.07), vec3(1.03, 1.0, 0.95), cn(vec2(vCWP.y * 0.5, gn * 2.0))), gk); }
         diffuseColor.rgb *= 1.0 + clamp(gt.z * 1.5, -0.5, 0.5) * gk;
         gt.xy *= gk; gmO = gl == 1.0 ? rockO * gk : vec3(gt.x, 0.0, gt.y); gmA = gk;` : ''} }`)
-      .replace('#include <normal_fragment_maps>', INVALLEY ? '#include <normal_fragment_maps>\n vec3 gmN = normalize(normal + (viewMatrix * vec4(gmO, 0.0)).xyz); vec3 gmG = normal; normal = normalize(mix(gmN, normal, uDay));   // by night the moon and the lamps light the bumps; by day the lines below do' : '#include <normal_fragment_maps>')
-      .replace('#include <aomap_fragment>', !INVALLEY ? SHADE : SHADE.replace('float lit = ', 'float lit = gmLit = ').replace('#include <aomap_fragment>', `
+      .replace('#include <normal_fragment_maps>', GMON ? '#include <normal_fragment_maps>\n vec3 gmN = normalize(normal + (viewMatrix * vec4(gmO, 0.0)).xyz); vec3 gmG = normal; normal = normalize(mix(gmN, normal, uDay));   // by night the moon and the lamps light the bumps; by day the lines below do' : '#include <normal_fragment_maps>')
+      .replace('#include <aomap_fragment>', !GMON ? SHADE : SHADE.replace('float lit = ', 'float lit = gmLit = ').replace('#include <aomap_fragment>', `
       #if NUM_DIR_LIGHTS > 0
       { vec3 L = directionalLights[0].direction, V = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
         float rel = dot(gmN, L) - dot(gmG, L), sk = dot(gmN, up) - dot(gmG, up);   // the bumps in the sun, and in the shade under the open sky
@@ -1974,7 +1979,7 @@ let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the vall
 const SSTAT = [], KSEEN = {}; let restT = 0;   // SSTAT: the single stones of the gardens
 function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
-  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k);
+  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k); if (WF.TUFT.on) { use.add('vwheat'); use.add('vwheaty'); }
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
     if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.m.geometry = d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
   for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
@@ -2825,7 +2830,7 @@ const WF = (() => {
   const geo = (lod) => { const a = build(lod), g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(a.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.N, 3)); g.setAttribute('wb', new THREE.Float32BufferAttribute(a.B, 3)); g.setIndex(a.I); g.instanceCount = 0; return g; };
   // ripe and green, per part (her picture: golden-orange kernels, pale straw stalks; a few stalks still green)
-  const PAL = { stalk: [0xe2c47a, 0x86b64e], blade: [0xd9b25a, 0x6aa84a], k1: [0xe39a3a, 0x9cc24a], k2: [0xf0bc4e, 0xb5cf56], tip: [0xf3c95e, 0xc2d862], stubble: 0xd8c08a };
+  const PAL = { stalk: [0xe2c47a, 0x86b64e], blade: [0xd9b25a, 0x6aa84a], k1: [0xd8a245, 0x9cc24a], k2: [0xe9bd5e, 0xb5cf56], tip: [0xf3c95e, 0xc2d862], stubble: 0xd8c08a };
   const pc = (i) => (wbY) => `(${wbY} < 0.5 ? ${ART.v3k(PAL.stalk[i])} : ${wbY} < 2.5 ? ${ART.v3k(PAL.blade[i])} : ${wbY} < 3.5 ? ${ART.v3k(PAL.k1[i])} : ${wbY} < 4.5 ? ${ART.v3k(PAL.k2[i])} : ${ART.v3k(PAL.tip[i])})`;
   // where a plant may stand and what is there (pieces and things to pick up: GF's mask; stones, trees and reaped patches: this one, R = room, G = growth)
   const MS = 128, MR = 0.6, wmd = new Uint8Array(MS * MS * 2).fill(255), WMT = new THREE.DataTexture(wmd, MS, MS, THREE.RGFormat); WMT.minFilter = WMT.magFilter = THREE.LinearFilter; WMT.needsUpdate = true;
@@ -2938,6 +2943,36 @@ const WF = (() => {
     }
     rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * TN; rg.mesh.visible = n > 0;
   }
+  // ---- v61: the field is the wheat of her beds: whole tufts, the model itself near her, its picture on three crossed cards farther off. The simple stalks above stand in only until these have come ----
+  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 5 : 7, CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
+    let L = null, asked = false, ver = 0, busy = true;
+    const pool = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n), w = new THREE.Color(1, 1, 1); if (tint) for (let i = 0; i < n; i++) m.setColorAt(i, w); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'wheatTuft'; scene.add(m); return m; };
+    function cards(tex) { const P = [], T = [], A = [], I = []; for (let k = 0; k < 3; k++) { const a = k * 1.0472, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I);
+      const m = clouds(new THREE.MeshToonMaterial({ map: tex, gradientMap: grad, side: THREE.DoubleSide, alphaTest: 0.42 })), ob = m.onBeforeCompile;
+      m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTy, vGu;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        { vec2 rt = instanceMatrix[3].xz; const vec2 wd = vec2(0.94, 0.33); float gu = sin(dot(rt, wd) * 0.16 - uT * 1.6) * 0.5 + 0.5; gu *= gu; vGu = gu; vTy = position.y / 0.94; float bd = vTy * vTy;   // the same golden waves
+          vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]); }`);
+        sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
+      m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
+    function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), new THREE.TextureLoader().loadAsync(AV('assets/tex/wheat_tuft.webp'))]).then(([a, b, t]) => { if (!a || !b) return; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 330, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
+    function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
+      let g = 1; for (const q of CUTS) if (Math.hypot(x - q.x, z - q.z) < CUT_R + 0.1) g = Math.min(g, grownOf(q));
+      const w = g < 0.95 ? (g > 0.06 ? 1 : 0) : at(x, z) > 0.3 ? 1 : 0; if (!w) return c;
+      c.k = g < 0.95 ? 2 : 1; c.y = terrainH(x, z); c.s = (0.86 + 0.26 * h(4)) * (c.k === 2 ? 0.3 + 0.7 * g : 1); c.a = h(5) * 6.283; return c; }
+    const put = (m, i, c, dy, k) => m.setMatrixAt(i, LM.compose(PV.set(c.x, c.y + dy, c.z), QT.setFromAxisAngle(UPV, c.a), SV3.setScalar(c.s * k)));
+    let was = null;
+    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.lo.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
+      update(cx, cz, now) { if (!asked) load(); if (!L) return; const e = camera.matrixWorld.elements;
+        if (!busy && was && now - was.t < 0.5 && Math.hypot(cx - was.x, cz - was.z) < 0.12 && Math.abs(e[8] - was.a) + Math.abs(e[9] - was.b) + Math.abs(e[10] - was.c) < 0.004) return;   // she stands still: the same tufts
+        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, b = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
+        for (let j = Math.floor((cz - N) / DZ); j <= Math.ceil((cz + N) / DZ); j++) { const zz = j * DZ - cz, hw = Math.sqrt(Math.max(0, N * N - zz * zz));
+          for (let i = Math.floor((cx - hw) / DX) - 1; i <= Math.ceil((cx + hw) / DX); i++) {
+            const key = i * 65536 + j; let c = CELLS.get(key); if (!c || c.v !== ver || c.t < now) { if (left > 0) { left--; c = cell(i, j, now); CELLS.set(key, c); } else busy = true; } if (!c || !c.k) continue;
+            const d = Math.hypot(c.x - cx, c.z - cz); if (d > N) continue; SP.center.set(c.x, c.y + 0.5, c.z); if (!FR.intersectsSphere(SP)) continue;
+            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 330) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (b < CAP) put(L.lo, b++, c, -0.03, 1 - 0.8 * sstep(N * 0.78, N, d)); } }
+        L.hi.count = a; L.lo.count = b; L.yo.count = y; for (const m of [L.hi, L.lo, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
   let on = false;
   // ---- the same rules on the CPU: is there standing wheat here (0..1)? for the reap prompt ----
   const cA = new THREE.Color();
@@ -2952,17 +2987,18 @@ const WF = (() => {
     for (const n of near(x, z, 2.5)) if (!n.removed && (CUTT.has(n.type) || n.type === 'ground') && !(n.dead && n.type !== 'tree') && Math.hypot(n.x - x, n.z - z) < (n.type === 'runestone' ? 1.9 : (n.r || 0.5) + 0.35)) return 0;
     return g;
   }
-  function cut(x, z) { CUTS.push({ x, z, t: today() }); while (CUTS.length > 60) CUTS.shift(); for (let i = CUTS.length - 1; i >= 0; i--) if (grownOf(CUTS[i]) >= 1) CUTS.splice(i, 1); mDirty = true; }
-  return { RINGS, CUTS, LV, at, cut, build, PAL, grownOf, U,
+  function cut(x, z) { CUTS.push({ x, z, t: today() }); while (CUTS.length > 60) CUTS.shift(); for (let i = CUTS.length - 1; i >= 0; i--) if (grownOf(CUTS[i]) >= 1) CUTS.splice(i, 1); mDirty = true; TUFT.dirty(); }
+  return { TUFT, get near() { return on; }, RINGS, CUTS, LV, at, cut, build, PAL, grownOf, U,
     get tiles() { return RINGS.map((rg) => rg.n); },
     get tris() { return RINGS.map((rg) => rg.n * TN * rg.mesh.geometry.index.count / 3); },
     update(now) {
       const cx = camera.position.x, cz = camera.position.z;
-      if (Math.hypot(cx - FX, cz - FZ) > 162 + R) { if (on) { on = false; for (const rg of RINGS) { rg.n = 0; rg.mesh.geometry.instanceCount = 0; rg.mesh.visible = false; } ART.GR.uWF.value.z = 0; } return; }   // nowhere near the fields: nothing to do
+      if (Math.hypot(cx - FX, cz - FZ) > 162 + R) { if (on) { on = false; TUFT.off(); for (const rg of RINGS) { rg.n = 0; rg.mesh.geometry.instanceCount = 0; rg.mesh.visible = false; } ART.GR.uWF.value.z = 0; } return; }   // nowhere near the fields: nothing to do
       on = true;
       camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
       U.uCam.value.set(cx, cz, S, R); ART.GR.uWF.value.set(cx, cz, R, 2 * S);
-      for (const rg of RINGS) cull(rg, cx, cz);
+      if (!TUFT.on) for (const rg of RINGS) cull(rg, cx, cz);
+      TUFT.update(cx, cz, now);
       if (mDirty || !mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || now - mT > (CUTS.length ? 2 : 5)) mask(cx, cz, now);
     } };
 })();
@@ -3294,7 +3330,8 @@ const CROP3 = (() => {
   const D = {   // [model, size, how deep it stands (of its height)] for the small, the growing and the ripe one
     carrot: { at: G9, s: [['vcarrot', 0.55, 0.36], ['vcarrot', 0.82, 0.33], ['vcarrot', 1, 0.17]] }, onion: { at: G9, s: [['vonion', 0.55, 0.4], ['vonion', 0.8, 0.33], ['vonion', 1, 0.13]] },
     potato: { at: G5, s: [['vpotato', 0.55, 0.32], ['vpotato', 0.85, 0.28], ['vpotato', 1, 0.05]] }, tomato: { at: G4, s: [['vtomatoy', 0.5, 0.06], ['vtomatoy', 1, 0.05], ['vtomato', 1, 0.04]] },
-    corn: { at: G4, s: [['vcorny', 0.45, 0.05], ['vcorny', 1, 0.04], ['vcorn', 1, 0.03]] }, pepper: { at: G4, s: [['vpeppery', 0.5, 0.06], ['vpeppery', 1, 0.05], ['vpepper', 1, 0.05]] }, pumpkin: { at: G2, s: [['vpumpkiny', 0.5, 0.08], ['vpumpkiny', 1, 0.06], ['vpumpkin', 1, 0.06]] } };
+    corn: { at: G4, s: [['vcorny', 0.45, 0.05], ['vcorny', 1, 0.04], ['vcorn', 1, 0.03]] }, pepper: { at: G4, s: [['vpeppery', 0.5, 0.06], ['vpeppery', 1, 0.05], ['vpepper', 1, 0.05]] }, pumpkin: { at: G2, s: [['vpumpkiny', 0.5, 0.08], ['vpumpkiny', 1, 0.06], ['vpumpkin', 1, 0.06]] },
+    wheat: { at: G9, s: [['vwheaty', 0.42, 0.1], ['vwheaty', 0.95, 0.09], ['vwheat', 1, 0.09]] } };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), PP = new V3(), SS = new V3(), UPY = new V3(0, 1, 0), dry = new THREE.Color(1, 1, 1), wetC = new THREE.Color(0.996, 1, 1);
   let next = 0;
   const show = (g) => { const d = Math.hypot(g.userData.x - P.pos.x, g.userData.z - P.pos.z); if (!g.userData.hi) return; const n = d < (TOUCH ? 6.5 : 12); g.userData.hi.visible = n; g.userData.lo.visible = !n && d < 130; };
@@ -3314,8 +3351,8 @@ function setCrop(p) {
   if (p.cropMesh) { p.g.remove(p.cropMesh); if (p.cropMesh.userData.x !== undefined) CROP3.drop(p.cropMesh); p.cropMesh = null; }
   const so = p.g.getObjectByName('soil'); if (so) so.material = CROPS.soil(!!(p.crop && p.crop.watered));   // watered earth is dark
   if (!p.crop) return;
-  const k = CROP27[p.crop.kind] ? p.crop.kind : 'pumpkin', st = Math.min(3, p.crop.stage), wet = !!p.crop.watered;
-  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : st >= 1 ? CROP3.mesh(k, st, p.x, p.z, wet) : CROPS.seeds(k, p.x, p.z, wet); p.g.add(p.cropMesh);
+  const k = CROP27[p.crop.kind] || p.crop.kind === 'wheat' ? p.crop.kind : 'pumpkin', st = Math.min(3, p.crop.stage), wet = !!p.crop.watered;
+  p.cropMesh = st >= 1 ? CROP3.mesh(k, st, p.x, p.z, wet) : CROPS.seeds(k, p.x, p.z, wet); p.g.add(p.cropMesh);
 }
 // v60: the village farm west of Роза's cottage, by the road: a ripe bed and a growing one of every crop, so she sees them all; and a few seeds of each for her own beds, once
 function villageFarm() {
@@ -3496,43 +3533,15 @@ const circleTex = canvasTex(256, 256, (x, S) => {
 
 // ---------------- storybook cottage style: thick timbers, cream plaster, stone blocks, blue slate ----------------
 const ctex = (w, h, draw, rep = 1) => { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+// v62: the building materials are real painted pictures (assets/tex): clay shingles, hewn stone, an oak beam, boards, lime plaster, cobbles. rep: how often one fits where the old 1 m picture lay
+const pict = (name, rep) => { const t = new THREE.TextureLoader().load(AV('assets/tex/' + name + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = TOUCH ? 4 : 8; return t; };
 const TX = {
-  slate: ctex(128, 128, (x) => {
-    x.fillStyle = '#3d5a9e'; x.fillRect(0, 0, 128, 128);
-    for (let r = 0; r < 4; r++) for (let c = -1; c < 5; c++) {
-      const ox = c * 32 + (r % 2) * 16, oy = r * 32, sh = 0.85 + Math.random() * 0.3;
-      x.fillStyle = `rgb(${62 * sh | 0},${94 * sh | 0},${160 * sh | 0})`; x.beginPath(); x.moveTo(ox + 2, oy); x.lineTo(ox + 30, oy); x.lineTo(ox + 30, oy + 24); x.quadraticCurveTo(ox + 16, oy + 32, ox + 2, oy + 24); x.closePath(); x.fill();
-      x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(ox + 4, oy + 2, 24, 4);
-      x.strokeStyle = '#26386a'; x.lineWidth = 2; x.stroke();
-    }
-  }),
-  slateW: ctex(128, 128, (x) => {   // a pale shingle, tinted per house
-    x.fillStyle = '#d8d8de'; x.fillRect(0, 0, 128, 128);
-    for (let r = 0; r < 4; r++) for (let c = -1; c < 5; c++) {
-      const ox = c * 32 + (r % 2) * 16, oy = r * 32, sh = 0.88 + Math.random() * 0.2;
-      x.fillStyle = `rgb(${236 * sh | 0},${236 * sh | 0},${240 * sh | 0})`; x.beginPath(); x.moveTo(ox + 2, oy); x.lineTo(ox + 30, oy); x.lineTo(ox + 30, oy + 24); x.quadraticCurveTo(ox + 16, oy + 32, ox + 2, oy + 24); x.closePath(); x.fill();
-      x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(ox + 4, oy + 2, 24, 4);
-      x.strokeStyle = '#8a8a9c'; x.lineWidth = 2; x.stroke();
-    }
-  }),
-  brick: ctex(128, 128, (x) => {
-    x.fillStyle = '#7d7f8c'; x.fillRect(0, 0, 128, 128);
-    for (let r = 0; r < 4; r++) for (let c = -1; c < 4; c++) {
-      const ox = c * 42 + (r % 2) * 21, oy = r * 32, v = 150 + Math.random() * 40 | 0;
-      x.fillStyle = `rgb(${v},${v + 4},${v + 14})`; x.beginPath(); x.roundRect(ox + 3, oy + 3, 37, 27, 6); x.fill();
-      x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(ox + 7, oy + 5, 26, 4);
-    }
-  }),
-  plank: ctex(128, 128, (x) => {
-    for (let r = 0; r < 4; r++) { const v = Math.random() * 18 | 0; x.fillStyle = `rgb(${168 + v},${112 + v},${68 + v})`; x.fillRect(0, r * 32, 128, 32); x.fillStyle = '#6b4126'; x.fillRect(0, r * 32 + 29, 128, 3); x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(0, r * 32 + 2, 128, 3); x.fillStyle = '#7a4c2c'; x.fillRect((r * 53) % 128, r * 32, 3, 29); x.beginPath(); x.arc((r * 37 + 60) % 128, r * 32 + 14, 3, 0, 7); x.fill(); }
-  }),
-  plaster: ctex(64, 64, (x) => { x.fillStyle = '#f1e3c6'; x.fillRect(0, 0, 64, 64); for (let k = 0; k < 90; k++) { x.fillStyle = `rgba(150,120,80,${Math.random() * 0.09})`; x.fillRect(Math.random() * 64, Math.random() * 64, 3, 3); } }),
-  timber: ctex(64, 64, (x) => { x.fillStyle = '#8a5634'; x.fillRect(0, 0, 64, 64); for (let k = 0; k < 7; k++) { x.fillStyle = `rgba(60,30,14,${0.15 + Math.random() * 0.2})`; x.fillRect(0, Math.random() * 64, 64, 2); } x.fillStyle = 'rgba(255,220,180,.12)'; x.fillRect(0, 2, 64, 5); }),
+  slateW: pict('roof', 0.42), brick: pict('stone', 0.52), plank: pict('planks', 0.85), plaster: pict('plaster', 0.35), timber: pict('beam', 0.6), pave: pict('cobble', 1), board: pict('board', 0.85), snow: pict('snowy', 0.3),
   stripes: ctex(64, 64, (x) => { for (let k = 0; k < 4; k++) { x.fillStyle = k % 2 ? '#fff6e6' : '#e0485c'; x.fillRect(k * 16, 0, 16, 64); } }),
 };
 const tm = (map, color = 0xffffff, o = {}) => new THREE.MeshToonMaterial({ map, color, gradientMap: grad, ...o });
 const M = {
-  slate: tm(TX.slate), brick: tm(TX.brick), plank: tm(TX.plank), plaster: tm(TX.plaster), timber: tm(TX.timber), darkT: tm(TX.timber, 0x9a8a80),
+  slate: tm(TX.slateW, 0x5f7fc4), brick: tm(TX.brick), plank: tm(TX.plank), plaster: tm(TX.plaster), timber: tm(TX.timber), darkT: tm(TX.timber, 0x9a8a80),
   iron: toon(0x3d3a44), rope: toon(0xcfae78), stripes: tm(TX.stripes), glass: new THREE.MeshToonMaterial({ color: 0x8fd0f0, emissive: 0x24405a, emissiveIntensity: 0.4, gradientMap: grad }),
   lamp: LAMPM,
   pinkF: toon(0xff8fb8), yelF: toon(0xffe27a), leaf: toon(0x5fae4e), cloth: [toon(0x6fb7e8), toon(0xf2a65a), toon(0xb88be0), toon(0x86c86a)],
@@ -3541,7 +3550,8 @@ const ROOFM = [0x6f8fe0, 0x8fc07a, 0xe8866a, 0xb38ad6, 0x6fc4c0].map((c) => tm(T
 // a box whose texture keeps the same size on every face, whatever the box size
 function tbox(w, h, d, x, y, z, m, g, k = 0.9) {
   const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; uv.setXY(i, uv.getX(i) * dims[f][0] * k, uv.getY(i) * dims[f][1] * k); }
+  const wood = m.map && (m.map === TX.timber ? 1 : m.map === TX.plank || m.map === TX.board ? 1.6 : 0), off = m.map === TX.timber ? (x * 3.7 + y * 1.3 + z * 2.9) % 5 : 0;   // the grain runs along the beam, and no two beams are cut from the same place
+  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v, [a, b] = dims[f], u0 = uv.getX(i) * a * k + off, v0 = uv.getY(i) * b * k + off * 0.7; if (wood && b > a * wood) uv.setXY(i, v0, u0); else uv.setXY(i, u0, v0); }
   const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o;
 }
 const cyl = (rt, rb, h, x, y, z, m, g, seg = 10) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
@@ -3581,7 +3591,7 @@ function buildMesh(type, g) {
     tbox(0.94, 0.94, 0.06, 0, 1.55, 0, M.glass, g).castShadow = false;
     for (const s of [-1, 1]) { tbox(1.12, 0.14, 0.34, 0, 1.55 + s * 0.53, 0, M.timber, g); tbox(0.14, 1.2, 0.34, s * 0.53, 1.55, 0, M.timber, g); }
     tbox(0.08, 0.94, 0.14, 0, 1.55, 0, M.timber, g); tbox(0.94, 0.08, 0.14, 0, 1.55, 0, M.timber, g);
-    for (const s of [-1, 1]) { const sh = tbox(0.42, 1.06, 0.08, s * 0.9, 1.55, 0.24, M.slate, g); sh.material = toon(0x4a6bb0); }   // blue shutters
+    for (const s of [-1, 1]) { const sh = tbox(0.42, 1.06, 0.08, s * 0.9, 1.55, 0.24, M.slate, g); sh.material = tm(TX.board, 0x5a7cc4); }   // blue shutters
     flowerBox(g, 0, 0.92, 0.3); tbox(1.1, 0.08, 0.22, 0, 0.86, -0.2, M.timber, g);   // flowers outside, a plain sill inside
     for (const s of [-1, 1]) { const c = tbox(0.3, 1.2, 0.04, s * 0.66, 1.62, -0.22, M.curtain, g, 2); c.castShadow = false; c.rotation.y = s * 0.12; }   // curtains tied back on the room side
     tbox(1.6, 0.05, 0.05, 0, 2.25, -0.24, M.timber, g);   // the curtain rod
@@ -7596,12 +7606,12 @@ const TOWN = (() => {
     const face = (x, z) => Math.atan2(C.x - x, C.z - z);   // turned to the fountain
     const halos = (g, x, z, yaw) => halo(g, x + Math.cos(yaw) * 0.52, Y(x, z) + 1.8, z - Math.sin(yaw) * 0.52, 1.1);
     // the square: flagstones, a stone kerb, the fountain in the middle
-    { const PAVE = clouds(tm(TX.brick, 0xf0e4cc, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), geo = new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), uv = geo.attributes.uv;
+    { const PAVE = clouds(tm(TX.pave, 0xf8f6f4, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), geo = new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), uv = geo.attributes.uv;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 10, uv.getY(k) * 10);
       const m = new THREE.Mesh(geo, PAVE); m.position.set(C.x, Y(C.x, C.z) + 0.03, C.z); m.receiveShadow = true; m.name = 'square'; scene.add(m); }
     const pl = grp(); G.push(pl);
     for (const [x, z, w, d] of [[C.x, C.z - 13, 26.4, 0.3], [C.x, C.z + 13, 26.4, 0.3], [C.x - 13, C.z, 0.3, 26.4], [C.x + 13, C.z, 0.3, 26.4]]) tbox(w, 0.12, d, x, Y(x, z) + 0.04, z, M.brick, pl).castShadow = false;
-    { const x = C.x, z = C.z, y = Y(x, z), st = toon(0xc3c6cf), dk = toon(0x9aa0ae), wt = toon(0x5fb8e0, { emissive: 0x1a4a66, emissiveIntensity: 0.3 });
+    { const x = C.x, z = C.z, y = Y(x, z), st = tm(TX.brick, 0xffffff), dk = tm(TX.brick, 0xdcdce6), wt = toon(0x5fb8e0, { emissive: 0x1a4a66, emissiveIntensity: 0.3 });
       for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283, m = tbox(0.95, 0.55, 0.42, x + Math.cos(a) * 2.05, y + 0.28, z + Math.sin(a) * 2.05, k % 2 ? st : dk, pl); m.rotation.y = -a - Math.PI / 2; }
       cyl(1.9, 1.9, 0.05, x, y + 0.42, z, wt, pl, 28).castShadow = false;
       cyl(0.42, 0.55, 1.3, x, y + 0.65, z, st, pl, 12); cyl(0.95, 0.42, 0.3, x, y + 1.42, z, st, pl, 16); cyl(0.84, 0.84, 0.04, x, y + 1.56, z, wt, pl, 16).castShadow = false;
@@ -7839,7 +7849,7 @@ const ZT = (() => {
   function build() {
     const L = ZL, C = L.plaza, BOARDS = [];
     TOWN.clear([[C.x - C.r - 2, C.z - C.r - 2, C.x + C.r + 2, C.z + C.r + 2], ...L.lots.map((l) => [l.i0 * 2 - 3.2, l.j0 * 2 - 3.2, (l.i0 + l.w) * 2 + 1.2, (l.j0 + l.d) * 2 + 1.2])]);
-    { const PAVE = clouds(tm(TX.brick, 0xf0e4cc, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), geo = new THREE.CircleGeometry(C.r + 1, 40).rotateX(-Math.PI / 2), p = geo.attributes.position, uv = geo.attributes.uv;
+    { const PAVE = clouds(tm(TX.pave, 0xf8f6f4, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), geo = new THREE.CircleGeometry(C.r + 1, 40).rotateX(-Math.PI / 2), p = geo.attributes.position, uv = geo.attributes.uv;
       for (let k = 0; k < p.count; k++) { const x = C.x + p.getX(k), z = C.z + p.getZ(k); p.setY(k, terrainH(x, z) + 0.05); uv.setXY(k, uv.getX(k) * 9, uv.getY(k) * 9); }   // the flagstones follow the ground
       geo.translate(C.x, 0, C.z); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, PAVE); m.receiveShadow = true; m.name = 'square'; scene.add(m); }
     ZB.build(L, BOARDS);   // v26: every land builds its own houses, each with a room inside (was: TOWN.cottage on every lot)
@@ -8049,7 +8059,7 @@ const ZB = (() => {
     for (const s of [-1, 1]) { tbox(w + 0.2, 0.1, 0.08, x, yc + s * (h / 2 + 0.05), z1 + 0.02, TRIM, g); tbox(0.1, h + 0.2, 0.08, x + s * (w / 2 + 0.05), yc, z1 + 0.02, TRIM, g); }
     tbox(0.06, h, 0.05, x, yc, z1 + 0.03, TRIM, g);
     for (const s of [-1, 1]) { tbox(w + 0.16, 0.08, 0.06, x, yc + s * (h / 2 + 0.04), z0 - 0.02, TRIM, g); tbox(0.08, h + 0.16, 0.06, x + s * (w / 2 + 0.04), yc, z0 - 0.02, TRIM, g); } tbox(0.05, h, 0.04, x, yc, z0 - 0.03, TRIM, g);   // inside: the frame and the bar
-    if (S.shut) for (const s of [-1, 1]) tbox(0.42, h + 0.06, 0.06, x + s * (w / 2 + 0.3), yc, z1 + 0.06, toon(acc), g);
+    if (S.shut) for (const s of [-1, 1]) tbox(0.42, h + 0.06, 0.06, x + s * (w / 2 + 0.3), yc, z1 + 0.06, mt('board', acc), g);
     tbox(w + 0.3, 0.08, 0.24, x, yc - h / 2 - 0.09, z1 + 0.08, STONE, g);
     if (S.logs || (S.shut && (x * 7 | 0) % 2)) flowerBox(g, x, yc - h / 2 - 0.2, z1 + 0.18, w + 0.1);
   }
@@ -8079,7 +8089,7 @@ const ZB = (() => {
     for (const s of [-1, 1]) {
       const Ls = (sD / 2 + ov) / Math.cos(a) + 0.12, sl = tbox(sW + 2 * ovx, 0.2, Ls, 0, (rise - ov * Math.tan(a)) / 2 + 0.1, s * (sD / 2 + ov) / 2, rm, rg, 1.2); sl.rotation.x = s * a;
       tbox(sW + 2 * ovx + 0.04, 0.16, 0.12, 0, -ov * Math.tan(a) + 0.02, s * (sD / 2 + ov + 0.02), TRIM, rg);   // the eaves board
-      if (ZN.biome === 'snow') { const sn = tbox(sW + 2 * ovx - 0.1, 0.12, Ls * 0.55, 0, rise * 0.72 + 0.2, s * sD * 0.14, toon(0xf4f8ff), rg, 1); sn.rotation.x = s * a; }
+      if (ZN.biome === 'snow') { const sn = tbox(sW + 2 * ovx - 0.1, 0.12, Ls * 0.55, 0, rise * 0.72 + 0.2, s * sD * 0.14, mt('snow', 0xffffff), rg, 1); sn.rotation.x = s * a; }
     }
     tbox(sW + 2 * ovx + 0.06, 0.22, 0.26, 0, rise + 0.1, 0, TRIM, rg);
     if (S.moss) for (let k = 0; k < 5; k++) { const s = k % 2 ? 1 : -1, u = 0.25 + ((s0 >> k) % 5) * 0.12, m = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (k % 3) * 0.12, 7, 5), k % 2 ? LEAF : LEAF2); m.scale.y = 0.4;
@@ -8582,7 +8592,7 @@ const ZB = (() => {
     clearO(o, 20, L, 2); clearO(frame({ x: o.w(0, L / 2 + pl / 2)[0], z: o.w(0, L / 2 + pl / 2)[1], yaw }), 3, pl, 1);
     // a flagstone path from the edge of the town down to the quay
     const ex = C.x + h.ux * ZN.townR * 0.7, ez = C.z + h.uz * ZN.townR * 0.7, len = Math.hypot(h.qx - ex, h.qz - ez) + 3;
-    if (len > 8) { const n = Math.ceil(len / 1.2), PAVE = mt('brick', 0xe0d6c4, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), mx = (ex + h.qx) / 2 - h.ux * 1.5, mz = (ez + h.qz) / 2 - h.uz * 1.5;
+    if (len > 8) { const n = Math.ceil(len / 1.2), PAVE = mt('pave', 0xf0eeec, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), mx = (ex + h.qx) / 2 - h.ux * 1.5, mz = (ez + h.qz) / 2 - h.uz * 1.5;
       const geo = new THREE.PlaneGeometry(2.4, len, 2, n).rotateX(-Math.PI / 2), pa = geo.attributes.position, uv = geo.attributes.uv;
       for (let q = 0; q < pa.count; q++) { const lx = pa.getX(q), lz = pa.getZ(q), x = mx + lx * Math.cos(yaw) + lz * Math.sin(yaw), z = mz - lx * Math.sin(yaw) + lz * Math.cos(yaw); pa.setXYZ(q, x, Math.max(terrainH(x, z), WATER) + 0.06, z); uv.setXY(q, uv.getX(q) * 2, uv.getY(q) * len / 2); }
       geo.computeVertexNormals(); const m = new THREE.Mesh(geo, PAVE); m.receiveShadow = true; m.name = 'zb_path'; scene.add(m); }
@@ -9785,45 +9795,20 @@ for (const b of TBEDS) {
   for (const n of near(b.x, b.z, 17, (n) => /^(tree|rock|bush|fibre|flower)$/.test(n.type) && !n.removed && Math.abs(n.x - b.x) < HU + (n.type === 'tree' ? 3 : 0) && Math.abs(n.z - b.z) < HV + (n.type === 'tree' ? 3 : 0))) { if (/meadow|petal|birch/.test(b.gr) && n.type === 'flower') continue; n.dead = true; n.removed = true; n.respawn = 0; n.gs = 0; unindex(n); if (n.type === 'tree') { setTree(n); if (n.i >= 0) hide(stumps, n.i); } else if (n.type === 'rock') setRock(n); else if (n.type === 'fibre') setFibre(n); else if (n.type === 'flower') setFlower(n); else { hide(bushM, n.i); hide(berriesM, n.i); } }
   if (!/meadow|petal|birch/.test(b.gr)) BARE.push({ x: b.x, z: b.z, yaw: 0, hw: HU - 0.9, hd: HV - 0.7 });
 }
-const bedGround = (() => {   // the ground of a land, painted: colours in soft strokes, then what lies on it
-  const W0 = 1280, H0 = 640, PX = W0 / (HU * 2 + 2), hex = (c, a = 1) => `rgba(${c >> 16},${c >> 8 & 255},${c & 255},${a})`;
-  const P0 = { birch: [null, [0xd9c24a, 0xb8a63c, 0xe8d873, 0x8ea044]], snow: [[0xf2f6fc, 0xdde8f8, 0xc4d4ee, 0xffffff]], moss: [[0x5d6e34, 0x4c5c2c, 0x7f9142, 0x6e5236]], soil: [[0x6b4c33, 0x5a3f2b, 0x7e5c3e, 0x4b3625]], petal: [null, [0xffb7d2, 0xff9cc0, 0xffd9e6, 0xffffff]],
-    rock: [[0x9a9a92, 0x84857f, 0xb1b0a6, 0x6f7a58]], red: [[0x7a4a30, 0x6a3f2a, 0x8d5a38, 0x59402c], [0xc8452e, 0xe07a34, 0xa83226, 0xe6a344]], dry: [[0xdba868, 0xc98f52, 0xeac58c, 0xb8743f]], fern: [[0x4a3a28, 0x5b4630, 0x3f5a2c, 0x6b5338]],
-    moon: [[0xa9bbea, 0x8ea2dc, 0xc9d6fa, 0x7788c8]], cloud: [[0xf6f8ff, 0xe6ecff, 0xfbe9f4, 0xffffff]], star: [[0x3a2f6e, 0x4a3b88, 0x2c2458, 0x6450a8]], gods: [[0xf3ecdf, 0xe6dccb, 0xfffaf0, 0xddd2be]], fire: [[0x3c3238, 0x2e262c, 0x4c4046, 0x57474a]] };
-  function* paint(gr, seed) {   // it stops now and then (yield), so the game goes on while it is painted
-    const c = document.createElement('canvas'); c.width = W0; c.height = H0; const x = c.getContext('2d'), r = mulberry(seed), [base, bits] = P0[gr], pick = (a) => a[Math.floor(r() * a.length)];
-    const blob = (px, py, rx, ry, a, col) => { x.fillStyle = col; x.beginPath(); x.ellipse(px, py, rx, ry, a, 0, 6.283); x.fill(); };
-    const stone = (px, py, s, cols, dark) => { x.save(); x.translate(px, py); x.rotate(r() * 6.28); const n = 6 + Math.floor(r() * 3), pts = Array.from({ length: n }, (_, i) => { const a = i / n * 6.283, q = s * (0.75 + r() * 0.35); return [Math.cos(a) * q, Math.sin(a) * q * 0.8]; }), path = (k, ox, oy) => { x.beginPath(); pts.forEach(([u, v], i) => x[i ? 'lineTo' : 'moveTo'](u * k + ox, v * k + oy)); x.closePath(); x.fill(); };
-      x.lineJoin = 'round'; x.fillStyle = dark; path(1.1, 0, s * 0.12); x.fillStyle = pick(cols); path(1, 0, 0); x.fillStyle = 'rgba(255,255,255,.16)'; path(0.62, -s * 0.1, -s * 0.14); x.restore(); };
-    const leaf = (px, py, s, col) => { x.save(); x.translate(px, py); x.rotate(r() * 6.28); x.fillStyle = 'rgba(30,18,10,.22)'; x.beginPath(); x.ellipse(1.5, 2, s, s * 0.5, 0, 0, 6.283); x.fill(); x.fillStyle = col; x.beginPath(); x.moveTo(-s, 0); x.quadraticCurveTo(0, -s * 0.8, s, 0); x.quadraticCurveTo(0, s * 0.8, -s, 0); x.fill(); x.strokeStyle = 'rgba(255,255,255,.28)'; x.lineWidth = Math.max(0.7, s * 0.09); x.beginPath(); x.moveTo(-s * 0.8, 0); x.lineTo(s * 0.8, 0); x.stroke(); x.restore(); };
-    const crack = (px, py, len, w, col) => { x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.moveTo(px, py); let a = r() * 6.28; for (let i = 0; i < 7; i++) { a += (r() - 0.5) * 1.3; px += Math.cos(a) * len / 7; py += Math.sin(a) * len / 7; x.lineTo(px, py); } x.stroke(); return [px, py]; };
-    if (base) { x.fillStyle = hex(base[0]); x.fillRect(0, 0, W0, H0);
-      for (let i = 0; i < 260; i++, i % 40 || (yield)) { const s = 30 + r() * 90; blob(r() * W0, r() * H0, s, s * (0.35 + r() * 0.4), (r() - 0.5) * 0.7, hex(pick(base), 0.16 + r() * 0.16)); }   // big soft patches
-      for (let i = 0; i < 1500; i++, i % 40 || (yield)) { const s = 5 + r() * 16; blob(r() * W0, r() * H0, s, s * 0.32, (r() - 0.5) * 0.9, hex(pick(base), 0.18 + r() * 0.24)); } }   // brush strokes
-    if (gr === 'snow') { for (let i = 0; i < 60; i++) { const px = r() * W0, py = r() * H0, s = 40 + r() * 70; blob(px, py + 7, s, s * 0.28, 0, 'rgba(150,178,226,.28)'); blob(px, py, s, s * 0.26, 0, 'rgba(255,255,255,.55)'); } for (let i = 0; i < 500; i++, i % 40 || (yield)) blob(r() * W0, r() * H0, 1.3, 1.3, 0, 'rgba(255,255,255,.95)'); }
-    if (gr === 'moss' || gr === 'fern') { for (let i = 0; i < 150; i++, i % 40 || (yield)) { const px = r() * W0, py = r() * H0, s = 14 + r() * 40; for (let k = 0; k < 26; k++) blob(px + (r() - 0.5) * s * 2, py + (r() - 0.5) * s * 1.1, 2.5 + r() * 5, 2 + r() * 3, r() * 3, hex(pick(gr === 'moss' ? [0x7fa03e, 0x98b54e, 0x5f8034, 0xb3c765] : [0x55803a, 0x3f6a30, 0x6f9a48]), 0.75)); } for (let i = 0; i < 520; i++, i % 40 || (yield)) leaf(r() * W0, r() * H0, 4 + r() * 6, hex(pick([0x8a5f36, 0xa8763e, 0x6d4a2c, 0xc49a4e]), 0.9)); }
-    if (gr === 'fern') for (let i = 0; i < 1500; i++, i % 40 || (yield)) { const px = r() * W0, py = r() * H0, a = r() * 6.28; x.strokeStyle = hex(pick([0x9a6b3c, 0x7a5230, 0xb98a50]), 0.8); x.lineWidth = 1.2; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 11, py + Math.sin(a) * 11); x.stroke(); }
-    if (gr === 'soil') { for (let i = 0; i < 260; i++, i % 40 || (yield)) stone(r() * W0, r() * H0, 3 + r() * 6, [0x8a6b4e, 0x9b7c5c, 0x6d523a].map((q) => hex(q)), 'rgba(40,24,14,.5)'); for (let i = 0; i < 600; i++, i % 40 || (yield)) leaf(r() * W0, r() * H0, 5 + r() * 6, hex(pick([0xb88a3c, 0x96702f, 0xd0a850, 0x7d8a3a]), 0.95)); }
-    if (gr === 'rock') { for (let i = 0; i < 420; i++, i % 40 || (yield)) stone(r() * W0, r() * H0, 7 + r() * r() * 34, [0xa9a89f, 0x93938b, 0xbcbab0, 0x86877f, 0xa39b8c].map((q) => hex(q)), 'rgba(50,52,50,.45)'); for (let i = 0; i < 420; i++, i % 40 || (yield)) blob(r() * W0, r() * H0, 4 + r() * 9, 3 + r() * 4, r() * 3, hex(pick([0x7f9150, 0x98a860, 0x6c7e44]), 0.6)); }
-    if (gr === 'red') for (let i = 0; i < 2600; i++, i % 40 || (yield)) leaf(r() * W0, r() * H0, 5 + r() * 7, hex(pick(bits)));
-    if (gr === 'dry') { for (let i = 0; i < 90; i++) { let p = [r() * W0, r() * H0]; const w = 1.5 + r() * 2.5; for (let k = 0; k < 2; k++) p = crack(p[0], p[1], 70 + r() * 70, w, 'rgba(122,70,38,.5)'); } for (let i = 0; i < 70; i++) { const py = r() * H0, px = r() * W0; x.strokeStyle = 'rgba(255,236,196,.35)'; x.lineWidth = 3; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + 60, py - 14, px + 130, py); x.stroke(); } for (let i = 0; i < 150; i++, i % 40 || (yield)) stone(r() * W0, r() * H0, 3 + r() * 7, [0xc88a56, 0xb0683e, 0xe0b27a].map((q) => hex(q)), 'rgba(96,52,28,.45)'); }
-    if (gr === 'moon') { for (let i = 0; i < 46; i++) { const px = r() * W0, py = r() * H0, s = 10 + r() * 34; blob(px, py, s, s * 0.8, 0, 'rgba(94,108,176,.4)'); blob(px, py + s * 0.14, s * 0.84, s * 0.64, 0, 'rgba(176,190,240,.75)'); x.strokeStyle = 'rgba(236,242,255,.7)'; x.lineWidth = 2; x.beginPath(); x.ellipse(px, py, s, s * 0.8, 0, 0.3, 2.8); x.stroke(); } for (let i = 0; i < 600; i++, i % 40 || (yield)) blob(r() * W0, r() * H0, 1.4 + r(), 1.4 + r(), 0, 'rgba(240,246,255,.85)'); }
-    if (gr === 'cloud') for (let i = 0; i < 260; i++, i % 40 || (yield)) { const px = r() * W0, py = r() * H0, s = 24 + r() * 50; blob(px, py + 9, s, s * 0.7, 0, 'rgba(176,196,240,.22)'); blob(px, py, s, s * 0.7, 0, 'rgba(255,255,255,.6)'); blob(px - s * 0.2, py - s * 0.2, s * 0.5, s * 0.3, 0, hex(pick([0xffeef8, 0xffffff, 0xf0f4ff]), 0.7)); }
-    if (gr === 'star') { for (let i = 0; i < 60; i++) { const px = r() * W0, py = r() * H0, s = 50 + r() * 110, q = x.createRadialGradient(px, py, 0, px, py, s); q.addColorStop(0, hex(pick([0x8a5fe0, 0x4a78e0, 0xc060c8]), 0.35)); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(px - s, py - s, s * 2, s * 2); } for (let i = 0; i < 900; i++, i % 40 || (yield)) blob(r() * W0, r() * H0, 0.8 + r() * 1.4, 0.8 + r() * 1.4, 0, 'rgba(255,250,224,.9)'); for (let i = 0; i < 70; i++) { const px = r() * W0, py = r() * H0, s = 5 + r() * 9; x.fillStyle = '#fff3c0'; x.beginPath(); for (let k = 0; k < 8; k++) { const a = k * 0.785, q = k % 2 ? s * 0.28 : s; x.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q); } x.fill(); } }
-    if (gr === 'gods') { const S = 80; for (let j = -1; j < H0 / S + 1; j++) for (let i = -1; i < W0 / S + 1; i++) { const px = i * S + (j % 2 ? S / 2 : 0), py = j * S; x.fillStyle = hex(pick([0xf6f0e4, 0xefe6d6, 0xfffbf2, 0xe9dfcc])); x.fillRect(px + 2, py + 2, S - 4, S - 4); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(px + 3, py + 3, S - 6, 4); x.strokeStyle = 'rgba(150,130,98,.55)'; x.lineWidth = 3; x.strokeRect(px, py, S, S); } for (let i = 0; i < 70; i++) { const p = crack(r() * W0, r() * H0, 60 + r() * 120, 2.4, 'rgba(214,160,50,.85)'); crack(p[0], p[1], 40, 1.2, 'rgba(255,214,110,.9)'); } }
-    if (gr === 'fire') { for (let i = 0; i < 240; i++, i % 40 || (yield)) stone(r() * W0, r() * H0, 8 + r() * 24, [0x4a3e44, 0x3a3036, 0x5b4c50, 0x443a42].map((q) => hex(q)), 'rgba(20,12,14,.6)'); for (let i = 0; i < 80; i++) { const sx = r() * W0, sy = r() * H0, l = 60 + r() * 90, m = r; const st = seed * 31 + i; const go = (w, col) => { const q = mulberry(st); let px = sx, py = sy, a = q() * 6.28; x.strokeStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 8; k++) { a += (q() - 0.5) * 1.5; px += Math.cos(a) * l / 8; py += Math.sin(a) * l / 8; x.lineTo(px, py); } x.stroke(); }; go(13, 'rgba(255,70,10,.22)'); go(6, 'rgba(255,104,20,.9)'); go(2.4, '#ffd070'); } }
-    if (gr === 'petal' || gr === 'birch') for (let i = 0; i < 1500; i++, i % 40 || (yield)) leaf(r() * W0, r() * H0, 3.6 + r() * 4, hex(pick(bits), 0.96));
-    { const m = document.createElement('canvas'); m.width = W0; m.height = H0; const q = m.getContext('2d'); q.fillStyle = '#fff'; const e = PX * 1.5; for (let i = 0; i < 520; i++, i % 40 || (yield)) { const t = r() * 2 * (W0 + H0), k = t < W0 ? [t, 0] : t < W0 + H0 ? [W0, t - W0] : t < 2 * W0 + H0 ? [t - W0 - H0, H0] : [0, t - 2 * W0 - H0], s = PX * (0.4 + r() * 0.9), ex = clamp(k[0], e + s * 0.4, W0 - e - s * 0.4), ey = clamp(k[1], e + s * 0.4, H0 - e - s * 0.4), a = q.createRadialGradient(ex, ey, s * 0.35, ex, ey, s); a.addColorStop(0, '#fff'); a.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = a; q.fillRect(ex - s, ey - s, s * 2, s * 2); }
-      q.fillStyle = '#fff'; q.fillRect(e + PX * 0.5, e + PX * 0.5, W0 - 2 * e - PX, H0 - 2 * e - PX); x.globalCompositeOperation = 'destination-in'; x.drawImage(m, 0, 0); x.globalCompositeOperation = 'source-over'; }   // an uneven edge that melts into the meadow
-    return c;
-  }
-  return (b, i) => { if (b.gr === 'meadow') return; const job = paint(b.gr, 700 + i), go = () => { const t0 = performance.now(); let q; do q = job.next(); while (!q.done && performance.now() - t0 < 3); if (q.done) lay(b, q.value); else requestAnimationFrame(go); }; go(); };
-  function lay(b, cv) { const t = new THREE.CanvasTexture(cv); t.onUpdate = () => { t.onUpdate = null; cv.width = cv.height = 1; };   // on the graphics chip now: the canvas gives its memory back
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    const NX = 52, NZ = 26, g = new THREE.PlaneGeometry(HU * 2 + 2, HV * 2 + 1.4, NX, NZ).rotateX(-Math.PI / 2), p = g.attributes.position, up = { snow: 0.16, cloud: 0.2, dry: 0.08, moon: 0.08 }[b.gr] || 0;
-    for (let k = 0; k < p.count; k++) { const u = p.getX(k), v = p.getZ(k), x = b.x + u, z = b.z + v, e = sstep(0, 2.2, Math.min(HU + 0.6 - Math.abs(u), HV + 0.3 - Math.abs(v))); p.setXYZ(k, x, terrainH(x, z) + 0.05 + up * e * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(x * 1.1 + z * 0.6) * Math.sin(z * 1.4 - x * 0.35))), z); } g.computeVertexNormals();
-    const m = clouds(new THREE.MeshToonMaterial({ map: t, gradientMap: grad, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); if (b.tree[0] === 'y' || b.gr === 'snow') { m.emissiveMap = t; m.emissive.set(0xffffff); m.emissiveIntensity = b.gr === 'fire' ? 0.3 : b.gr === 'cloud' || b.gr === 'gods' ? 0.03 : 0.16; }
-    const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = 1; o.name = 'bed_' + b.gr; scene.add(o); }
+const bedGround = (() => {   // v62: the ground of a land: a real picture of it (assets/tex/g_*), 4 m wide, laid in a free, uneven patch that melts into the meadow stone by stone, leaf by leaf
+  const up = { snow: 0.2, cloud: 0.24, dry: 0.06, moon: 0.1, moss: 0.08 }, size = { gods: 5.2, star: 6.5, snow: 5.5, moon: 6, cloud: 5, red: 3.2, fern: 3.6, petal: 3.4, birch: 3.4 }, glow = { star: 0.4, fire: 0.42, moon: 0.06, snow: 0.08 };
+  return (b, i) => { if (b.gr === 'meadow') return; STN.pic('g_' + b.gr).then((t) => { if (!t) return;
+    const NX = 60, NZ = 32, A = HU + 1.6, B = HV + 1.2, g = new THREE.PlaneGeometry(A * 2, B * 2, NX, NZ).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv, S = size[b.gr] || 4, E = new Float32Array(p.count);
+    for (let k = 0; k < p.count; k++) { const u = p.getX(k), v = p.getZ(k), x = b.x + u, z = b.z + v, wob = (vnoise(x * 0.23 + i * 7, z * 0.23) - 0.5) * 2.6 + (vnoise(x * 0.7, z * 0.7 + i * 3) - 0.5) * 1.1, cr = Math.hypot(Math.max(0, Math.abs(u) - (HU - 4)), Math.max(0, Math.abs(v) - (HV - 4))), e = 4 - cr + wob;   // how far inside the patch: round corners, a wandering rim
+      E[k] = e; p.setXYZ(k, x, terrainH(x, z) + 0.05 + (up[b.gr] || 0) * sstep(0.2, 2.4, e) * (0.5 + 0.5 * vnoise(x * 0.8, z * 0.8)), z); uv.setXY(k, x / S, z / S); }
+    g.setAttribute('ed', new THREE.BufferAttribute(E, 1)); g.computeVertexNormals();
+    const m = clouds(new THREE.MeshToonMaterial({ map: t, gradientMap: grad, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), ob = m.onBeforeCompile;
+    if (glow[b.gr]) { m.emissiveMap = t; m.emissive.set(0xffffff); m.emissiveIntensity = glow[b.gr]; }
+    m.onBeforeCompile = (sh) => { ob(sh); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float ed; varying float vEd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEd = ed;');
+      Object.assign(sh.uniforms, ART.GR); sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <aomap_fragment>', ART.SHADE).replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vEd;`).replace('#include <map_fragment>', `#include <map_fragment>
+        { vec3 q = texture2D(map, vMapUv * 0.37 + 0.31).rgb; float a = dot(diffuseColor.rgb, vec3(0.33)), b2 = dot(q, vec3(0.33)); diffuseColor.rgb *= 0.86 + 0.28 * smoothstep(0.0, 1.0, b2 / max(a + b2, 0.02));   // big slow changes, so the square never shows
+          diffuseColor.a *= smoothstep(0.35, 0.65, vEd * 0.62 + (a - 0.35) * 0.9)${/petal|birch/.test(b.gr) ? ' * smoothstep(-0.02, 0.10, diffuseColor.r - diffuseColor.g)' : ''}; }`)); }; m.customProgramCacheKey = () => 'bed-ground-2' + /petal|birch/.test(b.gr);
+    const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = 1; o.name = 'bed_' + b.gr; scene.add(o); }); };
 })();
 const NAMEOF = (k) => (k[0] === 'y' ? WOODX : WOODN)[+k.slice(1)];
 function treeBed(b, i) {
@@ -13278,41 +13263,6 @@ const WHEAT = (() => {
     if (replant && inv.wseed > 0) { give('wseed', -1); q.crop = { stage: 0, t: 0, watered: true, kind: 'wheat' }; }
     setCrop(q);
   }
-  // ---- what grows in a bed, as in her picture: grain on the soil, broad sprouts, green ears, golden ears ----
-  const BED = [];
-  function bedMesh(stage) {
-    if (!BED[stage]) {
-      const src = WF.build(0), pos = [], nor = [], col = [], idx = [], c = new THREE.Color(), PAL = WF.PAL;
-      const tint = (part, ripe) => c.setHex(part < 0.5 ? PAL.stalk[ripe ? 0 : 1] : part < 2.5 ? PAL.blade[ripe ? 0 : 1] : part < 3.5 ? PAL.k1[ripe ? 0 : 1] : part < 4.5 ? PAL.k2[ripe ? 0 : 1] : PAL.tip[ripe ? 0 : 1]);
-      const r = mulberry(4242 + stage), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new V3(), nm = new THREE.Matrix3();
-      const add = (P, N, B, I, keep, mat, ripe) => { const o = pos.length / 3, map = new Map();
-        nm.getNormalMatrix(mat);
-        for (let i = 0; i < P.length / 3; i++) { if (!keep(B[i * 3 + 1])) continue; map.set(i, pos.length / 3);
-          v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(mat); pos.push(v.x, v.y, v.z); v.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
-          tint(B[i * 3 + 1], ripe); const k = 0.55 + 0.45 * Math.min(1, P[i * 3 + 1] / 0.5); col.push(c.r * k, c.g * k, c.b * k); }
-        for (let i = 0; i < I.length; i += 3) if (map.has(I[i]) && map.has(I[i + 1]) && map.has(I[i + 2])) idx.push(map.get(I[i]), map.get(I[i + 1]), map.get(I[i + 2]));
-        return o; };
-      const grain = (x, z, a) => { const o = pos.length / 3, ca = Math.cos(a), sa = Math.sin(a), L = 0.05, Wd = 0.03; c.setHex(PAL.k2[0]);   // a plump kernel on its side
-        for (const [px, py, pz] of [[L, 0, 0], [-L * 0.8, 0, 0], [0, Wd, 0], [0, -Wd * 0.4, 0], [0, 0, Wd], [0, 0, -Wd]]) { pos.push(x + px * ca - pz * sa, 0.185 + py, z + px * sa + pz * ca); v.set(px * ca - pz * sa, py + 0.01, px * sa + pz * ca).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
-        for (const [a1, b1, c1] of [[0, 2, 4], [0, 5, 2], [0, 3, 5], [0, 4, 3], [1, 4, 2], [1, 2, 5], [1, 5, 3], [1, 3, 4]]) idx.push(o + a1, o + b1, o + c1); };
-      const sprout = (x, z, a0, h) => { c.setHex(PAL.blade[1]);
-        for (let k = 0; k < 3; k++) { const a = a0 + k * 2.1, o = new V3(Math.cos(a), 0, Math.sin(a)), sd = new V3(-o.z, 0, o.x), len = (0.2 + r() * 0.08) * h, b0 = pos.length / 3, n = new V3(0, 0.6, 0).addScaledVector(o, -1).normalize();
-          for (let s = 0; s <= 3; s++) { const t = s / 3, p = new V3(x, 0.16, z).addScaledVector(o, len * 0.55 * t).add(new V3(0, len * (1.15 * t - 0.45 * t * t), 0)), hw = s === 3 ? 0 : 0.034 * (s ? 1 - 0.3 * t : 0.5), kk = 0.7 + 0.3 * t;
-            for (const sg of [-1, 1]) { const q2 = p.clone().addScaledVector(sd, sg * hw); pos.push(q2.x, q2.y, q2.z); nor.push(n.x, n.y, n.z); col.push(c.r * kk, c.g * kk, c.b * kk); } }
-          for (let s = 0; s < 3; s++) { const i0 = b0 + s * 2; idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); } } };
-      for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {   // v29: a full stand, six rows of six, a little uneven
-        const x = -0.67 + i * 0.255 + (r() - 0.5) * 0.10 + (j % 2) * 0.06, z = -0.66 + j * 0.264 + (r() - 0.5) * 0.08, yaw = r() * 6.28, h = 0.85 + r() * 0.25;
-        q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.16, yaw, (r() - 0.5) * 0.16));
-        if (stage === 0) { for (let k = 0; k < 3; k++) grain(x + (r() - 0.5) * 0.16, z + (r() - 0.5) * 0.16, r() * 6.28); continue; }   // sown grain lying on the soil
-        if (stage === 1) { sprout(x, z, r() * 6.28, h); continue; }   // three broad leaves straight from the soil
-        else { m.compose(new V3(x, 0.16, z), q, new V3(1.45, 1, 1.45).multiplyScalar(stage === 2 ? 0.72 * h : 0.92 * h)); add(src.P, src.N, src.B, src.I, () => true, m, stage === 3); }   // a little stouter than in the field: seen up close in a bed
-      }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-      BED[stage] = g;
-    }
-    const g = new THREE.Group(), me = new THREE.Mesh(BED[stage], BEDM || (BEDM = toon(0xffffff, { vertexColors: true, side: THREE.DoubleSide }))); me.castShadow = stage >= 2; g.add(me); return g;
-  }
-  let BEDM = null;
   // ---- the seed switch beside an empty bed, when she has both kinds (tap, click or H) ----
   const tg = document.createElement('button'); tg.id = 'seedtg'; document.body.appendChild(tg);
   const tgPick = (e) => { const c = e.target.closest?.('[data-k]'); toggle(c ? c.dataset.k : undefined); };   // v27: a tap on a kind picks it; anywhere else goes to the next
@@ -13337,7 +13287,7 @@ const WHEAT = (() => {
   R.flour = { by: 'rosa', kind: 'item', key: 'flour', icon: 'flour', name: 'Брашно', desc: 'жито, смляно на мелницата до котлето на Баба Роза', cost: { wheat: 2 } };
   for (const [k, cost] of Object.entries({ d_bread: { flour: 2, wood: 1 }, d_tikvenik: { flour: 2, pumpkin: 1 } })) R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
   CRAFT.TEACH.d_tikvenik = { pumpkin: 1 };
-  return { consider, reapField, plantLabel, seedKind, toggle, plantBed, harvestBed, reapBed, bedMesh, tick, both };
+  return { consider, reapField, plantLabel, seedKind, toggle, plantBed, harvestBed, reapBed, tick, both };
 })();
 // ---------------- v23 skills: every weapon and every element has its blow and three skills, each slot with choices ----------------
 // The idea of three skill slots per weapon with options that open by practice is from the big online RPGs she plays; every skill here is our own.

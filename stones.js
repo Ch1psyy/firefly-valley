@@ -6,7 +6,7 @@ export const STRANGE = ['', 'Лунен камък', 'Небесен камък'
 const GEM = { clay: 's3', copper: 'o1', silver: 'o4', obsidian: 's9', crystal: 's10', frost: 's10', coal: 'o11', salt: 'o12', seaglass: 'o13', pearl: 'o14', coral: 'o15', amber: 'o16', heartwood: 'o16', jade: 'o17', fireopal: 'o18' };
 export const lookOf = (t, ore, isOre, strange) => strange ? 'x' + strange : !isOre ? 's' + t : ore && ore !== 'ore' ? GEM[ore] || 'o' + t : 'o' + t;
 
-import { LANDK } from './land.js?v=1798362809';
+import { LANDK } from './land.js?v=1798379996';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
   const U = { uSnow: { value: snow } }, mats = [], jobs = {}, ready = {}, again = {}; let frames = Promise.resolve(); const frame = () => frames = frames.then(() => new Promise((ok) => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); ok(); }); })); let env = null, rockT = null, ktx = null, busy = 0; const line = [];
@@ -66,7 +66,10 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0 }) {
     if (warm) { await frame(); try { await warm(geo, m, sort); } catch (e) { console.warn('warm', k, e); } }
     mats.push(m); return ready[k] = { geo, mat: m, tex: Object.values(T), h: H.h, w: H.w };
   }
-  return { get: (k) => jobs[k] ||= turn().then(() => load(k)).finally(done).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), have: () => Object.keys(ready),
+  const PIC = {};   // a ground picture, packed for the graphics chip
+  const pic = (k) => PIC[k] ||= (async () => { ktx ||= new KTX2Loader().setTranscoderPath('./vendor/three/examples/jsm/libs/basis/').detectSupport(renderer); const b = await fetch(url(`assets/tex/${k}.ktx2`)).then((r) => { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); });
+    return new Promise((ok, no) => ktx.parse(b, (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; ok(t); }, no)); })().catch((e) => { console.warn('pic', k, e); PIC[k] = null; return null; });
+  return { pic, get: (k) => jobs[k] ||= turn().then(() => load(k)).finally(done).catch((e) => { console.warn('stone', k, e); setTimeout(() => delete jobs[k], 20000); return null; }), have: () => Object.keys(ready),
     drop(k) { const d = ready[k]; if (!d) return; delete ready[k]; delete jobs[k]; again[k] = 1; mats.splice(mats.indexOf(d.mat), 1); for (const o of [...d.geo, ...d.tex, d.mat]) o.dispose(); },   // its room in the graphics memory goes back; get() brings it again
     light: (v) => { for (const m of mats) { m.envMapIntensity = (m.userData.em ? 0.7 : 0.4) * v; if (m.userData.em) m.emissiveIntensity = Math.max(m.userData.min, m.userData.em * Math.min(1.1, v)); } }, mats };
 }
