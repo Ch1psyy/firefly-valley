@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798356955';
-import { makeCat } from './cat.js?v=1798356955';
-import { makeFightCam } from './fcam.js?v=1798356955';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798356955';
-import { makeHud } from './hud.js?v=1798356955';
-import { makeMusic } from './music.js?v=1798356955';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798356955';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798356955';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798356955';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798356955';
-import { makeLand, LANDK } from './land.js?v=1798356955';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798356955';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798356955';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798356955';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798362280';
+import { makeCat } from './cat.js?v=1798362280';
+import { makeFightCam } from './fcam.js?v=1798362280';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798362280';
+import { makeHud } from './hud.js?v=1798362280';
+import { makeMusic } from './music.js?v=1798362280';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798362280';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798362280';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798362280';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798362280';
+import { makeLand, LANDK } from './land.js?v=1798362280';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798362280';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798362280';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798362280';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1974,7 +1974,7 @@ let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the vall
 const SSTAT = [], KSEEN = {}; let restT = 0;   // SSTAT: the single stones of the gardens
 function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
-  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk));
+  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k);
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
     if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.m.geometry = d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
   for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
@@ -3287,12 +3287,35 @@ function groundAt(x, z, y) {          // terrain, or a floor, path or bed you ca
 
 // ---------------- crops ----------------
 const CROP_TIME = 45;
-const CROPS = makeCrops({ THREE, AV, clouds, grad, ART, mulberry });
+const CROPS = makeCrops({ THREE, clouds, grad, mulberry });
+// v59: her vegetables are real models, seen from every side: a ripe one and a young one of each kind. The roots (carrot, onion, potato) grow under the earth, so their young ones are the same plant, smaller and deeper
+const CROP3 = (() => {
+  const G4 = [[-0.42, -0.42], [0.42, -0.4], [-0.4, 0.42], [0.42, 0.42]], G5 = [[-0.5, -0.5], [0.5, -0.48], [-0.48, 0.5], [0.5, 0.5], [0, 0]], G9 = [-0.55, 0, 0.55].flatMap((z) => [-0.55, 0, 0.55].map((x) => [x, z])), G2 = [[-0.36, 0.3], [0.38, -0.34]];
+  const D = {   // [model, size, how deep it stands (of its height)] for the small, the growing and the ripe one
+    carrot: { at: G9, s: [['vcarrot', 0.55, 0.36], ['vcarrot', 0.82, 0.33], ['vcarrot', 1, 0.17]] }, onion: { at: G9, s: [['vonion', 0.55, 0.4], ['vonion', 0.8, 0.33], ['vonion', 1, 0.13]] },
+    potato: { at: G5, s: [['vpotato', 0.55, 0.32], ['vpotato', 0.85, 0.28], ['vpotato', 1, 0.05]] }, tomato: { at: G4, s: [['vtomatoy', 0.5, 0.06], ['vtomatoy', 1, 0.05], ['vtomato', 1, 0.04]] },
+    corn: { at: G4, s: [['vcorny', 0.45, 0.05], ['vcorny', 1, 0.04], ['vcorn', 1, 0.03]] }, pepper: { at: G4, s: [['vpeppery', 0.5, 0.06], ['vpeppery', 1, 0.05], ['vpepper', 1, 0.05]] }, pumpkin: { at: G2, s: [['vpumpkiny', 0.5, 0.08], ['vpumpkiny', 1, 0.06], ['vpumpkin', 1, 0.06]] } };
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), PP = new V3(), SS = new V3(), UPY = new V3(0, 1, 0), dry = new THREE.Color(1, 1, 1), wetC = new THREE.Color(0.996, 1, 1);
+  let next = 0;
+  const show = (g) => { const d = Math.hypot(g.userData.x - P.pos.x, g.userData.z - P.pos.z); if (!g.userData.hi) return; const n = d < (TOUCH ? 6.5 : 12); g.userData.hi.visible = n; g.userData.lo.visible = !n && d < 130; };
+  function mesh(kind, stage, x, z, wet) {
+    const g = new THREE.Group(), C = D[kind], [k, s, deep] = C.s[stage - 1]; g.userData = { x, z };
+    STN.get(k).then((d) => { if (!d || g.userData.gone) return;
+      const r = mulberry(Math.abs(Math.round(x * 31 + z * 77)) + 5), mk = (geo) => { const m = new THREE.InstancedMesh(geo, d.mat, C.at.length); m.name = 'crop'; m.castShadow = m.receiveShadow = true; g.add(m); return m; }, hi = mk(d.geo[0]), lo = mk(d.geo[1]);
+      C.at.forEach(([a, b], i) => { const q = s * (0.92 + r() * 0.16); M.compose(PP.set(a + (r() - 0.5) * 0.07, 0.15 - deep * d.h * q, b + (r() - 0.5) * 0.07), Q.setFromAxisAngle(UPY, r() * 6.283), SS.setScalar(q)); for (const m of [hi, lo]) { m.setMatrixAt(i, M); m.setColorAt(i, wet ? wetC : dry); } });
+      for (const m of [hi, lo]) { m.computeBoundingSphere(); m.boundingSphere.radius += 0.2; } g.userData.hi = hi; g.userData.lo = lo; show(g); });
+    if (C.s[stage] && C.s[stage][0] !== k) STN.get(C.s[stage][0]);   // the next one is brought in good time
+    return g; }
+  return { D, has: (k) => !!D[k], mesh, keys: (c) => { const s = (D[c.kind || 'pumpkin'] || { s: [] }).s; return [s[c.stage - 1], s[c.stage]].filter(Boolean).map((q) => q[0]); },
+    drop(g) { g.userData.gone = true; for (const m of [g.userData.hi, g.userData.lo]) if (m) m.dispose(); },
+    near() { if (clock < next) return; next = clock + 0.3; for (const p of pieces) if (p.type === 'bed' && p.cropMesh?.userData.hi) show(p.cropMesh); } };
+})();
 function setCrop(p) {
-  if (p.cropMesh) { p.g.remove(p.cropMesh); p.cropMesh = null; }
+  if (p.cropMesh) { p.g.remove(p.cropMesh); if (p.cropMesh.userData.x !== undefined) CROP3.drop(p.cropMesh); p.cropMesh = null; }
   const so = p.g.getObjectByName('soil'); if (so) so.material = CROPS.soil(!!(p.crop && p.crop.watered));   // watered earth is dark
   if (!p.crop) return;
-  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : CROPS.mesh(CROP27[p.crop.kind] ? p.crop.kind : 'pumpkin', Math.min(3, p.crop.stage), p.x, p.z, !!p.crop.watered); p.g.add(p.cropMesh);
+  const k = CROP27[p.crop.kind] ? p.crop.kind : 'pumpkin', st = Math.min(3, p.crop.stage), wet = !!p.crop.watered;
+  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : st >= 1 ? CROP3.mesh(k, st, p.x, p.z, wet) : CROPS.seeds(k, p.x, p.z, wet); p.g.add(p.cropMesh);
 }
 function bedRecap() {   // what is waiting in her garden, in a few words
   const beds = pieces.filter((p) => p.mine && p.type === 'bed' && p.crop), ripe = beds.filter((p) => p.crop.stage >= 3).length, dry = beds.filter((p) => p.crop.stage < 3 && !p.crop.watered).length, out = [];
@@ -3306,6 +3329,7 @@ function wakeUp() {   // morning after a night in her own bed: full hearts, what
   toast('Добро утро · ден ' + W.day, bedRecap() || 'нов ден в долината', 1.4); SFX.play('discover'); save();
 }
 function growCrops(dt) {
+  CROP3.near();
   for (const p of pieces) if (p.type === 'bed' && p.crop && p.crop.stage < 3) {
     p.crop.t += dt * (p.crop.watered ? 2.2 : 1) * (p.crop.sun > 0 ? 2 : 1) * (p.crop.fast > 0 ? 4 : 1);
     if (p.crop.sun > 0) p.crop.sun -= dt; if (p.crop.fast > 0) p.crop.fast -= dt;
@@ -4503,14 +4527,14 @@ Object.assign(ITEMS, { silver: ['🥈', 'сребърна руда'], copper: ['
 Object.assign(ITEMS, { coin: ['🪙', 'жълтици'] });   // v26: the coins of the lands: merchants, the bank, teachers and inns
 // v27: what the shores, the meadows and the trees give, four new crops and their seeds, honey from her hive, what the rod and the net bring in, and the new dishes and potions of the pot
 Object.assign(ITEMS, { shell: ['🐚', 'мидички'], feather: ['🪶', 'пера'], apple: ['🍎', 'ябълки'], strawberry: ['🍓', 'ягоди'],
-  carrot: ['🥕', 'моркови'], tomato: ['🍅', 'домати'], potato: ['🥔', 'картофи'], pepper: ['🫑', 'чушки'], sd_carrot: ['🔸', 'семена от морков'], sd_tomato: ['🔴', 'семена от домат'], sd_potato: ['🟤', 'семенни картофи'], sd_pepper: ['🟩', 'семена от чушка'], honey: ['🍯', 'мед'],
+  carrot: ['🥕', 'моркови'], tomato: ['🍅', 'домати'], potato: ['🥔', 'картофи'], pepper: ['🫑', 'чушки'], sd_carrot: ['🔸', 'семена от морков'], sd_tomato: ['🔴', 'семена от домат'], sd_potato: ['🟤', 'семенни картофи'], sd_pepper: ['🟩', 'семена от чушка'], corn: ['🌽', 'царевица'], onion: ['🧅', 'лук'], sd_corn: ['🟨', 'семена от царевица'], sd_onion: ['⚪', 'арпаджик'], honey: ['🍯', 'мед'],
   fish_carp: ['🎏', 'шарани'], fish_perch: ['🐠', 'костури'], fish_catfish: ['🐳', 'сомове'], fish_gold: ['🐡', 'златни рибки'], fish_trout: ['🐟', 'пъстърви'], fish_sprat: ['🔹', 'цаци'], fish_mackerel: ['🦈', 'скумрии'],
   fish_squid: ['🦑', 'калмари'], fish_crab: ['🦀', 'раци'], fish_star: ['⭐', 'морски звезди'], fish_ice: ['🧊', 'ледени рибки'], fish_fire: ['🏮', 'огнени рибки'], fish_moon: ['🌙', 'лунни рибки'], boot: ['🥾', 'стари обувки'],
   bug_butterfly: ['🦋', 'пеперуди'], bug_firefly: ['💫', 'светулки'], bug_ladybug: ['🐞', 'калинки'], bug_bee: ['🐝', 'пчели'], bug_dragonfly: ['🪽', 'водни кончета'], bug_cricket: ['🦗', 'щурци'], bug_snail: ['🐌', 'охлюви'], bug_beetle: ['🪲', 'бръмбари рогачи'], bug_moth: ['🍃', 'лунни пеперуди'],
   d_fishsoup: ['🍜', 'рибена чорба'], d_carp: ['🍛', 'шаран на фурна'], d_trout: ['🍢', 'пъстърва на скара'], d_sprat: ['🍟', 'пържена цаца'], d_mackerel: ['🪢', 'сушена скумрия'], d_plakia: ['🫕', 'рибна плакия'],
-  d_applepie: ['🍏', 'ябълков пай'], d_cake: ['🎂', 'ягодова торта'], d_cookies: ['🍪', 'медени питки'], d_salad: ['🥗', 'лятна салата'], d_lyutenitsa: ['🌶️', 'лютеница'], d_potatoes: ['🍠', 'печени картофи'], d_peppers: ['🫔', 'пълнени чушки'], d_cjuice: ['🥤', 'морковен сок'],
+  d_applepie: ['🍏', 'ябълков пай'], d_cake: ['🎂', 'ягодова торта'], d_cookies: ['🍪', 'медени питки'], d_salad: ['🥗', 'лятна салата'], d_lyutenitsa: ['🌶️', 'лютеница'], d_potatoes: ['🍠', 'печени картофи'], d_peppers: ['🫔', 'пълнени чушки'], d_cjuice: ['🥤', 'морковен сок'], d_corn: ['🍡', 'варена царевица'], d_onionsoup: ['🥣', 'лучена чорба'],
   p_speed: ['🧪', 'отвара на бързината'], p_str: ['⚗️', 'отвара на силата'], p_heal: ['💖', 'лечебна отвара'], p_glow: ['🌟', 'светулкова отвара'], p_luck: ['🍀', 'отвара на късмета'] });
-const SEED27 = ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper'];   // v27: the new seeds, for the flowers, the chests and the bottles
+const SEED27 = ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper', 'sd_corn', 'sd_onion'];   // v27: the new seeds, for the flowers, the chests and the bottles
 const HELD27 = { tip: null }, HOOK27 = {};   // v27: HELD27.tip is the rod's tip in her hand, where the line starts; through HOOK27 the bag asks CATCH to group its things and show the journal
 // v27: four new crops for her beds, sown from their own seeds; they grow like the pumpkins and give back a seed or two
 const CROP27 = {
@@ -4518,8 +4542,10 @@ const CROP27 = {
   tomato: { seed: 'sd_tomato', nm: 'домат', plant: 'Засади домати', reap: 'Обери доматите', n: [3, 5] },
   potato: { seed: 'sd_potato', nm: 'картоф', plant: 'Засади картофи', reap: 'Изкопай картофите', n: [3, 6] },
   pepper: { seed: 'sd_pepper', nm: 'чушка', plant: 'Засади чушки', reap: 'Обери чушките', n: [2, 4] },
+  corn: { seed: 'sd_corn', nm: 'царевица', plant: 'Засади царевица', reap: 'Обери царевицата', n: [3, 5] },
+  onion: { seed: 'sd_onion', nm: 'лук', plant: 'Засади лук', reap: 'Извади лука', n: [3, 6] },
 };
-Object.assign(ONE, { shell: 'мидичка', feather: 'перо', apple: 'ябълка', strawberry: 'ягода', carrot: 'морков', tomato: 'домат', potato: 'картоф', pepper: 'чушка', fish_carp: 'шаран', fish_perch: 'костур', fish_catfish: 'сом', fish_gold: 'златна рибка', fish_trout: 'пъстърва',
+Object.assign(ONE, { shell: 'мидичка', feather: 'перо', apple: 'ябълка', strawberry: 'ягода', carrot: 'морков', tomato: 'домат', potato: 'картоф', pepper: 'чушка', corn: 'царевица', onion: 'глава лук', fish_carp: 'шаран', fish_perch: 'костур', fish_catfish: 'сом', fish_gold: 'златна рибка', fish_trout: 'пъстърва',
   fish_sprat: 'цаца', fish_mackerel: 'скумрия', fish_squid: 'калмар', fish_crab: 'рак', fish_star: 'морска звезда', fish_ice: 'ледена рибка', fish_fire: 'огнена рибка', fish_moon: 'лунна рибка', boot: 'стара обувка',
   bug_butterfly: 'пеперуда', bug_firefly: 'светулка', bug_ladybug: 'калинка', bug_bee: 'пчела', bug_dragonfly: 'водно конче', bug_cricket: 'щурец', bug_snail: 'охлюв', bug_beetle: 'бръмбар рогач', bug_moth: 'лунна пеперуда' });
 const inv = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 0]));
@@ -14218,17 +14244,17 @@ const SV = (() => {
     copper: 9, silver: 10, seaglass: 10, amber: 10, crystal: 20, fireopal: 22, pearl: 22, jade: 22, frost: 36, obsidian: 38, coral: 38, heartwood: 38,
     d_juice: 6, d_tea: 6, d_roast: 8, d_bread: 8, d_stonesoup: 9, d_soup: 10, d_pie: 14, d_stew: 14, d_tikvenik: 16,
     // v27: the shore, the garden, the hive, the rod and the net; dishes and potions (an old boot is worth nothing)
-    shell: 2, feather: 2, apple: 2, strawberry: 2, carrot: 3, tomato: 3, potato: 3, pepper: 3, sd_carrot: 2, sd_tomato: 2, sd_potato: 2, sd_pepper: 2, honey: 6,
+    shell: 2, feather: 2, apple: 2, strawberry: 2, carrot: 3, tomato: 3, potato: 3, pepper: 3, corn: 3, onion: 2, sd_corn: 2, sd_onion: 2, sd_carrot: 2, sd_tomato: 2, sd_potato: 2, sd_pepper: 2, honey: 6,
     fish_sprat: 3, fish_perch: 5, fish_carp: 6, fish_crab: 6, fish_trout: 7, fish_mackerel: 7, fish_star: 10, fish_squid: 12, fish_ice: 12, fish_fire: 12, fish_catfish: 14, fish_gold: 30, fish_moon: 40,
     bug_snail: 2, bug_butterfly: 3, bug_firefly: 3, bug_ladybug: 3, bug_cricket: 3, bug_bee: 4, bug_dragonfly: 6, bug_moth: 9, bug_beetle: 15,
-    d_cookies: 6, d_cjuice: 8, d_sprat: 9, d_potatoes: 9, d_salad: 10, d_trout: 12, d_mackerel: 12, d_lyutenitsa: 12, d_fishsoup: 14, d_applepie: 14, d_carp: 16, d_peppers: 16, d_cake: 22, d_plakia: 24,
+    d_cookies: 6, d_corn: 7, d_onionsoup: 11, d_cjuice: 8, d_sprat: 9, d_potatoes: 9, d_salad: 10, d_trout: 12, d_mackerel: 12, d_lyutenitsa: 12, d_fishsoup: 14, d_applepie: 14, d_carp: 16, d_peppers: 16, d_cake: 22, d_plakia: 24,
     p_glow: 16, p_speed: 18, p_heal: 20, p_luck: 20, p_str: 22 };
   const TIER_OF = { silver: 3, copper: 3, seaglass: 3, amber: 3, crystal: 4, fireopal: 4, pearl: 4, jade: 4, frost: 6, obsidian: 6, coral: 6, heartwood: 6 };
   const HOME = { vetria: ['fiber', 'fluff', 'cloth', 'silver', 'crystal', 'frost', 'd_tea'], zharania: ['coal', 'ore', 'ingot', 'glass', 'copper', 'fireopal', 'obsidian', 'd_roast', 'd_juice'],
     morenia: ['salt', 'herb', 'seaglass', 'pearl', 'coral', 'd_soup', 'd_stonesoup'], gorania: ['wood', 'plank', 'stone', 'clay', 'mushroom', 'seeds', 'berries', 'amber', 'jade', 'heartwood', 'd_stew', 'd_pie'],
     valley: ['berries', 'pumpkin', 'seeds', 'wheat', 'wseed', 'flour', 'flowers', 'd_bread', 'd_tikvenik', 'd_juice'] };
   for (const [k, l] of Object.entries({ vetria: ['fish_ice', 'feather', 'd_cookies'], zharania: ['fish_fire', 'pepper', 'sd_pepper', 'd_lyutenitsa'], morenia: ['shell', 'fish_sprat', 'fish_mackerel', 'fish_squid', 'fish_crab', 'fish_star', 'd_fishsoup', 'd_sprat', 'd_mackerel'],
-    gorania: ['apple', 'strawberry', 'honey', 'feather', 'fish_trout', 'bug_beetle', 'd_applepie', 'd_cake'], valley: ['carrot', 'tomato', 'potato', 'pepper', 'apple', 'fish_carp', 'fish_perch', 'sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper', 'd_salad', 'd_potatoes'] })) HOME[k].push(...l);   // v27
+    gorania: ['apple', 'strawberry', 'honey', 'feather', 'fish_trout', 'bug_beetle', 'd_applepie', 'd_cake'], valley: ['carrot', 'tomato', 'potato', 'pepper', 'apple', 'fish_carp', 'fish_perch', 'corn', 'onion', ...SEED27, 'd_salad', 'd_potatoes'] })) HOME[k].push(...l);   // v27
   const WARES = {   // what the stalls of each land hold: food, materials, metal, the land's stones
     vetria: { food: ['d_tea', 'd_bread', 'd_soup', 'berries'], mat: ['fiber', 'fluff', 'cloth', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'crystal', 'frost'] },
     zharania: { food: ['d_roast', 'd_juice', 'd_bread', 'pumpkin'], mat: ['clay', 'glass', 'wood', 'stone'], metal: ['ore', 'coal', 'ingot'], gem: ['copper', 'fireopal', 'obsidian'] },
@@ -14237,7 +14263,7 @@ const SV = (() => {
     valley: { food: ['d_bread', 'd_juice', 'd_tikvenik', 'pumpkin', 'berries', 'flour'], mat: ['wood', 'plank', 'stone', 'cloth', 'glass', 'seeds', 'wseed'], metal: ['ore', 'coal', 'ingot'], gem: ['silver', 'copper', 'seaglass', 'amber'] },
   };
   for (const [k, f, m] of [['vetria', ['d_cookies', 'fish_ice'], ['feather']], ['zharania', ['pepper', 'd_lyutenitsa'], ['sd_pepper']], ['morenia', ['fish_sprat', 'fish_mackerel', 'd_fishsoup', 'd_sprat'], ['shell']],
-    ['gorania', ['apple', 'strawberry', 'honey', 'd_applepie'], ['feather', 'sd_potato']], ['valley', ['apple', 'carrot', 'tomato', 'honey'], ['sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper']]]) { WARES[k].food.push(...f); WARES[k].mat.push(...m); }   // v27: the stalls hold the new things too
+    ['gorania', ['apple', 'strawberry', 'honey', 'd_applepie'], ['feather', 'sd_potato']], ['valley', ['apple', 'carrot', 'tomato', 'onion', 'corn', 'honey'], [...SEED27]]]) { WARES[k].food.push(...f); WARES[k].mat.push(...m); }   // v27: the stalls hold the new things too
   const CATN = { food: 'храна', mat: 'материали', metal: 'руда и метал', gem: 'скъпоценни камъни' };
   const WR = WARES[LAND] || WARES.valley, local = (k) => (HOME[LAND] || []).includes(k), okTier = (k) => !TIER_OF[k] || TIER_OF[k] <= TMAX;
   // a merchant sells her the land's own things cheaper and buys them for less; higher lands are dearer and pay better; buying is always dearer than selling
@@ -14346,7 +14372,7 @@ const SV = (() => {
   // ---- the masters: their workshop, their lessons, a few of their wares ----
   const CRAFTK = { weave: ['tailor', ['fiber', 'fluff', 'cloth'], '🧵'], cloth: ['tailor', ['fluff', 'cloth'], '🧵'], bows: ['carp', ['wood', 'plank'], '🏹'], smelt: ['smith', ['ore', 'coal', 'ingot'], '🔥'], metal: ['smith', ['ore', 'coal', 'ingot'], '🔥'],
     weapons: ['smith', ['ingot', 'coal'], '⚔️'], fish: ['rosa', ['salt', 'fish_sprat', 'fish_mackerel', 'd_fishsoup', 'd_sprat'], '🎣'], cook: ['rosa', ['d_soup', 'd_stonesoup', 'd_tea', 'salt', 'd_salad', 'd_potatoes'], '🍲'], potions: ['rosa', ['herb', 'd_tea', 'seaglass', 'honey', 'p_heal', 'p_speed'], '🌿'], harbour: [null, ['ingot', 'cloth', 'amber', 'copper', 'silver', 'glass'], '⚓'],
-    leather: ['carp', ['cloth', 'fiber'], '🧥'], wood: ['carp', ['wood', 'plank'], '🪓'], stone: [null, ['stone', 'clay'], '🪨'], herbs: ['rosa', ['herb', 'mushroom', 'seeds', 'berries', 'sd_carrot', 'sd_tomato', 'sd_potato', 'sd_pepper'], '🌿'], plank: ['carp', ['wood', 'plank'], '🪚'] };
+    leather: ['carp', ['cloth', 'fiber'], '🧥'], wood: ['carp', ['wood', 'plank'], '🪓'], stone: [null, ['stone', 'clay'], '🪨'], herbs: ['rosa', ['herb', 'mushroom', 'seeds', 'berries', ...SEED27], '🌿'], plank: ['carp', ['wood', 'plank'], '🪚'] };
   const craftOf = (n) => { const c = ZN.craft || [], r = roleOf(n); return r === 'craft2' ? c[1] || c[0] : c[0]; };
   function masterHTML(o) {
     const n = o.n, c = craftOf(n), K = c && CRAFTK[c.k], spec = K?.[0], st = CRAFT.STN.filter((q) => q.who === n.id);
@@ -14729,6 +14755,8 @@ const CATCH = (() => {
     d_potatoes: { eat: [55, 0], heal: 1, how: 'Изяж', d: 'златисти и хрупкави: засища добре, връща сърце' },
     d_peppers: { eat: [70, 10], heal: 1, buff: ['str', 300], how: 'Изяж', d: 'като у баба: засища, връща сърце; удряш по-силно 5 минути' },
     d_cjuice: { eat: [8, 55], buff: ['glow', 240], how: 'Изпий', d: 'за хубаво зрение: светиш в тъмното 4 минути' },
+    d_corn: { eat: [45, 5], buff: ['haste', 180], how: 'Изяж', d: 'гореща и сладка: засища; тичаш по-бързо 3 минути' },
+    d_onionsoup: { eat: [55, 25], heal: 1, buff: ['regen', 240], how: 'Изяж', d: 'стопля в студен ден: засища, връща сърце, сърцата се пълнят по-бързо 4 минути' },
     p_speed: { eat: [0, 12], buff: ['haste', 480], how: 'Изпий', d: 'с крилце от водно конче: тичаш по-бързо 8 минути' },
     p_str: { eat: [0, 12], buff: ['str', 480], how: 'Изпий', d: 'силата на бръмбара рогач: удряш по-силно 8 минути' },
     p_heal: { eat: [0, 18], heal: 99, buff: ['regen', 300], how: 'Изпий', d: 'мед и билки: пълни всички сърца' },
@@ -14738,11 +14766,11 @@ const CATCH = (() => {
   Object.assign(FOOD.RAW, { apple: [8, 4, 'Изяж ябълката'], strawberry: [4, 3, 'Изяж ягодите'], carrot: [6, 2, 'Схрупай моркова'], tomato: [5, 6, 'Изяж домата'], pepper: [4, 3, 'Схрупай чушката'], honey: [6, 0, 'Хапни лъжица мед'] });
   const DISH27 = { d_fishsoup: { fish_perch: 2, potato: 1, herb: 1 }, d_carp: { fish_carp: 1, potato: 2, herb: 1 }, d_trout: { fish_trout: 1, herb: 1, wood: 1 }, d_sprat: { fish_sprat: 3, flour: 1 },
     d_mackerel: { fish_mackerel: 1, salt: 1 }, d_plakia: { fish_catfish: 1, tomato: 2, pepper: 1 }, d_applepie: { apple: 3, flour: 1 }, d_cake: { strawberry: 3, flour: 2, honey: 1 },
-    d_cookies: { flour: 1, honey: 1 }, d_salad: { tomato: 2, pepper: 1, herb: 1 }, d_lyutenitsa: { pepper: 3, tomato: 2 }, d_potatoes: { potato: 2, wood: 1 }, d_peppers: { pepper: 2, potato: 1, mushroom: 1 }, d_cjuice: { carrot: 2, apple: 1 },
+    d_cookies: { flour: 1, honey: 1 }, d_salad: { tomato: 2, pepper: 1, herb: 1 }, d_lyutenitsa: { pepper: 3, tomato: 2 }, d_potatoes: { potato: 2, wood: 1 }, d_peppers: { pepper: 2, potato: 1, mushroom: 1 }, d_cjuice: { carrot: 2, apple: 1 }, d_corn: { corn: 2, salt: 1 }, d_onionsoup: { onion: 3, potato: 1, herb: 1 },
     p_speed: { bug_dragonfly: 1, herb: 1, berries: 2 }, p_str: { bug_beetle: 1, pepper: 1, herb: 1 }, p_heal: { honey: 1, herb: 2, mushroom: 1 }, p_glow: { bug_firefly: 3, herb: 1 }, p_luck: { bug_ladybug: 1, bug_butterfly: 1, flowers: 2 } };
   for (const [k, cost] of Object.entries(DISH27)) R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
   Object.assign(CRAFT.TEACH, { d_fishsoup: { fish_perch: 1 }, d_carp: { fish_carp: 1 }, d_trout: { fish_trout: 1 }, d_sprat: { fish_sprat: 1 }, d_mackerel: { fish_mackerel: 1 }, d_plakia: { fish_catfish: 1 },
-    d_applepie: { apple: 1 }, d_cake: { strawberry: 2 }, d_cookies: { honey: 1 }, d_salad: { tomato: 1 }, d_lyutenitsa: { pepper: 1 }, d_peppers: { pepper: 1 }, p_speed: { herb: 2 }, p_str: { herb: 2 }, p_heal: { honey: 1 }, p_glow: { bug_firefly: 1 }, p_luck: { flowers: 3 } });
+    d_applepie: { apple: 1 }, d_cake: { strawberry: 2 }, d_cookies: { honey: 1 }, d_salad: { tomato: 1 }, d_lyutenitsa: { pepper: 1 }, d_peppers: { pepper: 1 }, d_corn: { corn: 1 }, d_onionsoup: { onion: 1 }, p_speed: { herb: 2 }, p_str: { herb: 2 }, p_heal: { honey: 1 }, p_glow: { bug_firefly: 1 }, p_luck: { flowers: 3 } });
   // ---- Тошо's three new lessons for the cozy furniture ----
   for (const [id, [name, ico, list, pr]] of Object.entries({ fl_cozy: ['Уютен дом', 'bookshelf', ['bookshelf', 'armchair', 'wardrobe', 'pouf', 'flowerpot'], null],
     fl_bees: ['Градина и пчели', 'hive', ['hive', 'scarecrow', 'birdhouse', 'jacklantern', 'bootpot'], { wood: 3 }], fl_glow: ['Стъкло и светлинки', 'aquarium', ['aquarium', 'ffjar'], { glass: 1 }] })) {
@@ -14771,7 +14799,7 @@ const CATCH = (() => {
 
   // ---- what each new thing is for and where it comes from (the bag's detail line) ----
   Object.assign(CRAFT.USE, { shell: 'За аквариум; търговците по брега ги купуват', feather: 'За фотьойл и къщичка за птици', apple: 'Яде се сурова; за ябълков пай и морковен сок', strawberry: 'Ядат се сурови; за ягодова торта',
-    carrot: 'Яде се; за морковен сок', tomato: 'За лятна салата, лютеница и рибна плакия', potato: 'За печени картофи, рибена чорба и пълнени чушки', pepper: 'За лютеница, пълнени чушки и лятна салата',
+    carrot: 'Яде се; за морковен сок', tomato: 'За лятна салата, лютеница и рибна плакия', potato: 'За печени картофи, рибена чорба и пълнени чушки', pepper: 'За лютеница, пълнени чушки и лятна салата', corn: 'За варена царевица', onion: 'За лучена чорба',
     honey: 'Хапваш лъжица; за медени питки, ягодова торта и лечебна отвара', boot: 'Направи от нея обувка с цветя на тезгяха', fish_perch: 'За рибена чорба на котлето', fish_carp: 'За шаран на фурна',
     fish_trout: 'За пъстърва на скара', fish_sprat: 'За пържена цаца', fish_mackerel: 'За сушена скумрия', fish_catfish: 'За рибна плакия', fish_gold: 'За аквариум; рядка и скъпа',
     fish_squid: 'Търговците по брега го купуват скъпо', fish_crab: 'Търговците го купуват', fish_star: 'Красива: търговците я купуват', fish_ice: 'Рибата на снеговете: търговците я купуват скъпо', fish_fire: 'Рибата на огнените земи: търговците я купуват скъпо',
