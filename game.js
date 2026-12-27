@@ -4,19 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798355992';
-import { makeCat } from './cat.js?v=1798355992';
-import { makeFightCam } from './fcam.js?v=1798355992';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798355992';
-import { makeHud } from './hud.js?v=1798355992';
-import { makeMusic } from './music.js?v=1798355992';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798355992';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798355992';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798355992';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798355992';
-import { makeLand, LANDK } from './land.js?v=1798355992';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798355992';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798355992';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798356955';
+import { makeCat } from './cat.js?v=1798356955';
+import { makeFightCam } from './fcam.js?v=1798356955';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798356955';
+import { makeHud } from './hud.js?v=1798356955';
+import { makeMusic } from './music.js?v=1798356955';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798356955';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798356955';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798356955';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798356955';
+import { makeLand, LANDK } from './land.js?v=1798356955';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798356955';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798356955';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798356955';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -3286,27 +3287,12 @@ function groundAt(x, z, y) {          // terrain, or a floor, path or bed you ca
 
 // ---------------- crops ----------------
 const CROP_TIME = 45;
-function cropMesh(stage) {
-  const g = new THREE.Group();
-  if (stage === 0) { for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) box(0.1, 0.06, 0.1, x, 0.18, z, toon(0x5a3a26), g); }
-  else if (stage < 3) {
-    for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) for (let k = 0; k < (stage === 1 ? 2 : 4); k++) {
-      const l = new THREE.Mesh(new THREE.SphereGeometry(stage === 1 ? 0.08 : 0.17, 6, 4).scale(1, 0.4, 0.6), toon(0x6fd05a)); l.position.set(x + Math.cos(k * 1.57) * 0.08 * stage, 0.22 + stage * 0.05, z + Math.sin(k * 1.57) * 0.08 * stage); l.rotation.y = k * 1.57; g.add(l);
-    }
-  } else {
-    for (const [x, z] of [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]]) {
-      const pk = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 7).scale(1, 0.78, 1), toon(0xff9a2e)); pk.position.set(x, 0.38, z); pk.castShadow = true; g.add(pk);
-      box(0.05, 0.14, 0.05, x, 0.64, z, toon(0x5a7a2a), g);
-      const lf = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4).scale(1, 0.3, 0.7), toon(0x6fd05a)); lf.position.set(x + 0.2, 0.25, z + 0.1); g.add(lf);
-    }
-  }
-  return g;
-}
+const CROPS = makeCrops({ THREE, AV, clouds, grad, ART, mulberry });
 function setCrop(p) {
   if (p.cropMesh) { p.g.remove(p.cropMesh); p.cropMesh = null; }
+  const so = p.g.getObjectByName('soil'); if (so) so.material = CROPS.soil(!!(p.crop && p.crop.watered));   // watered earth is dark
   if (!p.crop) return;
-  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : CROP27[p.crop.kind] ? vegMesh(p.crop.kind, p.crop.stage) : cropMesh(p.crop.stage); p.g.add(p.cropMesh);   // v27: the new crops
-  if (p.crop.watered) p.g.children[0].material = toon(0x4e3322); else p.g.children[0].material = SOIL;
+  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : CROPS.mesh(CROP27[p.crop.kind] ? p.crop.kind : 'pumpkin', Math.min(3, p.crop.stage), p.x, p.z, !!p.crop.watered); p.g.add(p.cropMesh);
 }
 function bedRecap() {   // what is waiting in her garden, in a few words
   const beds = pieces.filter((p) => p.mine && p.type === 'bed' && p.crop), ripe = beds.filter((p) => p.crop.stage >= 3).length, dry = beds.filter((p) => p.crop.stage < 3 && !p.crop.watered).length, out = [];
@@ -3591,7 +3577,7 @@ function buildMesh(type, g) {
     const tri = new THREE.Shape([new THREE.Vector2(-1.05, 0), new THREE.Vector2(1.05, 0), new THREE.Vector2(0, 1.4)]);
     for (const s of [-1, 1]) { const gm = new THREE.Mesh(new THREE.ShapeGeometry(tri), M.plaster); gm.position.set(s * 1.0, 2.68, 0); gm.rotation.y = s * Math.PI / 2; g.add(gm); const kp = tbox(0.14, 1.3, 0.14, s * 1.02, 3.3, 0, M.timber, g); }
   } else if (type === 'bed') {
-    tbox(1.9, 1.6, 1.9, 0, -0.9, 0, M.timber, g); tbox(1.7, 0.32, 1.7, 0, 0.0, 0, SOIL, g);
+    tbox(1.9, 1.6, 1.9, 0, -0.9, 0, M.timber, g); tbox(1.7, 0.16, 1.7, 0, 0.0, 0, SOIL, g); g.add(CROPS.soilMesh());
     for (const [w, d, x, z] of [[2, 0.2, 0, 0.9], [2, 0.2, 0, -0.9], [0.2, 2, 0.9, 0], [0.2, 2, -0.9, 0]]) tbox(w, 0.42, d, x, 0.02, z, M.plank, g);
     for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) tbox(0.26, 0.55, 0.26, x, 0.06, z, M.timber, g);
   } else if (type === 'fire') {
@@ -6069,23 +6055,6 @@ function vegGive(k, gold) { const C = CROP27[k], n = (C.n[0] + Math.floor(rnd() 
 function harvestVeg(p) {
   startAct('Farm_Harvest', 1.2, { at: 0.5, face: faceTo(p.x, p.z), hit: () => { if (!p.crop) return; SFX.play('pick'); SFX.play('discover'); const k = p.crop.kind, gold = p.crop.gold ? 2 : 1; p.crop = null; setCrop(p);
     const [n, s] = vegGive(k, gold); stats.harvest++; burst(new V3(p.x, p.base + 0.6, p.z), [0xffd36a, 0xffffff], 10, { up: 1.6, life: 0.6 }); toast(`${ic(k, 26)} +${n} ${ITEMS[k][1]} · ${ic(CROP27[k].seed, 22)} +${s}`, gold > 1 ? 'златна реколта' : ''); renderQuest(); save(); } });
-}
-const VEGM = {};
-function vegMesh(k, stage) {   // sprouts like every bed; ripe, each its own: feathery carrot tops, a staked tomato, a flowering potato, a pepper bush
-  if (stage < 3) { const g = cropMesh(stage); if (stage === 2) g.traverse((o) => { if (o.isMesh) o.material = toon({ carrot: 0x7fd85a, tomato: 0x5fbf4a, potato: 0x4f9e48, pepper: 0x6ccf5a }[k]); }); return g; }
-  const g = new THREE.Group(), lf = toon(0x4f9e48), lf2 = toon(0x6fd05a), P4 = [[-0.4, -0.4], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4]];
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; g.add(o); return o; };
-  const G = VEGM.g || (VEGM.g = { sph: new THREE.SphereGeometry(1, 8, 6), cone: new THREE.ConeGeometry(1, 1, 7), cyl: new THREE.CylinderGeometry(1, 1, 1, 6) });
-  for (const [x, z] of P4) {
-    if (k === 'carrot') { add(G.cone, toon(0xff9a2e), x, 0.27, z, Math.PI).scale.set(0.12, 0.2, 0.12); for (let i = 0; i < 5; i++) { const a = i * 1.26; add(G.sph, i % 2 ? lf2 : lf, x + Math.cos(a) * 0.07, 0.5, z + Math.sin(a) * 0.07, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45).scale.set(0.035, 0.17, 0.07); } }
-    else if (k === 'tomato') { add(G.cyl, toon(0xa8864a), x, 0.55, z).scale.set(0.02, 0.8, 0.02); for (const [a, b, c] of [[0, 0.5, 0], [0.08, 0.66, 0.05], [-0.07, 0.4, -0.04]]) add(G.sph, lf, x + a, b, z + c).scale.set(0.15, 0.12, 0.15);
-      for (const [a, b, c] of [[0.13, 0.46, 0.06], [-0.1, 0.56, 0.1], [0.05, 0.7, -0.12], [-0.13, 0.38, -0.06]]) add(G.sph, toon(0xff3a2e), x + a, b, z + c).scale.setScalar(0.065); }
-    else if (k === 'potato') { for (let i = 0; i < 5; i++) { const a = i * 1.26; add(G.sph, i % 2 ? lf : lf2, x + Math.cos(a) * 0.1, 0.33, z + Math.sin(a) * 0.1).scale.set(0.13, 0.09, 0.13); }
-      for (let i = 0; i < 3; i++) add(G.sph, toon(i % 2 ? 0xffffff : 0xc9a4ff), x + Math.cos(i * 2.1) * 0.07, 0.43, z + Math.sin(i * 2.1) * 0.07).scale.setScalar(0.03); add(G.sph, toon(0xc99858), x + 0.12, 0.2, z - 0.1).scale.set(0.07, 0.05, 0.06); }
-    else { for (let i = 0; i < 4; i++) { const a = i * 1.57; add(G.sph, i % 2 ? lf : lf2, x + Math.cos(a) * 0.08, 0.42, z + Math.sin(a) * 0.08).scale.set(0.12, 0.13, 0.12); }
-      for (const [a, c, col] of [[0.15, 0.05, 0xff3a3a], [-0.1, 0.13, 0xff3a3a], [0.03, -0.16, 0x6ccf4a], [-0.14, -0.06, 0xff3a3a]]) add(G.cone, toon(col), x + a, 0.33, z + c, Math.PI, 0, a * 2).scale.set(0.06, 0.19, 0.06); }
-  }
-  return g;
 }
 
 // ---------------- player update ----------------
@@ -13296,8 +13265,8 @@ const WHEAT = (() => {
           for (let s = 0; s <= 3; s++) { const t = s / 3, p = new V3(x, 0.16, z).addScaledVector(o, len * 0.55 * t).add(new V3(0, len * (1.15 * t - 0.45 * t * t), 0)), hw = s === 3 ? 0 : 0.034 * (s ? 1 - 0.3 * t : 0.5), kk = 0.7 + 0.3 * t;
             for (const sg of [-1, 1]) { const q2 = p.clone().addScaledVector(sd, sg * hw); pos.push(q2.x, q2.y, q2.z); nor.push(n.x, n.y, n.z); col.push(c.r * kk, c.g * kk, c.b * kk); } }
           for (let s = 0; s < 3; s++) { const i0 = b0 + s * 2; idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); } } };
-      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {   // four rows of four, a little uneven
-        const x = -0.6 + i * 0.4 + (r() - 0.5) * 0.12 + (j % 2) * 0.08, z = -0.6 + j * 0.4 + (r() - 0.5) * 0.1, yaw = r() * 6.28, h = 0.85 + r() * 0.25;
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {   // v29: a full stand, six rows of six, a little uneven
+        const x = -0.67 + i * 0.255 + (r() - 0.5) * 0.10 + (j % 2) * 0.06, z = -0.66 + j * 0.264 + (r() - 0.5) * 0.08, yaw = r() * 6.28, h = 0.85 + r() * 0.25;
         q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.16, yaw, (r() - 0.5) * 0.16));
         if (stage === 0) { for (let k = 0; k < 3; k++) grain(x + (r() - 0.5) * 0.16, z + (r() - 0.5) * 0.16, r() * 6.28); continue; }   // sown grain lying on the soil
         if (stage === 1) { sprout(x, z, r() * 6.28, h); continue; }   // three broad leaves straight from the soil
