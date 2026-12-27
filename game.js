@@ -4,19 +4,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798306799';
-import { makeCat } from './cat.js?v=1798306799';
-import { makeFightCam } from './fcam.js?v=1798306799';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798306799';
-import { makeHud } from './hud.js?v=1798306799';
-import { makeMusic } from './music.js?v=1798306799';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798306799';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798306799';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798306799';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798306799';
-import { makeLand, LANDK } from './land.js?v=1798306799';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798306799';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798306799';   // v44: weapons and tools
+import { icon } from './icons.js?v=1798351278';
+import { makeCat } from './cat.js?v=1798351278';
+import { makeFightCam } from './fcam.js?v=1798351278';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798351278';
+import { makeHud } from './hud.js?v=1798351278';
+import { makeMusic } from './music.js?v=1798351278';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798351278';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798351278';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798351278';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798351278';
+import { makeLand, LANDK } from './land.js?v=1798351278';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798351278';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798351278';   // v44: weapons and tools
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -750,9 +750,25 @@ const ART = (() => {
     return pathTex;
   }
   const pathAt = (x, z) => { if (!pathData) return 0; const S = 1024, i = clamp(Math.floor((x + WORLD / 2) / WORLD * S), 0, S - 1), j = clamp(Math.floor((z + WORLD / 2) / WORLD * S), 0, S - 1); return pathData[(i + j * S) * 4] / 255; };
+  // the ground's materials: trodden earth with pebbles, layered rock, rippled sand. One picture, drawn for the game: left the bumps (red, green)
+  // and the painted light (blue), right the height; three squares of 3 m under each other, kept as one texture with three layers
+  const GMAT = { uMat: { value: (() => { const t = new THREE.DataArrayTexture(new Uint8Array(12).fill(128), 1, 1, 3); t.needsUpdate = true; return t; })() } };
+  if (INVALLEY) { const im = new Image(); im.onload = () => { try {
+    const S = im.width / 2, c = document.createElement('canvas'); c.width = S * 2; c.height = S; const x = c.getContext('2d', { willReadFrequently: true }), d = new Uint8Array(S * S * 12);
+    for (let l = 0; l < 3; l++) { x.drawImage(im, 0, -S * l); const q = x.getImageData(0, 0, S * 2, S).data; for (let j = 0, o = S * S * 4 * l; j < S; j++) for (let i = 0; i < S; i++, o += 4) { const a = (j * S * 2 + i) * 4; d[o] = q[a]; d[o + 1] = q[a + 1]; d[o + 2] = q[a + 2]; d[o + 3] = q[a + S * 4]; } }
+    const t = new THREE.DataArrayTexture(d, S, S, 3); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    GMAT.uMat.value = t;
+  } catch (e) { console.warn('ground', e); } }; im.src = AV('assets/tex/ground.webp'); }
+  const GM_FN = `uniform mediump sampler2DArray uMat;
+    vec3 gmO = vec3(0.0); float gmA = 0.0, gmH = 0.5, gmW = 0.0, gmLit = 1.0;   // bump (world), painted light, height, damp, sun
+    vec4 gmTap(vec2 uv, float l, vec2 dx, vec2 dy, float n) {   // two looks at the sheet, one turned and bigger, in drifting patches: the 3 m square never shows
+      const mat2 R = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+      vec4 a = textureGrad(uMat, vec3(uv, l), dx, dy), b = l == 1.0 ? a : textureGrad(uMat, vec3(R * uv * 0.83 + 0.37, l), R * dx * 0.83, R * dy * 0.83);
+      vec4 A = vec4(a.xyz * 2.0 - 1.0, a.w), B = vec4(b.xyz * 2.0 - 1.0, b.w); if (l != 1.0) B.xy = B.xy * R;
+      return mix(A, B, smoothstep(-0.12, 0.12, n - 0.5 + (B.w - A.w) * 0.25)); }`;
   function groundShader(sh) {
-    sh.uniforms.uPath = { value: pathTex }; sh.uniforms.uDet = { value: det }; sh.uniforms.uDirt = { value: dirt }; Object.assign(sh.uniforms, GR);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPath, uDet, uDirt;\n' + MEADOW)
+    sh.uniforms.uPath = { value: pathTex }; sh.uniforms.uDet = { value: det }; sh.uniforms.uDirt = { value: dirt }; Object.assign(sh.uniforms, GR); if (INVALLEY) Object.assign(sh.uniforms, GMAT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uPath, uDet, uDirt;\n' + (INVALLEY ? GM_FN : '') + MEADOW)
       .replace('#include <common>', '#include <common>\nuniform vec4 uWF;\n' + WHEATW)   // v24: the wheat field
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 wq = vCWP.xz;
@@ -768,11 +784,39 @@ const ART = (() => {
         float wwg = wheatW(vColor) * land * (1.0 - smoothstep(150.0, 165.0, length(wq - vec2(${INVALLEY ? '200.0, 120.0' : '9.0e5, 9.0e5'})))), wrq = wq.y / uWF.w, wnr = step(1.0, uWF.z) * (1.0 - smoothstep(uWF.z * 0.75, uWF.z, length(wq - uWF.xy)));   // v24: wheat land
         diffuseColor.rgb *= 1.0 + wwg * 0.035 * sin(wq.y * 1.96) * (1.0 - smoothstep(0.3, 1.0, fwidth(wq.y * 1.96)));   // faint broad stripes along the rows, far off too
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.7, 0.55) * (1.0 - 0.12 * (1.0 - smoothstep(0.25, 0.6, fwidth(wrq))) * (0.5 + 0.5 * cos(wrq * 6.2832))), wwg * wnr);   // near her: soil between the stalks, darker between two rows
-        float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55) * land;
+        ${INVALLEY ? `vec3 gwn = inverseTransformDirection(normalize(vNormal), viewMatrix); float gsteep = 1.0 - smoothstep(0.72, 0.86, gwn.y), snowy = smoothstep(0.6, 0.8, min(vColor.r, min(vColor.g, vColor.b)));
+        float wR = (1.0 - mw) * gsteep * (1.0 - snowy) * (1.0 - smoothstep(0.3, 0.6, pm)), wS = (1.0 - smoothstep(1.1, 1.8, vCWP.y)) * (1.0 - mw) * (1.0 - gsteep), wP = smoothstep(0.1, 0.35, pm) * land;
+        float gl = wP > 0.02 ? 0.0 : wR > wS ? 1.0 : 2.0, side = step(abs(gwn.x), abs(gwn.z)); vec2 wuv = vec2(side > 0.5 ? vCWP.x : vCWP.z, vCWP.y) / 3.8;
+        vec2 gdx = dFdx(wq), gdy = dFdy(wq), rdx = vec2(side > 0.5 ? dFdx(vCWP.x) : dFdx(vCWP.z), dFdx(vCWP.y)) / 3.8, rdy = vec2(side > 0.5 ? dFdy(vCWP.x) : dFdy(vCWP.z), dFdy(vCWP.y)) / 3.8;
+        float gn = cn(wq * 0.23 + 11.0), far = length(cameraPosition - vCWP);
+        vec4 gt = vec4(0.0, 0.0, 0.0, 0.3), gb = vec4(0.0);
+        if (max(wP, max(wR, wS)) > 0.01) {   // the meadow pays nothing for this
+          gt = gl == 1.0 ? gmTap(wuv, 1.0, rdx, rdy, 0.0) : gmTap(wq / 3.0, gl, gdx / 3.0, gdy / 3.0, gn);
+          if (gl == 1.0) { float w1 = 1.0 - smoothstep(60.0, 200.0, far);   // the same rock five and twenty times as big: the shape of a cliff seen from afar, never a pattern
+            if (w1 > 0.0) gb = (textureGrad(uMat, vec3(wuv * 0.21 + 0.13, 1.0), rdx * 0.21, rdy * 0.21) * 2.0 - 1.0) * w1;
+            const mat2 R2 = mat2(0.94, 0.342, -0.342, 0.94); gb += (textureGrad(uMat, vec3(R2 * wuv * 0.037 + 0.41, 1.0), R2 * rdx * 0.037, R2 * rdy * 0.037) * 2.0 - 1.0) * (1.0 - w1) * 0.8; gt.xyz *= 1.0 - smoothstep(50.0, 140.0, far); } }` : ''}
+        float e = smoothstep(0.34, 0.6, pm + (dn - 0.5) * 0.55${INVALLEY ? ' + (gt.w - 0.3) * 0.45 * step(gl, 0.5)' : ''}) * land;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.78, 0.7), smoothstep(0.12, 0.3, pm) * (1.0 - e) * 0.7 * land);
         vec3 dc = pathTone(wq);   // pink-tan path in the patch's flat tones
-        diffuseColor.rgb = mix(diffuseColor.rgb, dc, e); }`)
-      .replace('#include <aomap_fragment>', SHADE)
+        ${INVALLEY ? `if (gl < 0.5) {   // the path: lighter where feet pass, browner and damper at the rim, pebbles greyer than the earth
+          float worn = smoothstep(0.45, 0.95, pm + (cn(wq * 0.35) - 0.5) * 0.5), peb = smoothstep(0.45, 0.62, gt.w); gmW = smoothstep(0.6, 0.78, cn(wq * 0.11 + 5.0)) * (1.0 - 0.7 * peb);
+          dc *= mix(vec3(0.74, 0.61, 0.46), vec3(0.97, 0.91, 0.82), worn) * (0.94 + 0.14 * gn); dc = mix(dc, vec3(dot(dc, vec3(0.33))) * vec3(1.06, 1.04, 1.03), peb * 0.75); dc *= mix(vec3(1.0), vec3(0.74, 0.70, 0.66), gmW);
+        }` : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, dc, e);
+        ${INVALLEY ? `float gk = gl < 0.5 ? e : gl < 1.5 ? smoothstep(0.1, 0.5, wR) : wS * smoothstep(-1.2, 0.3, vCWP.y); gmW *= e; gmH = gt.w;
+        if (gl > 0.5 && gl < 1.5) { gt.z = gt.z + gb.z * 1.1; gt.xy += gb.xy * 0.7; diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.90, 0.96, 1.07), vec3(1.03, 1.0, 0.95), cn(vec2(vCWP.y * 0.5, gn * 2.0))), gk); }
+        diffuseColor.rgb *= 1.0 + clamp(gt.z * 1.5, -0.5, 0.5) * gk;
+        gt.xy *= gk; gmO = gl == 1.0 ? (side > 0.5 ? vec3(gt.x, -gt.y, 0.0) : vec3(0.0, -gt.y, gt.x)) : vec3(gt.x, 0.0, gt.y); gmA = gk;` : ''} }`)
+      .replace('#include <normal_fragment_maps>', INVALLEY ? '#include <normal_fragment_maps>\n vec3 gmN = normalize(normal + (viewMatrix * vec4(gmO, 0.0)).xyz); vec3 gmG = normal; normal = normalize(mix(gmN, normal, uDay));   // by night the moon and the lamps light the bumps; by day the lines below do' : '#include <normal_fragment_maps>')
+      .replace('#include <aomap_fragment>', !INVALLEY ? SHADE : SHADE.replace('float lit = ', 'float lit = gmLit = ').replace('#include <aomap_fragment>', `
+      #if NUM_DIR_LIGHTS > 0
+      { vec3 L = directionalLights[0].direction, V = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+        float rel = dot(gmN, L) - dot(gmG, L), sk = dot(gmN, up) - dot(gmG, up);   // the bumps in the sun, and in the shade under the open sky
+        reflectedLight.directDiffuse *= 1.0 + uDay * (clamp(rel * 1.15, -0.55, 0.5) * gmLit + clamp(sk * 0.7, -0.3, 0.15) * (1.0 - 0.6 * gmLit));
+        float sm = mix(0.05, 0.30, gmW) * gmA, sp = pow(max(dot(gmN, normalize(L + V)), 0.0), mix(18.0, 60.0, gmW)), fr = pow(1.0 - max(dot(gmN, V), 0.0), 4.0);   // stones and damp earth catch a little light
+        reflectedLight.directDiffuse += uDay * sm * (uLitK * vec3(1.0, 0.96, 0.86) * sp * gmLit + vec3(0.42, 0.56, 0.72) * fr * 0.12); }
+      #endif
+      #include <aomap_fragment>`))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if (vCWP.y < -0.15) {   // under the water: drifting light patches; the floor cooler and bluer with depth
         vec2 cq = vCWP.xz * 0.3; float dp = clamp(-vCWP.y / 5.0, 0.0, 1.0);
