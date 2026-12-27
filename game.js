@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798362280';
-import { makeCat } from './cat.js?v=1798362280';
-import { makeFightCam } from './fcam.js?v=1798362280';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798362280';
-import { makeHud } from './hud.js?v=1798362280';
-import { makeMusic } from './music.js?v=1798362280';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798362280';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798362280';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798362280';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798362280';
-import { makeLand, LANDK } from './land.js?v=1798362280';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798362280';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798362280';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798362280';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798362809';
+import { makeCat } from './cat.js?v=1798362809';
+import { makeFightCam } from './fcam.js?v=1798362809';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798362809';
+import { makeHud } from './hud.js?v=1798362809';
+import { makeMusic } from './music.js?v=1798362809';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798362809';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798362809';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798362809';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798362809';
+import { makeLand, LANDK } from './land.js?v=1798362809';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798362809';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798362809';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798362809';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -3316,6 +3316,14 @@ function setCrop(p) {
   if (!p.crop) return;
   const k = CROP27[p.crop.kind] ? p.crop.kind : 'pumpkin', st = Math.min(3, p.crop.stage), wet = !!p.crop.watered;
   p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : st >= 1 ? CROP3.mesh(k, st, p.x, p.z, wet) : CROPS.seeds(k, p.x, p.z, wet); p.g.add(p.cropMesh);
+}
+// v60: the village farm west of Роза's cottage, by the road: a ripe bed and a growing one of every crop, so she sees them all; and a few seeds of each for her own beds, once
+function villageFarm() {
+  if (!INVALLEY || pieces.some((p) => p.farm)) return; const K = ['carrot', 'onion', 'tomato', 'potato', 'pepper', 'corn', undefined, 'wheat'];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const i = -19 + c, j = -4 - r; if (pieces.some((p) => p.i === i && p.j === j)) continue;   // what she has built there stays
+    const p = makePiece('bed', i, j, 0, false); p.farm = true; p.crop = { kind: K[(r % 2) * 4 + c], stage: r < 2 ? 3 : 1 + (c + r) % 2, t: 0, watered: r === 2 }; setCrop(p); }
+  if (ADV.S.farm60) return; ADV.S.farm60 = true; for (const k of [...SEED27, 'seeds', 'wseed']) give(k, 3); save();
+  setTimeout(() => toast('🌽🥕🍅 Новата градина на селото', 'на запад от къщата на Баба Роза, до пътя. Имаш и семена от всяко растение', 7), 9000);
 }
 function bedRecap() {   // what is waiting in her garden, in a few words
   const beds = pieces.filter((p) => p.mine && p.type === 'bed' && p.crop), ripe = beds.filter((p) => p.crop.stage >= 3).length, dry = beds.filter((p) => p.crop.stage < 3 && !p.crop.watered).length, out = [];
@@ -11430,6 +11438,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
   let ride = false;
   const riding = () => ride;
   function gift() {
+    setTimeout(villageFarm, 1500);
     if (!S.m47) {   // v47: her four mounts come to her, once
       S.m47 = true; const n = GIFTED.filter((id) => C[id] && !S.pets[id]); for (const id of n) S.pets[id] = { t: Date.now(), kind: C[id].kind, name: C[id].K.names[0], bond: 0 };
       if (!S.pets[S.mount]) S.mount = 'horse'; S.mountGone = false; S.mountOut = true; S.mountAt = null; for (const c of Object.values(C)) if (S.pets[c.id]) c.tsp.visible = false; placeMount(); renderPets(); save();
