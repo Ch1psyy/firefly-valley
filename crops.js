@@ -3,7 +3,7 @@ export function makeCrops({ THREE, clouds, grad, mulberry }) {
   const V3 = THREE.Vector3, Y = 0.16, C = new THREE.Color(), M = [];
   const paint = (wet) => M[+!!wet] ||= clouds(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad, side: THREE.DoubleSide, color: wet ? 0x9a8478 : 0xffffff }));   // watered earth is dark
   // ---- the seeds: how many hills (n x n), how high, the seed's size and colour ----
-  const SEED = { carrot: [4, 0.045, 0.012, 0xb99a62], onion: [4, 0.045, 0.022, 0xd99a52], tomato: [2, 0.045, 0.018, 0xeed9a0], potato: [2, 0.09, 0.03, 0xd9b074], corn: [2, 0.05, 0.022, 0xffc93a], pepper: [2, 0.045, 0.018, 0xf3e2b0], pumpkin: [2, 0.045, 0.022, 0xfbf3da] }, GEO = {};
+  const SEED = { carrot: [4, 0.045, 0.012, 0xb99a62], onion: [4, 0.045, 0.022, 0xd99a52], tomato: [2, 0.045, 0.018, 0xeed9a0], potato: [2, 0.09, 0.03, 0xd9b074], corn: [2, 0.05, 0.022, 0xffc93a], pepper: [2, 0.045, 0.018, 0xf3e2b0], pumpkin: [2, 0.045, 0.022, 0xfbf3da], wheat: [4, 0.04, 0.02, 0xe9bd5e] }, GEO = {};
   function geo(kind, v) {
     const key = kind + v; if (GEO[key]) return GEO[key];
     const [n, up, L, seed] = SEED[kind], r = mulberry(9001 + v * 131 + kind.length * 7 + kind.charCodeAt(0)), P = [], K = [], I = [], st = n === 4 ? 0.4 : 0.84, q0 = -st * (n - 1) / 2, R = n === 4 ? 0.13 : 0.2, W = 12, spots = [];

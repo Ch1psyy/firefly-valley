@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798362809';
-import { makeCat } from './cat.js?v=1798362809';
-import { makeFightCam } from './fcam.js?v=1798362809';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798362809';
-import { makeHud } from './hud.js?v=1798362809';
-import { makeMusic } from './music.js?v=1798362809';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798362809';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798362809';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798362809';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798362809';
-import { makeLand, LANDK } from './land.js?v=1798362809';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798362809';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798362809';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798362809';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798375157';
+import { makeCat } from './cat.js?v=1798375157';
+import { makeFightCam } from './fcam.js?v=1798375157';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798375157';
+import { makeHud } from './hud.js?v=1798375157';
+import { makeMusic } from './music.js?v=1798375157';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798375157';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798375157';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798375157';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798375157';
+import { makeLand, LANDK } from './land.js?v=1798375157';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798375157';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798375157';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798375157';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -121,7 +121,7 @@ $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe6f5, 40, 200);
 if (INVALLEY) THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `{   // v56: clear mountain air: the far land turns blue and pale but keeps its shape; thick mist (a short fog) still closes everything
-    float airK = smoothstep(200.0, 500.0, fogFar); fogFactor *= mix(1.0, 0.8, airK);
+    float airK = smoothstep(200.0, 500.0, fogFar); fogFactor = mix(fogFactor, 0.5 * pow(fogFactor, 1.35), airK);   // v61: the mountain in the valley stays clear and strong; only the range behind it is pale
     vec3 airC = mix(fogColor, fogColor * vec3(0.74, 0.86, 1.04), airK * (1.0 - smoothstep(0.35, 1.0, fogFactor)));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, airC, fogFactor); }`);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1400);
@@ -376,7 +376,7 @@ const BACK = (() => {
           float snow = smoothstep(92.0, 128.0, h) * smoothstep(0.30, 0.50, n.y + b.y * 0.9 + (T.w - 0.5) * 0.35 + smoothstep(140.0, 230.0, h) * 0.22); c = mix(c, vec3(0.90, 0.94, 1.0), snow);
           float l = max(dot(m, normalize(sunDir + vec3(0.0, 0.12, 0.0))), 0.0); vec3 sky2 = mix(hor, top, 0.45);
           c *= mix(vec3(1.0), sunCol, 0.6) * l * 1.12 + sky2 * (0.34 + 0.22 * m.y); c *= 1.0 - night * 0.8;
-          float haze = 0.20 + 0.48 * (1.0 - smoothstep(-20.0, 120.0, vP.y)) + 0.10 * (1.0 - smoothstep(80.0, 220.0, vE)); c = mix(c, mix(hor, mix(hor, top, 0.35), 0.45 * (1.0 - night)), haze);
+          float haze = 0.60 + 0.24 * (1.0 - smoothstep(-20.0, 120.0, vP.y)) + 0.05 * (1.0 - smoothstep(80.0, 220.0, vE)); c = mix(c, mix(hor, mix(hor, top, 0.35), 0.45 * (1.0 - night)), haze);
           gl_FragColor = vec4(c, 1.0); }` })); mtn.name = 'range';
   }
   mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
@@ -427,7 +427,7 @@ const LOOKS = [
   { t: 0.86, ...NIGHT },
   { t: 1.0, ...NIGHT },
 ];
-if (INVALLEY) for (const l of LOOKS) if (l.t > 0.22 && l.t < 0.84) { l.near *= 0.9; l.far *= 2; }   // v56: one can see across the valley
+if (INVALLEY) for (const l of LOOKS) if (l.t > 0.22 && l.t < 0.84) { l.near *= 0.9; l.far *= 2; } else l.far *= 2;   // v56: one can see across the valley (v61: by moonlight too)
 const DAY_LEN = 480;
 const FOGT = INVALLEY ? null : new THREE.Color({ snow: 0xdde8f8, desert: 0xf4c08a, coast: 0xbfe8ec, forest: 0xb4d4aa }[ZN.biome] || 0xffffff);   // v25: each land's own air
 if (LK) { [2, 3, 4, 5, 6].forEach((i, k) => Object.assign(LOOKS[i], LK.sky[k])); for (const i of [0, 1, 7, 8]) Object.assign(LOOKS[i], LK.sky[5]); }   // v26: the land's own sky, air and light by the hour
@@ -1974,7 +1974,7 @@ let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the vall
 const SSTAT = [], KSEEN = {}; let restT = 0;   // SSTAT: the single stones of the gardens
 function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
-  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k);
+  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k); if (WF.TUFT.on) { use.add('vwheat'); use.add('vwheaty'); }
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
     if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.m.geometry = d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
   for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
@@ -2825,7 +2825,7 @@ const WF = (() => {
   const geo = (lod) => { const a = build(lod), g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(a.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(a.N, 3)); g.setAttribute('wb', new THREE.Float32BufferAttribute(a.B, 3)); g.setIndex(a.I); g.instanceCount = 0; return g; };
   // ripe and green, per part (her picture: golden-orange kernels, pale straw stalks; a few stalks still green)
-  const PAL = { stalk: [0xe2c47a, 0x86b64e], blade: [0xd9b25a, 0x6aa84a], k1: [0xe39a3a, 0x9cc24a], k2: [0xf0bc4e, 0xb5cf56], tip: [0xf3c95e, 0xc2d862], stubble: 0xd8c08a };
+  const PAL = { stalk: [0xe2c47a, 0x86b64e], blade: [0xd9b25a, 0x6aa84a], k1: [0xd8a245, 0x9cc24a], k2: [0xe9bd5e, 0xb5cf56], tip: [0xf3c95e, 0xc2d862], stubble: 0xd8c08a };
   const pc = (i) => (wbY) => `(${wbY} < 0.5 ? ${ART.v3k(PAL.stalk[i])} : ${wbY} < 2.5 ? ${ART.v3k(PAL.blade[i])} : ${wbY} < 3.5 ? ${ART.v3k(PAL.k1[i])} : ${wbY} < 4.5 ? ${ART.v3k(PAL.k2[i])} : ${ART.v3k(PAL.tip[i])})`;
   // where a plant may stand and what is there (pieces and things to pick up: GF's mask; stones, trees and reaped patches: this one, R = room, G = growth)
   const MS = 128, MR = 0.6, wmd = new Uint8Array(MS * MS * 2).fill(255), WMT = new THREE.DataTexture(wmd, MS, MS, THREE.RGFormat); WMT.minFilter = WMT.magFilter = THREE.LinearFilter; WMT.needsUpdate = true;
@@ -2938,6 +2938,36 @@ const WF = (() => {
     }
     rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * TN; rg.mesh.visible = n > 0;
   }
+  // ---- v61: the field is the wheat of her beds: whole tufts, the model itself near her, its picture on three crossed cards farther off. The simple stalks above stand in only until these have come ----
+  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 5 : 7, CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
+    let L = null, asked = false, ver = 0, busy = true;
+    const pool = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n), w = new THREE.Color(1, 1, 1); if (tint) for (let i = 0; i < n; i++) m.setColorAt(i, w); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'wheatTuft'; scene.add(m); return m; };
+    function cards(tex) { const P = [], T = [], A = [], I = []; for (let k = 0; k < 3; k++) { const a = k * 1.0472, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I);
+      const m = clouds(new THREE.MeshToonMaterial({ map: tex, gradientMap: grad, side: THREE.DoubleSide, alphaTest: 0.42 })), ob = m.onBeforeCompile;
+      m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTy, vGu;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        { vec2 rt = instanceMatrix[3].xz; const vec2 wd = vec2(0.94, 0.33); float gu = sin(dot(rt, wd) * 0.16 - uT * 1.6) * 0.5 + 0.5; gu *= gu; vGu = gu; vTy = position.y / 0.94; float bd = vTy * vTy;   // the same golden waves
+          vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]); }`);
+        sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
+      m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
+    function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), new THREE.TextureLoader().loadAsync(AV('assets/tex/wheat_tuft.webp'))]).then(([a, b, t]) => { if (!a || !b) return; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 330, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
+    function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
+      let g = 1; for (const q of CUTS) if (Math.hypot(x - q.x, z - q.z) < CUT_R + 0.1) g = Math.min(g, grownOf(q));
+      const w = g < 0.95 ? (g > 0.06 ? 1 : 0) : at(x, z) > 0.3 ? 1 : 0; if (!w) return c;
+      c.k = g < 0.95 ? 2 : 1; c.y = terrainH(x, z); c.s = (0.86 + 0.26 * h(4)) * (c.k === 2 ? 0.3 + 0.7 * g : 1); c.a = h(5) * 6.283; return c; }
+    const put = (m, i, c, dy, k) => m.setMatrixAt(i, LM.compose(PV.set(c.x, c.y + dy, c.z), QT.setFromAxisAngle(UPV, c.a), SV3.setScalar(c.s * k)));
+    let was = null;
+    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.lo.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
+      update(cx, cz, now) { if (!asked) load(); if (!L) return; const e = camera.matrixWorld.elements;
+        if (!busy && was && now - was.t < 0.5 && Math.hypot(cx - was.x, cz - was.z) < 0.12 && Math.abs(e[8] - was.a) + Math.abs(e[9] - was.b) + Math.abs(e[10] - was.c) < 0.004) return;   // she stands still: the same tufts
+        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, b = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
+        for (let j = Math.floor((cz - N) / DZ); j <= Math.ceil((cz + N) / DZ); j++) { const zz = j * DZ - cz, hw = Math.sqrt(Math.max(0, N * N - zz * zz));
+          for (let i = Math.floor((cx - hw) / DX) - 1; i <= Math.ceil((cx + hw) / DX); i++) {
+            const key = i * 65536 + j; let c = CELLS.get(key); if (!c || c.v !== ver || c.t < now) { if (left > 0) { left--; c = cell(i, j, now); CELLS.set(key, c); } else busy = true; } if (!c || !c.k) continue;
+            const d = Math.hypot(c.x - cx, c.z - cz); if (d > N) continue; SP.center.set(c.x, c.y + 0.5, c.z); if (!FR.intersectsSphere(SP)) continue;
+            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 330) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (b < CAP) put(L.lo, b++, c, -0.03, 1 - 0.8 * sstep(N * 0.78, N, d)); } }
+        L.hi.count = a; L.lo.count = b; L.yo.count = y; for (const m of [L.hi, L.lo, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
   let on = false;
   // ---- the same rules on the CPU: is there standing wheat here (0..1)? for the reap prompt ----
   const cA = new THREE.Color();
@@ -2952,17 +2982,18 @@ const WF = (() => {
     for (const n of near(x, z, 2.5)) if (!n.removed && (CUTT.has(n.type) || n.type === 'ground') && !(n.dead && n.type !== 'tree') && Math.hypot(n.x - x, n.z - z) < (n.type === 'runestone' ? 1.9 : (n.r || 0.5) + 0.35)) return 0;
     return g;
   }
-  function cut(x, z) { CUTS.push({ x, z, t: today() }); while (CUTS.length > 60) CUTS.shift(); for (let i = CUTS.length - 1; i >= 0; i--) if (grownOf(CUTS[i]) >= 1) CUTS.splice(i, 1); mDirty = true; }
-  return { RINGS, CUTS, LV, at, cut, build, PAL, grownOf, U,
+  function cut(x, z) { CUTS.push({ x, z, t: today() }); while (CUTS.length > 60) CUTS.shift(); for (let i = CUTS.length - 1; i >= 0; i--) if (grownOf(CUTS[i]) >= 1) CUTS.splice(i, 1); mDirty = true; TUFT.dirty(); }
+  return { TUFT, get near() { return on; }, RINGS, CUTS, LV, at, cut, build, PAL, grownOf, U,
     get tiles() { return RINGS.map((rg) => rg.n); },
     get tris() { return RINGS.map((rg) => rg.n * TN * rg.mesh.geometry.index.count / 3); },
     update(now) {
       const cx = camera.position.x, cz = camera.position.z;
-      if (Math.hypot(cx - FX, cz - FZ) > 162 + R) { if (on) { on = false; for (const rg of RINGS) { rg.n = 0; rg.mesh.geometry.instanceCount = 0; rg.mesh.visible = false; } ART.GR.uWF.value.z = 0; } return; }   // nowhere near the fields: nothing to do
+      if (Math.hypot(cx - FX, cz - FZ) > 162 + R) { if (on) { on = false; TUFT.off(); for (const rg of RINGS) { rg.n = 0; rg.mesh.geometry.instanceCount = 0; rg.mesh.visible = false; } ART.GR.uWF.value.z = 0; } return; }   // nowhere near the fields: nothing to do
       on = true;
       camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
       U.uCam.value.set(cx, cz, S, R); ART.GR.uWF.value.set(cx, cz, R, 2 * S);
-      for (const rg of RINGS) cull(rg, cx, cz);
+      if (!TUFT.on) for (const rg of RINGS) cull(rg, cx, cz);
+      TUFT.update(cx, cz, now);
       if (mDirty || !mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || now - mT > (CUTS.length ? 2 : 5)) mask(cx, cz, now);
     } };
 })();
@@ -3294,7 +3325,8 @@ const CROP3 = (() => {
   const D = {   // [model, size, how deep it stands (of its height)] for the small, the growing and the ripe one
     carrot: { at: G9, s: [['vcarrot', 0.55, 0.36], ['vcarrot', 0.82, 0.33], ['vcarrot', 1, 0.17]] }, onion: { at: G9, s: [['vonion', 0.55, 0.4], ['vonion', 0.8, 0.33], ['vonion', 1, 0.13]] },
     potato: { at: G5, s: [['vpotato', 0.55, 0.32], ['vpotato', 0.85, 0.28], ['vpotato', 1, 0.05]] }, tomato: { at: G4, s: [['vtomatoy', 0.5, 0.06], ['vtomatoy', 1, 0.05], ['vtomato', 1, 0.04]] },
-    corn: { at: G4, s: [['vcorny', 0.45, 0.05], ['vcorny', 1, 0.04], ['vcorn', 1, 0.03]] }, pepper: { at: G4, s: [['vpeppery', 0.5, 0.06], ['vpeppery', 1, 0.05], ['vpepper', 1, 0.05]] }, pumpkin: { at: G2, s: [['vpumpkiny', 0.5, 0.08], ['vpumpkiny', 1, 0.06], ['vpumpkin', 1, 0.06]] } };
+    corn: { at: G4, s: [['vcorny', 0.45, 0.05], ['vcorny', 1, 0.04], ['vcorn', 1, 0.03]] }, pepper: { at: G4, s: [['vpeppery', 0.5, 0.06], ['vpeppery', 1, 0.05], ['vpepper', 1, 0.05]] }, pumpkin: { at: G2, s: [['vpumpkiny', 0.5, 0.08], ['vpumpkiny', 1, 0.06], ['vpumpkin', 1, 0.06]] },
+    wheat: { at: G9, s: [['vwheaty', 0.42, 0.1], ['vwheaty', 0.95, 0.09], ['vwheat', 1, 0.09]] } };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), PP = new V3(), SS = new V3(), UPY = new V3(0, 1, 0), dry = new THREE.Color(1, 1, 1), wetC = new THREE.Color(0.996, 1, 1);
   let next = 0;
   const show = (g) => { const d = Math.hypot(g.userData.x - P.pos.x, g.userData.z - P.pos.z); if (!g.userData.hi) return; const n = d < (TOUCH ? 6.5 : 12); g.userData.hi.visible = n; g.userData.lo.visible = !n && d < 130; };
@@ -3314,8 +3346,8 @@ function setCrop(p) {
   if (p.cropMesh) { p.g.remove(p.cropMesh); if (p.cropMesh.userData.x !== undefined) CROP3.drop(p.cropMesh); p.cropMesh = null; }
   const so = p.g.getObjectByName('soil'); if (so) so.material = CROPS.soil(!!(p.crop && p.crop.watered));   // watered earth is dark
   if (!p.crop) return;
-  const k = CROP27[p.crop.kind] ? p.crop.kind : 'pumpkin', st = Math.min(3, p.crop.stage), wet = !!p.crop.watered;
-  p.cropMesh = p.crop.kind === 'wheat' ? WHEAT.bedMesh(p.crop.stage) : st >= 1 ? CROP3.mesh(k, st, p.x, p.z, wet) : CROPS.seeds(k, p.x, p.z, wet); p.g.add(p.cropMesh);
+  const k = CROP27[p.crop.kind] || p.crop.kind === 'wheat' ? p.crop.kind : 'pumpkin', st = Math.min(3, p.crop.stage), wet = !!p.crop.watered;
+  p.cropMesh = st >= 1 ? CROP3.mesh(k, st, p.x, p.z, wet) : CROPS.seeds(k, p.x, p.z, wet); p.g.add(p.cropMesh);
 }
 // v60: the village farm west of Роза's cottage, by the road: a ripe bed and a growing one of every crop, so she sees them all; and a few seeds of each for her own beds, once
 function villageFarm() {
@@ -13278,41 +13310,6 @@ const WHEAT = (() => {
     if (replant && inv.wseed > 0) { give('wseed', -1); q.crop = { stage: 0, t: 0, watered: true, kind: 'wheat' }; }
     setCrop(q);
   }
-  // ---- what grows in a bed, as in her picture: grain on the soil, broad sprouts, green ears, golden ears ----
-  const BED = [];
-  function bedMesh(stage) {
-    if (!BED[stage]) {
-      const src = WF.build(0), pos = [], nor = [], col = [], idx = [], c = new THREE.Color(), PAL = WF.PAL;
-      const tint = (part, ripe) => c.setHex(part < 0.5 ? PAL.stalk[ripe ? 0 : 1] : part < 2.5 ? PAL.blade[ripe ? 0 : 1] : part < 3.5 ? PAL.k1[ripe ? 0 : 1] : part < 4.5 ? PAL.k2[ripe ? 0 : 1] : PAL.tip[ripe ? 0 : 1]);
-      const r = mulberry(4242 + stage), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new V3(), nm = new THREE.Matrix3();
-      const add = (P, N, B, I, keep, mat, ripe) => { const o = pos.length / 3, map = new Map();
-        nm.getNormalMatrix(mat);
-        for (let i = 0; i < P.length / 3; i++) { if (!keep(B[i * 3 + 1])) continue; map.set(i, pos.length / 3);
-          v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(mat); pos.push(v.x, v.y, v.z); v.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
-          tint(B[i * 3 + 1], ripe); const k = 0.55 + 0.45 * Math.min(1, P[i * 3 + 1] / 0.5); col.push(c.r * k, c.g * k, c.b * k); }
-        for (let i = 0; i < I.length; i += 3) if (map.has(I[i]) && map.has(I[i + 1]) && map.has(I[i + 2])) idx.push(map.get(I[i]), map.get(I[i + 1]), map.get(I[i + 2]));
-        return o; };
-      const grain = (x, z, a) => { const o = pos.length / 3, ca = Math.cos(a), sa = Math.sin(a), L = 0.05, Wd = 0.03; c.setHex(PAL.k2[0]);   // a plump kernel on its side
-        for (const [px, py, pz] of [[L, 0, 0], [-L * 0.8, 0, 0], [0, Wd, 0], [0, -Wd * 0.4, 0], [0, 0, Wd], [0, 0, -Wd]]) { pos.push(x + px * ca - pz * sa, 0.185 + py, z + px * sa + pz * ca); v.set(px * ca - pz * sa, py + 0.01, px * sa + pz * ca).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
-        for (const [a1, b1, c1] of [[0, 2, 4], [0, 5, 2], [0, 3, 5], [0, 4, 3], [1, 4, 2], [1, 2, 5], [1, 5, 3], [1, 3, 4]]) idx.push(o + a1, o + b1, o + c1); };
-      const sprout = (x, z, a0, h) => { c.setHex(PAL.blade[1]);
-        for (let k = 0; k < 3; k++) { const a = a0 + k * 2.1, o = new V3(Math.cos(a), 0, Math.sin(a)), sd = new V3(-o.z, 0, o.x), len = (0.2 + r() * 0.08) * h, b0 = pos.length / 3, n = new V3(0, 0.6, 0).addScaledVector(o, -1).normalize();
-          for (let s = 0; s <= 3; s++) { const t = s / 3, p = new V3(x, 0.16, z).addScaledVector(o, len * 0.55 * t).add(new V3(0, len * (1.15 * t - 0.45 * t * t), 0)), hw = s === 3 ? 0 : 0.034 * (s ? 1 - 0.3 * t : 0.5), kk = 0.7 + 0.3 * t;
-            for (const sg of [-1, 1]) { const q2 = p.clone().addScaledVector(sd, sg * hw); pos.push(q2.x, q2.y, q2.z); nor.push(n.x, n.y, n.z); col.push(c.r * kk, c.g * kk, c.b * kk); } }
-          for (let s = 0; s < 3; s++) { const i0 = b0 + s * 2; idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2); } } };
-      for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {   // v29: a full stand, six rows of six, a little uneven
-        const x = -0.67 + i * 0.255 + (r() - 0.5) * 0.10 + (j % 2) * 0.06, z = -0.66 + j * 0.264 + (r() - 0.5) * 0.08, yaw = r() * 6.28, h = 0.85 + r() * 0.25;
-        q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.16, yaw, (r() - 0.5) * 0.16));
-        if (stage === 0) { for (let k = 0; k < 3; k++) grain(x + (r() - 0.5) * 0.16, z + (r() - 0.5) * 0.16, r() * 6.28); continue; }   // sown grain lying on the soil
-        if (stage === 1) { sprout(x, z, r() * 6.28, h); continue; }   // three broad leaves straight from the soil
-        else { m.compose(new V3(x, 0.16, z), q, new V3(1.45, 1, 1.45).multiplyScalar(stage === 2 ? 0.72 * h : 0.92 * h)); add(src.P, src.N, src.B, src.I, () => true, m, stage === 3); }   // a little stouter than in the field: seen up close in a bed
-      }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-      BED[stage] = g;
-    }
-    const g = new THREE.Group(), me = new THREE.Mesh(BED[stage], BEDM || (BEDM = toon(0xffffff, { vertexColors: true, side: THREE.DoubleSide }))); me.castShadow = stage >= 2; g.add(me); return g;
-  }
-  let BEDM = null;
   // ---- the seed switch beside an empty bed, when she has both kinds (tap, click or H) ----
   const tg = document.createElement('button'); tg.id = 'seedtg'; document.body.appendChild(tg);
   const tgPick = (e) => { const c = e.target.closest?.('[data-k]'); toggle(c ? c.dataset.k : undefined); };   // v27: a tap on a kind picks it; anywhere else goes to the next
@@ -13337,7 +13334,7 @@ const WHEAT = (() => {
   R.flour = { by: 'rosa', kind: 'item', key: 'flour', icon: 'flour', name: 'Брашно', desc: 'жито, смляно на мелницата до котлето на Баба Роза', cost: { wheat: 2 } };
   for (const [k, cost] of Object.entries({ d_bread: { flour: 2, wood: 1 }, d_tikvenik: { flour: 2, pumpkin: 1 } })) R[k] = { by: 'rosa', kind: 'food', key: k, icon: k, name: Cap(ITEMS[k][1]), get desc() { return FOOD.DISH[k].d; }, cost };
   CRAFT.TEACH.d_tikvenik = { pumpkin: 1 };
-  return { consider, reapField, plantLabel, seedKind, toggle, plantBed, harvestBed, reapBed, bedMesh, tick, both };
+  return { consider, reapField, plantLabel, seedKind, toggle, plantBed, harvestBed, reapBed, tick, both };
 })();
 // ---------------- v23 skills: every weapon and every element has its blow and three skills, each slot with choices ----------------
 // The idea of three skill slots per weapon with options that open by practice is from the big online RPGs she plays; every skill here is our own.
