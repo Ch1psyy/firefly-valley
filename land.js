@@ -91,7 +91,15 @@ export function makeLand(G) {
   }
   // ---- lupins and blue flowers in patches; only the ones round her are drawn ----
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3();
-  function flowers(k, d) { FL[k] = [[d.geo[0], 40], [d.geo[1], 330]].map(([geo, n]) => { const m = new THREE.InstancedMesh(geo, d.mat, n); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.array.fill(1); m.count = 0; m.cap = n; m.frustumCulled = false; m.receiveShadow = true; g.add(m); return m; }); fx = 1e9; }
+  function card(d) {   // far off a flower is its own picture on two crossed cards: a few triangles, the same colours (a simplified model lost its petals)
+    const W = d.w * 0.56, H = d.h * 1.02, rt = new THREE.WebGLRenderTarget(256, 256), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-W, W, H, -0.02 * H, 0.1, 40), R = G.renderer;
+    rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter; rt.texture.anisotropy = 4; const o = new THREE.Mesh(d.geo[0], new THREE.MeshBasicMaterial({ map: d.mat.map, side: d.mat.side })); sc.add(o); cam.position.z = 20;
+    const p0 = R.getRenderTarget(), pc = R.getClearColor(new THREE.Color()), pa = R.getClearAlpha(), au = R.shadowMap.autoUpdate, tm = R.toneMapping; try { R.toneMapping = THREE.NoToneMapping; R.shadowMap.autoUpdate = false; R.setClearColor(0x3f6a34, 0); R.setRenderTarget(rt); R.clear(); R.render(sc, cam); } finally { R.setRenderTarget(p0); R.setClearColor(pc, pa); R.shadowMap.autoUpdate = au; R.toneMapping = tm; o.material.dispose(); }
+    const P = [], N = [], U = [], I = []; for (let q = 0; q < 2; q++) { const c = q ? 0 : 1, s = q ? 1 : 0, b = q * 4; for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { P.push(x * W * c, (y * 1.02 - 0.02) * H, x * W * s); N.push(0, 1, 0); U.push((x + 1) / 2, y); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g2.setIndex(I);
+    const m = d.mat.clone(); m.map = m.emissiveMap = rt.texture; m.normalMap = m.roughnessMap = m.metalnessMap = null; m.metalness = 0; m.roughness = 1; m.alphaTest = 0.45; m.side = THREE.DoubleSide; m.onBeforeCompile = d.mat.onBeforeCompile; m.customProgramCacheKey = () => 'flowercard'; STN.mats.push(m); return [g2, m];
+  }
+  function flowers(k, d) { const far = card(d); FL[k] = [[d.geo[0], d.mat, 14], [d.geo[1], d.mat, 50], [far[0], far[1], 330]].map(([geo, mat, n]) => { const m = new THREE.InstancedMesh(geo, mat, n); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.array.fill(1); m.count = 0; m.cap = n; m.frustumCulled = false; m.receiveShadow = true; g.add(m); return m; }); fx = 1e9; }
   let fx = 1e9, fz = 0, fa = 0; const SP = 1.7, memo = new Map(), dir = new THREE.Vector3();
   function bed(i, j) {   // one square of the meadow: its flower, or null
     const q = i * 8192 + j; let r = memo.get(q); if (r !== undefined) return r; r = null; if (memo.size > 9000) memo.clear();
@@ -104,8 +112,8 @@ export function makeLand(G) {
     if (!FL.pl && !FL.pa) return; camera.getWorldDirection(dir); const a = Math.atan2(dir.x, dir.z), da = Math.abs(((a - fa + 9.4248) % 6.2832) - 3.1416); if (Math.hypot(p.x - fx, p.z - fz) < 4 && da < 0.35) return; fx = p.x; fz = p.z; fa = a;
     const R = 62, L = [], sx = Math.sin(a), sz = Math.cos(a), ci = Math.floor(p.x / SP), cj = Math.floor(p.z / SP), n = Math.ceil(R / SP);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const x = i * SP, z = j * SP, d = Math.hypot(x, z); if (d > R || (d > 14 && x * sx + z * sz < d * 0.35)) continue; const f = bed(ci + i, cj + j); if (f) L.push([d, f]); }
-    L.sort((q, w) => q[0] - w[0]); const c = { pl: [0, 0], pa: [0, 0] };
-    for (const [d, f] of L) { const ms = FL[f.k]; if (!ms) continue; const w = d < 13 && c[f.k][0] < ms[0].cap ? 0 : 1; if (c[f.k][w] >= ms[w].cap) continue; const e = Math.min(1, (R - d) / 12); M.compose(V.set(f.x, f.y, f.z), Q.setFromAxisAngle(UP, f.a), S.setScalar(f.s * (0.25 + 0.75 * e))); ms[w].setMatrixAt(c[f.k][w]++, M); }
+    L.sort((q, w) => q[0] - w[0]); const c = { pl: [0, 0, 0], pa: [0, 0, 0] };
+    for (const [d, f] of L) { const ms = FL[f.k]; if (!ms) continue; const w = d < 5.5 && c[f.k][0] < ms[0].cap ? 0 : d < 13 && c[f.k][1] < ms[1].cap ? 1 : 2; if (c[f.k][w] >= ms[w].cap) continue; const e = Math.min(1, (R - d) / 12); M.compose(V.set(f.x, f.y, f.z), Q.setFromAxisAngle(UP, f.a), S.setScalar(f.s * (0.25 + 0.75 * e))); ms[w].setMatrixAt(c[f.k][w]++, M); }
     for (const k in FL) FL[k].forEach((m, i) => { m.count = c[k][i]; m.instanceMatrix.needsUpdate = true; });
   }
   // ---- the snow mountains on the horizon: with the painted range, under the same haze ----
@@ -114,7 +122,7 @@ export function makeLand(G) {
       fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; uniform sampler2D map; varying vec2 vU; varying vec3 vN; varying float vY;
         void main(){ float l = 0.5 + 0.8 * max(dot(normalize(vN), normalize(sunDir + vec3(0., .2, 0.))), 0.0); vec3 t = texture2D(map, vU).rgb; t = pow(t, vec3(0.8)) * 1.15; vec3 c = t * mix(vec3(1.), sunCol, 0.35) * l * (1.0 - night * 0.72);
           float haze = 0.58 + 0.26 * (1.0 - smoothstep(-20.0, 130.0, vY)); gl_FragColor = vec4(mix(c, mix(hor, hor * vec3(0.72, 0.85, 1.05), 0.55 * (1.0 - night)), haze), 1.0); }` });
-    for (const [a, r, s, yaw] of [[-0.62, 760, 1.05, 0.5], [0.72, 740, 0.95, 2.4], [1.32, 790, 0.85, 4.1], [-1.28, 800, 0.8, 5.2]]) { const q = new THREE.Mesh(d.geo[0], m); q.position.set(Math.sin(a) * r, -46, -Math.cos(a) * r); q.rotation.y = yaw; q.scale.setScalar(s); q.renderOrder = -6; q.frustumCulled = false; back.add(q); } }
+    for (const [a, r, s, yaw] of [[-0.62, 760, 1.05, 0.5], [0.72, 740, 0.95, 2.4], [1.32, 790, 0.85, 4.1], [-1.28, 800, 0.8, 5.2]]) { const q = new THREE.Mesh(d.geo[0], m); q.position.set(Math.sin(a) * r, -46, -Math.cos(a) * r); q.rotation.y = yaw; q.scale.setScalar(s); q.renderOrder = -6; d.geo[0].computeBoundingSphere(); back.add(q); } }
   (async () => { for (const k of ['tw', 'la', 'lt1', 'lt2', 'lt3', 'lm', 'lc1', 'lb1', 'lc2', 'pl', 'lb2', 'pa']) for (let i = 0; i < 6; i++) { const d = await STN.get(k); if (d) { try { arrive(k, d); } catch (e) { console.warn('land', k, e); } break; } await new Promise((ok) => setTimeout(ok, 21000)); } })();
   return { items, top, push, blocked, tick, COL, FL, bed, has: (k) => !!D[k] };
 }
