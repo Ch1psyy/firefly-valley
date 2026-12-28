@@ -11,7 +11,7 @@ export function makeHud(o) {
   const box = document.createElement('div'); box.id = 'menu'; box.className = 'panel dlg'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Меню');
   document.body.append(btn, box);
   const click = (id) => () => $(id).click(), press = (k) => () => o.press(k);
-  const ITEMS = [['🎒', 'Раница', click('bbag')], ['🗺️', 'Карта', click('bmap')], ['📜', 'Мисии', click('bmis')], ['⚔️', 'Оръжия', click('barm')], ['🐾', 'Приятели', click('bpet')], ['📊', 'Статус', click('bst')],
+  const ITEMS = [['🗺️', 'Карта', click('bmap')], ['📜', 'Мисии', click('bmis')], ['⚔️', 'Оръжия', click('barm')], ['🐾', 'Приятели', click('bpet')], ['📊', 'Статус', click('bst')],
     ['🔨', 'Строй', press('KeyB'), null, null, false, (s) => s.fight], ['✨', 'Магии', press('KeyK'), (s) => s.rune], ['👁', 'Камера', press('KeyC')], ['🤖', 'Авто', press('KeyT'), null, (s) => s.auto], ['🎮', () => o.moveName(), () => o.moveNext(), null, null, true], [() => $('mute').textContent, 'Звук', click('mute'), null, null, true], ['🎵', 'Музика', () => o.mus.toggle(), null, null, true, () => !o.mus.on]];
   const val = (v) => typeof v === 'function' ? v() : v;
   function render() {
@@ -32,7 +32,7 @@ export function makeHud(o) {
     if ((t -= dt) > 0) return; const d = 0.12; t = d; const s = o.state(), c = (k, v) => { if (B.contains(k) !== !!v) B.toggle(k, !!v); };
     if (hp !== s.hp) { if (hp !== null) hpT = 5; hp = s.hp; } hpT -= d; invT -= d; qT -= d;
     c('h-hp', s.hp < s.max || s.foe || hpT > 0); c('h-food', s.food < 30); c('h-drink', s.drink < 30); c('h-buff', s.buff);
-    c('h-weap', s.held || s.foe); c('h-foe', s.foe); c('h-act', s.act); c('h-rune', s.rune && (s.foe || s.spell)); c('h-inv', invT > 0); c('h-bar', s.slots > 1);
+    c('h-weap', s.held || s.foe); c('h-foe', s.foe); c('h-act', s.act); c('h-rune', s.rune && (s.foe || s.spell)); c('h-inv', invT > 0); c('h-bar', true);
     const q = $('quest').textContent; if (q !== qText) { qText = q; qT = 9; } c('h-quest', qT > 0);
     c('h-menu', s.wantMenu && !on);
   }
