@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798428670';
-import { makeCat } from './cat.js?v=1798428670';
-import { makeFightCam } from './fcam.js?v=1798428670';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798428670';
-import { makeHud } from './hud.js?v=1798428670';
-import { makeMusic } from './music.js?v=1798428670';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798428670';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798428670';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798428670';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798428670';
-import { makeLand, LANDK } from './land.js?v=1798428670';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798428670';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798428670';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798428670';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798432482';
+import { makeCat } from './cat.js?v=1798432482';
+import { makeFightCam } from './fcam.js?v=1798432482';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798432482';
+import { makeHud } from './hud.js?v=1798432482';
+import { makeMusic } from './music.js?v=1798432482';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798432482';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798432482';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798432482';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798432482';
+import { makeLand, LANDK } from './land.js?v=1798432482';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798432482';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798432482';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798432482';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -11463,7 +11463,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
     if (mc && !mc.gone && (!S.mountAt || Math.hypot(S.mountAt[0] - mc.x, S.mountAt[1] - mc.z) > 1.5)) S.mountAt = [+mc.x.toFixed(1), +mc.z.toFixed(1)];   // saved: where it waits
     const near = !!mc && !mc.gone && !(mc.fade > 0) && !(mc.summonT > 0) && Math.hypot(mc.x - P.pos.x, mc.z - P.pos.z) < 4.2;
     const see = ride || (near && (!mc.K.beast || mc.beast) && mc.root.visible && onScreen(mc.x, mc.y, mc.z));   // v24: „Яхни“ only for a mount she can see beside her; otherwise the horn
-    document.body.classList.toggle('canride', see); document.body.classList.toggle('cancall', !!mc && !see && !ROOMIN.on); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'); if (rb) rb.textContent = ride ? 'Слез' : 'Яхни';
+    document.body.classList.toggle('canride', see); document.body.classList.toggle('cancall', !!mc && !see && !ROOMIN.on); document.body.classList.toggle('riding', ride); const rb = document.querySelector('.tb.mt'), rt = ride ? 'Слез' : 'Яхни'; if (rb && rb.textContent !== rt) rb.textContent = rt;   // v68: only when it changes: written every frame it made the phone go over the whole page's looks every frame
     { const ab = document.querySelector('.tb.au'); if (ab && ab.dataset.r !== String(ride)) { ab.dataset.r = String(ride); ab.textContent = ride ? '🧭 Накъде' : '🤖 Авто'; } }
     if (tapped.has('KeyV') && !PK.on()) { if (ride || near) toggleRide(); else if (mc) callMount(); }
     if (tapped.has('KeyH') && !PK.on()) callMount();
@@ -12324,7 +12324,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 25 сек</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -12334,7 +12334,7 @@ const SYS = (() => {
       <ul class="dq">${DQ.map(([k, t, n]) => `<li class="${d[k] >= n ? 'ok' : ''}">${d[k] >= n ? '☑' : '☐'} ${t}<b>${Math.min(n, Math.floor(d[k]))}/${n}</b></li>`).join('')}</ul>
       <h3>Майсторство</h3>
       <ul class="msl">${Object.entries(MAST).map(([k, [ic, nm]]) => { const m = s.m[k] || { l: 1, x: 0 }; return `<li><span>${ic} ${nm}</span><b>ур. ${m.l}</b>${pr(m.x, mneed(m.l))}</li>`; }).join('')}</ul>`;
-    if ($('catmoves')) $('catmoves').onclick = () => { openStatus(false); catDemo(0); };   // v44
+    $('spdgo').onclick = () => { openStatus(false); speedTest(); }; if ($('catmoves')) $('catmoves').onclick = () => { openStatus(false); catDemo(0); };   // v44
     $('stbody').querySelectorAll('[data-mv]').forEach((b) => b.onclick = () => { setMove(b.dataset.mv); SFX.play('pick'); renderStatus(); tutShow(); });   // v45
     $('stbody').querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { const s2 = sys(); if (s2.pts < 1) return; s2.st[b.dataset.st]++; s2.pts--; apply(); SFX.play('pick'); renderStatus(); save(); });
   }
@@ -14479,13 +14479,13 @@ let SHPASS = false;
 { const F = THREE.Frustum.prototype, was = F.intersectsObject, C = new V3(), K = TOUCH ? 0.0048 : 0.003;
   F.intersectsObject = function (o) { if (!was.call(this, o)) return false; if (o.isInstancedMesh || o.isSkinnedMesh) return true; const s = o.geometry?.boundingSphere; if (!s) return true; const e = o.matrixWorld.elements, k = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10])), r = s.radius * k, q = SHPASS ? 0.012 : K;
     return r * r > C.copy(s.center).applyMatrix4(o.matrixWorld).distanceToSquared(camera.position) * q * q; };
-  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; try { sr.apply(S, a); } finally { SHPASS = false; } }; }
+  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (SPD.noShadow) return; if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; try { sr.apply(S, a); } finally { SHPASS = false; } }; }
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
 let last = performance.now(), clock = 0;
-const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0 };
+const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0, bad: 0 };
 function watchPerf(raw) {
   perf.sum += raw; perf.n++; if (perf.sum < 2) return;
-  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg;
+  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg; if (TOUCH && perf.fps < 24) { if (++perf.bad > 6) speedAsk(); } else perf.bad = 0;
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
   const floor = Math.min(devicePixelRatio, 1), now = performance.now();
@@ -14495,11 +14495,42 @@ function watchPerf(raw) {
   else if (avg < 1 / 50 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
   else if (avg > 1 / 24 && perf.tier < 2) { perf.tier++; perf.slow = true; }   // v66: the shadows are redrawn six times more rarely; switching them off made the phone build every shader again: a freeze of seconds
 }
+// v68: the speed test. It hides one part of the picture after another on her own phone and writes down how much time each one takes, so what slows the game is measured there and not guessed
+const SPD = { on: false, frame: null, noShadow: false, noStep: false, last: 0, asked: false };
+async function speedTest() {
+  if (SPD.on || P.state !== 'play') return; SPD.on = true; HUD.open(false); closeOthers(); $('spdask')?.remove();
+  const G = {}, put = (k, o) => (G[k] ||= []).push(o), pools = (k) => new Set(POOLS[k]?.meshes || []), tr = pools('tree'), rk = pools('rock'), fb = new Set([...pools('fibre'), ...pools('flower'), ...pools('bush'), tufts]), gr = new Set([...GF.RINGS, GF.FLW].map((r) => r.mesh)), st = new Set(SSTAT.map((q) => q.m)), hero = new Set(HERO_MESH);
+  const up = (o, f) => { for (let q = o; q; q = q.parent) if (f(q)) return true; return false; };
+  scene.traverse((o) => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+    const k = hero.has(o) ? 'котката' : gr.has(o) ? 'тревата' : o.name === 'wheatTuft' ? 'житото' : o.name === 'crop' || o.name === 'soil' ? 'лехите' : tr.has(o) ? 'дърветата' : rk.has(o) || st.has(o) ? 'камъните' : fb.has(o) ? 'растенията' : up(o, (q) => q.name === 'backdrop') ? 'планините' : up(o, (q) => q.name === 'land') ? 'скалите' : o.isSkinnedMesh ? 'хората и животните' : o.isInstancedMesh && o.cap >= 1000 ? 'далечната гора' : o.material?.transparent || o.isPoints || o.isSprite ? 'прозрачното' : o.receiveShadow && !o.castShadow ? 'земята' : 'къщите и другото'; put(k, o); });
+  const box = document.createElement('div'); box.id = 'spdbox'; box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;background:#1f2a44f2;color:#fff;border:2px solid #ffe7a0;border-radius:16px;padding:12px 18px;font:700 15px/1.35 Nunito,sans-serif;max-width:94cqw;pointer-events:auto'; document.body.appendChild(box);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), meas = async (ms = 1000, set = 350) => { await wait(set); const l = []; let t0 = 0; SPD.frame = (t) => { if (t0) l.push(t - t0); t0 = t; }; await wait(ms); SPD.frame = null; if (!l.length) return ms; l.sort((p, q) => p - q); const c = Math.max(1, Math.ceil(l.length * 0.85)); return l.slice(0, c).reduce((p, q) => p + q, 0) / c; };   // the slowest frames (something was just loading) left out
+  const hideAll = (l, h) => { for (const o of l) { if (h) { o.userData.lm = o.layers.mask; o.layers.mask = 0; } else if (o.userData.lm !== undefined) { o.layers.mask = o.userData.lm; delete o.userData.lm; } } };
+  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 7; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
+  try {
+    say2('всичко'); const base = await meas(2000), bs = [base], tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
+    for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 5 === 0) bs.push(await meas()); }
+    say2('без сенки'); SPD.noShadow = true; rows.push(['сенките', await meas()]); SPD.noShadow = false;
+    say2('без бутони'); const ui = [...document.body.children].filter((e) => e.id !== 'stage' && e !== box && e.tagName !== 'SCRIPT' && !e.contains(renderer.domElement)); for (const e of ui) e.style.visibility = 'hidden'; rows.push(['бутоните', await meas()]); for (const e of ui) e.style.visibility = '';
+    say2('дребна картина'); renderer.setPixelRatio(0.4); rows.push(['остротата', await meas()]); renderer.setPixelRatio(px);
+    say2('без сметките'); SPD.noStep = true; rows.push(['сметките', await meas()]); SPD.noStep = false;
+    say2('прости бои'); scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x88aa77 }); rows.push(['боите и светлината', await meas(1000, 1500)]); scene.overrideMaterial.dispose(); scene.overrideMaterial = null;
+    say2('празно'); const cm = camera.layers.mask; camera.layers.mask = 0; SPD.noShadow = true; const empty = await meas(); camera.layers.mask = cm; SPD.noShadow = false;
+    const base2 = await meas(), b = [...bs, base2].sort((p, q) => p - q)[(bs.length + 1) >> 1], L = rows.map(([k, m]) => [k, b - m]).sort((p, q) => q[1] - p[1]);
+    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
+    box.innerHTML = `<div style="white-space:pre-wrap">${txt}</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="spdc">📋 Копирай</button><button class="btn alt" id="spdx">Затвори</button></div>`;
+    $('spdc').onclick = async () => { try { await navigator.clipboard.writeText(txt); $('spdc').textContent = '✓ Копирано'; } catch (e) { $('spdc').textContent = 'Направи снимка на екрана'; } }; $('spdx').onclick = () => box.remove(); SPD.res = txt;
+  } catch (e) { console.warn('speed', e); box.remove(); } finally { SPD.on = SPD.noShadow = SPD.noStep = false; SPD.frame = null; scene.overrideMaterial = null; renderer.setPixelRatio(pixScale); }
+}
+function speedAsk() {   // a slow phone: one tap starts the test
+  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (25 сек)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
+}
 function loop(now) {
   if (LEAVING) return;
   requestAnimationFrame(loop);   // first: whatever happens below, the next frame comes
-  const raw = Math.min(0.1, (now - last) / 1000); last = now;
-  guard('perf', watchPerf, raw);
+  const raw = Math.min(0.1, (now - last) / 1000); last = now; SPD.frame?.(now);
+  if (SPD.noStep) { renderer.render(scene, camera); return; }
+  if (!SPD.on) guard('perf', watchPerf, raw);
   guard('draw', updateDraw, raw);
   rawDt = raw; let slow = DR.on ? 0.3 : 1; if (hitStop > 0) { hitStop -= raw; slow *= 0.05; }
   const j0 = performance.now(); if (!window.__cz?.hold) guard('frame', frame, raw * slow); perf.js = perf.js * 0.95 + (performance.now() - j0) * 0.05;
@@ -14651,7 +14682,7 @@ function frame(dt, draw = true) {
   if (TOUCH) guard('hud', HUD.update, dt);
   toastT -= dt; if (toastT < 0 && $('toast').innerHTML) $('toast').innerHTML = '';
   toastHold -= dt; if (toastHold <= 0 && TQ.length) { const [a, b] = TQ.shift(); toast(a, b); }
-  sayT -= dt; if (sayT < 0) $('say').classList.remove('on');
+  sayT -= dt; if (sayT < 0 && $('say').classList.contains('on')) $('say').classList.remove('on');
   const hr = Math.floor(W.t * 24), mn = Math.floor((W.t * 24 - hr) * 6) * 10;
   const ct = `Ден ${W.day} · ${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')} ${W.night > 0.5 ? '🌙' : '☀️'}`;
   if ($('clock').textContent !== ct) $('clock').textContent = ct;
@@ -14684,4 +14715,4 @@ Object.assign(window.__cz, { LK, TK, LAND, DECO, LANDFX, ZNAT });   // v26: the 
 Object.assign(window.__cz, { GODS, GODS_T: GODS.test });   // v26
 Object.assign(window.__cz, { CATCH, HELD27, setCrop, PIECES, CROP27 });
 Object.assign(window.__cz, { catDemo: (i) => catDemo(i), CATMOVES, cat: () => CAT, useTool, curA: () => cur });   // v44
-Object.assign(window.__cz, { play: (n, o) => play(n, o), actions, model: () => anchor.children[0] });   // v35: her body and clips, for the tests   // v27: fishing, bugs, the hive, the new furniture and crops
+Object.assign(window.__cz, { SPD, speedTest, play: (n, o) => play(n, o), actions, model: () => anchor.children[0] });   // v35: her body and clips, for the tests   // v27: fishing, bugs, the hive, the new furniture and crops
