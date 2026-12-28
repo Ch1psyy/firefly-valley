@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798422584';
-import { makeCat } from './cat.js?v=1798422584';
-import { makeFightCam } from './fcam.js?v=1798422584';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798422584';
-import { makeHud } from './hud.js?v=1798422584';
-import { makeMusic } from './music.js?v=1798422584';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798422584';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798422584';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798422584';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798422584';
-import { makeLand, LANDK } from './land.js?v=1798422584';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798422584';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798422584';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798422584';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798428670';
+import { makeCat } from './cat.js?v=1798428670';
+import { makeFightCam } from './fcam.js?v=1798428670';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798428670';
+import { makeHud } from './hud.js?v=1798428670';
+import { makeMusic } from './music.js?v=1798428670';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798428670';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798428670';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798428670';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798428670';
+import { makeLand, LANDK } from './land.js?v=1798428670';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798428670';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798428670';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798428670';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -429,7 +429,7 @@ const LOOKS = [
   { t: 0.34, top: 0x4f9be8, hor: 0xcfe6f8, fog: 0xd2e6f4, sun: 0xfff0d2, si: 2.4, hs: 0xdcefff, hg: 0x66789a, hi: 1.05, exp: 1.0, near: 45, far: 210, clouds: 0.45 },
   { t: 0.55, top: 0x3f8ee6, hor: 0xc6e2f8, fog: 0xcfe2f4, sun: 0xfff1d8, si: 2.6, hs: 0xd8ecff, hg: 0x627a8e, hi: 1.12, exp: 1.0, near: 60, far: 240, clouds: 0.5 },
   { t: 0.71, top: 0x6a8de0, hor: 0xffd18e, fog: 0xffd9ab, sun: 0xffc272, si: 2.3, hs: 0xffe3b4, hg: 0x6c5c48, hi: 1.0, exp: 1.02, near: 40, far: 190, clouds: 0.45 },  // golden hour
-  { t: 0.79, top: 0x3c3b84, hor: 0xff8c9c, fog: 0xd88ca4, sun: 0xff7c6c, si: 1.3, hs: 0xb48cc4, hg: 0x42324c, hi: 0.8, exp: 1.0, near: 30, far: 160, clouds: 0.3 },  // dusk
+  { t: 0.79, top: 0x4a5296, hor: 0xffba92, fog: 0xdcb4a8, sun: 0xffb486, si: 1.25, hs: 0xc2b4d8, hg: 0x54485e, hi: 0.95, exp: 1.0, near: 30, far: 160, clouds: 0.3 },  // dusk
   { t: 0.86, ...NIGHT },
   { t: 1.0, ...NIGHT },
 ];
@@ -1986,12 +1986,12 @@ function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
   for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k); if (WF.TUFT.on) { use.add('vwheat'); use.add('vwheaty'); }
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
-    if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.m.geometry = d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
+    if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.d = d; s.m.geometry = d.geo[1] || d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
   for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
     const out = (pool, ms) => { for (const m of ms) if (m) { const a = POOLS[pool].meshes, i = a.indexOf(m); if (i >= 0) a.splice(i, 1); scene.remove(m); m.dispose(); } };
     if (/^[ty]/.test(k)) { const D = TRT.KD[k]; if (D) { if (!D.hi) continue; out('tree', [D.hi, D.lo]); D.hi = D.lo = null; D.job = 0; } }
     else if (/^[pq]/.test(k)) { const F = FIBM[k]; if (F) { out('fibre', [F.hi, F.lo]); delete FIBM[k]; } }
-    else { const m = STNM[k]; if (m) { out('rock', [m]); for (const n of nodes) if (n.sm === m) n.sm = null; } delete STNM[k]; for (const s of SSTAT) if (s.k === k) { s.on = false; s.m.visible = false; } }
+    else { const m = STNM[k]; if (m) { out('rock', [m, m.low]); for (const n of nodes) if (n.sm === m || n.sm === m.low) n.sm = null; } delete STNM[k]; for (const s of SSTAT) if (s.k === k) { s.on = false; s.m.visible = false; } }
     delete KSEEN[k]; STN.drop(k); }
 }
 const STRANGEN = { star4: 1, star6: 2, star8: 3, gods: 4 }[ZID] || 0;
@@ -2002,14 +2002,14 @@ function rockLook(n) { if (n.look) return n.look; const t = rockTier(n); return 
 function rockName(n) { const k = rockLook(n) || 's1', t = +k.slice(1); return k[0] === 'x' ? STRANGE[t] : k[0] === 'o' && n.ore && n.ore !== 'ore' && ITEMS[n.ore] ? ITEMS[n.ore][1] : (k[0] === 'o' ? ORENAME : STONEN)[t] || 'Камък'; }
 function stoneMesh(k) {   // one instanced mesh a kind, in the rock pool
   if (STNM[k] !== undefined) return STNM[k]; STNM[k] = null;
-  STN.get(k).then((d) => { if (!d) { delete STNM[k]; return; } const m = kind(d.geo[0], d.mat, NR); cullable(m, NR); m.count = 0; POOLS.rock.meshes.push(m); STNM[k] = m; for (const n of POOLS.rock.act) if (n.look === k) setRock(n); });
+  STN.get(k).then((d) => { if (!d) { delete STNM[k]; return; } const [m, l] = [d.geo[0], d.geo[1] || d.geo[0]].map((g) => { const m = kind(g, d.mat, NR); cullable(m, NR); m.count = 0; POOLS.rock.meshes.push(m); return m; }); m.low = l; STNM[k] = m; for (const n of POOLS.rock.act) if (n.look === k) setRock(n); });
   return null;
 }
 function setRock(n) { if (!(n.i >= 0)) return;
   if (n.sm) hide(n.sm, n.i);
   if (n.dead) { hide(rocksM, n.i); n.sm = null; return; }
-  const s = n.s * (n.grow ?? 1), w = n.shake ? Math.sin(n.shake * 34) * 0.1 * n.shake : 0, k = rockLook(n), m = k ? stoneMesh(k) : null;   // a struck rock squashes and wobbles
-  if (m) { hide(rocksM, n.i); n.sm = m; n.sink ??= 0.08 + Math.min(0.45, slopeAt(n.x, n.z) * 0.55); place(m, n.i, n.x, n.y - 0.1 - n.sink * n.s, n.z, n.yaw, [s * (1 + w * 0.4), s * (1 - w * 0.6), s * (1 + w * 0.4)]); }
+  const s = n.s * (n.grow ?? 1), w = n.shake ? Math.sin(n.shake * 34) * 0.1 * n.shake : 0, k = rockLook(n); let m = k ? stoneMesh(k) : null;   // a struck rock squashes and wobbles
+  if (m) { hide(rocksM, n.i); m = n.sm = n.near ? m : m.low; n.sink ??= 0.08 + Math.min(0.45, slopeAt(n.x, n.z) * 0.55); place(m, n.i, n.x, n.y - 0.1 - n.sink * n.s, n.z, n.yaw, [s * (1 + w * 0.4), s * (1 - w * 0.6), s * (1 + w * 0.4)]); }
   else { n.sm = null; if (k && !k.startsWith('s')) hide(rocksM, n.i); else place(rocksM, n.i, n.x, n.y - 0.1 * n.s, n.z, n.yaw, [s * (1 + w * 0.5), s * (1 - w), s * (1 + w * 0.5)]); } }
 const ROCKCOL = [0xffffff, 0xf0eee8, 0xe6eaf2, 0xf4eadf];
 function addRock(x, z, s, o = {}) {
@@ -2172,12 +2172,14 @@ const TRT = (() => {   // v52: every tree has three shapes (slim 'a', middle, wi
       if (n.dead && n.gs !== 1) { if (n.removed) hide(stumps, n.i); else place(stumps, n.i, n.x, n.y, n.z, n.yaw, n.s * KD[n.tk].rr * 2.4); return; }
       hide(stumps, n.i); if (n.removed) return; const D = ensure(k, n.gar ? GARD : WOOD); if (!D.hi) { load(k); if (n.fi >= 0 && !n.dead) { n.fwait = 1; FAR.showOne(n); } return; } if (n.fwait) { n.fwait = 0; FAR.hideOne(n); } const s = n.s * (n.grow ?? 1) * growK(n), tilt = n.fall ? smooth(n.fall) * 1.45 : n.shake ? Math.sin(n.shake * 40) * 0.025 * n.shake : 0;
       place(n.near ? D.hi : D.lo, n.i, n.x, n.y, n.z, n.yaw, s, tilt, n.fallDir || 0); } };
-  NEARM.push({ pool: 'tree', r: TOUCH ? 20 : 32, set: (n) => { if (n.tk && KD[n.tk]) api.set(n); } });
+  NEARM.push({ pool: 'rock', r: TOUCH ? 7 : 14, set: (n) => setRock(n) });
+  NEARM.push({ pool: 'tree', r: TOUCH ? 14 : 30, set: (n) => { if (n.tk && KD[n.tk]) api.set(n); } });
   return api;
 })();
 let nearT = 0;
 function nearModels(dt) {   // four times a second: who has come close enough for the full model
   if ((nearT -= dt) > 0) return; nearT = 0.25;
+  for (const s of SSTAT) if (s.on && s.d) { const g = s.d.geo[Math.hypot(s.x - P.pos.x, s.z - P.pos.z) < 7 ? 0 : 1] || s.d.geo[0]; if (s.m.geometry !== g) s.m.geometry = g; }
   for (const q of NEARM) for (const n of POOLS[q.pool].act) { const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z), v = d < q.r + (n.near ? 3 : 0); if (v !== !!n.near) { n.near = v; q.set(n); } }
 }
 const woodName = (n) => { const m = /^([ty])(\d+)[abs]?$/.exec(n.tk || ''); return (n.gs === 2 ? 'млада ' : '') + (m ? (m[1] === 'y' ? WOODX : WOODN)[+m[2]] : STRANGEN ? WOODX[STRANGEN] : WOODN[rockTier(n)] || 'Дърво'); };
@@ -2190,7 +2192,7 @@ function setFibre(n) {
   if (!(n.i >= 0)) return; const k = fibLook(n); let F = FIBM[k];
   if (!F) { F = FIBM[k] = {}; STN.get(k).then((d) => { if (!d) { delete FIBM[k]; return; } for (const [w, g] of [['hi', d.geo[0]], ['lo', d.geo[1]]]) { const m = kind(g, d.mat, NFB); cullable(m, NFB); m.count = 0; POOLS.fibre.meshes.push(m); F[w] = m; } for (const q of POOLS.fibre.act) if (q.look === k) setFibre(q); }); }
   if (!F.hi) return; hide(F.hi, n.i); hide(F.lo, n.i); if (n.dead) return; place(n.near ? F.hi : F.lo, n.i, n.x, n.y, n.z, n.yaw, n.s * (n.grow ?? 1)); }
-NEARM.push({ pool: 'fibre', r: TOUCH ? 11 : 16, set: (n) => setFibre(n) });
+NEARM.push({ pool: 'fibre', r: TOUCH ? 4 : 14, set: (n) => setFibre(n) });
 function genFibre() {   // small patches in open ground, its own dice: nothing else in the world moves
   const H = (i, j, q) => hash2(i * 2.17 + q * 3.1, j * 1.73 - q * 1.9), TRR = INVALLEY ? 24 : STRANGEN ? 8 : ZN.townR;
   for (let j = -34; j <= 34; j++) for (let i = -34; i <= 34; i++) { if (H(i, j, 1) > (STRANGEN ? 0.8 : 0.26)) continue; const cx = i * 19 + (H(i, j, 2) - 0.5) * 14, cz = j * 19 + (H(i, j, 3) - 0.5) * 14, c = 2 + Math.floor(H(i, j, 4) * 3);
@@ -2341,12 +2343,11 @@ const GF = (() => {
   const fgeo = new THREE.InstancedBufferGeometry(); fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3)); fgeo.setAttribute('gb', new THREE.Float32BufferAttribute(fgb, 2)); fgeo.setIndex(fidx); fgeo.instanceCount = 0;
   const U = { uHN: { value: HNT }, uGC: { value: CGT }, uGM: { value: GMT }, uPath: { value: null }, uGF: ART.GR.uGF, uSunD: skyU.sunDir, uNight: skyU.night, uGM0: { value: new V3(0, 0, MS * MR) },
     uCam: { value: new THREE.Vector4(0, 0, S, R) }, uEdge: { value: new THREE.Vector4(LV[1], LV[2], LV[3], BW) } };
-  // one list of visible tiles per ring: each texel holds the tile's first cell (in that ring's cells)
-  const tiles = (sp, mul, lv, maxL, r0, r1) => { const d = new Float32Array(MAXT * 4), t = new THREE.DataTexture(d, MAXT, 1, THREE.RGBAFormat, THREE.FloatType);
-    t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { d, t, sp, mul, r0, r1, n: 0, own: { uTiles: { value: t }, uLv: { value: new THREE.Vector4(sp, mul, maxL, lv) } } }; };
+  // v67: one list of clumps per ring, only those the camera sees (before: whole tiles, and two thirds of their clumps shrank to nothing in the shader)
+  const CAP = 14000, tiles = (sp, mul, lv, maxL, r0, r1) => ({ sp, mul, r0, r1, lv, maxL, n: 0, d: new THREE.InstancedBufferAttribute(new Int16Array(CAP * 2), 2).setUsage(THREE.DynamicDrawUsage), C: new Map(), own: { uLv: { value: new THREE.Vector4(sp, mul, maxL, lv) } } });
   const RINGS = [tiles(S, 1, 0, 2, 0, LV[1]), tiles(S, 2, 1, 2, LV[1], LV[2]), tiles(S, 4, 2, 2, LV[2], LV[3])], FLW = tiles(SF, 1, 0, 0, 0, RF);
   const VAR = 'varying vec3 vGC; varying float vHa, vFd; varying vec4 vBl; varying float vLq;';   // vBl: along the blade, side, wind on it, sun shining through it
-  const HEAD = `uniform float uT, uNight; uniform vec3 uSunD; uniform sampler2D uHN, uGC, uGM, uPath, uTiles; uniform vec4 uLv, uCam, uEdge; uniform vec3 uGM0; attribute vec2 gb;
+  const HEAD = `uniform float uT, uNight; uniform vec3 uSunD; uniform sampler2D uHN, uGC, uGM, uPath; uniform vec4 uLv, uCam, uEdge; uniform vec3 uGM0; attribute vec2 gb, ic;   // ic: the clump's own cell
       ${ART.MEADOW}
       ${VAR}
       vec4 hash4(ivec2 c) { uvec2 v = uvec2(c + 65536); uvec4 q = uvec4(v.x, v.y, v.x ^ v.y, v.x + v.y) * 1664525u + 1013904223u;
@@ -2357,8 +2358,7 @@ const GF = (() => {
         return f.x + f.y <= 1.0 ? A + (D - A) * f.x + (B - A) * f.y : C + (B - C) * (1.0 - f.x) + (D - C) * (1.0 - f.y); }
       vec2 root; vec4 rr, hn; vec3 gc, tn; float dens, pm, fd, dCam; int lvK;
       void fieldAt(int salt) {   // where this instance stands and what the ground there is like
-        int ti = gl_InstanceID / 256, li = gl_InstanceID - ti * 256;   // which visible tile, which clump in it
-        ivec2 bc = (ivec2(texelFetch(uTiles, ivec2(ti, 0), 0).xy) + ivec2(li % 16, li / 16)) * int(uLv.y);   // the same clump at the finest spacing
+        ivec2 bc = ivec2(floor(ic + 0.5));   // the same clump at the finest spacing
         lvK = (((bc.x | bc.y) & 3) == 0) ? 2 : (((bc.x | bc.y) & 1) == 0) ? 1 : 0; lvK = min(lvK, int(uLv.z));   // how far out this clump keeps growing
         rr = hash4(bc + ivec2(salt, -salt));
         root = (vec2(bc) + (rr.xy * 0.9 + 0.05) * float(1 << lvK)) * uLv.x;   // a far clump is one of the near ones: the rings join without a seam
@@ -2394,7 +2394,7 @@ const GF = (() => {
     m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U, own); sh.uniforms.uPath.value = ART.pathTex();
       sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); sh.fragmentShader = FRAG1(key.startsWith('grass-field'))(sh); };
     m.customProgramCacheKey = () => key; return m; };
-  const mat = field(THREE.DoubleSide, 'grass-field-5', (v) => v
+  const mat = field(THREE.DoubleSide, 'grass-field-6', (v) => v
     .replace('#include <beginnormal_vertex>', `
       fieldAt(0);
       dens *= 1.0 - smoothstep(0.3, 0.55, pm + (rr.y - 0.5) * 0.2);                // thinning out onto the path
@@ -2432,7 +2432,7 @@ const GF = (() => {
       lp.xz += bd * L * t * t; lp *= gs; lp.y *= 1.0 + 0.1 * lg; lp.xz += off * min(1.0, gs * 3.0) + wv2 * position.y * 0.5 * wd0 * min(1.0, gs * 2.0);
       vec2 sw = windAt(gb.x * gb.x, gs); lp.xz += sw; lp.y -= length(sw) * 0.4 * gb.x;
       vec3 transformed = vec3(root.x, hn.x - 0.03 - dot(tn.xz, off) / max(tn.y, 0.3), root.y) + lp;`));
-  const fmat = field(THREE.DoubleSide, 'grass-flowers-3', (v) => v
+  const fmat = field(THREE.DoubleSide, 'grass-flowers-4', (v) => v
     .replace('#include <beginnormal_vertex>', `
       fieldAt(7);
       dens *= step(rr.z, 0.42) * (1.0 - smoothstep(0.2, 0.35, pm));                // step 8: small flowers sprinkled wherever grass grows
@@ -2451,7 +2451,7 @@ const GF = (() => {
       vec3 transformed = vec3(root.x, hn.x - 0.03, root.y) + lp;`));
   RINGS.forEach((rg, i) => { rg.mesh = new THREE.Mesh(i === 0 ? leafGeo(11, WEAK ? 3 : 4, [0, 0]) : i === 1 ? leafGeo(11, 2, [9, 0]) : leafGeo(11, 1, [9, 14]), mat(rg.own)); }); FLW.mesh = new THREE.Mesh(fgeo, fmat(FLW.own));
   const mesh = RINGS[0].mesh, fmesh = FLW.mesh;
-  for (const rg of [...RINGS, FLW]) { const m = rg.mesh; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; scene.add(m); }   // step 5: the grass casts no shadow
+  for (const rg of [...RINGS, FLW]) { const m = rg.mesh; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; scene.add(m); m.geometry.setAttribute('ic', rg.d); }   // step 5: the grass casts no shadow
   // where grass must not grow (floors, her buildings, the ruins) or stays short (things to pick up): a small mask that follows her
   let mAt = null, mN = -1, mT = 0;
   function mask(cx, cz, now) {
@@ -2475,27 +2475,40 @@ const GF = (() => {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (i + j * G1) * 3; if (CG[o + 1] - Math.max(CG[o], CG[o + 2]) > 0.015 && CG[o] + CG[o + 1] + CG[o + 2] > 0.05) return true; }
     return false;
   };
-  function cull(rg, cx, cz) {   // the tiles of this ring that touch the ring and the camera's view
-    const ts = rg.sp * rg.mul * TL, r1 = rg.r1 + ts * 0.1, r0 = Math.max(0, rg.r0 - ts * 0.1); let n = 0;
+  // the same dice as in the shader: where in its cell a clump stands
+  const HQ = new Uint32Array(4), dice = (x, y) => { const q = HQ, vx = (x + 65536) >>> 0, vy = (y + 65536) >>> 0, k = (v) => Math.imul(v, 1664525) + 1013904223; q[0] = k(vx); q[1] = k(vy); q[2] = k(vx ^ vy); q[3] = k(vx + vy);
+    for (let r = 0; r < 2; r++) { q[0] += Math.imul(q[1], q[3]); q[1] += Math.imul(q[2], q[0]); q[2] += Math.imul(q[0], q[1]); q[3] += Math.imul(q[1], q[2]); if (!r) for (let i = 0; i < 4; i++) q[i] ^= q[i] >>> 16; } return q; };
+  let gen = 0, budget = 0;
+  function tileOf(rg, i, j) {   // the clumps of one tile that can grow at all (green land, no path), kept until the ground's colour changes: cell x, z / place x, y, z
+    const key = i * 4096 + j, T = rg.C.get(key); if (T && (T.gen === gen || budget <= 0)) return T; budget--;
+    const c = [], w = [], flw = rg === FLW, salt = flw ? 7 : 0;
+    for (let b = 0; b < TL; b++) for (let a = 0; a < TL; a++) { const x = (i * TL + a) * rg.mul, z = (j * TL + b) * rg.mul, lv = Math.min(((x | z) & 3) === 0 ? 2 : ((x | z) & 1) === 0 ? 1 : 0, rg.maxL), q = dice(x + salt, z - salt);
+      if (flw && (q[2] & 0xffff) / 65535 > 0.42) continue; const e = 1 << lv, X = (x + ((q[0] & 0xffff) / 65535 * 0.9 + 0.05) * e) * rg.sp, Z = (z + ((q[1] & 0xffff) / 65535 * 0.9 + 0.05) * e) * rg.sp, h = terrainH(X, Z);
+      if (h < 0.85 || !greenIn(X, Z, X, Z) || ART.pathAt(X, Z) > 0.8) continue; c.push(x, z); w.push(X, h, Z); }
+    const N = { gen, c: Int16Array.from(c), w: Float32Array.from(w) }; if (rg.C.size > 700) rg.C.clear(); rg.C.set(key, N); return N; }
+  function cull(rg, cx, cz) {
+    const ts = rg.sp * rg.mul * TL, r1 = rg.r1 + 0.05, r0 = Math.max(0, rg.r0 - 0.05), R1 = r1 * r1, R0 = r0 * r0, d = rg.d.array, PL = FR.planes, rad = rg === FLW ? 1 : 1.15 + 0.2 * rg.lv; let n = 0;
     for (let j = Math.floor((cz - r1) / ts); j <= Math.floor((cz + r1) / ts); j++) for (let i = Math.floor((cx - r1) / ts); i <= Math.floor((cx + r1) / ts); i++) {
-      const x0 = i * ts, z0 = j * ts, x1 = x0 + ts, z1 = z0 + ts;
-      const nx = clamp(cx, x0, x1) - cx, nz = clamp(cz, z0, z1) - cz; if (nx * nx + nz * nz > r1 * r1) continue;   // outside the ring
-      const fx = Math.max(Math.abs(x0 - cx), Math.abs(x1 - cx)), fz = Math.max(Math.abs(z0 - cz), Math.abs(z1 - cz)); if (fx * fx + fz * fz < r0 * r0) continue;   // all inside the ring before
+      const x0 = i * ts, z0 = j * ts, x1 = x0 + ts, z1 = z0 + ts, m = rg.sp * 4;   // a clump's place may lie a little past its cell
+      const nx = clamp(cx, x0, x1 + m) - cx, nz = clamp(cz, z0, z1 + m) - cz; if (nx * nx + nz * nz > R1) continue;   // outside the ring
+      const fx = Math.max(Math.abs(x0 - cx), Math.abs(x1 + m - cx)), fz = Math.max(Math.abs(z0 - cz), Math.abs(z1 + m - cz)); if (fx * fx + fz * fz < R0) continue;   // all inside the ring before
       const h0 = terrainH(x0, z0), h1 = terrainH(x1, z0), h2 = terrainH(x0, z1), h3 = terrainH(x1, z1), h4 = terrainH(x0 + ts / 2, z0 + ts / 2);
       const lo = Math.min(h0, h1, h2, h3, h4), hi = Math.max(h0, h1, h2, h3, h4); if (hi < 0.8) continue;   // under water: no grass
-      BX.min.set(x0 - 1, lo - 1.5, z0 - 1); BX.max.set(x1 + 1, hi + 2, z1 + 1); if (!FR.intersectsBox(BX)) continue;   // behind her back or off to the side: not drawn
-      if (!greenIn(x0, z0, x1, z1)) continue;   // v24: no green land under it (the wheat field, a beach): no grass to draw
-      if (n >= MAXT) break; rg.d[n * 4] = i * TL; rg.d[n * 4 + 1] = j * TL; n++;
+      BX.min.set(x0 - 1, lo - 1.5, z0 - 1); BX.max.set(x1 + 1 + m, hi + 2, z1 + 1 + m); if (!FR.intersectsBox(BX)) continue;   // behind her back or off to the side: not drawn
+      const T = tileOf(rg, i, j), w = T.w, c = T.c;
+      next: for (let k = 0, q = 0; q < w.length; k += 2, q += 3) { const X = w[q], Z = w[q + 2], a = X - cx, b = Z - cz, e = a * a + b * b; if (e > R1 || e < R0) continue; const Y = w[q + 1] + 0.35;
+        for (let p = 0; p < 4; p++) { const P0 = PL[p], N0 = P0.normal; if (N0.x * X + N0.y * Y + N0.z * Z + P0.constant < -rad) continue next; }
+        if (n >= CAP) break; d[n * 2] = c[k]; d[n * 2 + 1] = c[k + 1]; n++; }
     }
-    rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * 256;
+    rg.n = n; rg.d.clearUpdateRanges(); rg.d.addUpdateRange(0, n * 2); rg.d.needsUpdate = n > 0; rg.mesh.geometry.instanceCount = n; rg.mesh.visible = n > 0;
   }
   return { mesh, fmesh, U, S, R, N: 0, mask, RINGS, FLW, LV,
     get tiles() { return RINGS.map((rg) => rg.n).concat(FLW.n); },
     update(now) {
       camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
       const cx = camera.position.x, cz = camera.position.z;   // distances count from the eye
-      U.uCam.value.set(cx, cz, S, R); U.uGF.value.set(cx, cz, R, 0);
-      for (const rg of RINGS) cull(rg, cx, cz); cull(FLW, cx, cz);
+      const RR = R * (perf.tier > 1 ? 0.6 : perf.tier ? 0.78 : 1); U.uEdge.value.z = RINGS[2].r1 = RR; U.uCam.value.set(cx, cz, S, RR); U.uGF.value.set(cx, cz, RR, 0);   // a phone that still cannot keep up: the blades end a little nearer, the ground's painted grass takes over
+      if (CGall || CGdirty.length) gen++; budget = 40; for (const rg of RINGS) cull(rg, cx, cz); cull(FLW, cx, cz);
       if (!mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || pieces.length !== mN || now - mT > 1.5) mask(cx, cz, now);
       if (CGall || CGdirty.length) {   // colour is stored as its square root: more steps in the darks
         const enc = (i) => { const j = i * 3; cgd[i * 4] = Math.sqrt(Math.max(0, CG[j])) * 255; cgd[i * 4 + 1] = Math.sqrt(Math.max(0, CG[j + 1])) * 255; cgd[i * 4 + 2] = Math.sqrt(Math.max(0, CG[j + 2])) * 255; cgd[i * 4 + 3] = 255; };
@@ -2949,11 +2962,11 @@ const WF = (() => {
     rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * TN; rg.mesh.visible = n > 0;
   }
   // ---- v61: the field is the wheat of her beds: whole tufts, the model itself near her, its picture on three crossed cards farther off. The simple stalks above stand in only until these have come ----
-  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 5 : 7, CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
+  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 2.6 : 6, NM = TOUCH ? 5 : 11, NC = 20, BK = Array.from({ length: Math.ceil(R) + 2 }, () => []), CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
     let L = null, asked = false, ver = 0, busy = true;
     const pool = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n), w = new THREE.Color(1, 1, 1); if (tint) for (let i = 0; i < n; i++) m.setColorAt(i, w); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'wheatTuft'; scene.add(m); return m; };
-    function cards(tex) { const P = [], T = [], A = [], I = []; for (let k = 0; k < 3; k++) { const a = k * 1.0472, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I);
+    function cards(tex, nk = 3, m0 = null) { const P = [], T = [], A = [], I = []; for (let k = 0; k < nk; k++) { const a = k * Math.PI / nk, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I); if (m0) return pool(q, m0, CAP);
       const m = clouds(new THREE.MeshToonMaterial({ map: tex, gradientMap: grad, side: THREE.DoubleSide, alphaTest: 0.42 })), ob = m.onBeforeCompile;
       m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTy, vGu;').replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec2 rt = instanceMatrix[3].xz; const vec2 wd = vec2(0.94, 0.33); float gu = sin(dot(rt, wd) * 0.16 - uT * 1.6) * 0.5 + 0.5; gu *= gu; vGu = gu; vTy = position.y / 0.94; float bd = vTy * vTy;   // the same golden waves
@@ -2961,23 +2974,24 @@ const WF = (() => {
         sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
       m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
     function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([a, b, t]) => { if (!a || !b || !t) return;
-      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 330, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
+      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 90, 1), mi: pool(a.geo[1], a.mat, 260, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; L.fa = cards(t, 2, L.lo.material); for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
     function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
       let g = 1; for (const q of CUTS) if (Math.hypot(x - q.x, z - q.z) < CUT_R + 0.1) g = Math.min(g, grownOf(q));
       const w = g < 0.95 ? (g > 0.06 ? 1 : 0) : at(x, z) > 0.3 ? 1 : 0; if (!w) return c;
       c.k = g < 0.95 ? 2 : 1; c.y = terrainH(x, z); c.s = (0.86 + 0.26 * h(4)) * (c.k === 2 ? 0.3 + 0.7 * g : 1); c.a = h(5) * 6.283; return c; }
     const put = (m, i, c, dy, k) => m.setMatrixAt(i, LM.compose(PV.set(c.x, c.y + dy, c.z), QT.setFromAxisAngle(UPV, c.a), SV3.setScalar(c.s * k)));
     let was = null;
-    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.lo.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
+    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.mi.count = L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
       update(cx, cz, now) { if (!asked) load(); if (!L) return; const e = camera.matrixWorld.elements;
         if (!busy && was && now - was.t < 0.5 && Math.hypot(cx - was.x, cz - was.z) < 0.12 && Math.abs(e[8] - was.a) + Math.abs(e[9] - was.b) + Math.abs(e[10] - was.c) < 0.004) return;   // she stands still: the same tufts
-        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, b = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
+        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, q = 0, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
         for (let j = Math.floor((cz - N) / DZ); j <= Math.ceil((cz + N) / DZ); j++) { const zz = j * DZ - cz, hw = Math.sqrt(Math.max(0, N * N - zz * zz));
           for (let i = Math.floor((cx - hw) / DX) - 1; i <= Math.ceil((cx + hw) / DX); i++) {
             const key = i * 65536 + j; let c = CELLS.get(key); if (!c || c.v !== ver || c.t < now) { if (left > 0) { left--; c = cell(i, j, now); CELLS.set(key, c); } else busy = true; } if (!c || !c.k) continue;
             const d = Math.hypot(c.x - cx, c.z - cz); if (d > N) continue; SP.center.set(c.x, c.y + 0.5, c.z); if (!FR.intersectsSphere(SP)) continue;
-            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 330) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (b < CAP) put(L.lo, b++, c, -0.03, 1 - 0.8 * sstep(N * 0.78, N, d)); } }
-        L.hi.count = a; L.lo.count = b; L.yo.count = y; for (const m of [L.hi, L.lo, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
+            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 90) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (d < NM && q < 260) put(L.mi, q++, c, -0.12 * L.h * c.s, 1); else { c.d = d; BK[d | 0].push(c); } } }
+        for (const l of BK) { for (const c of l) { const k = 1 - 0.8 * sstep(N * 0.78, N, c.d); if (c.d < NC ? b < CAP : f < CAP) c.d < NC ? put(L.lo, b++, c, -0.03, k) : put(L.fa, f++, c, -0.03, k); } l.length = 0; }   // the near ones first: what stands behind them is not painted twice
+        L.hi.count = a; L.mi.count = q; L.lo.count = b; L.fa.count = f; L.yo.count = y; for (const m of [L.hi, L.mi, L.lo, L.fa, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
   let on = false;
   // ---- the same rules on the CPU: is there standing wheat here (0..1)? for the reap prompt ----
   const cA = new THREE.Color();
@@ -9764,7 +9778,7 @@ function treeBed(b, i) {
   { const [x, z] = at(-4.8, 3.7); TRT.garden(T + 's', x, z, yaw, true); sign(-4.8, 3.9, 2.4, 'фиданка', NAMEOF(T), 1.7); }
   for (const [u, v] of [[0.6, 3.6], [2.3, 4.4], [3.1, 3.0]]) { const [x, z] = at(u, v); addNode({ type: 'fibre', pool: 'fibre', i: -1, x, z, y: H(x, z) - 0.03, yaw: hash2(x, z) * 6.28, s: 1, r: 0.25, look: b.pl, tq: '1.0' }); }
   sign(1.9, 4.6, 2.0, (b.pl[0] === 'q' ? FIBREX : FIBRE)[+b.pl.slice(1)], 'влакно', 1.7);
-  { const [x, z] = at(9.6, 4), k = b.st, nd = addNode({ type: 'deco', x, z, y: H(x, z), r: 0.9, solid: true }); STN.get(k).then((d) => { if (!d) return; const m = new THREE.Mesh(d.geo[0], d.mat); m.position.set(x, H(x, z) - 0.06, z); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; scene.add(m); SSTAT.push({ k, m, x, z, on: true }); nd.r = Math.min(1.1, d.w * 0.42); }); const t = +k.slice(1); sign(9.6, 4.8, 2.3, k[0] === 'x' ? STRANGE[t] : k === 'o5' ? 'Мрамор със злато' : STONEN[t], 'камък', 1.8); }
+  { const [x, z] = at(9.6, 4), k = b.st, nd = addNode({ type: 'deco', x, z, y: H(x, z), r: 0.9, solid: true }); STN.get(k).then((d) => { if (!d) return; const m = new THREE.Mesh(d.geo[0], d.mat); m.position.set(x, H(x, z) - 0.06, z); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; scene.add(m); SSTAT.push({ k, m, d, x, z, on: true }); nd.r = Math.min(1.1, d.w * 0.42); }); const t = +k.slice(1); sign(9.6, 4.8, 2.3, k[0] === 'x' ? STRANGE[t] : k === 'o5' ? 'Мрамор със злато' : STONEN[t], 'камък', 1.8); }
   streamAt = null;   // hers to see at once, even if she stands still
   sign(-1.6, 6.4, 1.2, (T[0] === 't' ? `Т${T.slice(1)} · ` : '') + NAMEOF(T), 'расте в: ' + b.land, 3.4);
 }
@@ -9775,12 +9789,12 @@ function stoneGarden() {
   sgOn = true; const G = SGARD, base = G.q ? -Math.PI / 2 : 0;
   if (pieces.some((p) => G.has(p.x, p.z)) || SITES.some((q) => G.has(q.x, q.z, 4))) return;   // she has built here: the field stays hers
   const put = (k, u, v, yaw, a, b) => { const [x, z] = G.at(u, v), y = terrainH(x, z), nd = addNode({ type: 'deco', x, z, y, r: 1.0, solid: true });
-    STN.get(k).then((d) => { if (!d) return; const m = new THREE.Mesh(d.geo[0], d.mat); m.position.set(x, y - 0.06, z); m.rotation.y = yaw + base; m.scale.setScalar(1.15); m.castShadow = m.receiveShadow = true; scene.add(m); SSTAT.push({ k, m, x, z, on: true }); const l = stoneSign(a, b); l.position.set(x, y + d.h * 1.15 + 0.4, z); scene.add(l); SGL.push(l); nd.r = Math.min(1.2, d.w * 0.42); }); };
+    STN.get(k).then((d) => { if (!d) return; const m = new THREE.Mesh(d.geo[0], d.mat); m.position.set(x, y - 0.06, z); m.rotation.y = yaw + base; m.scale.setScalar(1.15); m.castShadow = m.receiveShadow = true; scene.add(m); SSTAT.push({ k, m, d, x, z, on: true }); const l = stoneSign(a, b); l.position.set(x, y + d.h * 1.15 + 0.4, z); scene.add(l); SGL.push(l); nd.r = Math.min(1.2, d.w * 0.42); }); };
   for (let i = 0; i < 10; i++) { put('s' + (i + 1), -18 + i * 3.5, -5, 0, `Т${i + 1}`, STONEN[i + 1]); put('o' + (i + 1), -18 + i * 3.5, 5, Math.PI, `Т${i + 1}`, ORENAME[i + 1]); }
   const W0 = ['', 'Звездна пътека Т4', 'Звездна пътека Т6', 'Звездна пътека Т8', 'Градът на боговете', 'Огнено измерение'];
   for (let i = 1; i <= 5; i++) put('x' + i, 19.5 - Math.abs(i - 3) * 0.7, (i - 3) * 3.7, -Math.PI / 2, STRANGE[i], W0[i]);
 }
-function startLand() { BIGL = makeLand({ THREE, scene, STN, terrainH, slopeAt, roadD, riverD, mulberry, hash2, REG, camera, hero: () => P.pos, WATER, skyU, back: () => scene.getObjectByName('backdrop'),
+function startLand() { BIGL = makeLand({ THREE, renderer, scene, STN, terrainH, slopeAt, roadD, riverD, mulberry, hash2, REG, camera, hero: () => P.pos, WATER, skyU, back: () => scene.getObjectByName('backdrop'),
   keep: (x, z, r) => near(x, z, r + 8, (n) => (n.type === 'runestone' || n.type === 'treasure' || n.type === 'spiritstone' || n.type === 'deco') && Math.hypot(n.x - x, n.z - z) < r + 5).length > 0 || TBEDS.some((b) => Math.hypot(b.x - x, b.z - z) < r + 16) || (SGARD && Math.hypot(SGARD.x - x, SGARD.z - z) < r + 30) || Math.hypot(x - RUINS.c.x, z - RUINS.c.z) < r + 34,
   taken: (x, z, r) => pieces.some((p) => p.mine && Math.hypot(p.x - x, p.z - z) < r + 3) || SITES.some((s) => Math.hypot(s.x - x, s.z - z) < r + 9),
   clear: (it, under) => { for (const n of near(it.x, it.z, it.R, (n) => /^(tree|rock|bush|flower|fibre|ground)$/.test(n.type) && !n.removed)) { if (!under(n.x, n.z, n.y) || (it.k === 'tw' && !/^(tree|rock|bush)$/.test(n.type) && BIGL && BIGL.top(n.x, n.z, n.y + 5) === null)) continue; n.dead = true; n.removed = true; n.respawn = 0; n.fall = 0; if (n.fi >= 0) FAR.hideOne(n); drop(n); unindex(n); } } }); }
@@ -10696,13 +10710,14 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
   }
   function beastLoad(c) {
     if (c.beast || c.bLoad) return; c.bLoad = true; const K = KINDS[c.kind];
-    beastFile(K.beast).then((gl) => {
+    beastFile(K.beast).then(async (gl) => {
       const b = makeBeast(THREE, gl, K.beast, skClone), VC = K.vars[c.bv]; b.root.scale.multiplyScalar(K.mini || 1); b.root.scale.divideScalar(K.scale || 1);
       const mp = b.body.material.map; mp.anisotropy = 4; b.body.material = beastMat(mp, VC[4] ?? VC[0]); b.body.receiveShadow = true;
       if (b.saddle) { b.saddle.material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: SOFT_TOON, side: THREE.DoubleSide }); b.saddle.visible = c.saddle.visible; }
       for (const q of [b.body, b.saddle]) if (q) { q.userData.critter = c; q.boundingSphere = new THREE.Sphere(new V3(0, 0.45, 0), 1); q.frustumCulled = true; }
       if (VC[2]) { const t = b.B[Object.keys(b.B).filter((n) => n.startsWith('tail')).pop()], gw = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: VC[2], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gw.scale.setScalar(0.34); gw.position.set(-0.05, 0.02, 0); t.add(gw); c.bglow = gw; }
       if (!K.mount) b.saddle.visible = false;
+      renderer.initTexture(mp); await renderer.compileAsync(b.root, camera, scene).catch(() => 0);   // made ready before it is seen: calling an animal froze the phone for a second
       c.root.add(b.root); c.beast = b;
     }).catch(() => { setTimeout(() => { c.bLoad = false; }, 8000); });
   }
@@ -10973,7 +10988,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
   function animate(c, dt, speed) {
     const K = c.K;
     if (K.beast) {   // v47
-      const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (dc < 95) beastLoad(c);
+      const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (dc < 95 || c === mountC()) beastLoad(c);
       const b = c.beast, mine = ride && c === mountC(); if (b) { b.root.visible = dc < 150;
         const dy = angDiff(c.yaw, c.byaw ?? c.yaw) / Math.max(dt, 1e-3); c.byaw = c.yaw;
         if (dc < 95 || mine) { const s = b.update(dt, { speed: speed / (K.mini || 1) * (K.mini ? 0.62 : 1), ridden: mine, ground: dc < 45 ? c.gnd ||= (lx, lz) => { const s = Math.sin(c.yaw), q = Math.cos(c.yaw), X = lx * b.size * (K.mini || 1), Z = lz * b.size * (K.mini || 1), wx = c.x + s * X - q * Z, wz = c.z + q * X + s * Z; return ((c === mountC() && ride ? groundAt(wx, wz, c.y + 0.9) : terrainH(wx, wz)) - c.y) / (K.mini || 1); } : null, sit: c.sleep ? 0 : c.sitK || 0, sleep: !!c.sleep && !mine, want: !!c.wants, air: mine ? P.air : c.air, vy: mine ? P.vel.y : c.vy, sniff: c.sniff > 0 || c.digT > 0 ? 1 : 0, near: Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 4.5, alert: c.state === 'alert' || c.state === 'flee' ? 1 : 0, happy: c.happy > 0, turn: clamp(dy * 0.35, -0.8, 0.8) });
@@ -12309,7 +12324,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')}${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -14464,13 +14479,13 @@ let SHPASS = false;
 { const F = THREE.Frustum.prototype, was = F.intersectsObject, C = new V3(), K = TOUCH ? 0.0048 : 0.003;
   F.intersectsObject = function (o) { if (!was.call(this, o)) return false; if (o.isInstancedMesh || o.isSkinnedMesh) return true; const s = o.geometry?.boundingSphere; if (!s) return true; const e = o.matrixWorld.elements, k = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10])), r = s.radius * k, q = SHPASS ? 0.012 : K;
     return r * r > C.copy(s.center).applyMatrix4(o.matrixWorld).distanceToSquared(camera.position) * q * q; };
-  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd ^= 1))) return; S.first = true; SHPASS = true; try { sr.apply(S, a); } finally { SHPASS = false; } }; }
+  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; try { sr.apply(S, a); } finally { SHPASS = false; } }; }
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
 let last = performance.now(), clock = 0;
-const perf = { sum: 0, n: 0 };
+const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0 };
 function watchPerf(raw) {
   perf.sum += raw; perf.n++; if (perf.sum < 2) return;
-  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0;
+  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg;
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
   const floor = Math.min(devicePixelRatio, 1), now = performance.now();
@@ -14478,7 +14493,7 @@ function watchPerf(raw) {
   perf.lastChange = now;
   if (avg > 1 / 27 && pixScale > floor) { pixScale = Math.max(floor, pixScale - 0.25); renderer.setPixelRatio(pixScale); }
   else if (avg < 1 / 50 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
-  else if (avg > 1 / 12) perf.slow = true;   // v66: the shadows are redrawn six times more rarely; switching them off made the phone build every shader again: a freeze of seconds
+  else if (avg > 1 / 24 && perf.tier < 2) { perf.tier++; perf.slow = true; }   // v66: the shadows are redrawn six times more rarely; switching them off made the phone build every shader again: a freeze of seconds
 }
 function loop(now) {
   if (LEAVING) return;
@@ -14487,7 +14502,7 @@ function loop(now) {
   guard('perf', watchPerf, raw);
   guard('draw', updateDraw, raw);
   rawDt = raw; let slow = DR.on ? 0.3 : 1; if (hitStop > 0) { hitStop -= raw; slow *= 0.05; }
-  if (!window.__cz?.hold) guard('frame', frame, raw * slow);
+  const j0 = performance.now(); if (!window.__cz?.hold) guard('frame', frame, raw * slow); perf.js = perf.js * 0.95 + (performance.now() - j0) * 0.05;
 }
 function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
