@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798442576';
-import { makeCat } from './cat.js?v=1798442576';
-import { makeFightCam } from './fcam.js?v=1798442576';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798442576';
-import { makeHud } from './hud.js?v=1798442576';
-import { makeMusic } from './music.js?v=1798442576';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798442576';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798442576';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798442576';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798442576';
-import { makeLand, LANDK } from './land.js?v=1798442576';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798442576';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798442576';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798442576';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798442988';
+import { makeCat } from './cat.js?v=1798442988';
+import { makeFightCam } from './fcam.js?v=1798442988';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798442988';
+import { makeHud } from './hud.js?v=1798442988';
+import { makeMusic } from './music.js?v=1798442988';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798442988';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798442988';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798442988';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798442988';
+import { makeLand, LANDK } from './land.js?v=1798442988';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798442988';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798442988';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798442988';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -3005,14 +3005,14 @@ const WF = (() => {
   const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NC = 20, BK = Array.from({ length: Math.ceil(R) + 2 }, () => []), CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
     let L = null, asked = false, ver = 0, busy = true;
     const pool = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n), w = new THREE.Color(1, 1, 1); if (tint) for (let i = 0; i < n; i++) m.setColorAt(i, w); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'wheatTuft'; scene.add(m); return m; };
-    function cards(tex, nk = 3, m0 = null) { const P = [], T = [], A = [], I = []; for (let k = 0; k < nk; k++) { const a = k * Math.PI / nk, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    function cards(tex, nk = 3, m0 = null, far = null) { const P = [], T = [], A = [], I = []; for (let k = 0; k < nk; k++) { const a = k * Math.PI / nk, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
       const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I); if (m0) return pool(q, m0, CAP);
       const m = clouds(new THREE.MeshToonMaterial({ map: tex, gradientMap: grad, side: THREE.DoubleSide, alphaTest: 0.42 })), ob = m.onBeforeCompile;
       m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTy, vGu;').replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec2 rt = instanceMatrix[3].xz; const vec2 wd = vec2(0.94, 0.33); float gu = sin(dot(rt, wd) * 0.16 - uT * 1.6) * 0.5 + 0.5; gu *= gu; vGu = gu; vTy = position.y / 0.94; float bd = vTy * vTy;   // the same golden waves
-          vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]); }`);
-        sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
-      m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
+          vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]);${far ? ` float fd = distance(rt, cameraPosition.xz); transformed *= smoothstep(${far[0].toFixed(1)}, ${far[1].toFixed(1)}, fd) * (1.0 - smoothstep(${far[2].toFixed(1)}, ${far[3].toFixed(1)}, fd));` : ''} }`);
+        sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(${far ? '0.95, 1.28' : '0.5, 1.16'}, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
+      m.customProgramCacheKey = () => far ? 'wheat-cards-far' : 'wheat-cards-1'; return far ? { q, m } : pool(q, m, CAP); }
     function load() { asked = true; Promise.all([STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([b, t]) => { if (!b || !t) return;
       L = { hy: b.h, lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; L.fa = cards(t, 2, L.lo.material); for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
     function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
@@ -3021,10 +3021,27 @@ const WF = (() => {
       c.k = g < 0.95 ? 2 : 1; c.y = terrainH(x, z); c.s = (0.86 + 0.26 * h(4)) * (c.k === 2 ? 0.3 + 0.7 * g : 1); c.a = h(5) * 6.283; return c; }
     const put = (m, i, c, dy, k) => m.setMatrixAt(i, LM.compose(PV.set(c.x, c.y + dy, c.z), QT.setFromAxisAngle(UPV, c.a), SV3.setScalar(c.s * k)));
     let was = null;
-    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
+    // v69: beyond the tufts the field was bare yellow ground. Sparser, wider tufts stand there, laid once in squares; the vertex shader grows them where the near ones end, so walking costs nothing
+    const FAR = (() => { const Q = 36, D = 1.3, FR1 = WEAK ? 60 : 90, KN = Math.ceil(Q / D), SQ = [], EU = new THREE.Vector3(); let K = null, ask = false, cur = null;
+      for (let j = -5; j < 5; j++) for (let i = -5; i < 5; i++) { const x = FX + i * Q, z = FZ + j * Q; if (Math.hypot(x + Q / 2 - FX, z + Q / 2 - FZ) < 162 + Q * 0.71) SQ.push({ x, z, m: null, t: -1e9, pn: -1 }); }
+      const away = (q, cx, cz) => Math.hypot(Math.max(q.x - cx, 0, cx - q.x - Q), Math.max(q.z - cz, 0, cz - q.z - Q));
+      function lay(now) {   // a few plants a frame, the nearest square first; a finished square is looked at again after a while (a new house, a felled tree)
+        for (let left = 90; left > 0 && cur.i < KN * KN; left--, cur.i++) { const a = cur.i % KN, b = (cur.i / KN) | 0, h = (n) => { const s = Math.sin((cur.q.x + a) * 127.1 + (cur.q.z + b) * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); };
+          const x = cur.q.x + (a + 0.5 + (h(1) - 0.5) * 0.7) * D, z = cur.q.z + (b + 0.5 + (h(2) - 0.5) * 0.7) * D; if (at(x, z) <= 0.3) continue; const w = 1.55 + 0.4 * h(3), y = terrainH(x, z);
+          LM.compose(PV.set(x, y - 0.05, z), QT.setFromAxisAngle(UPV, h(4) * 6.283), EU.set(w, 0.95 + 0.25 * h(5), w)).toArray(cur.a, cur.n++ * 16); cur.lo = Math.min(cur.lo, y); cur.hi = Math.max(cur.hi, y); }
+        if (cur.i < KN * KN) return; const q = cur.q; q.t = now; q.pn = pieces.length;
+        if (q.m) { scene.remove(q.m); q.m.dispose(); q.m = null; }
+        if (cur.n) { const m = q.m = new THREE.InstancedMesh(K.q, K.m, cur.n); m.instanceMatrix.array.set(cur.a.subarray(0, cur.n * 16)); m.boundingSphere = new THREE.Sphere(new V3(q.x + Q / 2, (cur.lo + cur.hi) / 2, q.z + Q / 2), Q * 0.71 + (cur.hi - cur.lo) / 2 + 2); m.name = 'wheatFar'; m.visible = false; scene.add(m); }
+        cur = null; }
+      return { SQ, update(cx, cz, now) {
+        if (Math.hypot(cx - FX, cz - FZ) > 162 + FR1) { for (const q of SQ) if (q.m) q.m.visible = false; return; }
+        if (!ask) { ask = true; STN.pic('t_wheat_tuft').then((t) => { if (t) K = cards(t, 2, null, [N * 0.72, N * 0.95, FR1 * 0.8, FR1]); }).catch((e) => console.warn('wheat', e)); } if (!K) return;
+        if (cur) lay(now); else { let bd = FR1; for (const q of SQ) { const d = away(q, cx, cz); if (d < bd && (now - q.t > 90 || q.pn !== pieces.length)) { bd = d; cur = { q, i: 0, n: 0, a: new Float32Array(KN * KN * 16), lo: 1e9, hi: -1e9 }; } } }
+        for (const q of SQ) if (q.m) q.m.visible = away(q, cx, cz) < FR1; } }; })();
+    return { FAR, get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
       update(cx, cz, now) { if (!asked) load(); if (!L) return; const e = camera.matrixWorld.elements;
         if (!busy && was && now - was.t < 0.5 && Math.hypot(cx - was.x, cz - was.z) < 0.12 && Math.abs(e[8] - was.a) + Math.abs(e[9] - was.b) + Math.abs(e[10] - was.c) < 0.004) return;   // she stands still: the same tufts
-        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
+        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = CELLS.size < 3000 ? 1200 : 220, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
         for (let j = Math.floor((cz - N) / DZ); j <= Math.ceil((cz + N) / DZ); j++) { const zz = j * DZ - cz, hw = Math.sqrt(Math.max(0, N * N - zz * zz));
           for (let i = Math.floor((cx - hw) / DX) - 1; i <= Math.ceil((cx + hw) / DX); i++) {
             const key = i * 65536 + j; let c = CELLS.get(key); if (!c || c.v !== ver || c.t < now) { if (left > 0) { left--; c = cell(i, j, now); CELLS.set(key, c); } else busy = true; } if (!c || !c.k) continue;
@@ -3051,7 +3068,7 @@ const WF = (() => {
     get tiles() { return RINGS.map((rg) => rg.n); },
     get tris() { return RINGS.map((rg) => rg.n * TN * rg.mesh.geometry.index.count / 3); },
     update(now) {
-      const cx = camera.position.x, cz = camera.position.z;
+      const cx = camera.position.x, cz = camera.position.z; TUFT.FAR.update(cx, cz, now);
       if (Math.hypot(cx - FX, cz - FZ) > 162 + R) { if (on) { on = false; TUFT.off(); for (const rg of RINGS) { rg.n = 0; rg.mesh.geometry.instanceCount = 0; rg.mesh.visible = false; } ART.GR.uWF.value.z = 0; } return; }   // nowhere near the fields: nothing to do
       on = true;
       camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
@@ -14542,7 +14559,7 @@ async function speedTest() {
   const G = {}, put = (k, o) => (G[k] ||= []).push(o), pools = (k) => new Set(POOLS[k]?.meshes || []), tr = pools('tree'), rk = pools('rock'), fb = new Set([...pools('fibre'), ...pools('flower'), ...pools('bush'), tufts]), gr = new Set([...GF.RINGS, GF.FLW].map((r) => r.mesh)), st = new Set(SSTAT.map((q) => q.m)), hero = new Set(HERO_MESH);
   const up = (o, f) => { for (let q = o; q; q = q.parent) if (f(q)) return true; return false; };
   scene.traverse((o) => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
-    const k = hero.has(o) ? 'котката' : gr.has(o) ? 'тревата' : o.name === 'wheatTuft' ? 'житото' : o.name === 'crop' || o.name === 'soil' ? 'лехите' : tr.has(o) ? 'дърветата' : rk.has(o) || st.has(o) ? 'камъните' : fb.has(o) ? 'растенията' : up(o, (q) => q.name === 'backdrop') ? 'планините' : up(o, (q) => q.name === 'land') ? 'скалите' : o.isSkinnedMesh ? 'хората и животните' : o.isInstancedMesh && o.cap >= 1000 ? 'далечната гора' : o.material?.transparent || o.isPoints || o.isSprite ? 'прозрачното' : o.receiveShadow && !o.castShadow ? 'земята' : 'къщите и другото'; put(k, o); });
+    const k = hero.has(o) ? 'котката' : gr.has(o) ? 'тревата' : o.name === 'wheatTuft' || o.name === 'wheatFar' ? 'житото' : o.name === 'crop' || o.name === 'soil' ? 'лехите' : tr.has(o) ? 'дърветата' : rk.has(o) || st.has(o) ? 'камъните' : fb.has(o) ? 'растенията' : up(o, (q) => q.name === 'backdrop') ? 'планините' : up(o, (q) => q.name === 'land') ? 'скалите' : o.isSkinnedMesh ? 'хората и животните' : o.isInstancedMesh && o.cap >= 1000 ? 'далечната гора' : o.material?.transparent || o.isPoints || o.isSprite ? 'прозрачното' : o.receiveShadow && !o.castShadow ? 'земята' : 'къщите и другото'; put(k, o); });
   const box = document.createElement('div'); box.id = 'spdbox'; box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;background:#1f2a44f2;color:#fff;border:2px solid #ffe7a0;border-radius:16px;padding:12px 18px;font:700 15px/1.35 Nunito,sans-serif;max-width:94cqw;pointer-events:auto'; document.body.appendChild(box);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), meas = async (ms = 1000, set = 350) => { await wait(set); const l = []; let t0 = 0; SPD.frame = (t) => { if (t0) l.push(t - t0); t0 = t; }; await wait(ms); SPD.frame = null; if (!l.length) return ms; l.sort((p, q) => p - q); const c = Math.max(1, Math.ceil(l.length * 0.85)); return l.slice(0, c).reduce((p, q) => p + q, 0) / c; };   // the slowest frames (something was just loading) left out
   const hideAll = (l, h) => { for (const o of l) { if (h) { o.userData.lm = o.layers.mask; o.layers.mask = 0; } else if (o.userData.lm !== undefined) { o.layers.mask = o.userData.lm; delete o.userData.lm; } } };
