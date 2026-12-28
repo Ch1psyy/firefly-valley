@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798432482';
-import { makeCat } from './cat.js?v=1798432482';
-import { makeFightCam } from './fcam.js?v=1798432482';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798432482';
-import { makeHud } from './hud.js?v=1798432482';
-import { makeMusic } from './music.js?v=1798432482';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798432482';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798432482';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798432482';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798432482';
-import { makeLand, LANDK } from './land.js?v=1798432482';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798432482';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798432482';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798432482';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798439000';
+import { makeCat } from './cat.js?v=1798439000';
+import { makeFightCam } from './fcam.js?v=1798439000';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798439000';
+import { makeHud } from './hud.js?v=1798439000';
+import { makeMusic } from './music.js?v=1798439000';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798439000';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798439000';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798439000';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798439000';
+import { makeLand, LANDK } from './land.js?v=1798439000';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798439000';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798439000';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798439000';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -92,6 +92,13 @@ function loadScreen(t) {   // #load says „Пътуваш към …“ and the
   const s = document.createElement('small'); s.textContent = t.sub; el.insertBefore(s, $('loadp'));
 }
 loadScreen(SAVE0?.arrive && SAVE0.zone === ZID ? WZ.travelText(ZID) : !INVALLEY ? { title: `${ZN.name} се събужда…`, sub: WZ.travelText(ZID).sub } : null);
+// v69: five lamps (fires, a flash, the room's light, a glow) wait in the scene with no light, and every dot of every thing worked all five out: now a lamp that is off is skipped. The picture is the same
+{ const L = THREE.ShaderChunk.lights_fragment_begin, a = 'pointLight = pointLights[ i ];', b = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', i = L.indexOf(a), j = L.indexOf(b, i);
+  if (i < 0 || j < 0) console.warn('lamps: chunk changed'); else THREE.ShaderChunk.lights_fragment_begin = L.slice(0, i) + a + '\nif ( pointLight.color != vec3( 0.0 ) ) {' + L.slice(i + a.length, j) + 'if ( directLight.visible ) ' + b + '\n}' + L.slice(j + b.length); }
+// v69: the sun's shadow is looked up at 17 places for every dot. Most dots are wholly in the sun or wholly in the shade: when the middle and the four corners agree, the other twelve are not needed
+{ const S = THREE.ShaderChunk.shadowmap_pars_fragment, a = S.indexOf('shadow = ('), z = ') * ( 1.0 / 17.0 );', e = S.indexOf(z, a), T = a < 0 || e < 0 ? [] : S.slice(a + 10, e).split(/\+\s*\n/).map((t) => t.trim());
+  const five = T.filter((t) => /vec2\( dx[01], dy[01] \)|shadowCoord\.xy, /.test(t)), rest = T.filter((t) => !five.includes(t));
+  if (T.length !== 17 || five.length !== 5) console.warn('shadow: chunk changed'); else THREE.ShaderChunk.shadowmap_pars_fragment = S.slice(0, a) + `shadow = ${five.join(' + ')};\nif ( shadow > 0.5 && shadow < 4.5 ) shadow = ( shadow + ${rest.join(' + ')} ) * ( 1.0 / 17.0 ); else shadow *= 0.2;` + S.slice(e + z.length); }
 const renderer = new THREE.WebGLRenderer({ antialias: !WEAK, powerPreference: 'high-performance' });
 let LEAVING = false;   // v25: the page is about to reload (travel, a new world, an update): no more frames, and the GPU memory goes back first
 function leave(go) { if (LEAVING) return; LEAVING = true; try { renderer.setAnimationLoop(null); renderer.dispose(); renderer.forceContextLoss(); } catch (e) { } setTimeout(go, 60); }
@@ -367,9 +374,10 @@ const BACK = (() => {
     const hAt = (a, k) => { const R = 600 + k * 330, x = Math.sin(a) * R, z = -Math.cos(a) * R, e = env(a), crest = 0.5 + 0.16 * (vnoise(Math.cos(a) * 3 + 5, Math.sin(a) * 3) - 0.5) * 2, up = k < crest ? Math.pow(k / crest, 1.25) : 1 - 0.55 * (k - crest) / (1 - crest), n = rid(x * 0.0062 + 3, z * 0.0062 - 8), m = vnoise(x * 0.004 - 20, z * 0.004 + 11);
       return -30 + (e + 30) * up * (0.34 + 0.62 * m + 0.62 * n) + (n - 0.35) * e * 0.34 * sm(0.05, 0.3, up); };
     for (let j = 0; j <= NR; j++) for (let i = 0; i < NA; i++) { const k = j / NR, a = i / NA * Math.PI * 2, R = 600 + k * 330; P.push(Math.sin(a) * R, j ? hAt(a, k) : -260, -Math.cos(a) * R); C.push(env(a)); }
-    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * NA + i, b = j * NA + (i + 1) % NA; ix.push(a, b, a + NA, b, b + NA, a + NA); }
+    for (let j = NR - 1; j >= 0; j--) for (let i = 0; i < NA; i++) { const a = j * NA + i, b = j * NA + (i + 1) % NA; ix.push(a, b, a + NA, b, b + NA, a + NA); }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); rg.setAttribute('env', new THREE.Float32BufferAttribute(C, 1)); rg.setIndex(ix); rg.computeVertexNormals(); { const n = rg.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
-    mtn = new THREE.Mesh(rg, new THREE.ShaderMaterial({ fog: false, side: THREE.DoubleSide, uniforms: { ...skyU, uMat: { value: null } },
+    // v69: she always stands in the middle of the ring, so it is drawn from its far rows to its near ones and needs no depth at all. Before, the depth of the whole screen was wiped in the middle of every frame, and a phone then draws the sky and the mountains also where the land covers them
+    mtn = new THREE.Mesh(rg, new THREE.ShaderMaterial({ fog: false, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...skyU, uMat: { value: null } },
       vertexShader: 'attribute float env; varying vec3 vP, vN; varying float vE; void main(){ vP = position; vN = normal; vE = env; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; uniform mediump sampler2DArray uMat; varying vec3 vP, vN; varying float vE;
         void main(){ vec3 n = normalize(vN), w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
@@ -386,7 +394,7 @@ const BACK = (() => {
           gl_FragColor = vec4(c, 1.0); }` })); mtn.name = 'range';
   }
   mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
-  mtn.onAfterRender = (rr) => rr.clearDepth();   // painted first and far behind everything: it can never stand in front of the land when she looks down from a height
+  if (!INVALLEY) mtn.onAfterRender = (rr) => rr.clearDepth();   // painted first and far behind everything: it can never stand in front of the land when she looks down from a height
   // v56: sunbeams falling through the clouds: long soft shafts far out under the sun, they breathe slowly
   const RAY = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...skyU, uT: { value: 0 }, uK: { value: 0 } },
     vertexShader: 'attribute float ph; varying vec2 vU; varying float vPh; void main(){ vU = uv; vPh = ph; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -470,6 +478,15 @@ function applyLook() {
 
 // ---------------- materials with moving cloud shadows ----------------
 const cloudU = { uT: { value: 0 }, uK: { value: 0.45 } };
+const CLN = (q) => `cn(${q}*0.03 + uT*vec2(0.018,0.011))*0.65 + cn(${q}*0.075 + uT*vec2(0.03,0.012))*0.35`, CLEND = 'reflectedLight.directDiffuse *= 1.0 - smoothstep(0.5, 0.64, cl) * uK; }';
+const CNOISE = `float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+        float cn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(ch(i),ch(i+vec2(1,0)),f.x), mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x), f.y); }`;
+function cloudsV(sh) {   // v69: for things made of small triangles (grass, trees, stones): the cloud over them is worked out once a corner, not once a dot. A cloud is 13-33 m wide, so nothing changes to the eye
+  sh.uniforms.uTc = cloudU.uT; const own = (t) => t.replace(/\bch\(/g, 'czH(').replace(/\bcn\(/g, 'czN(').replace(/\buT\b/g, 'uTc');   // its own names: the grass and the trees have a uT and a ch of theirs
+  sh.vertexShader = sh.vertexShader.replace('varying vec3 vCWP;', `varying vec3 vCWP; varying float vClo; uniform float uTc;\n${own(CNOISE)}`).replace(/(vCWP = \(modelMatrix \* vec4\(transformed, 1\.0\)\)\.xyz;\s*#endif)/, `$1\n vClo = ${own(CLN('vCWP.xz'))};`);
+  sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vCWP;', 'varying vec3 vCWP; varying float vClo;').replace(CLN('q'), 'vClo');
+}
 function clouds(m) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cloudU);
@@ -482,13 +499,11 @@ function clouds(m) {
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vCWP; uniform float uT, uK;
-        float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-        float cn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-          return mix(mix(ch(i),ch(i+vec2(1,0)),f.x), mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x), f.y); }`)
+        ${CNOISE}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec2 q = vCWP.xz;
-          float cl = cn(q*0.03 + uT*vec2(0.018,0.011))*0.65 + cn(q*0.075 + uT*vec2(0.03,0.012))*0.35;
-          reflectedLight.directDiffuse *= 1.0 - smoothstep(0.5, 0.64, cl) * uK; }`);
+          float cl = ${CLN('q')};
+          ${CLEND}`);
   };
   return m;
 }
@@ -589,8 +604,30 @@ const ART = (() => {
   // instead of sampling again. If a future three changes the chunk text, it falls back to the second lookup and nothing breaks.
   const LOOP_SH = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
   const ONE_SH = '{ float czS = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0; if ( UNROLLED_LOOP_INDEX == 0 ) czSun = czS; directLight.color *= mix( 1.0, czS, directionalLightShadow.shadowIntensity ); }';
-  const shadeOnce = (fs) => { const src = THREE.ShaderChunk.lights_fragment_begin; if (!src.includes(LOOP_SH)) { console.warn('shadeOnce: chunk changed'); return fs; }
-    return fs.replace('#include <common>', '#include <common>\nfloat czSun = 1.0;\n#define CZ_ONE_SHADOW').replace('#include <lights_fragment_begin>', src.replace(LOOP_SH, ONE_SH)); };
+  // v69: by day SHADE writes over all that three's lamps and sky worked out, so by day (uDay = 1) that work is left out and only the sun's shadow is looked up. Dusk and night are as before.
+  // own: where the shadow comes from when it was already worked out at the corners (the grass)
+  const DAYSUN = `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        if (receiveShadow) { DirectionalLightShadow s1 = directionalLightShadows[0]; czSun = getShadow(directionalShadowMap[0], s1.shadowMapSize, 1.0, s1.shadowBias, s1.shadowRadius, vDirectionalShadowCoord[0]); }
+      #endif`;
+  const shadeOnce = (fs, own) => { const src = THREE.ShaderChunk.lights_fragment_begin, B = '#include <lights_fragment_begin>'; if (!src.includes(LOOP_SH)) { console.warn('shadeOnce: chunk changed'); return fs; }
+    fs = fs.replace('#include <common>', '#include <common>\nfloat czSun = 1.0;\n#define CZ_ONE_SHADOW');
+    const a = fs.indexOf(B), e = fs.indexOf(CLEND, a), lit = src.replace(LOOP_SH, own ? `czSun = ${own}; directLight.color *= mix( 1.0, czSun, directionalLightShadow.shadowIntensity );` : ONE_SH);
+    if (a < 0 || e < 0) return fs.replace(B, lit);
+    return fs.slice(0, a) + 'if (uDay < 1.0) {\n' + lit + fs.slice(a + B.length, e + CLEND.length) + '\n} else {\n' + (own ? `czSun = ${own};` : DAYSUN) + '\n}\n' + fs.slice(e + CLEND.length); };
+  // the same soft look-up of the sun's shadow as three's (17 looks), at a blade's corners: a blade is a few dots wide, the shadow's edge many
+  const SHV = { pars: `#include <packing>
+      varying float vSunSh;
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        uniform sampler2D directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
+        float czTap(vec2 uv, float z) { return step(z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], uv))); }
+      #endif`, main: `#include <shadowmap_vertex>
+      vSunSh = 1.0;
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      { vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; c.z += directionalLightShadows[0].shadowBias;
+        if (c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 && c.z <= 1.0) { vec2 r = directionalLightShadows[0].shadowRadius / directionalLightShadows[0].shadowMapSize; float n = czTap(c.xy, c.z) + czTap(c.xy + r, c.z) + czTap(c.xy - r, c.z) + czTap(c.xy + vec2(r.x, -r.y), c.z) + czTap(c.xy + vec2(-r.x, r.y), c.z);
+          if (n > 0.5 && n < 4.5) { for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i != 0 || j != 0) { vec2 o = vec2(float(i), float(j)) * r; n += czTap(c.xy + o * 0.5, c.z); if (i == 0 || j == 0) n += czTap(c.xy + o, c.z); }
+            vSunSh = n / 17.0; } else vSunSh = n * 0.2; } }
+      #endif` };
   const SHADE = `{ float sunSh = 1.0, ndl = 1.0;   // step 6 of the tutorial: in the sun or in a shadow, and one flat colour for each
       #if NUM_DIR_LIGHTS > 0
         ndl = dot(normal, directionalLights[0].direction);
@@ -605,7 +642,7 @@ const ART = (() => {
             sunSh = mix(sunSh, 1.0, smoothstep(0.8, 0.97, max(abs(sq.x - 0.5), abs(sq.y - 0.5)) * 2.0)); }
         #endif
       #endif
-      vec2 cq = vCWP.xz; float cs = smoothstep(0.5, 0.64, cn(cq * 0.03 + uT * vec2(0.018, 0.011)) * 0.65 + cn(cq * 0.075 + uT * vec2(0.03, 0.012)) * 0.35) * uK;
+      vec2 cq = vCWP.xz; float cs = smoothstep(0.5, 0.64, ${CLN('cq')}) * uK;
       float lit = smoothstep(0.1, 0.9, sunSh) * smoothstep(-0.05, 0.25, ndl);   // soft-edged like real shade; hills turning away darken gradually
       vec3 sunK = uLitK * (1.0 - 0.25 * cs) * mix(0.84, 1.0, smoothstep(0.1, 0.7, ndl));   // lit takes the sun's colour; drifting clouds and hills facing away dim it a little
       reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuseColor.rgb * mix(uShdK, sunK, lit), uDay);   // shadow = the same colour, darker and slightly cool
@@ -827,7 +864,7 @@ const ART = (() => {
         float wR = (1.0 - mw) * gsteep * (1.0 - snowy) * (1.0 - smoothstep(0.3, 0.6, pm)), wS = (1.0 - smoothstep(1.1, 1.8, vCWP.y)) * (1.0 - mw) * (1.0 - gsteep), wP = smoothstep(0.1, 0.35, pm) * land;
         float gl = wP > 0.02 ? 0.0 : wR > wS ? 1.0 : 2.0;
         vec2 gdx = dFdx(wq), gdy = dFdy(wq); vec3 rdx = dFdx(vCWP), rdy = dFdy(vCWP);
-        float gn = cn(wq * 0.23 + 11.0), far = length(cameraPosition - vCWP);
+        float gn = max(wP, max(wR, wS)) > 0.01 ? cn(wq * 0.23 + 11.0) : 0.0, far = length(cameraPosition - vCWP);
         vec4 gt = vec4(0.0, 0.0, 0.0, 0.3); vec3 rockO = vec3(0.0);
         if (max(wP, max(wR, wS)) > 0.01) {   // the meadow pays nothing for this
           if (gl == 1.0) {   // the rock is laid on from the two sides the slope faces most, mixed softly: never stretched, no seams; big shapes far off, chips near her
@@ -857,7 +894,8 @@ const ART = (() => {
       .replace('#include <normal_fragment_maps>', GMON ? '#include <normal_fragment_maps>\n vec3 gmN = normalize(normal + (viewMatrix * vec4(gmO, 0.0)).xyz); vec3 gmG = normal; normal = normalize(mix(gmN, normal, uDay));   // by night the moon and the lamps light the bumps; by day the lines below do' : '#include <normal_fragment_maps>')
       .replace('#include <aomap_fragment>', !GMON ? SHADE : SHADE.replace('float lit = ', 'float lit = gmLit = ').replace('#include <aomap_fragment>', `
       #if NUM_DIR_LIGHTS > 0
-      { vec3 L = directionalLights[0].direction, V = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+      if (gmA > 0.0) {   // only where there are bumps
+        vec3 L = directionalLights[0].direction, V = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
         float rel = dot(gmN, L) - dot(gmG, L), sk = dot(gmN, up) - dot(gmG, up);   // the bumps in the sun, and in the shade under the open sky
         reflectedLight.directDiffuse *= 1.0 + uDay * (clamp(rel * 1.15, -0.55, 0.5) * gmLit + clamp(sk * 0.7, -0.3, 0.15) * (1.0 - 0.6 * gmLit));
         float sm = mix(0.05, 0.30, gmW) * gmA, sp = pow(max(dot(gmN, normalize(L + V)), 0.0), mix(18.0, 60.0, gmW)), fr = pow(1.0 - max(dot(gmN, V), 0.0), 4.0);   // stones and damp earth catch a little light
@@ -874,7 +912,7 @@ const ART = (() => {
     sh.fragmentShader = shadeOnce(sh.fragmentShader);
   }
   Object.assign(ART_EX, { blobsGeo, crown, ramp, SOLID });   // v26: the plant makers, for the lands' own trees
-  return { GMAT, shadeOnce, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
+  return { GMAT, shadeOnce, SHV, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
 })();
 
 if (INVALLEY) scene.getObjectByName('range').material.uniforms.uMat = ART.GMAT.uMat;   // the far range wears the same rock as the cliffs near her
@@ -1977,7 +2015,7 @@ function addTree(x, z, o = {}) {
   return n;
 }
 // ---- v49: every rock is one of the modelled stones: real ones in the lands (Т1–Т10), strange ones beyond the portals ----
-const STN = makeStones({ THREE, renderer, clouds, url: AV, low: LOW, workers: TOUCH ? 2 : 4, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0,
+const STN = makeStones({ THREE, renderer, clouds, cloudsV, url: AV, low: LOW, workers: TOUCH ? 2 : 4, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0,
   warm: (geo, mat, sort) => { const g = new THREE.Group(), a = new THREE.InstancedMesh(geo[0], mat, 1); if (sort === 'tree') a.setColorAt(0, new THREE.Color(1, 1, 1)); g.add(a); if (!sort) g.add(new THREE.Mesh(geo[0], mat)); g.traverse((o) => { o.receiveShadow = true; }); return renderer.compileAsync(g, camera, scene).finally(() => a.dispose()); } }), STNM = {};
 // what is nowhere near her gives its graphics memory back: all the kinds of trees and stones together are more than a phone's page may hold
 let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the valley)
@@ -2389,10 +2427,12 @@ const GF = (() => {
       { diffuseColor.rgb = vGC * mix(TUT_BOT, vec3(1.0), smoothstep(0.0, 0.3, vHa / vFd)); }`)
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the ground normal\n#endif')
     .replace('#include <aomap_fragment>', ART.SHADE);
-  const FRAG1 = (cull) => (sh) => ART.shadeOnce(FRAG(cull)(sh));
+  const FRAG1 = (cull) => (sh) => ART.shadeOnce(FRAG(cull)(sh), 'vSunSh').replace('varying float vClo;', 'varying float vClo, vSunSh;').replace(CLN('cq'), 'vClo');
   const field = (side, key, vs) => (own) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side })), ob = m.onBeforeCompile;
     m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U, own); sh.uniforms.uPath.value = ART.pathTex();
-      sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); sh.fragmentShader = FRAG1(key.startsWith('grass-field'))(sh); };
+      sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); 
+      cloudsV(sh); sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_pars_vertex>', `#include <shadowmap_pars_vertex>\n${ART.SHV.pars}`).replace('#include <shadowmap_vertex>', ART.SHV.main);
+      sh.fragmentShader = FRAG1(key.startsWith('grass-field'))(sh); };
     m.customProgramCacheKey = () => key; return m; };
   const mat = field(THREE.DoubleSide, 'grass-field-6', (v) => v
     .replace('#include <beginnormal_vertex>', `
@@ -12324,7 +12364,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 25 сек</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 40 сек</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -14489,9 +14529,9 @@ function watchPerf(raw) {
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
   const floor = Math.min(devicePixelRatio, 1), now = performance.now();
-  if (now - (perf.lastChange || 0) < (avg > 1 / 26 ? 3500 : 9000)) return;   // change quality rarely, so the picture does not pump
+  if (now - (perf.lastChange || 0) < (avg > 1 / 18 ? 1500 : avg > 1 / 26 ? 3500 : 9000)) return;   // change quality rarely, so the picture does not pump
   perf.lastChange = now;
-  if (avg > 1 / 27 && pixScale > floor) { pixScale = Math.max(floor, pixScale - 0.25); renderer.setPixelRatio(pixScale); }
+  if (avg > 1 / 27 && pixScale > floor) { pixScale = Math.max(floor, pixScale - (avg > 1 / 18 ? 0.5 : 0.25));   /* v69: very slow: two big steps in four seconds, not four small ones in sixteen */ renderer.setPixelRatio(pixScale); }
   else if (avg < 1 / 50 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
   else if (avg > 1 / 24 && perf.tier < 2) { perf.tier++; perf.slow = true; }   // v66: the shadows are redrawn six times more rarely; switching them off made the phone build every shader again: a freeze of seconds
 }
@@ -14506,24 +14546,25 @@ async function speedTest() {
   const box = document.createElement('div'); box.id = 'spdbox'; box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;background:#1f2a44f2;color:#fff;border:2px solid #ffe7a0;border-radius:16px;padding:12px 18px;font:700 15px/1.35 Nunito,sans-serif;max-width:94cqw;pointer-events:auto'; document.body.appendChild(box);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), meas = async (ms = 1000, set = 350) => { await wait(set); const l = []; let t0 = 0; SPD.frame = (t) => { if (t0) l.push(t - t0); t0 = t; }; await wait(ms); SPD.frame = null; if (!l.length) return ms; l.sort((p, q) => p - q); const c = Math.max(1, Math.ceil(l.length * 0.85)); return l.slice(0, c).reduce((p, q) => p + q, 0) / c; };   // the slowest frames (something was just loading) left out
   const hideAll = (l, h) => { for (const o of l) { if (h) { o.userData.lm = o.layers.mask; o.layers.mask = 0; } else if (o.userData.lm !== undefined) { o.layers.mask = o.userData.lm; delete o.userData.lm; } } };
-  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 7; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
+  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 8; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
   try {
-    say2('всичко'); const base = await meas(2000), bs = [base], tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
-    for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 5 === 0) bs.push(await meas()); }
+    say2('всичко'); const base = await meas(2000), bs = [base], at = [0], again = async () => { bs.push(await meas()); at.push(rows.length); }, tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
+    for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 3 === 0) await again(); }
     say2('без сенки'); SPD.noShadow = true; rows.push(['сенките', await meas()]); SPD.noShadow = false;
     say2('без бутони'); const ui = [...document.body.children].filter((e) => e.id !== 'stage' && e !== box && e.tagName !== 'SCRIPT' && !e.contains(renderer.domElement)); for (const e of ui) e.style.visibility = 'hidden'; rows.push(['бутоните', await meas()]); for (const e of ui) e.style.visibility = '';
-    say2('дребна картина'); renderer.setPixelRatio(0.4); rows.push(['остротата', await meas()]); renderer.setPixelRatio(px);
+    say2('дребна картина'); renderer.setPixelRatio(0.4); rows.push(['остротата', await meas()]); renderer.setPixelRatio(px); await again();
     say2('без сметките'); SPD.noStep = true; rows.push(['сметките', await meas()]); SPD.noStep = false;
     say2('прости бои'); scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x88aa77 }); rows.push(['боите и светлината', await meas(1000, 1500)]); scene.overrideMaterial.dispose(); scene.overrideMaterial = null;
     say2('празно'); const cm = camera.layers.mask; camera.layers.mask = 0; SPD.noShadow = true; const empty = await meas(); camera.layers.mask = cm; SPD.noShadow = false;
-    const base2 = await meas(), b = [...bs, base2].sort((p, q) => p - q)[(bs.length + 1) >> 1], L = rows.map(([k, m]) => [k, b - m]).sort((p, q) => q[1] - p[1]);
-    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
+    say2('пак всичко'); at.push(rows.length); for (let q = 0; q < 4; q++) bs.push(await meas(1500, q ? 0 : 350));   // v69: a phone can change its own speed (when it is warm it slows down), so the whole picture is measured again and again, and every part is held against the whole picture measured round it
+    const base2 = bs[bs.length - 1], L = rows.map(([k, m], r) => { let q = 0; while (q + 1 < at.length - 1 && at[q + 1] <= r) q++; return [k, (bs[q] + bs[q + 1]) / 2 - m]; }).sort((p, q) => q[1] - p[1]);
+    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
     box.innerHTML = `<div style="white-space:pre-wrap">${txt}</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="spdc">📋 Копирай</button><button class="btn alt" id="spdx">Затвори</button></div>`;
     $('spdc').onclick = async () => { try { await navigator.clipboard.writeText(txt); $('spdc').textContent = '✓ Копирано'; } catch (e) { $('spdc').textContent = 'Направи снимка на екрана'; } }; $('spdx').onclick = () => box.remove(); SPD.res = txt;
   } catch (e) { console.warn('speed', e); box.remove(); } finally { SPD.on = SPD.noShadow = SPD.noStep = false; SPD.frame = null; scene.overrideMaterial = null; renderer.setPixelRatio(pixScale); }
 }
 function speedAsk() {   // a slow phone: one tap starts the test
-  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (25 сек)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
+  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (40 сек)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
 }
 function loop(now) {
   if (LEAVING) return;

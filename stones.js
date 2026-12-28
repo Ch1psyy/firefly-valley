@@ -6,9 +6,9 @@ export const STRANGE = ['', 'Лунен камък', 'Небесен камък'
 const GEM = { clay: 's3', copper: 'o1', silver: 'o4', obsidian: 's9', crystal: 's10', frost: 's10', coal: 'o11', salt: 'o12', seaglass: 'o13', pearl: 'o14', coral: 'o15', amber: 'o16', heartwood: 'o16', jade: 'o17', fireopal: 'o18' };
 export const lookOf = (t, ore, isOre, strange) => strange ? 'x' + strange : !isOre ? 's' + t : ore && ore !== 'ore' ? GEM[ore] || 'o' + t : 'o' + t;
 
-import { LANDK } from './land.js?v=1798432482';
+import { LANDK } from './land.js?v=1798439000';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0, low = false, workers = 4 }) {
+export function makeStones({ THREE, renderer, clouds, cloudsV, url, warm, snow = 0, low = false, workers = 4 }) {
   const U = { uSnow: { value: snow } }, mats = [], jobs = {}, ready = {}, again = {}; let frames = Promise.resolve(); const frame = () => frames = frames.then(() => new Promise((ok) => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); ok(); }); })); let env = null, rockT = null, ktx = null, busy = 0; const line = [];
   const turn = () => new Promise((ok) => { if (busy < 4) { busy++; ok(); } else line.push(ok); }), done = () => { const n = line.shift(); if (n) n(); else busy--; };   // four at a time
   // v63: the unpackers (each a program of its own with its own memory) are started when a picture comes and sent home when none has come for a while
@@ -35,7 +35,7 @@ export function makeStones({ THREE, renderer, clouds, url, warm, snow = 0, low =
       const src = URL.createObjectURL(new Blob([new Uint8Array(b, o + a, l)], { type: 'image/webp' })), im = new Image(); im.src = src; try { await im.decode(); } catch (e) { await new Promise((ok, no) => { if (im.complete && im.naturalWidth) ok(); else { im.onload = ok; im.onerror = no; } }); }
       const t = T[c] = new THREE.Texture(im); t.flipY = false; t.anisotropy = c === 'c' ? 4 : 1; if (c === 'c' || c === 'e') t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; }));
     env ||= sky();
-    const m = clouds(new THREE.MeshStandardMaterial({ map: T.c, normalMap: T.n, roughnessMap: T.m, metalnessMap: T.m, roughness: 1, metalness: 0.85, envMap: env, envMapIntensity: 0.4 })), live = /^[typqv]/.test(k), sort = !live ? '' : /^[ty]/.test(k) ? 'tree' : k[0] === 'v' ? 'crop' : 'plant';
+    const m = clouds(new THREE.MeshStandardMaterial({ map: T.c, normalMap: T.n, roughnessMap: T.m, metalnessMap: T.m, roughness: 1, metalness: 0.85, envMap: env, envMapIntensity: 0.4 })); { const ob = m.onBeforeCompile; m.onBeforeCompile = (sh) => { ob(sh); cloudsV(sh); }; } const live = /^[typqv]/.test(k), sort = !live ? '' : /^[ty]/.test(k) ? 'tree' : k[0] === 'v' ? 'crop' : 'plant';
     if (T.e) { m.emissiveMap = T.e; m.emissive.set(0xffffff); m.emissiveIntensity = 1.1; }
     if (live) { m.emissiveMap = T.c; m.emissive.set(0xffffff); m.userData.em = /^[yq]/.test(k) ? 0.42 : 0.3; m.userData.min = /^[yq]/.test(k) ? 0.14 : 0; m.emissiveIntensity = m.userData.em; m.envMapIntensity = 0.7; }   // light through the leaves, by day; the strange ones shine a little at night too
     if (LANDK[k] && !live) { m.emissiveMap = T.c; m.emissive.set(0xffffff); m.userData.em = 0.26; m.userData.min = 0; m.emissiveIntensity = 0.26; m.metalness = 0; m.envMapIntensity = 0.7; }   // the great rocks: soft light in the shade
