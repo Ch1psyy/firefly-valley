@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798439000';
-import { makeCat } from './cat.js?v=1798439000';
-import { makeFightCam } from './fcam.js?v=1798439000';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798439000';
-import { makeHud } from './hud.js?v=1798439000';
-import { makeMusic } from './music.js?v=1798439000';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798439000';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798439000';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798439000';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798439000';
-import { makeLand, LANDK } from './land.js?v=1798439000';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798439000';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798439000';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798439000';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798442576';
+import { makeCat } from './cat.js?v=1798442576';
+import { makeFightCam } from './fcam.js?v=1798442576';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798442576';
+import { makeHud } from './hud.js?v=1798442576';
+import { makeMusic } from './music.js?v=1798442576';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798442576';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798442576';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798442576';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798442576';
+import { makeLand, LANDK } from './land.js?v=1798442576';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798442576';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798442576';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798442576';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -2022,7 +2022,7 @@ let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the vall
 const SSTAT = [], KSEEN = {}; let restT = 0;   // SSTAT: the single stones of the gardens
 function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
-  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k); if (WF.TUFT.on) { use.add('vwheat'); use.add('vwheaty'); }
+  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k); if (WF.TUFT.on) use.add('vwheaty');
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
     if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.d = d; s.m.geometry = d.geo[1] || d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
   for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
@@ -3001,8 +3001,8 @@ const WF = (() => {
     }
     rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * TN; rg.mesh.visible = n > 0;
   }
-  // ---- v61: the field is the wheat of her beds: whole tufts, the model itself near her, its picture on three crossed cards farther off. The simple stalks above stand in only until these have come ----
-  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 2.6 : 6, NM = TOUCH ? 5 : 11, NC = 20, BK = Array.from({ length: Math.ceil(R) + 2 }, () => []), CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
+  // ---- v61: the field is the wheat of her beds: whole tufts, its picture on three crossed cards (v69, her choice: near her too; the light model there looked torn). The simple stalks above stand in only until these have come ----
+  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NC = 20, BK = Array.from({ length: Math.ceil(R) + 2 }, () => []), CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
     let L = null, asked = false, ver = 0, busy = true;
     const pool = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n), w = new THREE.Color(1, 1, 1); if (tint) for (let i = 0; i < n; i++) m.setColorAt(i, w); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'wheatTuft'; scene.add(m); return m; };
     function cards(tex, nk = 3, m0 = null) { const P = [], T = [], A = [], I = []; for (let k = 0; k < nk; k++) { const a = k * Math.PI / nk, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
@@ -3013,25 +3013,25 @@ const WF = (() => {
           vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]); }`);
         sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
       m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
-    function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([a, b, t]) => { if (!a || !b || !t) return;
-      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 90, 1), mi: pool(a.geo[1], a.mat, 260, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; L.fa = cards(t, 2, L.lo.material); for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
+    function load() { asked = true; Promise.all([STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([b, t]) => { if (!b || !t) return;
+      L = { hy: b.h, lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; L.fa = cards(t, 2, L.lo.material); for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
     function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
       let g = 1; for (const q of CUTS) if (Math.hypot(x - q.x, z - q.z) < CUT_R + 0.1) g = Math.min(g, grownOf(q));
       const w = g < 0.95 ? (g > 0.06 ? 1 : 0) : at(x, z) > 0.3 ? 1 : 0; if (!w) return c;
       c.k = g < 0.95 ? 2 : 1; c.y = terrainH(x, z); c.s = (0.86 + 0.26 * h(4)) * (c.k === 2 ? 0.3 + 0.7 * g : 1); c.a = h(5) * 6.283; return c; }
     const put = (m, i, c, dy, k) => m.setMatrixAt(i, LM.compose(PV.set(c.x, c.y + dy, c.z), QT.setFromAxisAngle(UPV, c.a), SV3.setScalar(c.s * k)));
     let was = null;
-    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.mi.count = L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
+    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
       update(cx, cz, now) { if (!asked) load(); if (!L) return; const e = camera.matrixWorld.elements;
         if (!busy && was && now - was.t < 0.5 && Math.hypot(cx - was.x, cz - was.z) < 0.12 && Math.abs(e[8] - was.a) + Math.abs(e[9] - was.b) + Math.abs(e[10] - was.c) < 0.004) return;   // she stands still: the same tufts
-        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, q = 0, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
+        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
         for (let j = Math.floor((cz - N) / DZ); j <= Math.ceil((cz + N) / DZ); j++) { const zz = j * DZ - cz, hw = Math.sqrt(Math.max(0, N * N - zz * zz));
           for (let i = Math.floor((cx - hw) / DX) - 1; i <= Math.ceil((cx + hw) / DX); i++) {
             const key = i * 65536 + j; let c = CELLS.get(key); if (!c || c.v !== ver || c.t < now) { if (left > 0) { left--; c = cell(i, j, now); CELLS.set(key, c); } else busy = true; } if (!c || !c.k) continue;
             const d = Math.hypot(c.x - cx, c.z - cz); if (d > N) continue; SP.center.set(c.x, c.y + 0.5, c.z); if (!FR.intersectsSphere(SP)) continue;
-            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 90) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (d < NM && q < 260) put(L.mi, q++, c, -0.12 * L.h * c.s, 1); else { c.d = d; BK[d | 0].push(c); } } }
+            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else { c.d = d; BK[d | 0].push(c); } } }
         for (const l of BK) { for (const c of l) { const k = 1 - 0.8 * sstep(N * 0.78, N, c.d); if (c.d < NC ? b < CAP : f < CAP) c.d < NC ? put(L.lo, b++, c, -0.03, k) : put(L.fa, f++, c, -0.03, k); } l.length = 0; }   // the near ones first: what stands behind them is not painted twice
-        L.hi.count = a; L.mi.count = q; L.lo.count = b; L.fa.count = f; L.yo.count = y; for (const m of [L.hi, L.mi, L.lo, L.fa, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
+        L.lo.count = b; L.fa.count = f; L.yo.count = y; for (const m of [L.lo, L.fa, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
   let on = false;
   // ---- the same rules on the CPU: is there standing wheat here (0..1)? for the reap prompt ----
   const cA = new THREE.Color();
