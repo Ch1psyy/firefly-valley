@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798379996';
-import { makeCat } from './cat.js?v=1798379996';
-import { makeFightCam } from './fcam.js?v=1798379996';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798379996';
-import { makeHud } from './hud.js?v=1798379996';
-import { makeMusic } from './music.js?v=1798379996';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798379996';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798379996';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798379996';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798379996';
-import { makeLand, LANDK } from './land.js?v=1798379996';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798379996';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798379996';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798379996';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798386751';
+import { makeCat } from './cat.js?v=1798386751';
+import { makeFightCam } from './fcam.js?v=1798386751';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798386751';
+import { makeHud } from './hud.js?v=1798386751';
+import { makeMusic } from './music.js?v=1798386751';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798386751';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798386751';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798386751';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798386751';
+import { makeLand, LANDK } from './land.js?v=1798386751';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798386751';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798386751';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798386751';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -104,7 +104,12 @@ renderer.domElement.addEventListener('webglcontextlost', () => {
     b.addEventListener('touchend', go); b.addEventListener('click', go); document.body.appendChild(b); };
   document.addEventListener('visibilitychange', back); back();
 });
-let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
+// v63: a phone gives a page only so much memory and closes it without a word when that is gone. The game keeps a small sign of life; if it is found still "alive" at the next start, it was closed that way:
+// for the next day it runs in the light mode (big pictures at half size, a slightly softer image), so it does not happen again and again
+const LOW = (() => { const now = Date.now(); let r = {}; try { r = JSON.parse(localStorage.getItem('ff-run') || '{}'); } catch (e) { } if (r.live && now - r.t < 60000 && now - r.t0 > 8000) r.low = now; const low = !!r.low && now - r.low < 864e5 && !/nolow/.test(location.search);
+  const put = (live) => { try { localStorage.setItem('ff-run', JSON.stringify({ live, t: Date.now(), t0: now, low: r.low || 0 })); } catch (e) { } };
+  put(!document.hidden); setInterval(() => { if (!document.hidden && !LEAVING) put(true); }, 5000); addEventListener('pagehide', () => put(false)); document.addEventListener('visibilitychange', () => put(!document.hidden)); return low || /lowmem/.test(location.search); })();
+let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : LOW ? 1.5 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
 const pixMax = pixScale;
 renderer.setPixelRatio(pixScale);
 renderer.debug.onShaderError = (gl, prog, vs, fs) => {   // a phone that cannot draw something says so on screen, so a screenshot tells what broke
@@ -787,7 +792,7 @@ const ART = (() => {
   { const im = new Image(); im.onload = () => { try {
     const S = im.width / 2, c = document.createElement('canvas'); c.width = S * 2; c.height = S; const x = c.getContext('2d', { willReadFrequently: true }), d = new Uint8Array(S * S * 12);
     for (let l = 0; l < 3; l++) { x.drawImage(im, 0, -S * l); const q = x.getImageData(0, 0, S * 2, S).data; for (let j = 0, o = S * S * 4 * l; j < S; j++) for (let i = 0; i < S; i++, o += 4) { const a = (j * S * 2 + i) * 4; d[o] = q[a]; d[o + 1] = q[a + 1]; d[o + 2] = q[a + 2]; d[o + 3] = q[a + S * 4]; } }
-    const t = new THREE.DataArrayTexture(d, S, S, 3); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    const t = new THREE.DataArrayTexture(d, S, S, 3); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; t.image.data = null; };   // the chip has it now
     GMAT.uMat.value = t;
   } catch (e) { console.warn('ground', e); } }; im.src = AV('assets/tex/ground.webp'); }
   const GM_FN = `uniform mediump sampler2DArray uMat;
@@ -1972,7 +1977,7 @@ function addTree(x, z, o = {}) {
   return n;
 }
 // ---- v49: every rock is one of the modelled stones: real ones in the lands (Т1–Т10), strange ones beyond the portals ----
-const STN = makeStones({ THREE, renderer, clouds, url: AV, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0,
+const STN = makeStones({ THREE, renderer, clouds, url: AV, low: LOW, workers: TOUCH ? 2 : 4, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0,
   warm: (geo, mat, sort) => { const g = new THREE.Group(), a = new THREE.InstancedMesh(geo[0], mat, 1); if (sort === 'tree') a.setColorAt(0, new THREE.Color(1, 1, 1)); g.add(a); if (!sort) g.add(new THREE.Mesh(geo[0], mat)); g.traverse((o) => { o.receiveShadow = true; }); return renderer.compileAsync(g, camera, scene).finally(() => a.dispose()); } }), STNM = {};
 // what is nowhere near her gives its graphics memory back: all the kinds of trees and stones together are more than a phone's page may hold
 let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the valley)
@@ -2955,7 +2960,7 @@ const WF = (() => {
           vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]); }`);
         sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
       m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
-    function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), new THREE.TextureLoader().loadAsync(AV('assets/tex/wheat_tuft.webp'))]).then(([a, b, t]) => { if (!a || !b) return; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([a, b, t]) => { if (!a || !b || !t) return;
       L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 330, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
     function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
       let g = 1; for (const q of CUTS) if (Math.hypot(x - q.x, z - q.z) < CUT_R + 0.1) g = Math.min(g, grownOf(q));
@@ -3233,7 +3238,7 @@ function makePiece(type, i, j, r, mine = true) {
   const g = new THREE.Group(); buildMesh(type, g); scene.add(g);
   const p = { type, i, j, r, g, boxes: [], mine };
   if (type === 'wall' || type === 'window' || type === 'door') { const bb = new THREE.Box3(), c = new V3(); for (const ch of g.children) { bb.setFromObject(ch); bb.getCenter(c); if (c.y > 0.75) ch.userData.upper = true; } }
-  if (['wall', 'window', 'door', 'floor', 'path', 'fence', 'cot', 'table', 'dresser', 'rug', 'hearth', 'candle', 'barrel', 'crate', 'bench', 'planter'].includes(type) || FURN27.includes(type)) bakeGroup(g);   // v27: the cozy pieces too (their moving parts are kept)
+  if (['wall', 'window', 'door', 'floor', 'path', 'fence', 'cot', 'table', 'dresser', 'rug', 'hearth', 'candle', 'barrel', 'crate', 'bench', 'planter', 'bed', 'lamp'].includes(type) || FURN27.includes(type)) bakeGroup(g);   // v27: the cozy pieces too (their moving parts are kept)
   if (PIECES[type].edge) {
     const e = edgePos(i, j, r); p.key = e.key;
     const base = pieceBase(type, i, j, r, mine);
@@ -3345,7 +3350,7 @@ const CROP3 = (() => {
     return g; }
   return { D, has: (k) => !!D[k], mesh, keys: (c) => { const s = (D[c.kind || 'pumpkin'] || { s: [] }).s; return [s[c.stage - 1], s[c.stage]].filter(Boolean).map((q) => q[0]); },
     drop(g) { g.userData.gone = true; for (const m of [g.userData.hi, g.userData.lo]) if (m) m.dispose(); },
-    near() { if (clock < next) return; next = clock + 0.3; for (const p of pieces) if (p.type === 'bed' && p.cropMesh?.userData.hi) show(p.cropMesh); } };
+    near() { if (clock < next) return; next = clock + 0.3; for (const p of pieces) if (p.type === 'bed') { p.g.visible = Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < (TOUCH ? 75 : 130); if (p.g.visible && p.cropMesh?.userData.hi) show(p.cropMesh); } } };
 })();
 function setCrop(p) {
   if (p.cropMesh) { p.g.remove(p.cropMesh); if (p.cropMesh.userData.x !== undefined) CROP3.drop(p.cropMesh); p.cropMesh = null; }
@@ -3534,7 +3539,7 @@ const circleTex = canvasTex(256, 256, (x, S) => {
 // ---------------- storybook cottage style: thick timbers, cream plaster, stone blocks, blue slate ----------------
 const ctex = (w, h, draw, rep = 1) => { const t = canvasTex(w, h, draw); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 // v62: the building materials are real painted pictures (assets/tex): clay shingles, hewn stone, an oak beam, boards, lime plaster, cobbles. rep: how often one fits where the old 1 m picture lay
-const pict = (name, rep) => { const t = new THREE.TextureLoader().load(AV('assets/tex/' + name + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = TOUCH ? 4 : 8; return t; };
+const pict = (name, rep) => STN.lazy('t_' + name, rep);   // packed for the graphics chip: a quarter of the memory
 const TX = {
   slateW: pict('roof', 0.42), brick: pict('stone', 0.52), plank: pict('planks', 0.85), plaster: pict('plaster', 0.35), timber: pict('beam', 0.6), pave: pict('cobble', 1), board: pict('board', 0.85), snow: pict('snowy', 0.3),
   stripes: ctex(64, 64, (x) => { for (let k = 0; k < 4; k++) { x.fillStyle = k % 2 ? '#fff6e6' : '#e0485c'; x.fillRect(k * 16, 0, 16, 64); } }),
@@ -3619,7 +3624,7 @@ function buildMesh(type, g) {
     const tri = new THREE.Shape([new THREE.Vector2(-1.05, 0), new THREE.Vector2(1.05, 0), new THREE.Vector2(0, 1.4)]);
     for (const s of [-1, 1]) { const gm = new THREE.Mesh(new THREE.ShapeGeometry(tri), M.plaster); gm.position.set(s * 1.0, 2.68, 0); gm.rotation.y = s * Math.PI / 2; g.add(gm); const kp = tbox(0.14, 1.3, 0.14, s * 1.02, 3.3, 0, M.timber, g); }
   } else if (type === 'bed') {
-    tbox(1.9, 1.6, 1.9, 0, -0.9, 0, M.timber, g); tbox(1.7, 0.16, 1.7, 0, 0.0, 0, SOIL, g); g.add(CROPS.soilMesh());
+    tbox(1.9, 1.6, 1.9, 0, -0.9, 0, M.timber, g); { const s = CROPS.soilMesh(); s.userData.keep = true; g.add(s); }
     for (const [w, d, x, z] of [[2, 0.2, 0, 0.9], [2, 0.2, 0, -0.9], [0.2, 2, 0.9, 0], [0.2, 2, -0.9, 0]]) tbox(w, 0.42, d, x, 0.02, z, M.plank, g);
     for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) tbox(0.26, 0.55, 0.26, x, 0.06, z, M.timber, g);
   } else if (type === 'fire') {
@@ -9808,7 +9813,7 @@ const bedGround = (() => {   // v62: the ground of a land: a real picture of it 
       Object.assign(sh.uniforms, ART.GR); sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <aomap_fragment>', ART.SHADE).replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vEd;`).replace('#include <map_fragment>', `#include <map_fragment>
         { vec3 q = texture2D(map, vMapUv * 0.37 + 0.31).rgb; float a = dot(diffuseColor.rgb, vec3(0.33)), b2 = dot(q, vec3(0.33)); diffuseColor.rgb *= 0.86 + 0.28 * smoothstep(0.0, 1.0, b2 / max(a + b2, 0.02));   // big slow changes, so the square never shows
           diffuseColor.a *= smoothstep(0.35, 0.65, vEd * 0.62 + (a - 0.35) * 0.9)${/petal|birch/.test(b.gr) ? ' * smoothstep(-0.02, 0.10, diffuseColor.r - diffuseColor.g)' : ''}; }`)); }; m.customProgramCacheKey = () => 'bed-ground-2' + /petal|birch/.test(b.gr);
-    const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = 1; o.name = 'bed_' + b.gr; scene.add(o); }); };
+    const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = 1; o.name = 'bed_' + b.gr; renderer.compileAsync(o, camera, scene).catch(() => 0).then(() => scene.add(o)); }); };   // its shader is made ready first: no hitch as she walks up
 })();
 const NAMEOF = (k) => (k[0] === 'y' ? WOODX : WOODN)[+k.slice(1)];
 function treeBed(b, i) {
@@ -11307,7 +11312,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
   function leg(parent, x, z, len, r, mat) { const pv = new THREE.Group(); pv.position.set(x, 0, z); const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); m.position.y = -len / 2; m.castShadow = true; pv.add(m); parent.add(pv); return pv; }
 
   // v47: the real animals. The file comes when she is near for the first time; until then nothing stands there
-  const FILES = {}, beastFile = (k) => FILES[k] ||= new GLTFLoader().loadAsync(`assets/mount/${k}.glb?h=${(window.FVH || {})[`assets/mount/${k}.glb`] || 1}`).catch((e) => { console.warn('mount', k, e); delete FILES[k]; throw e; });
+  const FILES = {}, beastFile = (k) => FILES[k] ||= new GLTFLoader().setKTX2Loader(STN.k2()).loadAsync(`assets/mount/${k}.glb?h=${(window.FVH || {})[`assets/mount/${k}.glb`] || 1}`).finally(() => STN.k2(-1)).catch((e) => { console.warn('mount', k, e); delete FILES[k]; throw e; });
   const near130 = new V3();
   function beastMat(map, tint) {   // her fur: the painted coat, soft light, a warm rim; another colouring turns the coat grey first and then dyes it
     const m = new THREE.MeshToonMaterial({ map, gradientMap: HER.soft || grad }), dye = tint !== 0xffffff;
@@ -15085,6 +15090,12 @@ function camSweep(from, dir, dist, floor) {   // how far the lens may go from a 
   }
   return dist;
 }
+// v63: what would be a speck of two dots on the screen is not drawn at all, and what casts no shadow worth seeing is left out of the shadow picture; on a phone that picture is made anew every second frame
+let SHPASS = false;
+{ const F = THREE.Frustum.prototype, was = F.intersectsObject, C = new V3(), K = TOUCH ? 0.0048 : 0.003;
+  F.intersectsObject = function (o) { if (!was.call(this, o)) return false; if (o.isInstancedMesh || o.isSkinnedMesh) return true; const s = o.geometry?.boundingSphere; if (!s) return true; const e = o.matrixWorld.elements, k = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10])), r = s.radius * k, q = SHPASS ? 0.012 : K;
+    return r * r > C.copy(s.center).applyMatrix4(o.matrixWorld).distanceToSquared(camera.position) * q * q; };
+  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (TOUCH && S.enabled && (odd ^= 1) && S.first) return; S.first = true; SHPASS = true; try { sr.apply(S, a); } finally { SHPASS = false; } }; }
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
 let last = performance.now(), clock = 0;
 const perf = { sum: 0, n: 0 };
@@ -15093,11 +15104,11 @@ function watchPerf(raw) {
   const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0;
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
-  const floor = Math.min(devicePixelRatio, 1.25), now = performance.now();
-  if (now - (perf.lastChange || 0) < 8000) return;   // change quality rarely, so the picture does not pump
+  const floor = Math.min(devicePixelRatio, 1), now = performance.now();
+  if (now - (perf.lastChange || 0) < (avg > 1 / 26 ? 3500 : 9000)) return;   // change quality rarely, so the picture does not pump
   perf.lastChange = now;
-  if (avg > 1 / 24 && pixScale > floor) { pixScale = Math.max(floor, pixScale - 0.25); renderer.setPixelRatio(pixScale); }
-  else if (avg < 1 / 45 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
+  if (avg > 1 / 27 && pixScale > floor) { pixScale = Math.max(floor, pixScale - 0.25); renderer.setPixelRatio(pixScale); }
+  else if (avg < 1 / 50 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
   else if (avg > 1 / 12 && renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; sunL.castShadow = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }
 }
 function loop(now) {
