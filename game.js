@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798426995';
-import { makeCat } from './cat.js?v=1798426995';
-import { makeFightCam } from './fcam.js?v=1798426995';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798426995';
-import { makeHud } from './hud.js?v=1798426995';
-import { makeMusic } from './music.js?v=1798426995';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798426995';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798426995';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798426995';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798426995';
-import { makeLand, LANDK } from './land.js?v=1798426995';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798426995';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798426995';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798426995';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798428670';
+import { makeCat } from './cat.js?v=1798428670';
+import { makeFightCam } from './fcam.js?v=1798428670';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798428670';
+import { makeHud } from './hud.js?v=1798428670';
+import { makeMusic } from './music.js?v=1798428670';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798428670';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798428670';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798428670';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798428670';
+import { makeLand, LANDK } from './land.js?v=1798428670';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798428670';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798428670';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798428670';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -2192,7 +2192,7 @@ function setFibre(n) {
   if (!(n.i >= 0)) return; const k = fibLook(n); let F = FIBM[k];
   if (!F) { F = FIBM[k] = {}; STN.get(k).then((d) => { if (!d) { delete FIBM[k]; return; } for (const [w, g] of [['hi', d.geo[0]], ['lo', d.geo[1]]]) { const m = kind(g, d.mat, NFB); cullable(m, NFB); m.count = 0; POOLS.fibre.meshes.push(m); F[w] = m; } for (const q of POOLS.fibre.act) if (q.look === k) setFibre(q); }); }
   if (!F.hi) return; hide(F.hi, n.i); hide(F.lo, n.i); if (n.dead) return; place(n.near ? F.hi : F.lo, n.i, n.x, n.y, n.z, n.yaw, n.s * (n.grow ?? 1)); }
-NEARM.push({ pool: 'fibre', r: TOUCH ? 6 : 14, set: (n) => setFibre(n) });
+NEARM.push({ pool: 'fibre', r: TOUCH ? 4 : 14, set: (n) => setFibre(n) });
 function genFibre() {   // small patches in open ground, its own dice: nothing else in the world moves
   const H = (i, j, q) => hash2(i * 2.17 + q * 3.1, j * 1.73 - q * 1.9), TRR = INVALLEY ? 24 : STRANGEN ? 8 : ZN.townR;
   for (let j = -34; j <= 34; j++) for (let i = -34; i <= 34; i++) { if (H(i, j, 1) > (STRANGEN ? 0.8 : 0.26)) continue; const cx = i * 19 + (H(i, j, 2) - 0.5) * 14, cz = j * 19 + (H(i, j, 3) - 0.5) * 14, c = 2 + Math.floor(H(i, j, 4) * 3);
@@ -2962,11 +2962,11 @@ const WF = (() => {
     rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * TN; rg.mesh.visible = n > 0;
   }
   // ---- v61: the field is the wheat of her beds: whole tufts, the model itself near her, its picture on three crossed cards farther off. The simple stalks above stand in only until these have come ----
-  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 5 : 7, CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
+  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 2.6 : 6, NM = TOUCH ? 5 : 11, NC = 20, BK = Array.from({ length: Math.ceil(R) + 2 }, () => []), CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
     let L = null, asked = false, ver = 0, busy = true;
     const pool = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n), w = new THREE.Color(1, 1, 1); if (tint) for (let i = 0; i < n; i++) m.setColorAt(i, w); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'wheatTuft'; scene.add(m); return m; };
-    function cards(tex) { const P = [], T = [], A = [], I = []; for (let k = 0; k < 3; k++) { const a = k * 1.0472, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I);
+    function cards(tex, nk = 3, m0 = null) { const P = [], T = [], A = [], I = []; for (let k = 0; k < nk; k++) { const a = k * Math.PI / nk, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I); if (m0) return pool(q, m0, CAP);
       const m = clouds(new THREE.MeshToonMaterial({ map: tex, gradientMap: grad, side: THREE.DoubleSide, alphaTest: 0.42 })), ob = m.onBeforeCompile;
       m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTy, vGu;').replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec2 rt = instanceMatrix[3].xz; const vec2 wd = vec2(0.94, 0.33); float gu = sin(dot(rt, wd) * 0.16 - uT * 1.6) * 0.5 + 0.5; gu *= gu; vGu = gu; vTy = position.y / 0.94; float bd = vTy * vTy;   // the same golden waves
@@ -2974,23 +2974,24 @@ const WF = (() => {
         sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
       m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
     function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([a, b, t]) => { if (!a || !b || !t) return;
-      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 330, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
+      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 90, 1), mi: pool(a.geo[1], a.mat, 260, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; L.fa = cards(t, 2, L.lo.material); for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
     function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
       let g = 1; for (const q of CUTS) if (Math.hypot(x - q.x, z - q.z) < CUT_R + 0.1) g = Math.min(g, grownOf(q));
       const w = g < 0.95 ? (g > 0.06 ? 1 : 0) : at(x, z) > 0.3 ? 1 : 0; if (!w) return c;
       c.k = g < 0.95 ? 2 : 1; c.y = terrainH(x, z); c.s = (0.86 + 0.26 * h(4)) * (c.k === 2 ? 0.3 + 0.7 * g : 1); c.a = h(5) * 6.283; return c; }
     const put = (m, i, c, dy, k) => m.setMatrixAt(i, LM.compose(PV.set(c.x, c.y + dy, c.z), QT.setFromAxisAngle(UPV, c.a), SV3.setScalar(c.s * k)));
     let was = null;
-    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.lo.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
+    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.mi.count = L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
       update(cx, cz, now) { if (!asked) load(); if (!L) return; const e = camera.matrixWorld.elements;
         if (!busy && was && now - was.t < 0.5 && Math.hypot(cx - was.x, cz - was.z) < 0.12 && Math.abs(e[8] - was.a) + Math.abs(e[9] - was.b) + Math.abs(e[10] - was.c) < 0.004) return;   // she stands still: the same tufts
-        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, b = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
+        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, q = 0, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
         for (let j = Math.floor((cz - N) / DZ); j <= Math.ceil((cz + N) / DZ); j++) { const zz = j * DZ - cz, hw = Math.sqrt(Math.max(0, N * N - zz * zz));
           for (let i = Math.floor((cx - hw) / DX) - 1; i <= Math.ceil((cx + hw) / DX); i++) {
             const key = i * 65536 + j; let c = CELLS.get(key); if (!c || c.v !== ver || c.t < now) { if (left > 0) { left--; c = cell(i, j, now); CELLS.set(key, c); } else busy = true; } if (!c || !c.k) continue;
             const d = Math.hypot(c.x - cx, c.z - cz); if (d > N) continue; SP.center.set(c.x, c.y + 0.5, c.z); if (!FR.intersectsSphere(SP)) continue;
-            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 330) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (b < CAP) put(L.lo, b++, c, -0.03, 1 - 0.8 * sstep(N * 0.78, N, d)); } }
-        L.hi.count = a; L.lo.count = b; L.yo.count = y; for (const m of [L.hi, L.lo, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
+            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 90) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (d < NM && q < 260) put(L.mi, q++, c, -0.12 * L.h * c.s, 1); else { c.d = d; BK[d | 0].push(c); } } }
+        for (const l of BK) { for (const c of l) { const k = 1 - 0.8 * sstep(N * 0.78, N, c.d); if (c.d < NC ? b < CAP : f < CAP) c.d < NC ? put(L.lo, b++, c, -0.03, k) : put(L.fa, f++, c, -0.03, k); } l.length = 0; }   // the near ones first: what stands behind them is not painted twice
+        L.hi.count = a; L.mi.count = q; L.lo.count = b; L.fa.count = f; L.yo.count = y; for (const m of [L.hi, L.mi, L.lo, L.fa, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
   let on = false;
   // ---- the same rules on the CPU: is there standing wheat here (0..1)? for the reap prompt ----
   const cA = new THREE.Color();
@@ -10709,13 +10710,14 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
   }
   function beastLoad(c) {
     if (c.beast || c.bLoad) return; c.bLoad = true; const K = KINDS[c.kind];
-    beastFile(K.beast).then((gl) => {
+    beastFile(K.beast).then(async (gl) => {
       const b = makeBeast(THREE, gl, K.beast, skClone), VC = K.vars[c.bv]; b.root.scale.multiplyScalar(K.mini || 1); b.root.scale.divideScalar(K.scale || 1);
       const mp = b.body.material.map; mp.anisotropy = 4; b.body.material = beastMat(mp, VC[4] ?? VC[0]); b.body.receiveShadow = true;
       if (b.saddle) { b.saddle.material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: SOFT_TOON, side: THREE.DoubleSide }); b.saddle.visible = c.saddle.visible; }
       for (const q of [b.body, b.saddle]) if (q) { q.userData.critter = c; q.boundingSphere = new THREE.Sphere(new V3(0, 0.45, 0), 1); q.frustumCulled = true; }
       if (VC[2]) { const t = b.B[Object.keys(b.B).filter((n) => n.startsWith('tail')).pop()], gw = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: VC[2], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gw.scale.setScalar(0.34); gw.position.set(-0.05, 0.02, 0); t.add(gw); c.bglow = gw; }
       if (!K.mount) b.saddle.visible = false;
+      renderer.initTexture(mp); await renderer.compileAsync(b.root, camera, scene).catch(() => 0);   // made ready before it is seen: calling an animal froze the phone for a second
       c.root.add(b.root); c.beast = b;
     }).catch(() => { setTimeout(() => { c.bLoad = false; }, 8000); });
   }
@@ -10986,7 +10988,7 @@ deer: { what: 'облачен елен', icon: '🦌', beast: 'deer', food: { pu
   function animate(c, dt, speed) {
     const K = c.K;
     if (K.beast) {   // v47
-      const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (dc < 95) beastLoad(c);
+      const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (dc < 95 || c === mountC()) beastLoad(c);
       const b = c.beast, mine = ride && c === mountC(); if (b) { b.root.visible = dc < 150;
         const dy = angDiff(c.yaw, c.byaw ?? c.yaw) / Math.max(dt, 1e-3); c.byaw = c.yaw;
         if (dc < 95 || mine) { const s = b.update(dt, { speed: speed / (K.mini || 1) * (K.mini ? 0.62 : 1), ridden: mine, ground: dc < 45 ? c.gnd ||= (lx, lz) => { const s = Math.sin(c.yaw), q = Math.cos(c.yaw), X = lx * b.size * (K.mini || 1), Z = lz * b.size * (K.mini || 1), wx = c.x + s * X - q * Z, wz = c.z + q * X + s * Z; return ((c === mountC() && ride ? groundAt(wx, wz, c.y + 0.9) : terrainH(wx, wz)) - c.y) / (K.mini || 1); } : null, sit: c.sleep ? 0 : c.sitK || 0, sleep: !!c.sleep && !mine, want: !!c.wants, air: mine ? P.air : c.air, vy: mine ? P.vel.y : c.vy, sniff: c.sniff > 0 || c.digT > 0 ? 1 : 0, near: Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 4.5, alert: c.state === 'alert' || c.state === 'flee' ? 1 : 0, happy: c.happy > 0, turn: clamp(dy * 0.35, -0.8, 0.8) });
