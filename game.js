@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798740646';
-import { makeCat } from './cat.js?v=1798740646';
-import { makeFightCam } from './fcam.js?v=1798740646';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798740646';
-import { makeHud } from './hud.js?v=1798740646';
-import { makeMusic } from './music.js?v=1798740646';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798740646';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798740646';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798740646';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798740646';
-import { makeLand, LANDK } from './land.js?v=1798740646';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798740646';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798740646';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798740646';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798741352';
+import { makeCat } from './cat.js?v=1798741352';
+import { makeFightCam } from './fcam.js?v=1798741352';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798741352';
+import { makeHud } from './hud.js?v=1798741352';
+import { makeMusic } from './music.js?v=1798741352';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798741352';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798741352';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798741352';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798741352';
+import { makeLand, LANDK } from './land.js?v=1798741352';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798741352';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798741352';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798741352';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -2181,6 +2181,7 @@ const TRT = (() => {   // v52: every tree has three shapes (slim 'a', middle, wi
     if (sh && !/s$/.test(k)) { D.sh = sh; D.ci = sh.n % sh.nx; D.cj = Math.floor(sh.n / sh.nx); sh.n++; D.far = FAR.more(sh.rt.texture, D.W, D.H, D.ci / sh.nx, 1 / sh.nx, D.cj / sh.ny, 1 / sh.ny, sh === WOOD ? 9000 : 8); }
     return D; }
   function load(k) { const D = KD[k]; if (D.job) return; D.job = 1; STN.get(k).then((d) => { if (!d) { setTimeout(() => { D.job = 0; }, 21000); return; }
+    d.geo[0].userData.shadow = d.geo[1];   // v71: a near tree throws the shadow of its light copy
     for (const [w, q] of [['hi', d.geo[0]], ['lo', d.geo[1]]]) { const m = kind(q, d.mat, NT); cullable(m, NT); m.count = 0; POOLS.tree.meshes.push(m); D[w] = m; }
     for (const n of POOLS.tree.act) if (n.tk && baseOf(n.tk) === baseOf(k)) { col(D.hi, n.i, n.tcol); col(D.lo, n.i, n.tcol); api.set(n); } try { bake1(D); } catch (e) { console.warn(e); } }); }
   let BS = null;
@@ -14552,10 +14553,28 @@ function camSweep(from, dir, dist, floor) {   // how far the lens may go from a 
 }
 // v63: what would be a speck of two dots on the screen is not drawn at all, and what casts no shadow worth seeing is left out of the shadow picture; on a phone that picture is made anew every second frame
 let SHPASS = false;
+// v71: the shadow picture was drawn from the whole models (at one measured spot 317 of 1163 thousand triangles). One dot of that picture is about as big as a hand, so the shadows are drawn from a rougher copy:
+// corners that fall into the same small cube become one, and triangles that vanish by it are left out. Only the shadow uses it; the models on the screen are untouched
+const SHG = (() => { const done = new WeakMap(), swap = []; let wait = null;
+  function make(g, cell) { const p = g.attributes.position, ix = g.index, nT = (ix ? ix.count : p.count) / 3, C = new Map(), to = new Uint32Array(p.count); g.boundingBox || g.computeBoundingBox(); const b = g.boundingBox.min;
+    for (let i = 0; i < p.count; i++) { const k = Math.floor((p.getX(i) - b.x) / cell) + 2048 * (Math.floor((p.getY(i) - b.y) / cell) + 2048 * Math.floor((p.getZ(i) - b.z) / cell)); let v = C.get(k); if (v === undefined) C.set(k, v = i); to[i] = v; }
+    const out = [], seen = new Set(), N = p.count; for (let t = 0; t < nT; t++) { const a = to[ix ? ix.getX(t * 3) : t * 3], c = to[ix ? ix.getX(t * 3 + 1) : t * 3 + 1], d = to[ix ? ix.getX(t * 3 + 2) : t * 3 + 2]; if (a === c || c === d || a === d) continue;
+      const m = Math.min(a, c, d), M = Math.max(a, c, d), key = (m * N + (a + c + d - m - M)) * N + M; if (seen.has(key)) continue; seen.add(key); out.push(a, c, d); }
+    if (out.length > nT * 3 * 0.75) return null; const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(out); q.boundingSphere = g.boundingSphere; q.boundingBox = g.boundingBox; return q; }
+  const big = (g) => (g.index ? g.index.count : g.attributes.position?.count || 0) > 9000;
+  return { make, done, into() { scene.traverseVisible((o) => { const g = o.geometry; if (!o.castShadow || !g || o.material.alphaTest > 0 || Array.isArray(o.material) || g.isInstancedBufferGeometry || g.groups.length || Object.keys(g.morphAttributes).length || !o.isMesh) return; const r = g.userData.shadow || done.get(g);
+        if (r) { swap.push(o, g); o.geometry = r; } else if (r === undefined && !wait) { if (big(g) && !g.attributes.position.isInterleavedBufferAttribute && g.attributes.position.array?.length) wait = [g, o]; else done.set(g, null); } }); },
+    out() { for (let i = 0; i < swap.length; i += 2) swap[i].geometry = swap[i + 1]; swap.length = 0; },
+    tick() { if (!wait) return; const [g, o] = wait; wait = null; const e = o.matrixWorld.elements; let k = Math.hypot(e[0], e[1], e[2]) || 1; if (o.isInstancedMesh && o.count) { const a = o.instanceMatrix.array; k *= Math.hypot(a[0], a[1], a[2]) || 1; }
+      try { g.boundingBox || g.computeBoundingBox(); const b = g.boundingBox, dot = 2 * SBOX / sunL.shadow.mapSize.x / k, n0 = g.index ? g.index.count : g.attributes.position.count; let q = null;
+        if (o.isSkinnedMesh) q = make(g, Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / 50);   // a body's own measure: its bones give the size
+        else for (const c of [1.3, 2, 3]) { q = make(g, dot * c); if (q && q.index.count < n0 * 0.35) break; }
+        done.set(g, q); } catch (err) { done.set(g, null); console.warn('shadow copy', err); } } };
+})();
 { const F = THREE.Frustum.prototype, was = F.intersectsObject, C = new V3(), K = TOUCH ? 0.0048 : 0.003;
   F.intersectsObject = function (o) { if (!was.call(this, o)) return false; if (o.isInstancedMesh || o.isSkinnedMesh) return true; const s = o.geometry?.boundingSphere; if (!s) return true; const e = o.matrixWorld.elements, k = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10])), r = s.radius * k, q = SHPASS ? 0.012 : K;
     return r * r > C.copy(s.center).applyMatrix4(o.matrixWorld).distanceToSquared(camera.position) * q * q; };
-  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (SPD.noShadow) return; if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; try { sr.apply(S, a); } finally { SHPASS = false; } }; }
+  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (SPD.noShadow) return; if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; SHG.into(); try { sr.apply(S, a); } finally { SHPASS = false; SHG.out(); } SHG.tick(); }; }
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
 let last = performance.now(), clock = 0;
 const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0, bad: 0, cap: 9, hist: [] };
