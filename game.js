@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798739198';
-import { makeCat } from './cat.js?v=1798739198';
-import { makeFightCam } from './fcam.js?v=1798739198';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798739198';
-import { makeHud } from './hud.js?v=1798739198';
-import { makeMusic } from './music.js?v=1798739198';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798739198';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798739198';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798739198';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798739198';
-import { makeLand, LANDK } from './land.js?v=1798739198';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798739198';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798739198';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798739198';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798739562';
+import { makeCat } from './cat.js?v=1798739562';
+import { makeFightCam } from './fcam.js?v=1798739562';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798739562';
+import { makeHud } from './hud.js?v=1798739562';
+import { makeMusic } from './music.js?v=1798739562';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798739562';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798739562';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798739562';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798739562';
+import { makeLand, LANDK } from './land.js?v=1798739562';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798739562';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798739562';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798739562';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -9978,7 +9978,7 @@ assetsP.then(async ([hero, mine, cat]) => {
   guard('farBake', () => FAR.bake()); setTimeout(() => guard('farBake', () => FAR.bake()), 3000); setTimeout(() => guard('farBake', () => FAR.bake()), 12000);   // again once the painted leaves have arrived
   $('load').remove(); try { sessionStorage.removeItem('ff-fresh'); } catch (e) { }
   requestAnimationFrame(loop); setTimeout(() => dispatchEvent(new Event('ffready')), 4000);   // index.html: only now is the offline copy made, so it does not take the line from the start
-}).catch((e) => { console.error(e); const el = $('load'); if (!el) return; el.textContent = 'Играта не можа да се зареди'; const s = document.createElement('small'), b = document.createElement('button'); s.textContent = `${e.message}. Записът ти е на място.`; b.className = 'btn'; b.textContent = 'Опитай пак'; b.style.cssText = 'margin-top:14px;pointer-events:auto'; b.onclick = () => leave(() => location.reload()); el.append(s, b); });
+}).catch((e) => { console.error(e); const el = $('load'); if (!el) return; el.textContent = 'Играта не можа да се зареди'; const s = document.createElement('small'), b = document.createElement('button'); s.textContent = `${/fetch|network|load failed/i.test(e.message) ? 'няма връзка' : e.message}. Записът ти е на място.`; b.className = 'btn'; b.textContent = 'Опитай пак'; b.style.cssText = 'margin-top:14px;pointer-events:auto'; const go = () => leave(() => location.reload()); b.addEventListener('touchend', go); b.addEventListener('click', go); el.style.pointerEvents = 'auto'; el.append(s, b); });
 
 
 // ---- v44: every movement of hers, one after another, with the right thing in her hands
