@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798442988';
-import { makeCat } from './cat.js?v=1798442988';
-import { makeFightCam } from './fcam.js?v=1798442988';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798442988';
-import { makeHud } from './hud.js?v=1798442988';
-import { makeMusic } from './music.js?v=1798442988';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798442988';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798442988';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798442988';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798442988';
-import { makeLand, LANDK } from './land.js?v=1798442988';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798442988';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798442988';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798442988';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798739198';
+import { makeCat } from './cat.js?v=1798739198';
+import { makeFightCam } from './fcam.js?v=1798739198';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798739198';
+import { makeHud } from './hud.js?v=1798739198';
+import { makeMusic } from './music.js?v=1798739198';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798739198';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798739198';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798739198';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798739198';
+import { makeLand, LANDK } from './land.js?v=1798739198';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798739198';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798739198';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798739198';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -9719,17 +9719,35 @@ function buildVillage() {   // v24: the new plan: houses round the square, the g
 
 // ---------------- loading ----------------
 const loader = new GLTFLoader();
-const prog = { a: 0, c: 0, b: 0, h: 0 };
-const showProg = () => { const el = $('loadp'); if (el) el.textContent = `${Math.round((prog.b * 0.2 + prog.a * 0.15 + prog.h * 0.2 + prog.c * 0.45) * 100)}%`; };
-const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 5546405 };
-async function loadJSON(url, k = 'c') {
-  const r = await fetch(AV(url)); const n = +r.headers.get('content-length') || sizes[url] || 4000000;
-  const rd = r.body.getReader(); const parts = []; let got = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; prog[k] = Math.min(1, got / n); showProg(); }
-  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+const prog = { b: 0 };
+// v69: the bar once stood at 100% while the biggest file, her movements, was still on its way: it was not counted. Now every file the start waits for is: [bytes unpacked, bytes over the air]
+const NEED = { 'assets/heroine.gltf.json': [1917814, 424e3], 'assets/cozy_anims.json': [6808093, 788e3], 'assets/cat.gltf.json': [2412999, 1116e3], 'assets/cat_anims.json': [507477, 153e3], 'assets/cat_anims.bin': [10276936, 6628e3] }, GOT = {};
+const showProg = () => { const el = $('loadp'); if (!el) return; let a = 0, t = 0; for (const u in NEED) { t += NEED[u][1]; a += NEED[u][1] * (GOT[u] || 0); } el.textContent = `${Math.floor((prog.b * 0.15 + a / t * 0.85) * 100)}%`; };
+// a file for the start: a connection that goes silent is dropped and asked again (it used to be waited for without end); one that is only slow is left alone
+async function getBytes(url) {
+  for (let k = 0; ; k++) {
+    const ac = new AbortController(); let idle = 0; const alive = () => { idle = 0; }, tm = setInterval(() => { if (++idle > 15) ac.abort(); }, 1000);   // counted in ticks: a phone busy building the world is not a dead line
+    try {
+      alive(); const r = await fetch(AV(url), { signal: ac.signal }); if (!r.ok) throw new Error(url + ' ' + r.status);
+      const rd = r.body.getReader(), parts = []; let got = 0;
+      for (;;) { alive(); const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (NEED[url]) { GOT[url] = Math.min(0.99, got / NEED[url][0]); showProg(); } }
+      clearInterval(tm); if (NEED[url]) { GOT[url] = 1; showProg(); } return await new Blob(parts).arrayBuffer();
+    } catch (e) {
+      clearInterval(tm); console.warn('load', url, k, e); if (NEED[url]) { GOT[url] = 0; showProg(); }
+      if (k >= 2) { if (NEED[url] && ac.signal.aborted) await freshStart(); throw ac.signal.aborted ? new Error('връзката прекъсва') : e; }
+      await new Promise((r) => setTimeout(r, 700 * (k + 1)));
+    }
+  }
 }
-async function loadModel(url, k = 'a') {
-  const g = await loadJSON(url, k);
+// silent three times with a network there: the phone's own offline helper may be stuck. Once, it is let go and the page opened again without it. Her save and the kept files are not touched
+async function freshStart() {
+  try { if (!navigator.onLine || !navigator.serviceWorker?.controller || sessionStorage.getItem('ff-fresh')) return; sessionStorage.setItem('ff-fresh', '1');
+    await Promise.race([navigator.serviceWorker.getRegistrations().then((l) => Promise.all(l.map((x) => x.unregister()))), new Promise((r) => setTimeout(r, 3000))]); } catch (e) { return; }
+  leave(() => location.reload()); await new Promise(() => {});
+}
+async function loadJSON(url) { return JSON.parse(new TextDecoder().decode(await getBytes(url))); }
+async function loadModel(url) {
+  const g = await loadJSON(url);
   const raw = atob(g.buffers[0].uri.split(',')[1]); delete g.buffers[0].uri;
   const bin = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
   const js = new TextEncoder().encode(JSON.stringify(g)), jl = (js.length + 3) & ~3, bl = (bin.length + 3) & ~3;
@@ -9771,8 +9789,8 @@ function placeProps() {
   window.__props = { list, objs };
 }
 // downloads start before the world is built, and the bar moves while it builds
-const catK = makeCat(THREE, { AV, loadModel, grad });   // she is the only hero
-const catP = (async () => { for (let k = 0; k < 4; k++) { try { return await catK.load(); } catch (e) { console.warn('cat', e); await new Promise((r) => setTimeout(r, 600 * (k + 1))); } } prog.h = 1; return null; })();   // a dropped connection: again; only after four tries the villagers' body stands in, so the game still opens
+const catK = makeCat(THREE, { getBytes, loadJSON, loadModel, grad });   // she is the only hero
+const catP = (async () => { try { return await catK.load(); } catch (e) { console.warn('cat', e); return null; } })();   // a dropped connection is asked again (getBytes); only after three tries the villagers' body stands in, so the game still opens
 const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), catP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
@@ -9955,12 +9973,12 @@ assetsP.then(async ([hero, mine, cat]) => {
   P.pos.y = groundAt(P.pos.x, P.pos.z, 99); P.state = 'play';
   play('Idle_Loop');
   { const hid = []; scene.traverse((o) => { if (!o.visible && (o.isMesh || o.isGroup)) { hid.push(o); o.visible = true; } });   // build every shader now, not mid-fight
-    try { $('loadp').textContent = '…'; await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
+    try { $('loadp').textContent = 'почти готово…'; await new Promise((r) => setTimeout(r, 30)); await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 25000))]); } catch (e) { console.warn(e); }
     for (const o of hid) o.visible = false; }
   guard('farBake', () => FAR.bake()); setTimeout(() => guard('farBake', () => FAR.bake()), 3000); setTimeout(() => guard('farBake', () => FAR.bake()), 12000);   // again once the painted leaves have arrived
-  $('load').remove();
-  requestAnimationFrame(loop);
-}).catch((e) => { $('load').textContent = 'Грешка при зареждане: ' + e.message; console.error(e); });
+  $('load').remove(); try { sessionStorage.removeItem('ff-fresh'); } catch (e) { }
+  requestAnimationFrame(loop); setTimeout(() => dispatchEvent(new Event('ffready')), 4000);   // index.html: only now is the offline copy made, so it does not take the line from the start
+}).catch((e) => { console.error(e); const el = $('load'); if (!el) return; el.textContent = 'Играта не можа да се зареди'; const s = document.createElement('small'), b = document.createElement('button'); s.textContent = `${e.message}. Записът ти е на място.`; b.className = 'btn'; b.textContent = 'Опитай пак'; b.style.cssText = 'margin-top:14px;pointer-events:auto'; b.onclick = () => leave(() => location.reload()); el.append(s, b); });
 
 
 // ---- v44: every movement of hers, one after another, with the right thing in her hands

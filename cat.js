@@ -9,7 +9,7 @@ const STANCE = { sword: 'Sword_Idle', crystal: 'Sword_Idle', spear: 'Stance_Spea
 const BLOW = { sword: ['Sword_1', 'Sword_2', 'Sword_3'], crystal: ['Sword_1', 'Sword_2', 'Sword_3'], hammer: ['Hammer_1', 'Hammer_2', 'Hammer_3'], spear: ['Spear_1', 'Spear_2', 'Spear_3'], dagger: ['Dagger_1', 'Dagger_2', 'Dagger_3'] };
 const PACE = { sword: 1.12, crystal: 1.12, hammer: 0.86, spear: 1.05, dagger: 1.45 };
 
-export function makeCat(THREE, { AV, loadModel, grad }) {
+export function makeCat(THREE, { getBytes, loadJSON, loadModel, grad }) {
   const C = { on: false, fist: null, grip: null, low: null, eq: null, fight: false, sneak: false, idleT: 0, idleK: 'Idle_Loop' };
   // ---- eight joints for one point of skin: three.js knows four, the other four come as a second pair of attributes
   const skin8 = (m) => {
@@ -29,8 +29,8 @@ export function makeCat(THREE, { AV, loadModel, grad }) {
   };
   // ---- the movements: rotations packed as 16-bit numbers, one file for all
   async function load() {
-    const [gl, J, B] = await Promise.all([loadModel('assets/cat.gltf.json', 'h'), fetch(AV('assets/cat_anims.json')).then((r) => { if (!r.ok) throw new Error('cat_anims.json ' + r.status); return r.json(); }),
-      fetch(AV('assets/cat_anims.bin')).then((r) => { if (!r.ok) throw new Error('cat_anims.bin ' + r.status); return r.arrayBuffer(); })]);
+    const [gl, J, B] = await Promise.all([loadModel('assets/cat.gltf.json'), loadJSON('assets/cat_anims.json'),
+      getBytes('assets/cat_anims.bin')]);
     const ex = gl.userData && gl.userData.fist ? gl.userData : gl.parser.json.extras, clips = {}, RN = { Idle: 'Idle_Loop', Curious: 'Curious_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop' };
     for (const c of J.clips) {
       const T = Float32Array.from({ length: c.n }, (_, i) => i / J.fps), T0 = new Float32Array(1), tr = [];
