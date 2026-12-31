@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798742902';
-import { makeCat } from './cat.js?v=1798742902';
-import { makeFightCam } from './fcam.js?v=1798742902';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798742902';
-import { makeHud } from './hud.js?v=1798742902';
-import { makeMusic } from './music.js?v=1798742902';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798742902';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798742902';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798742902';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798742902';
-import { makeLand, LANDK } from './land.js?v=1798742902';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798742902';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798742902';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798742902';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798744452';
+import { makeCat } from './cat.js?v=1798744452';
+import { makeFightCam } from './fcam.js?v=1798744452';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798744452';
+import { makeHud } from './hud.js?v=1798744452';
+import { makeMusic } from './music.js?v=1798744452';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798744452';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798744452';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798744452';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798744452';
+import { makeLand, LANDK } from './land.js?v=1798744452';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798744452';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798744452';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798744452';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1926,11 +1926,12 @@ const FAR = (() => {
         for (let f = 0; f < m.lc; f++) { if (!vis[m.cell[f]] || m.L[f * 16 + 5] === 0) continue;   // off-view cell, or hidden while the real tree stands there
           const L = m.L, o = f * 16, d = k * 16; for (let q = 0; q < 16; q++) G[d + q] = L[o + q];
           if (GC && m.LC) { GC[k * 3] = m.LC[f * 3]; GC[k * 3 + 1] = m.LC[f * 3 + 1]; GC[k * 3 + 2] = m.LC[f * 3 + 2]; } k++; }
-        m.count = k; m.instanceMatrix.needsUpdate = true; if (GC) m.instanceColor.needsUpdate = true; m.cDirty = false; }
+        // v73: only the trees in view are sent. Every tree that turns near or far on her way rebuilds this list, and the whole forest (9000 places, 680 KB) went to the phone about every second frame, but only while she walked
+        m.count = k; m.cDirty = false; const send = (a) => { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, k) * a.itemSize); a.needsUpdate = true; }; send(m.instanceMatrix); if (GC) send(m.instanceColor); }
     },
-    add(n) { const m = mesh(n); if (m.lc >= m.cap) return; n.fi = m.lc++; m.cell[n.fi] = clamp(Math.floor((n.x + WORLD / 2) / FC), 0, FN - 1) + clamp(Math.floor((n.z + WORLD / 2) / FC), 0, FN - 1) * FN; this.showOne(n); m.setColorAt(n.fi, cA.set(n.tk ? n.tcol : n.pine ? PINECOL[n.pc] : TREECOL[n.cc]).multiplyScalar(0.78)); m.instanceColor.needsUpdate = true; },
-    showOne(n) { const m = mesh(n); E.set(0, n.yaw, 0); Q.setFromEuler(E); M4.compose(P3.set(n.x, n.y, n.z), Q, S3.setScalar(n.s * growK(n))); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
-    hideOne(n) { const m = mesh(n); M4.makeScale(0, 0, 0); m.setMatrixAt(n.fi, M4); m.instanceMatrix.needsUpdate = true; },
+    add(n) { const m = mesh(n); if (m.lc >= m.cap) return; n.fi = m.lc++; m.cell[n.fi] = clamp(Math.floor((n.x + WORLD / 2) / FC), 0, FN - 1) + clamp(Math.floor((n.z + WORLD / 2) / FC), 0, FN - 1) * FN; this.showOne(n); m.setColorAt(n.fi, cA.set(n.tk ? n.tcol : n.pine ? PINECOL[n.pc] : TREECOL[n.cc]).multiplyScalar(0.78)); },
+    showOne(n) { const m = mesh(n); E.set(0, n.yaw, 0); Q.setFromEuler(E); M4.compose(P3.set(n.x, n.y, n.z), Q, S3.setScalar(n.s * growK(n))); m.setMatrixAt(n.fi, M4); },   // cull() sends them
+    hideOne(n) { const m = mesh(n); M4.makeScale(0, 0, 0); m.setMatrixAt(n.fi, M4); },
     bake() {   // paint the broad tree and the pine, each with its trunk, from the side, in midday light
       const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xdff0ff, 0x6a7a5a, 1.1)); const sl = new THREE.DirectionalLight(0xffffff, 2.4); sl.position.set(5, 9, 10); sc.add(sl);
       const one = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.frustumCulled = false; return m; };
@@ -12401,7 +12402,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 40 сек</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 1 мин</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -14581,7 +14582,7 @@ const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0, bad: 0, cap: 9, hist: [] };
 // v70: her two speed tests showed the same picture at 41 ms and, right after a few seconds of very light frames, at 16 ms, and it stayed there. A phone picks its gear by what it has just been doing: once frames come late it can stay in the low one.
 // So it is given two seconds of light frames, drawn into a tiny hidden picture, behind the loading screen
 const KICK = { t: 0, chk: 0, end: null, log: [], rt: null, mat: null };
-const PACE = { on: false, low: 0, till: 0, wait: 12000, trial: false };
+const PACE = { on: false, low: 0, till: 0 };
 function kick(end) { KICK.t = 2; KICK.t0 = performance.now(); KICK.end = end; }
 function kickFrame(raw) {   // one light frame; false when it is over
   KICK.t -= raw; const done = KICK.t <= 0 || performance.now() - KICK.t0 > 3500; if (done) KICK.t = 0;
@@ -14596,10 +14597,10 @@ function watchPerf(raw) {
   const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg; perf.hist.push(Math.round(perf.fps)); if (perf.hist.length > 15) perf.hist.shift();
   if (KICK.chk && !--KICK.chk) { KICK.log.push(`·→${Math.round(perf.fps)}`); }
   // v72: no more light frames while playing: on her phone they gave 17 -> 21 fps and froze the picture for a second and a half. Only behind the loading screen (60 fps after it)
-  if (TOUCH && !SPD.on) {   // v72: a phone that cannot hold 60 swings between 20 and 50, and that is what looks like jumping. Then the picture comes at an even 30, and now and then 60 is tried again
-    if (PACE.on) { if (performance.now() > PACE.till) { PACE.on = false; PACE.low = 1; PACE.trial = true; } }
-    else if (perf.fps < 51) { if (++PACE.low > 1) { PACE.wait = PACE.trial ? Math.min(60000, PACE.wait * 2) : 12000; PACE.on = true; PACE.trial = false; PACE.till = performance.now() + PACE.wait; } }
-    else { PACE.low = 0; PACE.trial = false; }
+  if (TOUCH && !SPD.on) {   // v72: a phone that swings under 42 looks like jumping. Then the picture comes at an even 30, and every 8 seconds it is let free for 2 (v73: it held 30 in the village, where the phone can do 60)
+    if (PACE.on) { if (performance.now() > PACE.till) { PACE.on = false; PACE.low = 1; } }
+    else if (perf.fps < 42) { if (++PACE.low > 1) { PACE.on = true; PACE.till = performance.now() + 8000; } }
+    else PACE.low = 0;
   }
   if (TOUCH && perf.fps < 24) { if (++perf.bad > 6) speedAsk(); } else perf.bad = 0;
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
@@ -14623,7 +14624,7 @@ async function speedTest() {
   const box = document.createElement('div'); box.id = 'spdbox'; box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;background:#1f2a44f2;color:#fff;border:2px solid #ffe7a0;border-radius:16px;padding:12px 18px;font:700 15px/1.35 Nunito,sans-serif;max-width:94cqw;pointer-events:auto'; document.body.appendChild(box);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), meas = async (ms = 1000, set = 350) => { await wait(set); const l = []; let t0 = 0; SPD.frame = (t) => { if (t0) l.push(t - t0); t0 = t; }; await wait(ms); SPD.frame = null; if (!l.length) return ms; l.sort((p, q) => p - q); const c = Math.max(1, Math.ceil(l.length * 0.85)); return l.slice(0, c).reduce((p, q) => p + q, 0) / c; };   // the slowest frames (something was just loading) left out
   const hideAll = (l, h) => { for (const o of l) { if (h) { o.userData.lm = o.layers.mask; o.layers.mask = 0; } else if (o.userData.lm !== undefined) { o.layers.mask = o.userData.lm; delete o.userData.lm; } } };
-  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 8; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
+  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 13; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
   try {
     const hist = perf.hist.join(' '); say2('всичко'); const base = await meas(2000), bs = [base], at = [0], again = async () => { bs.push(await meas()); at.push(rows.length); }, tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
     for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 3 === 0) await again(); }
@@ -14634,14 +14635,19 @@ async function speedTest() {
     say2('прости бои'); scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x88aa77 }); rows.push(['боите и светлината', await meas(1000, 1500)]); scene.overrideMaterial.dispose(); scene.overrideMaterial = null;
     say2('празно'); const cm = camera.layers.mask; camera.layers.mask = 0; SPD.noShadow = true; const empty = await meas(); camera.layers.mask = cm; SPD.noShadow = false;
     say2('пак всичко'); at.push(rows.length); for (let q = 0; q < 4; q++) bs.push(await meas(1500, q ? 0 : 350));   // v69: a phone can change its own speed (when it is warm it slows down), so the whole picture is measured again and again, and every part is held against the whole picture measured round it
+    // v73: she always stood still in this test, and it is walking that is slow. Now she walks there and back by herself, then is put back where she was
+    const W0 = P.pos.clone(), y0 = P.yaw, wk = []; let fwd = false;
+    const walk = async (t) => { say2('ходи' + t); fwd = !fwd; const k = fwd ? 'KeyW' : 'KeyS'; keys.add(k); try { wk.push((t.trim() || 'всичко') + ' ' + (await meas(2000, 500)).toFixed(0)); } finally { keys.delete(k); } };
+    try { await walk(''); SPD.noShadow = true; await walk(' без сенки'); SPD.noShadow = false; hideAll(G['тревата'] || [], true); await walk(' без трева'); hideAll(G['тревата'] || [], false); renderer.setPixelRatio(0.4); await walk(' дребна картина'); renderer.setPixelRatio(px); await walk(' '); }
+    finally { SPD.noShadow = false; hideAll(G['тревата'] || [], false); P.pos.copy(W0); P.vel.set(0, 0, 0); P.yaw = y0; }
     const base2 = bs[bs.length - 1], L = rows.map(([k, m], r) => { let q = 0; while (q + 1 < at.length - 1 && at[q + 1] <= r) q++; return [k, (bs[q] + bs[q + 1]) / 2 - m]; }).sort((p, q) => q[1] - p[1]);
-    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\nКадри/с преди теста: ${hist || '·'} · засилки: ${KICK.log.join(', ') || '·'}${PACE.on ? ' · равни 30' : ''}\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
+    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\nДокато ходи: ${wk.join(' · ')} мс\nКадри/с преди теста: ${hist || '·'} · засилки: ${KICK.log.join(', ') || '·'}${PACE.on ? ' · равни 30' : ''}\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
     box.innerHTML = `<div style="white-space:pre-wrap">${txt}</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="spdc">📋 Копирай</button><button class="btn alt" id="spdx">Затвори</button></div>`;
     $('spdc').onclick = async () => { try { await navigator.clipboard.writeText(txt); $('spdc').textContent = '✓ Копирано'; } catch (e) { $('spdc').textContent = 'Направи снимка на екрана'; } }; $('spdx').onclick = () => box.remove(); SPD.res = txt;
   } catch (e) { console.warn('speed', e); box.remove(); } finally { SPD.on = SPD.noShadow = SPD.noStep = false; SPD.frame = null; scene.overrideMaterial = null; renderer.setPixelRatio(pixScale); }
 }
 function speedAsk() {   // a slow phone: one tap starts the test
-  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (40 сек)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
+  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (1 мин)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
 }
 function loop(now) {
   if (LEAVING) return;
