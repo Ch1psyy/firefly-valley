@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798741352';
-import { makeCat } from './cat.js?v=1798741352';
-import { makeFightCam } from './fcam.js?v=1798741352';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798741352';
-import { makeHud } from './hud.js?v=1798741352';
-import { makeMusic } from './music.js?v=1798741352';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798741352';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798741352';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798741352';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798741352';
-import { makeLand, LANDK } from './land.js?v=1798741352';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798741352';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798741352';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798741352';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798742902';
+import { makeCat } from './cat.js?v=1798742902';
+import { makeFightCam } from './fcam.js?v=1798742902';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798742902';
+import { makeHud } from './hud.js?v=1798742902';
+import { makeMusic } from './music.js?v=1798742902';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798742902';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798742902';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798742902';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798742902';
+import { makeLand, LANDK } from './land.js?v=1798742902';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798742902';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798742902';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798742902';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -14536,7 +14536,7 @@ const CATCH = (() => {
 })();
 
 // ---------------- camera, loop ----------------
-const camTarget = new V3();
+const camTarget = new V3(), camWas = new V3();   // camWas: the point followed, a frame ago
 const FC = makeFightCam(THREE, { clamp, lerp, angDiff, glowTex }); FC.rate = 1; scene.add(FC.dot);
 function camSweep(from, dir, dist, floor) {   // how far the lens may go from a point before walls, ruins and her houses
   const hit = (b) => { const t = segT(from, from.clone().addScaledVector(dir, dist), b); if (t !== null) dist = Math.max(floor, dist * t - 0.25); };
@@ -14579,10 +14579,10 @@ let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases o
 let last = performance.now(), clock = 0;
 const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0, bad: 0, cap: 9, hist: [] };
 // v70: her two speed tests showed the same picture at 41 ms and, right after a few seconds of very light frames, at 16 ms, and it stayed there. A phone picks its gear by what it has just been doing: once frames come late it can stay in the low one.
-// So it is given a second and a half of light frames (drawn into a tiny hidden picture; the screen keeps the last one): behind the loading screen, and later, if it is slow, only while nobody touches the game
-const KICK = { t: 0, next: 0, quiet: 0, fails: 0, was: 0, chk: 0, end: null, log: [], rt: null, mat: null };
-if (TOUCH) for (const e of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) addEventListener(e, () => { KICK.quiet = performance.now(); if (!KICK.end) KICK.t = 0; }, { capture: true, passive: true });
-function kick(end = null) { KICK.t = end ? 2 : 1.5; KICK.t0 = performance.now(); KICK.end = end; KICK.next = performance.now() + 40000; KICK.was = end ? 0 : perf.fps; }
+// So it is given two seconds of light frames, drawn into a tiny hidden picture, behind the loading screen
+const KICK = { t: 0, chk: 0, end: null, log: [], rt: null, mat: null };
+const PACE = { on: false, low: 0, till: 0, wait: 12000, trial: false };
+function kick(end) { KICK.t = 2; KICK.t0 = performance.now(); KICK.end = end; }
 function kickFrame(raw) {   // one light frame; false when it is over
   KICK.t -= raw; const done = KICK.t <= 0 || performance.now() - KICK.t0 > 3500; if (done) KICK.t = 0;
   if (!done) { KICK.rt ||= new THREE.WebGLRenderTarget(32, 16); KICK.mat ||= new THREE.MeshBasicMaterial({ color: 0x88aa77 }); const cm = camera.layers.mask, bg = scene.background;
@@ -14594,8 +14594,13 @@ function kickFrame(raw) {   // one light frame; false when it is over
 function watchPerf(raw) {
   perf.sum += raw; perf.n++; if (perf.sum < 2) return;
   const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg; perf.hist.push(Math.round(perf.fps)); if (perf.hist.length > 15) perf.hist.shift();
-  if (KICK.chk && !--KICK.chk) { KICK.log.push(`${KICK.was ? Math.round(KICK.was) : '·'}→${Math.round(perf.fps)}`); if (KICK.log.length > 6) KICK.log.shift(); if (KICK.was) KICK.fails = perf.fps > KICK.was * 1.25 ? 0 : KICK.fails + 1; }
-  if (TOUCH && perf.fps < 40 && KICK.fails < 2 && !KICK.chk && P.state === 'play' && performance.now() > KICK.next && performance.now() - KICK.quiet > 2500 && !P.act && Math.hypot(P.vel.x, P.vel.z) < 0.1 && !ADV.foes.some((e) => !e.gone && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 25)) { kick(); return; }
+  if (KICK.chk && !--KICK.chk) { KICK.log.push(`·→${Math.round(perf.fps)}`); }
+  // v72: no more light frames while playing: on her phone they gave 17 -> 21 fps and froze the picture for a second and a half. Only behind the loading screen (60 fps after it)
+  if (TOUCH && !SPD.on) {   // v72: a phone that cannot hold 60 swings between 20 and 50, and that is what looks like jumping. Then the picture comes at an even 30, and now and then 60 is tried again
+    if (PACE.on) { if (performance.now() > PACE.till) { PACE.on = false; PACE.low = 1; PACE.trial = true; } }
+    else if (perf.fps < 51) { if (++PACE.low > 1) { PACE.wait = PACE.trial ? Math.min(60000, PACE.wait * 2) : 12000; PACE.on = true; PACE.trial = false; PACE.till = performance.now() + PACE.wait; } }
+    else { PACE.low = 0; PACE.trial = false; }
+  }
   if (TOUCH && perf.fps < 24) { if (++perf.bad > 6) speedAsk(); } else perf.bad = 0;
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
@@ -14630,7 +14635,7 @@ async function speedTest() {
     say2('празно'); const cm = camera.layers.mask; camera.layers.mask = 0; SPD.noShadow = true; const empty = await meas(); camera.layers.mask = cm; SPD.noShadow = false;
     say2('пак всичко'); at.push(rows.length); for (let q = 0; q < 4; q++) bs.push(await meas(1500, q ? 0 : 350));   // v69: a phone can change its own speed (when it is warm it slows down), so the whole picture is measured again and again, and every part is held against the whole picture measured round it
     const base2 = bs[bs.length - 1], L = rows.map(([k, m], r) => { let q = 0; while (q + 1 < at.length - 1 && at[q + 1] <= r) q++; return [k, (bs[q] + bs[q + 1]) / 2 - m]; }).sort((p, q) => q[1] - p[1]);
-    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\nКадри/с преди теста: ${hist || '·'} · засилки: ${KICK.log.join(', ') || '·'}\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
+    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\nКадри/с преди теста: ${hist || '·'} · засилки: ${KICK.log.join(', ') || '·'}${PACE.on ? ' · равни 30' : ''}\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
     box.innerHTML = `<div style="white-space:pre-wrap">${txt}</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="spdc">📋 Копирай</button><button class="btn alt" id="spdx">Затвори</button></div>`;
     $('spdc').onclick = async () => { try { await navigator.clipboard.writeText(txt); $('spdc').textContent = '✓ Копирано'; } catch (e) { $('spdc').textContent = 'Направи снимка на екрана'; } }; $('spdx').onclick = () => box.remove(); SPD.res = txt;
   } catch (e) { console.warn('speed', e); box.remove(); } finally { SPD.on = SPD.noShadow = SPD.noStep = false; SPD.frame = null; scene.overrideMaterial = null; renderer.setPixelRatio(pixScale); }
@@ -14641,9 +14646,10 @@ function speedAsk() {   // a slow phone: one tap starts the test
 function loop(now) {
   if (LEAVING) return;
   requestAnimationFrame(loop);   // first: whatever happens below, the next frame comes
+  if (PACE.on && !SPD.on && now - last < 27) return;   // an even 30
   const raw = Math.min(0.1, (now - last) / 1000); last = now; SPD.frame?.(now);
   if (SPD.noStep) { renderer.render(scene, camera); return; }
-  if (KICK.t > 0 || KICK.end) { let on = false; try { on = kickFrame(raw); } catch (e) { czErr(e, 'kick'); KICK.t = 0; KICK.fails = 9; const f = KICK.end; KICK.end = null; f?.(); } if (on) return; }
+  if (KICK.t > 0 || KICK.end) { let on = false; try { on = kickFrame(raw); } catch (e) { czErr(e, 'kick'); KICK.t = 0; const f = KICK.end; KICK.end = null; f?.(); } if (on) return; }
   if (!SPD.on) guard('perf', watchPerf, raw);
   guard('draw', updateDraw, raw);
   rawDt = raw; let slow = DR.on ? 0.3 : 1; if (hitStop > 0) { hitStop -= raw; slow *= 0.05; }
@@ -14717,7 +14723,9 @@ function frame(dt, draw = true) {
     [camYaw, camPitch] = FC.update(dt, { P, on, free: PL.on || dragging ? 0 : (performance.now() - lastMouse) / 1000 * FC.rate, yaw: camYaw, pitch: camPitch, zoom: camDist, aim, touch: TOUCH, far: e ? camera.position.distanceTo(aim) : 1, plain }); }
   { const g0 = new V3(P.pos.x, P.pos.y + (P.ride ? (PETS.seat() ? PETS.saddle() + 0.45 : 2.4) : CAM.mode === 'third' ? FC.h : 1.5) - 0.25 * P.sneakK, P.pos.z), L = CAM.mode === 'third' ? FC.off.length() : 0;
     if (L > 0.03) { const d = FC.off.clone().divideScalar(L); g0.addScaledVector(d, Math.min(L, camSweep(g0, d, L + 0.3, 0))); }   // the point she is seen round never lies behind a wall
-    camTarget.lerp(g0, Math.min(1, (CAM.mode === 'third' ? 13 : 8) * dt)); }
+    // v72: the lens trails her by the same distance whatever the frame's length. A plain lerp trails less after a long frame than after a short one, so with uneven frames she jumped 3-10 cm to and fro in the picture on every frame while running
+    const k = CAM.mode === 'third' ? 15 : 9, e = Math.exp(-k * dt), v = g0.clone().sub(camWas); if (dt > 0 && v.length() < 40 * dt + 0.5) { const far = v.multiplyScalar((1 - e) / (k * dt)); camTarget.sub(camWas).multiplyScalar(e).sub(far).add(g0); } else camTarget.lerp(g0, 1 - e);
+    camWas.copy(g0); }
   const want = BM.on ? Math.max(camDist, 9) : P.ride ? Math.max(camDist * 1.5, 7.2) + (PETS.seat()?.gal || 0) * 1.2 : CAM.mode === 'third' && FC.want ? FC.want : camDist;
   if (BM.on && !dragging && performance.now() - lastMouse > 1500) camPitch = lerp(camPitch, Math.max(camPitch, 0.62), Math.min(1, 2 * dt));
   camDistNow = lerp(camDistNow, want, Math.min(1, 4 * dt));
