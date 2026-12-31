@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798739562';
-import { makeCat } from './cat.js?v=1798739562';
-import { makeFightCam } from './fcam.js?v=1798739562';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798739562';
-import { makeHud } from './hud.js?v=1798739562';
-import { makeMusic } from './music.js?v=1798739562';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798739562';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798739562';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798739562';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798739562';
-import { makeLand, LANDK } from './land.js?v=1798739562';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798739562';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798739562';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798739562';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798740646';
+import { makeCat } from './cat.js?v=1798740646';
+import { makeFightCam } from './fcam.js?v=1798740646';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798740646';
+import { makeHud } from './hud.js?v=1798740646';
+import { makeMusic } from './music.js?v=1798740646';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798740646';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798740646';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798740646';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798740646';
+import { makeLand, LANDK } from './land.js?v=1798740646';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798740646';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798740646';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798740646';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -117,7 +117,7 @@ const LOW = (() => { const now = Date.now(); let r = {}; try { r = JSON.parse(lo
   const put = (live) => { try { localStorage.setItem('ff-run', JSON.stringify({ live, t: Date.now(), t0: now, low: r.low || 0 })); } catch (e) { } };
   put(!document.hidden); setInterval(() => { if (!document.hidden && !LEAVING) put(true); }, 5000); addEventListener('pagehide', () => put(false)); document.addEventListener('visibilitychange', () => put(!document.hidden)); return low || /lowmem/.test(location.search); })();
 let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : LOW ? 1.5 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
-const pixMax = pixScale;
+const pixMax = pixScale; if (matchMedia('(pointer: coarse)').matches && !WEAK) pixScale = Math.min(pixMax, 1.25);   // v70: too sharp a start made the phone miss its frames and settle into a slow gear; now it starts light and grows sharper only while it stays quick
 renderer.setPixelRatio(pixScale);
 renderer.debug.onShaderError = (gl, prog, vs, fs) => {   // a phone that cannot draw something says so on screen, so a screenshot tells what broke
   const t = (gl.getShaderInfoLog(fs) || '') + (gl.getShaderInfoLog(vs) || '') + (gl.getProgramInfoLog(prog) || '');
@@ -9976,7 +9976,8 @@ assetsP.then(async ([hero, mine, cat]) => {
     try { $('loadp').textContent = 'почти готово…'; await new Promise((r) => setTimeout(r, 30)); await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 25000))]); } catch (e) { console.warn(e); }
     for (const o of hid) o.visible = false; }
   guard('farBake', () => FAR.bake()); setTimeout(() => guard('farBake', () => FAR.bake()), 3000); setTimeout(() => guard('farBake', () => FAR.bake()), 12000);   // again once the painted leaves have arrived
-  $('load').remove(); try { sessionStorage.removeItem('ff-fresh'); } catch (e) { }
+  try { sessionStorage.removeItem('ff-fresh'); } catch (e) { }
+  if (TOUCH && (!TEST || /kick/.test(location.search))) kick(() => $('load')?.remove()); else $('load').remove();
   requestAnimationFrame(loop); setTimeout(() => dispatchEvent(new Event('ffready')), 4000);   // index.html: only now is the offline copy made, so it does not take the line from the start
 }).catch((e) => { console.error(e); const el = $('load'); if (!el) return; el.textContent = 'Играта не можа да се зареди'; const s = document.createElement('small'), b = document.createElement('button'); s.textContent = `${/fetch|network|load failed/i.test(e.message) ? 'няма връзка' : e.message}. Записът ти е на място.`; b.className = 'btn'; b.textContent = 'Опитай пак'; b.style.cssText = 'margin-top:14px;pointer-events:auto'; const go = () => leave(() => location.reload()); b.addEventListener('touchend', go); b.addEventListener('click', go); el.style.pointerEvents = 'auto'; el.append(s, b); });
 
@@ -14557,17 +14558,34 @@ let SHPASS = false;
   const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (SPD.noShadow) return; if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; try { sr.apply(S, a); } finally { SHPASS = false; } }; }
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
 let last = performance.now(), clock = 0;
-const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0, bad: 0 };
+const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0, bad: 0, cap: 9, hist: [] };
+// v70: her two speed tests showed the same picture at 41 ms and, right after a few seconds of very light frames, at 16 ms, and it stayed there. A phone picks its gear by what it has just been doing: once frames come late it can stay in the low one.
+// So it is given a second and a half of light frames (drawn into a tiny hidden picture; the screen keeps the last one): behind the loading screen, and later, if it is slow, only while nobody touches the game
+const KICK = { t: 0, next: 0, quiet: 0, fails: 0, was: 0, chk: 0, end: null, log: [], rt: null, mat: null };
+if (TOUCH) for (const e of ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown']) addEventListener(e, () => { KICK.quiet = performance.now(); if (!KICK.end) KICK.t = 0; }, { capture: true, passive: true });
+function kick(end = null) { KICK.t = end ? 2 : 1.5; KICK.t0 = performance.now(); KICK.end = end; KICK.next = performance.now() + 40000; KICK.was = end ? 0 : perf.fps; }
+function kickFrame(raw) {   // one light frame; false when it is over
+  KICK.t -= raw; const done = KICK.t <= 0 || performance.now() - KICK.t0 > 3500; if (done) KICK.t = 0;
+  if (!done) { KICK.rt ||= new THREE.WebGLRenderTarget(32, 16); KICK.mat ||= new THREE.MeshBasicMaterial({ color: 0x88aa77 }); const cm = camera.layers.mask, bg = scene.background;
+    try { SPD.noShadow = true; scene.overrideMaterial = KICK.mat; if (KICK.t < 0.6) camera.layers.mask = 0; renderer.setRenderTarget(KICK.rt); renderer.render(scene, camera); }
+    finally { renderer.setRenderTarget(null); scene.overrideMaterial = null; camera.layers.mask = cm; scene.background = bg; SPD.noShadow = false; } }
+  else { const f = KICK.end; KICK.end = null; KICK.chk = 2; perf.sum = perf.n = 0; f?.(); }
+  return !done;
+}
 function watchPerf(raw) {
   perf.sum += raw; perf.n++; if (perf.sum < 2) return;
-  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg; if (TOUCH && perf.fps < 24) { if (++perf.bad > 6) speedAsk(); } else perf.bad = 0;
+  const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg; perf.hist.push(Math.round(perf.fps)); if (perf.hist.length > 15) perf.hist.shift();
+  if (KICK.chk && !--KICK.chk) { KICK.log.push(`${KICK.was ? Math.round(KICK.was) : '·'}→${Math.round(perf.fps)}`); if (KICK.log.length > 6) KICK.log.shift(); if (KICK.was) KICK.fails = perf.fps > KICK.was * 1.25 ? 0 : KICK.fails + 1; }
+  if (TOUCH && perf.fps < 40 && KICK.fails < 2 && !KICK.chk && P.state === 'play' && performance.now() > KICK.next && performance.now() - KICK.quiet > 2500 && !P.act && Math.hypot(P.vel.x, P.vel.z) < 0.1 && !ADV.foes.some((e) => !e.gone && Math.hypot(e.x - P.pos.x, e.z - P.pos.z) < 25)) { kick(); return; }
+  if (TOUCH && perf.fps < 24) { if (++perf.bad > 6) speedAsk(); } else perf.bad = 0;
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
   const floor = Math.min(devicePixelRatio, 1), now = performance.now();
   if (now - (perf.lastChange || 0) < (avg > 1 / 18 ? 1500 : avg > 1 / 26 ? 3500 : 9000)) return;   // change quality rarely, so the picture does not pump
   perf.lastChange = now;
-  if (avg > 1 / 27 && pixScale > floor) { pixScale = Math.max(floor, pixScale - (avg > 1 / 18 ? 0.5 : 0.25));   /* v69: very slow: two big steps in four seconds, not four small ones in sixteen */ renderer.setPixelRatio(pixScale); }
-  else if (avg < 1 / 50 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
+  if (perf.up && avg > 1 / 45 && now - perf.up < 30000 && pixScale > floor) { perf.up = 0; pixScale = Math.max(floor, pixScale - 0.25); perf.cap = pixScale; renderer.setPixelRatio(pixScale); return; }   // v70: that step was one too many: back, and not tried again
+  if (avg > 1 / 27 && pixScale > floor) { perf.cap = Math.min(perf.cap, pixScale - 0.25); pixScale = Math.max(floor, pixScale - (avg > 1 / 18 ? 0.5 : 0.25));   /* v69: very slow: two big steps in four seconds, not four small ones in sixteen */ renderer.setPixelRatio(pixScale); }
+  else if (avg < 1 / 55 && pixScale < Math.min(pixMax, perf.cap)) { perf.up = now; pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
   else if (avg > 1 / 24 && perf.tier < 2) { perf.tier++; perf.slow = true; }   // v66: the shadows are redrawn six times more rarely; switching them off made the phone build every shader again: a freeze of seconds
 }
 // v68: the speed test. It hides one part of the picture after another on her own phone and writes down how much time each one takes, so what slows the game is measured there and not guessed
@@ -14583,7 +14601,7 @@ async function speedTest() {
   const hideAll = (l, h) => { for (const o of l) { if (h) { o.userData.lm = o.layers.mask; o.layers.mask = 0; } else if (o.userData.lm !== undefined) { o.layers.mask = o.userData.lm; delete o.userData.lm; } } };
   const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 8; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
   try {
-    say2('всичко'); const base = await meas(2000), bs = [base], at = [0], again = async () => { bs.push(await meas()); at.push(rows.length); }, tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
+    const hist = perf.hist.join(' '); say2('всичко'); const base = await meas(2000), bs = [base], at = [0], again = async () => { bs.push(await meas()); at.push(rows.length); }, tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
     for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 3 === 0) await again(); }
     say2('без сенки'); SPD.noShadow = true; rows.push(['сенките', await meas()]); SPD.noShadow = false;
     say2('без бутони'); const ui = [...document.body.children].filter((e) => e.id !== 'stage' && e !== box && e.tagName !== 'SCRIPT' && !e.contains(renderer.domElement)); for (const e of ui) e.style.visibility = 'hidden'; rows.push(['бутоните', await meas()]); for (const e of ui) e.style.visibility = '';
@@ -14593,7 +14611,7 @@ async function speedTest() {
     say2('празно'); const cm = camera.layers.mask; camera.layers.mask = 0; SPD.noShadow = true; const empty = await meas(); camera.layers.mask = cm; SPD.noShadow = false;
     say2('пак всичко'); at.push(rows.length); for (let q = 0; q < 4; q++) bs.push(await meas(1500, q ? 0 : 350));   // v69: a phone can change its own speed (when it is warm it slows down), so the whole picture is measured again and again, and every part is held against the whole picture measured round it
     const base2 = bs[bs.length - 1], L = rows.map(([k, m], r) => { let q = 0; while (q + 1 < at.length - 1 && at[q + 1] <= r) q++; return [k, (bs[q] + bs[q + 1]) / 2 - m]; }).sort((p, q) => q[1] - p[1]);
-    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
+    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\nКадри/с преди теста: ${hist || '·'} · засилки: ${KICK.log.join(', ') || '·'}\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
     box.innerHTML = `<div style="white-space:pre-wrap">${txt}</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="spdc">📋 Копирай</button><button class="btn alt" id="spdx">Затвори</button></div>`;
     $('spdc').onclick = async () => { try { await navigator.clipboard.writeText(txt); $('spdc').textContent = '✓ Копирано'; } catch (e) { $('spdc').textContent = 'Направи снимка на екрана'; } }; $('spdx').onclick = () => box.remove(); SPD.res = txt;
   } catch (e) { console.warn('speed', e); box.remove(); } finally { SPD.on = SPD.noShadow = SPD.noStep = false; SPD.frame = null; scene.overrideMaterial = null; renderer.setPixelRatio(pixScale); }
@@ -14606,6 +14624,7 @@ function loop(now) {
   requestAnimationFrame(loop);   // first: whatever happens below, the next frame comes
   const raw = Math.min(0.1, (now - last) / 1000); last = now; SPD.frame?.(now);
   if (SPD.noStep) { renderer.render(scene, camera); return; }
+  if (KICK.t > 0 || KICK.end) { let on = false; try { on = kickFrame(raw); } catch (e) { czErr(e, 'kick'); KICK.t = 0; KICK.fails = 9; const f = KICK.end; KICK.end = null; f?.(); } if (on) return; }
   if (!SPD.on) guard('perf', watchPerf, raw);
   guard('draw', updateDraw, raw);
   rawDt = raw; let slow = DR.on ? 0.3 : 1; if (hitStop > 0) { hitStop -= raw; slow *= 0.05; }
