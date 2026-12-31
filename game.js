@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798432482';
-import { makeCat } from './cat.js?v=1798432482';
-import { makeFightCam } from './fcam.js?v=1798432482';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798432482';
-import { makeHud } from './hud.js?v=1798432482';
-import { makeMusic } from './music.js?v=1798432482';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798432482';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798432482';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798432482';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798432482';
-import { makeLand, LANDK } from './land.js?v=1798432482';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798432482';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798432482';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798432482';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798739562';
+import { makeCat } from './cat.js?v=1798739562';
+import { makeFightCam } from './fcam.js?v=1798739562';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798739562';
+import { makeHud } from './hud.js?v=1798739562';
+import { makeMusic } from './music.js?v=1798739562';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798739562';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798739562';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798739562';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798739562';
+import { makeLand, LANDK } from './land.js?v=1798739562';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798739562';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798739562';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798739562';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -92,6 +92,13 @@ function loadScreen(t) {   // #load says „Пътуваш към …“ and the
   const s = document.createElement('small'); s.textContent = t.sub; el.insertBefore(s, $('loadp'));
 }
 loadScreen(SAVE0?.arrive && SAVE0.zone === ZID ? WZ.travelText(ZID) : !INVALLEY ? { title: `${ZN.name} се събужда…`, sub: WZ.travelText(ZID).sub } : null);
+// v69: five lamps (fires, a flash, the room's light, a glow) wait in the scene with no light, and every dot of every thing worked all five out: now a lamp that is off is skipped. The picture is the same
+{ const L = THREE.ShaderChunk.lights_fragment_begin, a = 'pointLight = pointLights[ i ];', b = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', i = L.indexOf(a), j = L.indexOf(b, i);
+  if (i < 0 || j < 0) console.warn('lamps: chunk changed'); else THREE.ShaderChunk.lights_fragment_begin = L.slice(0, i) + a + '\nif ( pointLight.color != vec3( 0.0 ) ) {' + L.slice(i + a.length, j) + 'if ( directLight.visible ) ' + b + '\n}' + L.slice(j + b.length); }
+// v69: the sun's shadow is looked up at 17 places for every dot. Most dots are wholly in the sun or wholly in the shade: when the middle and the four corners agree, the other twelve are not needed
+{ const S = THREE.ShaderChunk.shadowmap_pars_fragment, a = S.indexOf('shadow = ('), z = ') * ( 1.0 / 17.0 );', e = S.indexOf(z, a), T = a < 0 || e < 0 ? [] : S.slice(a + 10, e).split(/\+\s*\n/).map((t) => t.trim());
+  const five = T.filter((t) => /vec2\( dx[01], dy[01] \)|shadowCoord\.xy, /.test(t)), rest = T.filter((t) => !five.includes(t));
+  if (T.length !== 17 || five.length !== 5) console.warn('shadow: chunk changed'); else THREE.ShaderChunk.shadowmap_pars_fragment = S.slice(0, a) + `shadow = ${five.join(' + ')};\nif ( shadow > 0.5 && shadow < 4.5 ) shadow = ( shadow + ${rest.join(' + ')} ) * ( 1.0 / 17.0 ); else shadow *= 0.2;` + S.slice(e + z.length); }
 const renderer = new THREE.WebGLRenderer({ antialias: !WEAK, powerPreference: 'high-performance' });
 let LEAVING = false;   // v25: the page is about to reload (travel, a new world, an update): no more frames, and the GPU memory goes back first
 function leave(go) { if (LEAVING) return; LEAVING = true; try { renderer.setAnimationLoop(null); renderer.dispose(); renderer.forceContextLoss(); } catch (e) { } setTimeout(go, 60); }
@@ -367,9 +374,10 @@ const BACK = (() => {
     const hAt = (a, k) => { const R = 600 + k * 330, x = Math.sin(a) * R, z = -Math.cos(a) * R, e = env(a), crest = 0.5 + 0.16 * (vnoise(Math.cos(a) * 3 + 5, Math.sin(a) * 3) - 0.5) * 2, up = k < crest ? Math.pow(k / crest, 1.25) : 1 - 0.55 * (k - crest) / (1 - crest), n = rid(x * 0.0062 + 3, z * 0.0062 - 8), m = vnoise(x * 0.004 - 20, z * 0.004 + 11);
       return -30 + (e + 30) * up * (0.34 + 0.62 * m + 0.62 * n) + (n - 0.35) * e * 0.34 * sm(0.05, 0.3, up); };
     for (let j = 0; j <= NR; j++) for (let i = 0; i < NA; i++) { const k = j / NR, a = i / NA * Math.PI * 2, R = 600 + k * 330; P.push(Math.sin(a) * R, j ? hAt(a, k) : -260, -Math.cos(a) * R); C.push(env(a)); }
-    for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * NA + i, b = j * NA + (i + 1) % NA; ix.push(a, b, a + NA, b, b + NA, a + NA); }
+    for (let j = NR - 1; j >= 0; j--) for (let i = 0; i < NA; i++) { const a = j * NA + i, b = j * NA + (i + 1) % NA; ix.push(a, b, a + NA, b, b + NA, a + NA); }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); rg.setAttribute('env', new THREE.Float32BufferAttribute(C, 1)); rg.setIndex(ix); rg.computeVertexNormals(); { const n = rg.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
-    mtn = new THREE.Mesh(rg, new THREE.ShaderMaterial({ fog: false, side: THREE.DoubleSide, uniforms: { ...skyU, uMat: { value: null } },
+    // v69: she always stands in the middle of the ring, so it is drawn from its far rows to its near ones and needs no depth at all. Before, the depth of the whole screen was wiped in the middle of every frame, and a phone then draws the sky and the mountains also where the land covers them
+    mtn = new THREE.Mesh(rg, new THREE.ShaderMaterial({ fog: false, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...skyU, uMat: { value: null } },
       vertexShader: 'attribute float env; varying vec3 vP, vN; varying float vE; void main(){ vP = position; vN = normal; vE = env; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: `uniform vec3 top,hor,sunDir,sunCol; uniform float night; uniform mediump sampler2DArray uMat; varying vec3 vP, vN; varying float vE;
         void main(){ vec3 n = normalize(vN), w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z;
@@ -386,7 +394,7 @@ const BACK = (() => {
           gl_FragColor = vec4(c, 1.0); }` })); mtn.name = 'range';
   }
   mtn.renderOrder = -6; mtn.frustumCulled = false; g.add(mtn);
-  mtn.onAfterRender = (rr) => rr.clearDepth();   // painted first and far behind everything: it can never stand in front of the land when she looks down from a height
+  if (!INVALLEY) mtn.onAfterRender = (rr) => rr.clearDepth();   // painted first and far behind everything: it can never stand in front of the land when she looks down from a height
   // v56: sunbeams falling through the clouds: long soft shafts far out under the sun, they breathe slowly
   const RAY = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...skyU, uT: { value: 0 }, uK: { value: 0 } },
     vertexShader: 'attribute float ph; varying vec2 vU; varying float vPh; void main(){ vU = uv; vPh = ph; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -470,6 +478,15 @@ function applyLook() {
 
 // ---------------- materials with moving cloud shadows ----------------
 const cloudU = { uT: { value: 0 }, uK: { value: 0.45 } };
+const CLN = (q) => `cn(${q}*0.03 + uT*vec2(0.018,0.011))*0.65 + cn(${q}*0.075 + uT*vec2(0.03,0.012))*0.35`, CLEND = 'reflectedLight.directDiffuse *= 1.0 - smoothstep(0.5, 0.64, cl) * uK; }';
+const CNOISE = `float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+        float cn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(ch(i),ch(i+vec2(1,0)),f.x), mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x), f.y); }`;
+function cloudsV(sh) {   // v69: for things made of small triangles (grass, trees, stones): the cloud over them is worked out once a corner, not once a dot. A cloud is 13-33 m wide, so nothing changes to the eye
+  sh.uniforms.uTc = cloudU.uT; const own = (t) => t.replace(/\bch\(/g, 'czH(').replace(/\bcn\(/g, 'czN(').replace(/\buT\b/g, 'uTc');   // its own names: the grass and the trees have a uT and a ch of theirs
+  sh.vertexShader = sh.vertexShader.replace('varying vec3 vCWP;', `varying vec3 vCWP; varying float vClo; uniform float uTc;\n${own(CNOISE)}`).replace(/(vCWP = \(modelMatrix \* vec4\(transformed, 1\.0\)\)\.xyz;\s*#endif)/, `$1\n vClo = ${own(CLN('vCWP.xz'))};`);
+  sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vCWP;', 'varying vec3 vCWP; varying float vClo;').replace(CLN('q'), 'vClo');
+}
 function clouds(m) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cloudU);
@@ -482,13 +499,11 @@ function clouds(m) {
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vCWP; uniform float uT, uK;
-        float ch(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-        float cn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-          return mix(mix(ch(i),ch(i+vec2(1,0)),f.x), mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x), f.y); }`)
+        ${CNOISE}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec2 q = vCWP.xz;
-          float cl = cn(q*0.03 + uT*vec2(0.018,0.011))*0.65 + cn(q*0.075 + uT*vec2(0.03,0.012))*0.35;
-          reflectedLight.directDiffuse *= 1.0 - smoothstep(0.5, 0.64, cl) * uK; }`);
+          float cl = ${CLN('q')};
+          ${CLEND}`);
   };
   return m;
 }
@@ -589,8 +604,30 @@ const ART = (() => {
   // instead of sampling again. If a future three changes the chunk text, it falls back to the second lookup and nothing breaks.
   const LOOP_SH = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
   const ONE_SH = '{ float czS = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0; if ( UNROLLED_LOOP_INDEX == 0 ) czSun = czS; directLight.color *= mix( 1.0, czS, directionalLightShadow.shadowIntensity ); }';
-  const shadeOnce = (fs) => { const src = THREE.ShaderChunk.lights_fragment_begin; if (!src.includes(LOOP_SH)) { console.warn('shadeOnce: chunk changed'); return fs; }
-    return fs.replace('#include <common>', '#include <common>\nfloat czSun = 1.0;\n#define CZ_ONE_SHADOW').replace('#include <lights_fragment_begin>', src.replace(LOOP_SH, ONE_SH)); };
+  // v69: by day SHADE writes over all that three's lamps and sky worked out, so by day (uDay = 1) that work is left out and only the sun's shadow is looked up. Dusk and night are as before.
+  // own: where the shadow comes from when it was already worked out at the corners (the grass)
+  const DAYSUN = `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        if (receiveShadow) { DirectionalLightShadow s1 = directionalLightShadows[0]; czSun = getShadow(directionalShadowMap[0], s1.shadowMapSize, 1.0, s1.shadowBias, s1.shadowRadius, vDirectionalShadowCoord[0]); }
+      #endif`;
+  const shadeOnce = (fs, own) => { const src = THREE.ShaderChunk.lights_fragment_begin, B = '#include <lights_fragment_begin>'; if (!src.includes(LOOP_SH)) { console.warn('shadeOnce: chunk changed'); return fs; }
+    fs = fs.replace('#include <common>', '#include <common>\nfloat czSun = 1.0;\n#define CZ_ONE_SHADOW');
+    const a = fs.indexOf(B), e = fs.indexOf(CLEND, a), lit = src.replace(LOOP_SH, own ? `czSun = ${own}; directLight.color *= mix( 1.0, czSun, directionalLightShadow.shadowIntensity );` : ONE_SH);
+    if (a < 0 || e < 0) return fs.replace(B, lit);
+    return fs.slice(0, a) + 'if (uDay < 1.0) {\n' + lit + fs.slice(a + B.length, e + CLEND.length) + '\n} else {\n' + (own ? `czSun = ${own};` : DAYSUN) + '\n}\n' + fs.slice(e + CLEND.length); };
+  // the same soft look-up of the sun's shadow as three's (17 looks), at a blade's corners: a blade is a few dots wide, the shadow's edge many
+  const SHV = { pars: `#include <packing>
+      varying float vSunSh;
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        uniform sampler2D directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
+        float czTap(vec2 uv, float z) { return step(z, unpackRGBAToDepth(texture2D(directionalShadowMap[0], uv))); }
+      #endif`, main: `#include <shadowmap_vertex>
+      vSunSh = 1.0;
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      { vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; c.z += directionalLightShadows[0].shadowBias;
+        if (c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 && c.z <= 1.0) { vec2 r = directionalLightShadows[0].shadowRadius / directionalLightShadows[0].shadowMapSize; float n = czTap(c.xy, c.z) + czTap(c.xy + r, c.z) + czTap(c.xy - r, c.z) + czTap(c.xy + vec2(r.x, -r.y), c.z) + czTap(c.xy + vec2(-r.x, r.y), c.z);
+          if (n > 0.5 && n < 4.5) { for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (i != 0 || j != 0) { vec2 o = vec2(float(i), float(j)) * r; n += czTap(c.xy + o * 0.5, c.z); if (i == 0 || j == 0) n += czTap(c.xy + o, c.z); }
+            vSunSh = n / 17.0; } else vSunSh = n * 0.2; } }
+      #endif` };
   const SHADE = `{ float sunSh = 1.0, ndl = 1.0;   // step 6 of the tutorial: in the sun or in a shadow, and one flat colour for each
       #if NUM_DIR_LIGHTS > 0
         ndl = dot(normal, directionalLights[0].direction);
@@ -605,7 +642,7 @@ const ART = (() => {
             sunSh = mix(sunSh, 1.0, smoothstep(0.8, 0.97, max(abs(sq.x - 0.5), abs(sq.y - 0.5)) * 2.0)); }
         #endif
       #endif
-      vec2 cq = vCWP.xz; float cs = smoothstep(0.5, 0.64, cn(cq * 0.03 + uT * vec2(0.018, 0.011)) * 0.65 + cn(cq * 0.075 + uT * vec2(0.03, 0.012)) * 0.35) * uK;
+      vec2 cq = vCWP.xz; float cs = smoothstep(0.5, 0.64, ${CLN('cq')}) * uK;
       float lit = smoothstep(0.1, 0.9, sunSh) * smoothstep(-0.05, 0.25, ndl);   // soft-edged like real shade; hills turning away darken gradually
       vec3 sunK = uLitK * (1.0 - 0.25 * cs) * mix(0.84, 1.0, smoothstep(0.1, 0.7, ndl));   // lit takes the sun's colour; drifting clouds and hills facing away dim it a little
       reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, diffuseColor.rgb * mix(uShdK, sunK, lit), uDay);   // shadow = the same colour, darker and slightly cool
@@ -827,7 +864,7 @@ const ART = (() => {
         float wR = (1.0 - mw) * gsteep * (1.0 - snowy) * (1.0 - smoothstep(0.3, 0.6, pm)), wS = (1.0 - smoothstep(1.1, 1.8, vCWP.y)) * (1.0 - mw) * (1.0 - gsteep), wP = smoothstep(0.1, 0.35, pm) * land;
         float gl = wP > 0.02 ? 0.0 : wR > wS ? 1.0 : 2.0;
         vec2 gdx = dFdx(wq), gdy = dFdy(wq); vec3 rdx = dFdx(vCWP), rdy = dFdy(vCWP);
-        float gn = cn(wq * 0.23 + 11.0), far = length(cameraPosition - vCWP);
+        float gn = max(wP, max(wR, wS)) > 0.01 ? cn(wq * 0.23 + 11.0) : 0.0, far = length(cameraPosition - vCWP);
         vec4 gt = vec4(0.0, 0.0, 0.0, 0.3); vec3 rockO = vec3(0.0);
         if (max(wP, max(wR, wS)) > 0.01) {   // the meadow pays nothing for this
           if (gl == 1.0) {   // the rock is laid on from the two sides the slope faces most, mixed softly: never stretched, no seams; big shapes far off, chips near her
@@ -857,7 +894,8 @@ const ART = (() => {
       .replace('#include <normal_fragment_maps>', GMON ? '#include <normal_fragment_maps>\n vec3 gmN = normalize(normal + (viewMatrix * vec4(gmO, 0.0)).xyz); vec3 gmG = normal; normal = normalize(mix(gmN, normal, uDay));   // by night the moon and the lamps light the bumps; by day the lines below do' : '#include <normal_fragment_maps>')
       .replace('#include <aomap_fragment>', !GMON ? SHADE : SHADE.replace('float lit = ', 'float lit = gmLit = ').replace('#include <aomap_fragment>', `
       #if NUM_DIR_LIGHTS > 0
-      { vec3 L = directionalLights[0].direction, V = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+      if (gmA > 0.0) {   // only where there are bumps
+        vec3 L = directionalLights[0].direction, V = normalize(vViewPosition), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
         float rel = dot(gmN, L) - dot(gmG, L), sk = dot(gmN, up) - dot(gmG, up);   // the bumps in the sun, and in the shade under the open sky
         reflectedLight.directDiffuse *= 1.0 + uDay * (clamp(rel * 1.15, -0.55, 0.5) * gmLit + clamp(sk * 0.7, -0.3, 0.15) * (1.0 - 0.6 * gmLit));
         float sm = mix(0.05, 0.30, gmW) * gmA, sp = pow(max(dot(gmN, normalize(L + V)), 0.0), mix(18.0, 60.0, gmW)), fr = pow(1.0 - max(dot(gmN, V), 0.0), 4.0);   // stones and damp earth catch a little light
@@ -874,7 +912,7 @@ const ART = (() => {
     sh.fragmentShader = shadeOnce(sh.fragmentShader);
   }
   Object.assign(ART_EX, { blobsGeo, crown, ramp, SOLID });   // v26: the plant makers, for the lands' own trees
-  return { GMAT, shadeOnce, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
+  return { GMAT, shadeOnce, SHV, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
 })();
 
 if (INVALLEY) scene.getObjectByName('range').material.uniforms.uMat = ART.GMAT.uMat;   // the far range wears the same rock as the cliffs near her
@@ -1977,14 +2015,14 @@ function addTree(x, z, o = {}) {
   return n;
 }
 // ---- v49: every rock is one of the modelled stones: real ones in the lands (Т1–Т10), strange ones beyond the portals ----
-const STN = makeStones({ THREE, renderer, clouds, url: AV, low: LOW, workers: TOUCH ? 2 : 4, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0,
+const STN = makeStones({ THREE, renderer, clouds, cloudsV, url: AV, low: LOW, workers: TOUCH ? 2 : 4, snow: !INVALLEY && ZN.land === 'vetria' ? 0.9 : 0,
   warm: (geo, mat, sort) => { const g = new THREE.Group(), a = new THREE.InstancedMesh(geo[0], mat, 1); if (sort === 'tree') a.setColorAt(0, new THREE.Color(1, 1, 1)); g.add(a); if (!sort) g.add(new THREE.Mesh(geo[0], mat)); g.traverse((o) => { o.receiveShadow = true; }); return renderer.compileAsync(g, camera, scene).finally(() => a.dispose()); } }), STNM = {};
 // what is nowhere near her gives its graphics memory back: all the kinds of trees and stones together are more than a phone's page may hold
 let BIGL = null;   // v57: the towers, cliffs, arch and the world tree (the valley)
 const SSTAT = [], KSEEN = {}; let restT = 0;   // SSTAT: the single stones of the gardens
 function stoneRest() {
   if (clock < restT || !navigator.onLine) return; restT = clock + 4; const use = new Set(), base = (k) => /^[ty]/.test(k) ? k.replace(/[abs]$/, '') : k;
-  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k); if (WF.TUFT.on) { use.add('vwheat'); use.add('vwheaty'); }
+  for (const n of POOLS.rock.act) if (n.look) use.add(n.look); for (const n of POOLS.fibre.act) if (n.look) use.add(n.look); for (const n of POOLS.tree.act) if (n.tk) use.add(base(n.tk)); for (const p of pieces) if (p.crop) for (const k of CROP3.keys(p.crop)) use.add(k); if (WF.TUFT.on) use.add('vwheaty');
   for (const s of SSTAT) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < (s.on ? 125 : 110)) use.add(s.k); else continue;
     if (!s.on) { s.on = true; STN.get(s.k).then((d) => { if (!d) { s.on = false; return; } s.d = d; s.m.geometry = d.geo[1] || d.geo[0]; s.m.material = d.mat; s.m.visible = true; }); } }
   for (const k of STN.have()) { if (LANDK[k] || use.has(base(k)) || !(k in KSEEN)) { KSEEN[k] = clock; continue; } if (clock - KSEEN[k] < 45) continue;
@@ -2389,10 +2427,12 @@ const GF = (() => {
       { diffuseColor.rgb = vGC * mix(TUT_BOT, vec3(1.0), smoothstep(0.0, 0.3, vHa / vFd)); }`)
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n  normal *= faceDirection;   // both sides keep the ground normal\n#endif')
     .replace('#include <aomap_fragment>', ART.SHADE);
-  const FRAG1 = (cull) => (sh) => ART.shadeOnce(FRAG(cull)(sh));
+  const FRAG1 = (cull) => (sh) => ART.shadeOnce(FRAG(cull)(sh), 'vSunSh').replace('varying float vClo;', 'varying float vClo, vSunSh;').replace(CLN('cq'), 'vClo');
   const field = (side, key, vs) => (own) => { const m = clouds(new THREE.MeshToonMaterial({ gradientMap: grad, side })), ob = m.onBeforeCompile;
     m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR, U, own); sh.uniforms.uPath.value = ART.pathTex();
-      sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); sh.fragmentShader = FRAG1(key.startsWith('grass-field'))(sh); };
+      sh.vertexShader = vs(sh.vertexShader.replace('#include <common>', `#include <common>\n${HEAD}`)); 
+      cloudsV(sh); sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_pars_vertex>', `#include <shadowmap_pars_vertex>\n${ART.SHV.pars}`).replace('#include <shadowmap_vertex>', ART.SHV.main);
+      sh.fragmentShader = FRAG1(key.startsWith('grass-field'))(sh); };
     m.customProgramCacheKey = () => key; return m; };
   const mat = field(THREE.DoubleSide, 'grass-field-6', (v) => v
     .replace('#include <beginnormal_vertex>', `
@@ -2961,37 +3001,54 @@ const WF = (() => {
     }
     rg.n = n; rg.t.needsUpdate = true; rg.mesh.geometry.instanceCount = n * TN; rg.mesh.visible = n > 0;
   }
-  // ---- v61: the field is the wheat of her beds: whole tufts, the model itself near her, its picture on three crossed cards farther off. The simple stalks above stand in only until these have come ----
-  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NH = TOUCH ? 2.6 : 6, NM = TOUCH ? 5 : 11, NC = 20, BK = Array.from({ length: Math.ceil(R) + 2 }, () => []), CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
+  // ---- v61: the field is the wheat of her beds: whole tufts, its picture on three crossed cards (v69, her choice: near her too; the light model there looked torn). The simple stalks above stand in only until these have come ----
+  const TUFT = (() => { const DX = 0.6, DZ = 0.62, N = R, NC = 20, BK = Array.from({ length: Math.ceil(R) + 2 }, () => []), CAP = 3600, CELLS = new Map(), QT = new THREE.Quaternion(), UPV = new V3(0, 1, 0), PV = new V3(), SV3 = new V3(), SP = new THREE.Sphere(new V3(), 0.9), LM = new THREE.Matrix4();
     let L = null, asked = false, ver = 0, busy = true;
     const pool = (geo, mat, n, tint) => { const m = new THREE.InstancedMesh(geo, mat, n), w = new THREE.Color(1, 1, 1); if (tint) for (let i = 0; i < n; i++) m.setColorAt(i, w); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.name = 'wheatTuft'; scene.add(m); return m; };
-    function cards(tex, nk = 3, m0 = null) { const P = [], T = [], A = [], I = []; for (let k = 0; k < nk; k++) { const a = k * Math.PI / nk, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    function cards(tex, nk = 3, m0 = null, far = null) { const P = [], T = [], A = [], I = []; for (let k = 0; k < nk; k++) { const a = k * Math.PI / nk, c = Math.cos(a) * 0.47, s = Math.sin(a) * 0.47, b = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(c * (u * 2 - 1), v * 0.94, s * (u * 2 - 1)); T.push((k + 0.004 + u * 0.992) / 4, v); A.push(0, 1, 0); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
       const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); q.setAttribute('normal', new THREE.Float32BufferAttribute(A, 3)); q.setIndex(I); if (m0) return pool(q, m0, CAP);
       const m = clouds(new THREE.MeshToonMaterial({ map: tex, gradientMap: grad, side: THREE.DoubleSide, alphaTest: 0.42 })), ob = m.onBeforeCompile;
       m.onBeforeCompile = (sh) => { ob(sh); Object.assign(sh.uniforms, ART.GR); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTy, vGu;').replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec2 rt = instanceMatrix[3].xz; const vec2 wd = vec2(0.94, 0.33); float gu = sin(dot(rt, wd) * 0.16 - uT * 1.6) * 0.5 + 0.5; gu *= gu; vGu = gu; vTy = position.y / 0.94; float bd = vTy * vTy;   // the same golden waves
-          vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]); }`);
-        sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(0.5, 1.16, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
-      m.customProgramCacheKey = () => 'wheat-cards-1'; return pool(q, m, CAP); }
-    function load() { asked = true; Promise.all([STN.get('vwheat'), STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([a, b, t]) => { if (!a || !b || !t) return;
-      L = { h: a.h, hy: b.h, hi: pool(a.geo[0], a.mat, 90, 1), mi: pool(a.geo[1], a.mat, 260, 1), lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; L.fa = cards(t, 2, L.lo.material); for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
+          vec2 w = (wd * (0.02 + 0.13 * gu) + vec2(-wd.y, wd.x) * sin(uT * 2.3 + rt.x * 1.7 + rt.y * 1.3) * 0.02) * bd; mat3 im = mat3(instanceMatrix); transformed += (vec3(w.x, 0.0, w.y) * im) / dot(im[0], im[0]);${far ? ` float fd = distance(rt, cameraPosition.xz); transformed *= smoothstep(${far[0].toFixed(1)}, ${far[1].toFixed(1)}, fd) * (1.0 - smoothstep(${far[2].toFixed(1)}, ${far[3].toFixed(1)}, fd));` : ''} }`);
+        sh.fragmentShader = ART.shadeOnce(sh.fragmentShader.replace('#include <common>', `#include <common>\n${ART.MEADOW}\nvarying float vTy, vGu;`).replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= vec3(1.1, 1.0, 0.66) * mix(${far ? '0.95, 1.28' : '0.5, 1.16'}, smoothstep(0.0, 0.62, vTy)) * (1.0 + 0.1 * vGu * vTy);`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;')).replace('#include <aomap_fragment>', ART.SHADE); };
+      m.customProgramCacheKey = () => far ? 'wheat-cards-far' : 'wheat-cards-1'; return far ? { q, m } : pool(q, m, CAP); }
+    function load() { asked = true; Promise.all([STN.get('vwheaty'), STN.pic('t_wheat_tuft')]).then(([b, t]) => { if (!b || !t) return;
+      L = { hy: b.h, lo: cards(t), yo: pool(b.geo[1], b.mat, 200, 1) }; L.fa = cards(t, 2, L.lo.material); for (const rg of RINGS) { rg.mesh.visible = false; rg.mesh.geometry.instanceCount = 0; rg.n = 0; } }).catch((e) => console.warn('wheat', e)); }
     function cell(i, j, now) { const h = (n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }, x = (i + 0.5 * (j & 1) + (h(1) - 0.5) * 0.36) * DX, z = (j + (h(2) - 0.5) * 0.36) * DZ, c = { x, z, v: ver, t: now + 8 + h(3) * 8, y: 0, k: 0 };
       let g = 1; for (const q of CUTS) if (Math.hypot(x - q.x, z - q.z) < CUT_R + 0.1) g = Math.min(g, grownOf(q));
       const w = g < 0.95 ? (g > 0.06 ? 1 : 0) : at(x, z) > 0.3 ? 1 : 0; if (!w) return c;
       c.k = g < 0.95 ? 2 : 1; c.y = terrainH(x, z); c.s = (0.86 + 0.26 * h(4)) * (c.k === 2 ? 0.3 + 0.7 * g : 1); c.a = h(5) * 6.283; return c; }
     const put = (m, i, c, dy, k) => m.setMatrixAt(i, LM.compose(PV.set(c.x, c.y + dy, c.z), QT.setFromAxisAngle(UPV, c.a), SV3.setScalar(c.s * k)));
     let was = null;
-    return { get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.hi.count = L.mi.count = L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
+    // v69: beyond the tufts the field was bare yellow ground. Sparser, wider tufts stand there, laid once in squares; the vertex shader grows them where the near ones end, so walking costs nothing
+    const FAR = (() => { const Q = 36, D = 1.3, FR1 = WEAK ? 60 : 90, KN = Math.ceil(Q / D), SQ = [], EU = new THREE.Vector3(); let K = null, ask = false, cur = null;
+      for (let j = -5; j < 5; j++) for (let i = -5; i < 5; i++) { const x = FX + i * Q, z = FZ + j * Q; if (Math.hypot(x + Q / 2 - FX, z + Q / 2 - FZ) < 162 + Q * 0.71) SQ.push({ x, z, m: null, t: -1e9, pn: -1 }); }
+      const away = (q, cx, cz) => Math.hypot(Math.max(q.x - cx, 0, cx - q.x - Q), Math.max(q.z - cz, 0, cz - q.z - Q));
+      function lay(now) {   // a few plants a frame, the nearest square first; a finished square is looked at again after a while (a new house, a felled tree)
+        for (let left = 90; left > 0 && cur.i < KN * KN; left--, cur.i++) { const a = cur.i % KN, b = (cur.i / KN) | 0, h = (n) => { const s = Math.sin((cur.q.x + a) * 127.1 + (cur.q.z + b) * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); };
+          const x = cur.q.x + (a + 0.5 + (h(1) - 0.5) * 0.7) * D, z = cur.q.z + (b + 0.5 + (h(2) - 0.5) * 0.7) * D; if (at(x, z) <= 0.3) continue; const w = 1.55 + 0.4 * h(3), y = terrainH(x, z);
+          LM.compose(PV.set(x, y - 0.05, z), QT.setFromAxisAngle(UPV, h(4) * 6.283), EU.set(w, 0.95 + 0.25 * h(5), w)).toArray(cur.a, cur.n++ * 16); cur.lo = Math.min(cur.lo, y); cur.hi = Math.max(cur.hi, y); }
+        if (cur.i < KN * KN) return; const q = cur.q; q.t = now; q.pn = pieces.length;
+        if (q.m) { scene.remove(q.m); q.m.dispose(); q.m = null; }
+        if (cur.n) { const m = q.m = new THREE.InstancedMesh(K.q, K.m, cur.n); m.instanceMatrix.array.set(cur.a.subarray(0, cur.n * 16)); m.boundingSphere = new THREE.Sphere(new V3(q.x + Q / 2, (cur.lo + cur.hi) / 2, q.z + Q / 2), Q * 0.71 + (cur.hi - cur.lo) / 2 + 2); m.name = 'wheatFar'; m.visible = false; scene.add(m); }
+        cur = null; }
+      return { SQ, update(cx, cz, now) {
+        if (Math.hypot(cx - FX, cz - FZ) > 162 + FR1) { for (const q of SQ) if (q.m) q.m.visible = false; return; }
+        if (!ask) { ask = true; STN.pic('t_wheat_tuft').then((t) => { if (t) K = cards(t, 2, null, [N * 0.72, N * 0.95, FR1 * 0.8, FR1]); }).catch((e) => console.warn('wheat', e)); } if (!K) return;
+        if (cur) lay(now); else { let bd = FR1; for (const q of SQ) { const d = away(q, cx, cz); if (d < bd && (now - q.t > 90 || q.pn !== pieces.length)) { bd = d; cur = { q, i: 0, n: 0, a: new Float32Array(KN * KN * 16), lo: 1e9, hi: -1e9 }; } } }
+        for (const q of SQ) if (q.m) q.m.visible = away(q, cx, cz) < FR1; } }; })();
+    return { FAR, get on() { return !!L; }, dirty() { ver++; busy = true; }, off() { if (L) { L.lo.count = L.fa.count = L.yo.count = 0; } CELLS.clear(); was = null; busy = true; },
       update(cx, cz, now) { if (!asked) load(); if (!L) return; const e = camera.matrixWorld.elements;
         if (!busy && was && now - was.t < 0.5 && Math.hypot(cx - was.x, cz - was.z) < 0.12 && Math.abs(e[8] - was.a) + Math.abs(e[9] - was.b) + Math.abs(e[10] - was.c) < 0.004) return;   // she stands still: the same tufts
-        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = 220, a = 0, q = 0, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
+        was = { x: cx, z: cz, a: e[8], b: e[9], c: e[10], t: now }; let left = CELLS.size < 3000 ? 1200 : 220, b = 0, f = 0, y = 0; busy = false; if (CELLS.size > 16000) CELLS.clear();
         for (let j = Math.floor((cz - N) / DZ); j <= Math.ceil((cz + N) / DZ); j++) { const zz = j * DZ - cz, hw = Math.sqrt(Math.max(0, N * N - zz * zz));
           for (let i = Math.floor((cx - hw) / DX) - 1; i <= Math.ceil((cx + hw) / DX); i++) {
             const key = i * 65536 + j; let c = CELLS.get(key); if (!c || c.v !== ver || c.t < now) { if (left > 0) { left--; c = cell(i, j, now); CELLS.set(key, c); } else busy = true; } if (!c || !c.k) continue;
             const d = Math.hypot(c.x - cx, c.z - cz); if (d > N) continue; SP.center.set(c.x, c.y + 0.5, c.z); if (!FR.intersectsSphere(SP)) continue;
-            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else if (d < NH && a < 90) put(L.hi, a++, c, -0.12 * L.h * c.s, 1); else if (d < NM && q < 260) put(L.mi, q++, c, -0.12 * L.h * c.s, 1); else { c.d = d; BK[d | 0].push(c); } } }
+            if (c.k === 2) { if (y < 200) put(L.yo, y++, c, -0.1 * L.hy * c.s, 1); } else { c.d = d; BK[d | 0].push(c); } } }
         for (const l of BK) { for (const c of l) { const k = 1 - 0.8 * sstep(N * 0.78, N, c.d); if (c.d < NC ? b < CAP : f < CAP) c.d < NC ? put(L.lo, b++, c, -0.03, k) : put(L.fa, f++, c, -0.03, k); } l.length = 0; }   // the near ones first: what stands behind them is not painted twice
-        L.hi.count = a; L.mi.count = q; L.lo.count = b; L.fa.count = f; L.yo.count = y; for (const m of [L.hi, L.mi, L.lo, L.fa, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
+        L.lo.count = b; L.fa.count = f; L.yo.count = y; for (const m of [L.lo, L.fa, L.yo]) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; } } }; })();
   let on = false;
   // ---- the same rules on the CPU: is there standing wheat here (0..1)? for the reap prompt ----
   const cA = new THREE.Color();
@@ -3011,7 +3068,7 @@ const WF = (() => {
     get tiles() { return RINGS.map((rg) => rg.n); },
     get tris() { return RINGS.map((rg) => rg.n * TN * rg.mesh.geometry.index.count / 3); },
     update(now) {
-      const cx = camera.position.x, cz = camera.position.z;
+      const cx = camera.position.x, cz = camera.position.z; TUFT.FAR.update(cx, cz, now);
       if (Math.hypot(cx - FX, cz - FZ) > 162 + R) { if (on) { on = false; TUFT.off(); for (const rg of RINGS) { rg.n = 0; rg.mesh.geometry.instanceCount = 0; rg.mesh.visible = false; } ART.GR.uWF.value.z = 0; } return; }   // nowhere near the fields: nothing to do
       on = true;
       camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
@@ -9662,17 +9719,35 @@ function buildVillage() {   // v24: the new plan: houses round the square, the g
 
 // ---------------- loading ----------------
 const loader = new GLTFLoader();
-const prog = { a: 0, c: 0, b: 0, h: 0 };
-const showProg = () => { const el = $('loadp'); if (el) el.textContent = `${Math.round((prog.b * 0.2 + prog.a * 0.15 + prog.h * 0.2 + prog.c * 0.45) * 100)}%`; };
-const sizes = { 'assets/heroine.gltf.json': 1917814, 'assets/cozy_anims.json': 5546405 };
-async function loadJSON(url, k = 'c') {
-  const r = await fetch(AV(url)); const n = +r.headers.get('content-length') || sizes[url] || 4000000;
-  const rd = r.body.getReader(); const parts = []; let got = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; prog[k] = Math.min(1, got / n); showProg(); }
-  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+const prog = { b: 0 };
+// v69: the bar once stood at 100% while the biggest file, her movements, was still on its way: it was not counted. Now every file the start waits for is: [bytes unpacked, bytes over the air]
+const NEED = { 'assets/heroine.gltf.json': [1917814, 424e3], 'assets/cozy_anims.json': [6808093, 788e3], 'assets/cat.gltf.json': [2412999, 1116e3], 'assets/cat_anims.json': [507477, 153e3], 'assets/cat_anims.bin': [10276936, 6628e3] }, GOT = {};
+const showProg = () => { const el = $('loadp'); if (!el) return; let a = 0, t = 0; for (const u in NEED) { t += NEED[u][1]; a += NEED[u][1] * (GOT[u] || 0); } el.textContent = `${Math.floor((prog.b * 0.15 + a / t * 0.85) * 100)}%`; };
+// a file for the start: a connection that goes silent is dropped and asked again (it used to be waited for without end); one that is only slow is left alone
+async function getBytes(url) {
+  for (let k = 0; ; k++) {
+    const ac = new AbortController(); let idle = 0; const alive = () => { idle = 0; }, tm = setInterval(() => { if (++idle > 15) ac.abort(); }, 1000);   // counted in ticks: a phone busy building the world is not a dead line
+    try {
+      alive(); const r = await fetch(AV(url), { signal: ac.signal }); if (!r.ok) throw new Error(url + ' ' + r.status);
+      const rd = r.body.getReader(), parts = []; let got = 0;
+      for (;;) { alive(); const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (NEED[url]) { GOT[url] = Math.min(0.99, got / NEED[url][0]); showProg(); } }
+      clearInterval(tm); if (NEED[url]) { GOT[url] = 1; showProg(); } return await new Blob(parts).arrayBuffer();
+    } catch (e) {
+      clearInterval(tm); console.warn('load', url, k, e); if (NEED[url]) { GOT[url] = 0; showProg(); }
+      if (k >= 2) { if (NEED[url] && ac.signal.aborted) await freshStart(); throw ac.signal.aborted ? new Error('връзката прекъсва') : e; }
+      await new Promise((r) => setTimeout(r, 700 * (k + 1)));
+    }
+  }
 }
-async function loadModel(url, k = 'a') {
-  const g = await loadJSON(url, k);
+// silent three times with a network there: the phone's own offline helper may be stuck. Once, it is let go and the page opened again without it. Her save and the kept files are not touched
+async function freshStart() {
+  try { if (!navigator.onLine || !navigator.serviceWorker?.controller || sessionStorage.getItem('ff-fresh')) return; sessionStorage.setItem('ff-fresh', '1');
+    await Promise.race([navigator.serviceWorker.getRegistrations().then((l) => Promise.all(l.map((x) => x.unregister()))), new Promise((r) => setTimeout(r, 3000))]); } catch (e) { return; }
+  leave(() => location.reload()); await new Promise(() => {});
+}
+async function loadJSON(url) { return JSON.parse(new TextDecoder().decode(await getBytes(url))); }
+async function loadModel(url) {
+  const g = await loadJSON(url);
   const raw = atob(g.buffers[0].uri.split(',')[1]); delete g.buffers[0].uri;
   const bin = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
   const js = new TextEncoder().encode(JSON.stringify(g)), jl = (js.length + 3) & ~3, bl = (bin.length + 3) & ~3;
@@ -9714,8 +9789,8 @@ function placeProps() {
   window.__props = { list, objs };
 }
 // downloads start before the world is built, and the bar moves while it builds
-const catK = makeCat(THREE, { AV, loadModel, grad });   // she is the only hero
-const catP = (async () => { for (let k = 0; k < 4; k++) { try { return await catK.load(); } catch (e) { console.warn('cat', e); await new Promise((r) => setTimeout(r, 600 * (k + 1))); } } prog.h = 1; return null; })();   // a dropped connection: again; only after four tries the villagers' body stands in, so the game still opens
+const catK = makeCat(THREE, { getBytes, loadJSON, loadModel, grad });   // she is the only hero
+const catP = (async () => { try { return await catK.load(); } catch (e) { console.warn('cat', e); return null; } })();   // a dropped connection is asked again (getBytes); only after three tries the villagers' body stands in, so the game still opens
 const assetsP = Promise.all([loadModel('assets/heroine.gltf.json'), loadJSON('assets/cozy_anims.json'), catP]);
 const buildStep = async (f) => { prog.b = f; showProg(); await new Promise((r) => setTimeout(r, 0)); };
 await buildStep(0.05);
@@ -9898,12 +9973,12 @@ assetsP.then(async ([hero, mine, cat]) => {
   P.pos.y = groundAt(P.pos.x, P.pos.z, 99); P.state = 'play';
   play('Idle_Loop');
   { const hid = []; scene.traverse((o) => { if (!o.visible && (o.isMesh || o.isGroup)) { hid.push(o); o.visible = true; } });   // build every shader now, not mid-fight
-    try { $('loadp').textContent = '…'; await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
+    try { $('loadp').textContent = 'почти готово…'; await new Promise((r) => setTimeout(r, 30)); await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 25000))]); } catch (e) { console.warn(e); }
     for (const o of hid) o.visible = false; }
   guard('farBake', () => FAR.bake()); setTimeout(() => guard('farBake', () => FAR.bake()), 3000); setTimeout(() => guard('farBake', () => FAR.bake()), 12000);   // again once the painted leaves have arrived
-  $('load').remove();
-  requestAnimationFrame(loop);
-}).catch((e) => { $('load').textContent = 'Грешка при зареждане: ' + e.message; console.error(e); });
+  $('load').remove(); try { sessionStorage.removeItem('ff-fresh'); } catch (e) { }
+  requestAnimationFrame(loop); setTimeout(() => dispatchEvent(new Event('ffready')), 4000);   // index.html: only now is the offline copy made, so it does not take the line from the start
+}).catch((e) => { console.error(e); const el = $('load'); if (!el) return; el.textContent = 'Играта не можа да се зареди'; const s = document.createElement('small'), b = document.createElement('button'); s.textContent = `${/fetch|network|load failed/i.test(e.message) ? 'няма връзка' : e.message}. Записът ти е на място.`; b.className = 'btn'; b.textContent = 'Опитай пак'; b.style.cssText = 'margin-top:14px;pointer-events:auto'; const go = () => leave(() => location.reload()); b.addEventListener('touchend', go); b.addEventListener('click', go); el.style.pointerEvents = 'auto'; el.append(s, b); });
 
 
 // ---- v44: every movement of hers, one after another, with the right thing in her hands
@@ -12324,7 +12399,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 25 сек</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 40 сек</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -14489,9 +14564,9 @@ function watchPerf(raw) {
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
   const floor = Math.min(devicePixelRatio, 1), now = performance.now();
-  if (now - (perf.lastChange || 0) < (avg > 1 / 26 ? 3500 : 9000)) return;   // change quality rarely, so the picture does not pump
+  if (now - (perf.lastChange || 0) < (avg > 1 / 18 ? 1500 : avg > 1 / 26 ? 3500 : 9000)) return;   // change quality rarely, so the picture does not pump
   perf.lastChange = now;
-  if (avg > 1 / 27 && pixScale > floor) { pixScale = Math.max(floor, pixScale - 0.25); renderer.setPixelRatio(pixScale); }
+  if (avg > 1 / 27 && pixScale > floor) { pixScale = Math.max(floor, pixScale - (avg > 1 / 18 ? 0.5 : 0.25));   /* v69: very slow: two big steps in four seconds, not four small ones in sixteen */ renderer.setPixelRatio(pixScale); }
   else if (avg < 1 / 50 && pixScale < pixMax) { pixScale = Math.min(pixMax, pixScale + 0.25); renderer.setPixelRatio(pixScale); }
   else if (avg > 1 / 24 && perf.tier < 2) { perf.tier++; perf.slow = true; }   // v66: the shadows are redrawn six times more rarely; switching them off made the phone build every shader again: a freeze of seconds
 }
@@ -14502,28 +14577,29 @@ async function speedTest() {
   const G = {}, put = (k, o) => (G[k] ||= []).push(o), pools = (k) => new Set(POOLS[k]?.meshes || []), tr = pools('tree'), rk = pools('rock'), fb = new Set([...pools('fibre'), ...pools('flower'), ...pools('bush'), tufts]), gr = new Set([...GF.RINGS, GF.FLW].map((r) => r.mesh)), st = new Set(SSTAT.map((q) => q.m)), hero = new Set(HERO_MESH);
   const up = (o, f) => { for (let q = o; q; q = q.parent) if (f(q)) return true; return false; };
   scene.traverse((o) => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
-    const k = hero.has(o) ? 'котката' : gr.has(o) ? 'тревата' : o.name === 'wheatTuft' ? 'житото' : o.name === 'crop' || o.name === 'soil' ? 'лехите' : tr.has(o) ? 'дърветата' : rk.has(o) || st.has(o) ? 'камъните' : fb.has(o) ? 'растенията' : up(o, (q) => q.name === 'backdrop') ? 'планините' : up(o, (q) => q.name === 'land') ? 'скалите' : o.isSkinnedMesh ? 'хората и животните' : o.isInstancedMesh && o.cap >= 1000 ? 'далечната гора' : o.material?.transparent || o.isPoints || o.isSprite ? 'прозрачното' : o.receiveShadow && !o.castShadow ? 'земята' : 'къщите и другото'; put(k, o); });
+    const k = hero.has(o) ? 'котката' : gr.has(o) ? 'тревата' : o.name === 'wheatTuft' || o.name === 'wheatFar' ? 'житото' : o.name === 'crop' || o.name === 'soil' ? 'лехите' : tr.has(o) ? 'дърветата' : rk.has(o) || st.has(o) ? 'камъните' : fb.has(o) ? 'растенията' : up(o, (q) => q.name === 'backdrop') ? 'планините' : up(o, (q) => q.name === 'land') ? 'скалите' : o.isSkinnedMesh ? 'хората и животните' : o.isInstancedMesh && o.cap >= 1000 ? 'далечната гора' : o.material?.transparent || o.isPoints || o.isSprite ? 'прозрачното' : o.receiveShadow && !o.castShadow ? 'земята' : 'къщите и другото'; put(k, o); });
   const box = document.createElement('div'); box.id = 'spdbox'; box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;background:#1f2a44f2;color:#fff;border:2px solid #ffe7a0;border-radius:16px;padding:12px 18px;font:700 15px/1.35 Nunito,sans-serif;max-width:94cqw;pointer-events:auto'; document.body.appendChild(box);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), meas = async (ms = 1000, set = 350) => { await wait(set); const l = []; let t0 = 0; SPD.frame = (t) => { if (t0) l.push(t - t0); t0 = t; }; await wait(ms); SPD.frame = null; if (!l.length) return ms; l.sort((p, q) => p - q); const c = Math.max(1, Math.ceil(l.length * 0.85)); return l.slice(0, c).reduce((p, q) => p + q, 0) / c; };   // the slowest frames (something was just loading) left out
   const hideAll = (l, h) => { for (const o of l) { if (h) { o.userData.lm = o.layers.mask; o.layers.mask = 0; } else if (o.userData.lm !== undefined) { o.layers.mask = o.userData.lm; delete o.userData.lm; } } };
-  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 7; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
+  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 8; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
   try {
-    say2('всичко'); const base = await meas(2000), bs = [base], tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
-    for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 5 === 0) bs.push(await meas()); }
+    say2('всичко'); const base = await meas(2000), bs = [base], at = [0], again = async () => { bs.push(await meas()); at.push(rows.length); }, tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
+    for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 3 === 0) await again(); }
     say2('без сенки'); SPD.noShadow = true; rows.push(['сенките', await meas()]); SPD.noShadow = false;
     say2('без бутони'); const ui = [...document.body.children].filter((e) => e.id !== 'stage' && e !== box && e.tagName !== 'SCRIPT' && !e.contains(renderer.domElement)); for (const e of ui) e.style.visibility = 'hidden'; rows.push(['бутоните', await meas()]); for (const e of ui) e.style.visibility = '';
-    say2('дребна картина'); renderer.setPixelRatio(0.4); rows.push(['остротата', await meas()]); renderer.setPixelRatio(px);
+    say2('дребна картина'); renderer.setPixelRatio(0.4); rows.push(['остротата', await meas()]); renderer.setPixelRatio(px); await again();
     say2('без сметките'); SPD.noStep = true; rows.push(['сметките', await meas()]); SPD.noStep = false;
     say2('прости бои'); scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x88aa77 }); rows.push(['боите и светлината', await meas(1000, 1500)]); scene.overrideMaterial.dispose(); scene.overrideMaterial = null;
     say2('празно'); const cm = camera.layers.mask; camera.layers.mask = 0; SPD.noShadow = true; const empty = await meas(); camera.layers.mask = cm; SPD.noShadow = false;
-    const base2 = await meas(), b = [...bs, base2].sort((p, q) => p - q)[(bs.length + 1) >> 1], L = rows.map(([k, m]) => [k, b - m]).sort((p, q) => q[1] - p[1]);
-    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
+    say2('пак всичко'); at.push(rows.length); for (let q = 0; q < 4; q++) bs.push(await meas(1500, q ? 0 : 350));   // v69: a phone can change its own speed (when it is warm it slows down), so the whole picture is measured again and again, and every part is held against the whole picture measured round it
+    const base2 = bs[bs.length - 1], L = rows.map(([k, m], r) => { let q = 0; while (q + 1 < at.length - 1 && at[q + 1] <= r) q++; return [k, (bs[q] + bs[q + 1]) / 2 - m]; }).sort((p, q) => q[1] - p[1]);
+    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
     box.innerHTML = `<div style="white-space:pre-wrap">${txt}</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="spdc">📋 Копирай</button><button class="btn alt" id="spdx">Затвори</button></div>`;
     $('spdc').onclick = async () => { try { await navigator.clipboard.writeText(txt); $('spdc').textContent = '✓ Копирано'; } catch (e) { $('spdc').textContent = 'Направи снимка на екрана'; } }; $('spdx').onclick = () => box.remove(); SPD.res = txt;
   } catch (e) { console.warn('speed', e); box.remove(); } finally { SPD.on = SPD.noShadow = SPD.noStep = false; SPD.frame = null; scene.overrideMaterial = null; renderer.setPixelRatio(pixScale); }
 }
 function speedAsk() {   // a slow phone: one tap starts the test
-  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (25 сек)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
+  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (40 сек)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
 }
 function loop(now) {
   if (LEAVING) return;
