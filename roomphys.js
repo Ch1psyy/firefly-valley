@@ -134,7 +134,7 @@ export async function makeRoomPhys(X) {
     target() { if (!inRoom || paws.hurting) return null; const H = ph.cat.held, J = paws.job; if (H) return { label: H.drag ? 'Пусни' : 'Остави', fn: api.grab }; if (J) return null; if (clock !== seenT) { seenT = clock; seen = find(); } return seen ? { label: (seen.def.drag ? 'Хвани: ' : 'Вземи: ') + seen.name, fn: api.grab } : null; },
     grab() { if (paws.hurting || paws.stuck) return; if (paws.job) { if (!paws.place()) X.ouch('Тук няма място'); return; } const t = find(); if (t) { paws.take(t); X.stop?.(); } },
     fling: () => { if (!ph.cat.held || ph.cat.held.drag) return false; paws.fling(); return true; }, canFling: () => !!ph.cat.held && !ph.cat.held.drag, canTurn: () => !!ph.cat.held && !ph.cat.held.drag && paws.turns(ph.cat.held.t), spin: () => paws.spin(),
-    get dip() { return inRoom && X.first() ? clamp(paws.st.drop || 0, 0, 0.75) * 0.9 : 0; }, drop: () => paws.drop(), gust: (p, r, x, z) => ph.gust(p, r, x, z), element: (e) => inRoom && ph.element(e),
+    get dip() { return inRoom && X.first() ? clamp(paws.st.drop || 0, 0, 0.75) * 0.9 : 0; }, get lean() { return inRoom && X.first() ? clamp(paws.st.see.x || 0, 0, 0.62) : 0; }, drop: () => paws.drop(), gust: (p, r, x, z) => ph.gust(p, r, x, z), element: (e) => inRoom && ph.element(e),
     // after she has moved: her hands, then the things
     step(dt) {
       const r = GH.room(), h = ph.cat.held; inRoom = !!r && /guard|upper|stair|E1|D3/.test(r.id) && !P.ride && P.state === 'play'; onStair = inRoom && r.id === 'stair'; clock += dt; if (!inRoom && !ph.stat.awake && !h && !bits.length && !goos.length && she.here === false) return; quiet -= dt; sore -= dt; if (!inRoom && paws.job && !GH.on(P.pos.x, P.pos.z, 0.5)) paws.drop();
