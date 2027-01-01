@@ -46,7 +46,7 @@ function flatten(V, n) {
   const B = boxOf(V, all_(n)), o = [(B[0] + B[3]) / 2, B[1], (B[2] + B[5]) / 2]; for (let i = 0; i < n * 3; i++) V[i] -= o[i % 3]; return { q, o };
 }
 // how the thing is turned in the room when its own frame stands upright: { q, o }, for the drawing and for its first place
-export const layOf = (d) => d.lie || { q: [0, Math.sin(d.yaw / 2), 0, Math.cos(d.yaw / 2)], o: [0, 0, 0] };
+export const layOf = (d) => d.lie || { q: [0, -Math.sin(d.yaw / 2), 0, Math.cos(d.yaw / 2)], o: [0, 0, 0] };
 // the outline of a round thing: how wide it is at each height
 function outline(V, n, h, steps = 9) { const R = new Float32Array(steps + 1); for (let i = 0; i < n; i++) { const k = clamp(Math.round(V[i * 3 + 1] / h * steps), 0, steps), r = Math.hypot(V[i * 3], V[i * 3 + 2]); if (r > R[k]) R[k] = r; } for (let k = 0; k <= steps; k++) if (!R[k]) R[k] = Math.max(R[k - 1] || 0, R[k + 1] || 0) * 0.98; return R; }
 // how her hands take it: one hand about it or from above, flat on one palm, or both. y: how high the hands lie on it; carry: how high its base is held; rim: by its edges from below
