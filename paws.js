@@ -126,7 +126,9 @@ export function makePaws(THREE, root, kit, rest, A, ph, CAT, hooks) {
     if (j.phase === 'place') { const a = t.p1, far = Math.hypot(a.x - j.to.x, a.z - j.to.z); if (j.u > j.dur + 0.35 && (far > 0.07 || Math.abs(a.y - j.to.y) > 0.08)) { H.calm = false; j.phase = 'hold'; j.u = j.lift; if (j.G2) { j.G = { ...j.G }; } return; }   // something is in the way: she keeps it
       if (j.u > j.dur && (Math.abs(a.y - j.to.y) < 0.03 && far < 0.05 || j.u > j.dur + 0.35)) { ph.free(t, { x: 0, y: 0, z: 0 }); t.body.setAngvel({ x: 0, y: 0, z: 0 }, true); on.placed(t); letGo(); } }
     if (thrown && j.over) { const g = inHand(j, d2, q9); t.body.setTranslation(g.p, true); t.body.setRotation(g.q, true); t.body.setLinvel({ x: 0, y: 0, z: 0 }, true); H.goal.copy(g.p).sub(pos); H.goalQ.copy(g.q); }   // it is in her fist while the arm swings, whatever the swing
-    if (thrown && (j.over ? A.OverhandThrow.time >= LET : j.u > 0.28)) { if (j.over) st.thrown = 0.5; const s = CAT.throwV / (1 + t.def.mass / 9), c = ph.cat.vel; frame(); ph.free(t, { x: F.x * s + c.x, y: s * 0.36 + 0.7, z: F.z * s + c.z }); t.body.setAngvel({ x: F.z * 5, y: 1, z: -F.x * 5 }, true); on.thrown(t); letGo(); }
+    if (thrown && (j.over ? A.OverhandThrow.time >= LET : j.u > 0.28)) { if (j.over) st.thrown = 0.5; const s = CAT.throwV / (1 + t.def.mass / 9), c = ph.cat.vel; frame(); const v = { x: F.x * s + c.x, y: s * 0.36 + 0.7, z: F.z * s + c.z };
+      if (eye) { /* through her eyes it flies to what she looks at, in the arc its weight asks for, or falls short of it */ const from = V(pos.x + eye.x, pos.y + eye.y, pos.z + eye.z), dir = F.clone().multiplyScalar(Math.cos(eye.pitch)).addScaledVector(UPv, -Math.sin(eye.pitch)), see = ph.look(from, dir, 9, t) || from.addScaledVector(dir, 6), dx = see.x - t.p1.x, dy = see.y - t.p1.y - t.def.h / 2, dz = see.z - t.p1.z, T = Math.max(0.16, Math.hypot(dx, dy, dz) / (s * 1.1)); v.x = dx / T; v.z = dz / T; v.y = Math.min(dy / T + 4.905 * T, s * 0.8); }
+      ph.free(t, v); t.body.setAngvel({ x: F.z * 5, y: 1, z: -F.x * 5 }, true); on.thrown(t); letGo(); }
   }
   const on = { placed() {}, thrown() {}, turned() {}, land() {}, hop() {} };
 
