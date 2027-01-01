@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798744452';
-import { makeCat } from './cat.js?v=1798744452';
-import { makeFightCam } from './fcam.js?v=1798744452';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798744452';
-import { makeHud } from './hud.js?v=1798744452';
-import { makeMusic } from './music.js?v=1798744452';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798744452';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798744452';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798744452';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798744452';
-import { makeLand, LANDK } from './land.js?v=1798744452';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798744452';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798744452';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798744452';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798768350';
+import { makeCat } from './cat.js?v=1798768350';
+import { makeFightCam } from './fcam.js?v=1798768350';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798768350';
+import { makeHud } from './hud.js?v=1798768350';
+import { makeMusic } from './music.js?v=1798768350';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798768350';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798768350';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798768350';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798768350';
+import { makeLand, LANDK } from './land.js?v=1798768350';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798768350';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798768350';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798768350';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -116,6 +116,7 @@ renderer.domElement.addEventListener('webglcontextlost', () => {
 const LOW = (() => { const now = Date.now(); let r = {}; try { r = JSON.parse(localStorage.getItem('ff-run') || '{}'); } catch (e) { } if (r.live && now - r.t < 60000 && now - r.t0 > 8000) r.low = now; const low = !!r.low && now - r.low < 864e5 && !/nolow/.test(location.search);
   const put = (live) => { try { localStorage.setItem('ff-run', JSON.stringify({ live, t: Date.now(), t0: now, low: r.low || 0 })); } catch (e) { } };
   put(!document.hidden); setInterval(() => { if (!document.hidden && !LEAVING) put(true); }, 5000); addEventListener('pagehide', () => put(false)); document.addEventListener('visibilitychange', () => put(!document.hidden)); return low || /lowmem/.test(location.search); })();
+const OLDDRAW = (() => { try { return localStorage.getItem('ff-olddraw') === '1' || /olddraw/.test(location.search); } catch (e) { return false; } })();   // v74: ☰ → Статус: the drawing as it was before, so both can be compared on the same phone
 let pixScale = Math.min(devicePixelRatio, WEAK ? 1 : LOW ? 1.5 : (matchMedia('(pointer: coarse)').matches ? 2 : 1.5));
 const pixMax = pixScale; if (matchMedia('(pointer: coarse)').matches && !WEAK) pixScale = Math.min(pixMax, 1.25);   // v70: too sharp a start made the phone miss its frames and settle into a slow gear; now it starts light and grows sharper only while it stays quick
 renderer.setPixelRatio(pixScale);
@@ -912,7 +913,7 @@ const ART = (() => {
     sh.fragmentShader = shadeOnce(sh.fragmentShader);
   }
   Object.assign(ART_EX, { blobsGeo, crown, ramp, SOLID });   // v26: the plant makers, for the lands' own trees
-  return { GMAT, shadeOnce, SHV, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
+  return { GMAT, shadeOnce, SHV, patch, pathRaw: () => pathData, TUT, det, dirt, leaf, strand, blades, leafMat, pineMat, bushMat, crownGeo, bushGeo, trunkGeo, pineGeo, rockGeo, rockMat, grassGeo, grassMat, makePaths, pathAt, groundShader, GR, PAL, MEADOW, SHADE, kOf, v3k, pathTex: () => pathTex };
 })();
 
 if (INVALLEY) scene.getObjectByName('range').material.uniforms.uMat = ART.GMAT.uMat;   // the far range wears the same rock as the cliffs near her
@@ -2411,7 +2412,16 @@ const GF = (() => {
         dCam = length(root - uCam.xy);
         fd = 1.0 - smoothstep(uCam.w * 0.8, uCam.w, dCam);
       }
-      float gustAt() { float a = texture2D(uPatch, root * 0.0095 - vec2(0.94, 0.33) * uT * 0.021).r, b = texture2D(uPatch, root * 0.026 - vec2(0.94, 0.33) * uT * 0.05).r; return smoothstep(0.25, 0.95, a * 0.65 + b * 0.35); }
+      uniform highp usampler2D uBK; vec2 kVc; vec4 kCh; float kVd, kBig, kP;
+      void fieldK() {   // v74: the same, read from the table instead of worked out
+        ivec2 at = ivec2(int(ic.x + 0.5) * 4, int(ic.y + 0.5)); uvec4 A = texelFetch(uBK, at, 0), B = texelFetch(uBK, at + ivec2(1, 0), 0), C = texelFetch(uBK, at + ivec2(2, 0), 0), D = texelFetch(uBK, at + ivec2(3, 0), 0);
+        vec4 a = uintBitsToFloat(A); root = a.xz; dens = a.w; rr = vec4(unpackUnorm2x16(B.x), unpackUnorm2x16(B.y)); kCh = vec4(unpackUnorm2x16(B.z), unpackUnorm2x16(B.w));
+        vec2 n = unpackSnorm2x16(C.x); tn = vec3(n.x, sqrt(max(0.0, 1.0 - dot(n, n))), n.y); hn = vec4(a.y, tn); kVc = unpackSnorm2x16(C.y) * 2.0; vec2 c = unpackUnorm2x16(C.w); gc = vec3(unpackUnorm2x16(C.z), c.x) * 2.0; kP = c.y;
+        c = unpackUnorm2x16(D.x); kVd = c.x * 2.0; kBig = c.y; c = unpackUnorm2x16(D.y); pm = c.x; lvK = int(c.y * 2.0 + 0.5);
+        vec2 mq = (root - uGM0.xy) / uGM0.z; if (mq.x > 0.0 && mq.y > 0.0 && mq.x < 1.0 && mq.y < 1.0) dens *= texture2D(uGM, mq).r;
+        dCam = length(root - uCam.xy); fd = 1.0 - smoothstep(uCam.w * 0.8, uCam.w, dCam); }
+      float gG = -1.0;   // the gust here, worked out once a corner
+      float gustAt() { if (gG >= 0.0) return gG; float a = texture2D(uPatch, root * 0.0095 - vec2(0.94, 0.33) * uT * 0.021).r, b = texture2D(uPatch, root * 0.026 - vec2(0.94, 0.33) * uT * 0.05).r; gG = smoothstep(0.25, 0.95, a * 0.65 + b * 0.35); return gG; }
       vec2 windAt(float bend, float s) { const vec2 wd = vec2(0.94, 0.33);
         float gust = gustAt();   // gusts roll across the whole field
         vec2 w = (wd * (0.03 + 0.24 * gust) + vec2(-wd.y, wd.x) * sin(uT * 3.1 + root.x * 1.7 + root.y * 1.3) * 0.035 + wd * sin(uT * 5.3 + rr.x * 40.0) * 0.018 * gust) * bend * s;
@@ -2436,26 +2446,25 @@ const GF = (() => {
       cloudsV(sh); sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_pars_vertex>', `#include <shadowmap_pars_vertex>\n${ART.SHV.pars}`).replace('#include <shadowmap_vertex>', ART.SHV.main);
       sh.fragmentShader = FRAG1(key.startsWith('grass-field'))(sh); };
     m.customProgramCacheKey = () => key; return m; };
-  const mat = field(THREE.DoubleSide, 'grass-field-6', (v) => v
+  const mat = field(THREE.DoubleSide, OLDDRAW ? 'grass-field-6' : 'grass-field-7', (v) => v
     .replace('#include <beginnormal_vertex>', `
-      fieldAt(0);
-      dens *= 1.0 - smoothstep(0.3, 0.55, pm + (rr.y - 0.5) * 0.2);                // thinning out onto the path
+      ${OLDDRAW ? 'fieldAt(0); dens *= 1.0 - smoothstep(0.3, 0.55, pm + (rr.y - 0.5) * 0.2);' : 'fieldK();'}                // thinning out onto the path
       float eIn = uLv.w < 0.5 ? -1.0 : uLv.w < 1.5 ? uEdge.x : uEdge.y, eOut = uLv.w < 0.5 ? uEdge.x : uLv.w < 1.5 ? uEdge.y : uEdge.z;
       float t1 = smoothstep(uEdge.x - uEdge.w, uEdge.x, dCam), t2 = smoothstep(uEdge.y - uEdge.w, uEdge.y, dCam);
       float k1 = lvK >= 1 ? 1.0 : 0.0, k2 = lvK >= 2 ? 1.0 : 0.0, lg = t1 * k1 + t2 * k2;          // clumps that go on outward grow wider and fuller...
       dens *= (1.0 - t1 * (1.0 - k1)) * (1.0 - t2 * (1.0 - k2)) * step(eIn, dCam) * (1.0 - step(eOut, dCam));   // ...the others shrink away; each ring draws only its own
       // tussocks: the field is split into uneven cells (Voronoi); a cell's blades lean one way, share a height and a tone and gather a little to its middle
-      vec2 vq = root * 0.95, vb = floor(vq - 0.5), vc = vec2(0.0); vec4 ch = vec4(0.5); float vd = 9.0;
+      ${OLDDRAW ? `vec2 vq = root * 0.95, vb = floor(vq - 0.5), vc = vec2(0.0); vec4 ch = vec4(0.5); float vd = 9.0;
       for (int q = 0; q < 4; q++) { vec2 c = vb + vec2(float(q & 1), float(q >> 1)); vec4 h = hash4(ivec2(c) + ivec2(977, 313)); vec2 e = c + 0.15 + 0.7 * h.xy - vq; float d = dot(e, e); if (d < vd) { vd = d; vc = e; ch = h; } }
-      float big = texture2D(uPatch, root * 0.0115 + 0.37).r;                         // broad stretches of taller and shorter grass
+      float big = texture2D(uPatch, root * 0.0115 + 0.37).r;` : 'vec2 vc = kVc; vec4 ch = kCh; float vd = kVd, big = kBig;'}                         // broad stretches of taller and shorter grass
       vec4 bh = fract(rr * vec4(17.13, 31.71, 43.37, 71.17) * (position.z + 1.0) + position.z * vec4(0.618, 0.381, 0.755, 0.569));   // this blade's own dice
       float lev = gb.y < 0.5 ? 1.0 : gb.y < 1.5 ? t1 : t2;                           // the extra blades of the far clumps grow in with the distance
       float H = (0.33 + 0.24 * big + 0.17 * ch.z) * (0.62 + 0.55 * bh.x) * (1.0 - 0.3 * smoothstep(0.3, 1.0, vd));
       float gs = dens * fd * lev * mix(0.6, 1.0, 1.0 - smoothstep(0.05, 0.4, pm));
       gs *= smoothstep(0.35, 1.5, distance(vec3(root.x, hn.x + 0.3, root.y), cameraPosition));   // a blade at the lens sinks away
-      vec3 tc = mix(gc, tutGrass(root), meadowW(gc));
+      vec3 tc = ${OLDDRAW ? 'mix(gc, tutGrass(root), meadowW(gc))' : 'gc'};
       float cl = 1.0 - 0.7 * smoothstep(8.0, 30.0, dCam); tc *= 1.0 + 0.15 * (ch.w - 0.5) * cl; tc = mix(tc, tc * vec3(1.16, 1.04, 0.7), smoothstep(0.55, 1.0, ch.x) * 0.5 * cl); tc *= 1.0 + 0.13 * (bh.y - 0.5) * cl; tc = mix(tc, vec3(0.62, 0.5, 0.2), step(0.975, bh.z) * 0.35 * cl);   // tone by tussock, a little by blade, a few dry ones
-      vGC = mix(tc, pathTone(root) * 0.92, smoothstep(0.25, 0.5, pm) * 0.6);
+      vGC = mix(tc, ${OLDDRAW ? 'pathTone(root)' : 'mix(' + ART.v3k(ART.TUT.pd) + ', ' + ART.v3k(ART.TUT.pl) + ', kP)'} * 0.92, smoothstep(0.25, 0.5, pm) * 0.6);
       vFd = smoothstep(7.0, 34.0, dCam);
       float ba = mix(ch.y * 6.2832, bh.w * 6.2832, 0.42 + 0.3 * bh.x); vec2 bd = normalize(vec2(cos(ba), sin(ba)) + vec2(0.94, 0.33) * 0.35);   // which way it bends
       float oa = bh.z * 6.2832 + position.z * 2.4, rad = uLv.x * (0.15 + 0.75 * sqrt(bh.y)) * (1.0 + 1.1 * lg);
@@ -2517,17 +2526,56 @@ const GF = (() => {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (i + j * G1) * 3; if (CG[o + 1] - Math.max(CG[o], CG[o + 2]) > 0.015 && CG[o] + CG[o + 1] + CG[o + 2] > 0.05) return true; }
     return false;
   };
+  // v74: what stays the same for a clump (its place, the ground there, its colour, its tussock, its dice) is worked out once, here, when its tile comes near, and kept in a small table on the
+  // graphics chip. Before, every corner of every blade worked all of it out again on every frame: about 700 000 times a frame, more than the screen has dots. The look is the same
+  const NS = 384, bkd = new Uint32Array(1024 * NS * 4), rowU = new Uint32Array(1024 * 4), rowF = new Float32Array(rowU.buffer), slots = []; let tick = 0;   // one row a tile: 256 clumps of 4 texels
+  const GA = [], GB = []; for (const [o, k] of [[GA, ART.TUT.ga], [GB, ART.TUT.gb]]) o.push(...ART.v3k(k).match(/-?\d+\.\d+/g).map(Number));
+  let PT = null; const patchAt = (u, v) => {   // the painted patches, read as the graphics chip reads them
+    if (!PT) { const c = ART.patch.image, d = c.getContext('2d').getImageData(0, 0, 256, 256).data; PT = new Float32Array(65536); for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) PT[i + (255 - j) * 256] = d[(i + j * 256) * 4] / 255; }
+    const x = u * 256 - 0.5, y = v * 256 - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, i0 = i & 255, i1 = (i + 1) & 255, j0 = (j & 255) * 256, j1 = ((j + 1) & 255) * 256;
+    return (PT[i0 + j0] * (1 - a) + PT[i1 + j0] * a) * (1 - b) + (PT[i0 + j1] * (1 - a) + PT[i1 + j1] * a) * b; };
+  const pathSm = (X, Z) => { const D = ART.pathRaw(); if (!D) return 0; const x = (X + WH) / WORLD * 1024 - 0.5, y = (Z + WH) / WORLD * 1024 - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, c = (v) => clamp(v, 0, 1023), at = (q, w) => D[(c(q) + c(w) * 1024) * 4] / 255;
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };
+  const sqb = (v) => Math.floor(Math.sqrt(Math.max(0, v)) * 255) / 255, tri = (f, gx, gz) => { const i = Math.min(SEG - 1, Math.floor(gx)), j = Math.min(SEG - 1, Math.floor(gz)), x = gx - i, y = gz - j, o = i + j * G1, A = f(o), C = f(o + 1 + G1);
+    if (x + y <= 1) return A + (f(o + 1) - A) * x + (f(o + G1) - A) * y; return C + (f(o + G1) - C) * (1 - x) + (f(o + 1) - C) * (1 - y); };
+  const U16 = (a, b) => (Math.round(clamp(a, 0, 1) * 65535) | (Math.round(clamp(b, 0, 1) * 65535) << 16)) >>> 0, S16 = (a, b) => ((Math.round(clamp(a, -1, 1) * 32767) & 65535) | (Math.round(clamp(b, -1, 1) * 32767) << 16)) >>> 0;
+  const BK = new THREE.DataTexture(bkd, 1024, NS, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); BK.internalFormat = 'RGBA32UI'; BK.minFilter = BK.magFilter = THREE.NearestFilter; BK.generateMipmaps = false; BK.needsUpdate = true; U.uBK = { value: BK };
+  function send(row) {   // one row goes to the chip
+    bkd.set(rowU, row * 4096); const gl = renderer.getContext(), t = renderer.properties.get(BK).__webglTexture; if (!t) return;   // not there yet: the whole table goes up with the first frame
+    renderer.state.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, 1024, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, rowU); }
+  function bake(rg, i, j, row) {
+    const w = [], VC = [0, 0], CHs = [0, 0, 0, 0]; let n = 0;
+    for (let b = 0; b < TL; b++) for (let a = 0; a < TL; a++) { const x = (i * TL + a) * rg.mul, z = (j * TL + b) * rg.mul, lv = Math.min(((x | z) & 3) === 0 ? 2 : ((x | z) & 1) === 0 ? 1 : 0, rg.maxL), e = 1 << lv, q = dice(x, z);
+      const r0 = q[0] & 65535, r1 = q[1] & 65535, r2 = q[2] & 65535, r3 = q[3] & 65535, X = (x + (r0 / 65535 * 0.9 + 0.05) * e) * rg.sp, Z = (z + (r1 / 65535 * 0.9 + 0.05) * e) * rg.sp;
+      const gx = clamp((X + WH) / STEP, 0, SEG - 0.001), gz = clamp((Z + WH) / STEP, 0, SEG - 0.001), h = tri((o) => hn[o * 4], gx, gz); if (h <= 0.9) continue;
+      let R0 = tri((o) => sqb(CG[o * 3]), gx, gz), G0 = tri((o) => sqb(CG[o * 3 + 1]), gx, gz), B0 = tri((o) => sqb(CG[o * 3 + 2]), gx, gz); R0 *= R0; G0 *= G0; B0 *= B0; const mw = sstep(0.02, 0.09, G0 - Math.max(R0, B0)); if (mw <= 0 || R0 + G0 + B0 < 0.05) continue;
+      let nx = tri((o) => hn[o * 4 + 1], gx, gz), ny = tri((o) => hn[o * 4 + 2], gx, gz), nz = tri((o) => hn[o * 4 + 3], gx, gz); const L = Math.hypot(nx, ny, nz); nx /= L; ny /= L; nz /= L;
+      const pm = pathSm(X, Z), dens = sstep(0.9, 1.6, h) * mw * (1 - sstep(0.45, 0.7, Math.hypot(nx, nz) / Math.max(ny, 0.05))) * (1 - sstep(0.3, 0.55, pm + (r1 / 65535 - 0.5) * 0.2)); if (dens <= 0) continue;
+      const vx = X * 0.95, vz = Z * 0.95, bx = Math.floor(vx - 0.5), bz = Math.floor(vz - 0.5); let vd = 9;
+      for (let k = 0; k < 4; k++) { const cx = bx + (k & 1), cz = bz + (k >> 1), H = dice(cx + 977, cz + 313), ex = cx + 0.15 + 0.7 * (H[0] & 65535) / 65535 - vx, ez = cz + 0.15 + 0.7 * (H[1] & 65535) / 65535 - vz, d = ex * ex + ez * ez; if (d < vd) { vd = d; VC[0] = ex; VC[1] = ez; for (let m = 0; m < 4; m++) CHs[m] = H[m] & 65535; } }
+      const p35 = patchAt(X * 0.035, Z * 0.035), big = patchAt(X * 0.0115 + 0.37, Z * 0.0115 + 0.37), tc = (k, g) => g + (GA[k] + (GB[k] - GA[k]) * p35 - g) * mw, o = n * 16;
+      rowF[o] = X; rowF[o + 1] = h; rowF[o + 2] = Z; rowF[o + 3] = dens; rowU[o + 4] = (r0 | (r1 << 16)) >>> 0; rowU[o + 5] = (r2 | (r3 << 16)) >>> 0; rowU[o + 6] = (CHs[0] | (CHs[1] << 16)) >>> 0; rowU[o + 7] = (CHs[2] | (CHs[3] << 16)) >>> 0;
+      rowU[o + 8] = S16(nx, nz); rowU[o + 9] = S16(VC[0] / 2, VC[1] / 2); rowU[o + 10] = U16(tc(0, R0) / 2, tc(1, G0) / 2); rowU[o + 11] = U16(tc(2, B0) / 2, p35); rowU[o + 12] = U16(vd / 2, big); rowU[o + 13] = U16(pm, lv / 2); rowU[o + 14] = rowU[o + 15] = 0;
+      w.push(X, h, Z); n++; }
+    if (n) send(row); return Float32Array.from(w); }
+  function slotOf(rg, key) {   // a free row, or the one unused for longest
+    let b = slots.length < NS ? slots.length : -1; if (b < 0) { let t = tick; for (let k = 0; k < NS; k++) if (slots[k].used < t) { t = slots[k].used; b = k; } if (b < 0) return null; slots[b].rg.C.delete(slots[b].key); }
+    return slots[b] = { rg, key, row: b, used: tick, stale: true, w: null }; }
   // the same dice as in the shader: where in its cell a clump stands
   const HQ = new Uint32Array(4), dice = (x, y) => { const q = HQ, vx = (x + 65536) >>> 0, vy = (y + 65536) >>> 0, k = (v) => Math.imul(v, 1664525) + 1013904223; q[0] = k(vx); q[1] = k(vy); q[2] = k(vx ^ vy); q[3] = k(vx + vy);
     for (let r = 0; r < 2; r++) { q[0] += Math.imul(q[1], q[3]); q[1] += Math.imul(q[2], q[0]); q[2] += Math.imul(q[0], q[1]); q[3] += Math.imul(q[1], q[2]); if (!r) for (let i = 0; i < 4; i++) q[i] ^= q[i] >>> 16; } return q; };
   let gen = 0, budget = 0;
   function tileOf(rg, i, j) {   // the clumps of one tile that can grow at all (green land, no path), kept until the ground's colour changes: cell x, z / place x, y, z
+    if (rg.bk) { const key = i * 4096 + j; let T = rg.C.get(key); if (T) { T.used = tick; if (!T.stale || budget <= 0) return T; } else { T = slotOf(rg, key); if (!T) return NONE; rg.C.set(key, T); } budget--; T.w = bake(rg, i, j, T.row); T.stale = false; return T; }
     const key = i * 4096 + j, T = rg.C.get(key); if (T && (T.gen === gen || budget <= 0)) return T; budget--;
     const c = [], w = [], flw = rg === FLW, salt = flw ? 7 : 0;
     for (let b = 0; b < TL; b++) for (let a = 0; a < TL; a++) { const x = (i * TL + a) * rg.mul, z = (j * TL + b) * rg.mul, lv = Math.min(((x | z) & 3) === 0 ? 2 : ((x | z) & 1) === 0 ? 1 : 0, rg.maxL), q = dice(x + salt, z - salt);
       if (flw && (q[2] & 0xffff) / 65535 > 0.42) continue; const e = 1 << lv, X = (x + ((q[0] & 0xffff) / 65535 * 0.9 + 0.05) * e) * rg.sp, Z = (z + ((q[1] & 0xffff) / 65535 * 0.9 + 0.05) * e) * rg.sp, h = terrainH(X, Z);
       if (h < 0.85 || !greenIn(X, Z, X, Z) || ART.pathAt(X, Z) > 0.8) continue; c.push(x, z); w.push(X, h, Z); }
     const N = { gen, c: Int16Array.from(c), w: Float32Array.from(w) }; if (rg.C.size > 700) rg.C.clear(); rg.C.set(key, N); return N; }
+  const NONE = { w: new Float32Array(0), row: 0 };
+  for (const rg of RINGS) rg.bk = !OLDDRAW;
   function cull(rg, cx, cz) {
     const ts = rg.sp * rg.mul * TL, r1 = rg.r1 + 0.05, r0 = Math.max(0, rg.r0 - 0.05), R1 = r1 * r1, R0 = r0 * r0, d = rg.d.array, PL = FR.planes, rad = rg === FLW ? 1 : 1.15 + 0.2 * rg.lv; let n = 0;
     for (let j = Math.floor((cz - r1) / ts); j <= Math.floor((cz + r1) / ts); j++) for (let i = Math.floor((cx - r1) / ts); i <= Math.floor((cx + r1) / ts); i++) {
@@ -2540,17 +2588,19 @@ const GF = (() => {
       const T = tileOf(rg, i, j), w = T.w, c = T.c;
       next: for (let k = 0, q = 0; q < w.length; k += 2, q += 3) { const X = w[q], Z = w[q + 2], a = X - cx, b = Z - cz, e = a * a + b * b; if (e > R1 || e < R0) continue; const Y = w[q + 1] + 0.35;
         for (let p = 0; p < 4; p++) { const P0 = PL[p], N0 = P0.normal; if (N0.x * X + N0.y * Y + N0.z * Z + P0.constant < -rad) continue next; }
-        if (n >= CAP) break; d[n * 2] = c[k]; d[n * 2 + 1] = c[k + 1]; n++; }
+        if (n >= CAP) break; if (c) { d[n * 2] = c[k]; d[n * 2 + 1] = c[k + 1]; } else { d[n * 2] = k >> 1; d[n * 2 + 1] = T.row; } n++; }
     }
     rg.n = n; rg.d.clearUpdateRanges(); rg.d.addUpdateRange(0, n * 2); rg.d.needsUpdate = n > 0; rg.mesh.geometry.instanceCount = n; rg.mesh.visible = n > 0;
   }
-  return { mesh, fmesh, U, S, R, N: 0, mask, RINGS, FLW, LV,
+  return { bake, slots, mesh, fmesh, U, S, R, N: 0, mask, RINGS, FLW, LV,
     get tiles() { return RINGS.map((rg) => rg.n).concat(FLW.n); },
     update(now) {
       camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
       const cx = camera.position.x, cz = camera.position.z;   // distances count from the eye
       const RR = R * (perf.tier > 1 ? 0.6 : perf.tier ? 0.78 : 1); U.uEdge.value.z = RINGS[2].r1 = RR; U.uCam.value.set(cx, cz, S, RR); U.uGF.value.set(cx, cz, RR, 0);   // a phone that still cannot keep up: the blades end a little nearer, the ground's painted grass takes over
-      if (CGall || CGdirty.length) gen++; budget = 40; for (const rg of RINGS) cull(rg, cx, cz); cull(FLW, cx, cz);
+      tick++; if (CGall || CGdirty.length) { gen++;   // v74: only the tiles over new ground are made again, not the whole field
+        for (const T of slots) { if (CGall) { T.stale = true; continue; } const ts = T.rg.sp * T.rg.mul * TL, j = ((T.key % 4096) + 4096) % 4096, jj = j > 2048 ? j - 4096 : j, x0 = (T.key - jj) / 4096 * ts, z0 = jj * ts; for (const [a, b] of CGdirty) { const X = a * CH - WH, Z = b * CH - WH; if (x0 < X + CH + 5 && x0 + ts + 2 > X - 5 && z0 < Z + CH + 5 && z0 + ts + 2 > Z - 5) { T.stale = true; break; } } } }
+      budget = OLDDRAW ? 40 : 6; for (const rg of RINGS) cull(rg, cx, cz); cull(FLW, cx, cz);
       if (!mAt || Math.hypot(cx - mAt[0], cz - mAt[1]) > 6 || pieces.length !== mN || now - mT > 1.5) mask(cx, cz, now);
       if (CGall || CGdirty.length) {   // colour is stored as its square root: more steps in the darks
         const enc = (i) => { const j = i * 3; cgd[i * 4] = Math.sqrt(Math.max(0, CG[j])) * 255; cgd[i * 4 + 1] = Math.sqrt(Math.max(0, CG[j + 1])) * 255; cgd[i * 4 + 2] = Math.sqrt(Math.max(0, CG[j + 2])) * 255; cgd[i * 4 + 3] = 255; };
@@ -12402,7 +12452,7 @@ const SYS = (() => {
   function renderStatus() {
     if (!$('status').classList.contains('on')) return;
     const s = sys(), d = daily(), pr = (a, b) => `<i><u style="width:${Math.min(100, a / b * 100)}%"></u></i>`;
-    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 1 мин</button>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
+    $('stbody').innerHTML = `<button class="btn" id="spdgo" style="width:100%;margin:0 0 8px;background:#ffd36a">⏱ Измери скоростта на телефона · 40 сек</button><button class="btn alt" id="oldnew" style="width:100%;margin:0 0 4px">${OLDDRAW ? '✨ Върни новата рисунка' : '🔁 Пробвай старата рисунка, за сравнение'}</button><small style="display:block;margin:0 0 8px;opacity:.8">Когато ходиш: ${WALKED.txt()}</small>${TOUCH ? `<div class="mvpick" role="group" aria-label="Как се движиш">${[['arrows', 'Стрелки', '<rect x="11" y="1" width="10" height="10" rx="2"/><rect x="1" y="11" width="10" height="10" rx="2"/><rect x="21" y="11" width="10" height="10" rx="2"/><rect x="11" y="21" width="10" height="10" rx="2"/>'], ['stick', 'Джойстик', '<rect x="2" y="2" width="28" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="10" y="10" width="12" height="12" rx="2"/>']].map(([k, t, s]) => `<button class="btn" data-mv="${k}" aria-pressed="${MOVE === k}"><svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">${s}</svg>${t}</button>`).join('')}</div>` : ''}${CAT.on ? '<button class="btn" id="catmoves" style="width:100%;margin:0 0 8px;background:#bfe3b4">🐾 Всички движения · пробвай ги едно по едно</button>' : ''}<div style="display:flex;gap:6px;margin:2px 0 8px"><button id="svfile" class="btn">💾 Запази във файл</button><button id="svopen" class="btn alt">📂 Отвори файл</button>${(() => { try { return JSON.parse(lsGet('ffv_baks') || '[]').map((b) => `<button data-bak="${b.k}" class="btn alt">↩ ${b.d} · ден ${b.day}</button>`).join('') + (lsGet('ffv_rescue') ? '<button data-bak="ffv_rescue" class="btn alt">↩ Отложен запис</button>' : ''); } catch (e) { return ''; } })()}<button class="btn" id="svout">💾 Копирай записа</button><button class="btn alt" id="svin">📥 Зареди запис</button></div>${TEST ? '' : `<div style="display:flex;gap:6px;margin:0 0 8px"><button class="btn alt" id="svnew">🌱 Нов свят</button>${localStorage.getItem(PREVW) ? '<button class="btn alt" id="svprev">↩ Предишният свят</button>' : ''}</div>`}<div style="font-size:11px;opacity:.75;margin:-4px 0 8px">версия ${VER === 'dev' ? 'dev' : new Date(VER * 1000).toLocaleString('bg-BG')} · ${Math.round(perf.fps)} кадъра/с · ${perf.js.toFixed(0)} мс · острота ${pixScale}${perf.tier ? ' · лек ' + perf.tier : ''} · ${Math.round(renderer.info.render.triangles / 1000)}к${(() => { try { const d = JSON.parse(lsGet('ff-diag') || '[]'); return d.length ? ` · ⚠️ грешки: ${d.length} <button class="btn alt" id="svdiag" style="padding:2px 8px;min-height:0;font-size:11px">📋 Копирай доклада</button>` : ''; } catch (e) { return ''; } })()}</div><textarea id="svcode" style="display:none;width:100%;height:54px;font-size:10px;border-radius:8px"></textarea>
       <div class="sthead"><div><small>НИВО</small><b class="big">${s.lvl}</b></div><div><small>ЗВАНИЕ</small><b>${title()}</b></div><div><small>СЪРЦА</small><b>${S.hp}/${S.max}</b></div></div>
       <div class="xp">${pr(s.xp, need(s.lvl))}<span>${Math.floor(s.xp)} / ${need(s.lvl)} опит</span></div>
       ${TIERS.statusHTML()}
@@ -12412,6 +12462,7 @@ const SYS = (() => {
       <ul class="dq">${DQ.map(([k, t, n]) => `<li class="${d[k] >= n ? 'ok' : ''}">${d[k] >= n ? '☑' : '☐'} ${t}<b>${Math.min(n, Math.floor(d[k]))}/${n}</b></li>`).join('')}</ul>
       <h3>Майсторство</h3>
       <ul class="msl">${Object.entries(MAST).map(([k, [ic, nm]]) => { const m = s.m[k] || { l: 1, x: 0 }; return `<li><span>${ic} ${nm}</span><b>ур. ${m.l}</b>${pr(m.x, mneed(m.l))}</li>`; }).join('')}</ul>`;
+    $('oldnew').onclick = () => { try { saveLeave(); localStorage.setItem('ff-olddraw', OLDDRAW ? '0' : '1'); } catch (e) { } leave(() => location.reload()); };   // v74
     $('spdgo').onclick = () => { openStatus(false); speedTest(); }; if ($('catmoves')) $('catmoves').onclick = () => { openStatus(false); catDemo(0); };   // v44
     $('stbody').querySelectorAll('[data-mv]').forEach((b) => b.onclick = () => { setMove(b.dataset.mv); SFX.play('pick'); renderStatus(); tutShow(); });   // v45
     $('stbody').querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { const s2 = sys(); if (s2.pts < 1) return; s2.st[b.dataset.st]++; s2.pts--; apply(); SFX.play('pick'); renderStatus(); save(); });
@@ -14563,7 +14614,7 @@ const SHG = (() => { const done = new WeakMap(), swap = []; let wait = null;
       const m = Math.min(a, c, d), M = Math.max(a, c, d), key = (m * N + (a + c + d - m - M)) * N + M; if (seen.has(key)) continue; seen.add(key); out.push(a, c, d); }
     if (out.length > nT * 3 * 0.75) return null; const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(out); q.boundingSphere = g.boundingSphere; q.boundingBox = g.boundingBox; return q; }
   const big = (g) => (g.index ? g.index.count : g.attributes.position?.count || 0) > 9000;
-  return { make, done, into() { scene.traverseVisible((o) => { const g = o.geometry; if (!o.castShadow || !g || o.material.alphaTest > 0 || Array.isArray(o.material) || g.isInstancedBufferGeometry || g.groups.length || Object.keys(g.morphAttributes).length || !o.isMesh) return; const r = g.userData.shadow || done.get(g);
+  return { make, done, into(list) { const each = list ? (f) => { for (const q of list) q.traverseVisible(f); } : (f) => scene.traverseVisible(f); each((o) => { const g = o.geometry; if (!o.castShadow || !g || o.material.alphaTest > 0 || Array.isArray(o.material) || g.isInstancedBufferGeometry || g.groups.length || Object.keys(g.morphAttributes).length || !o.isMesh) return; const r = g.userData.shadow || done.get(g);
         if (r) { swap.push(o, g); o.geometry = r; } else if (r === undefined && !wait) { if (big(g) && !g.attributes.position.isInterleavedBufferAttribute && g.attributes.position.array?.length) wait = [g, o]; else done.set(g, null); } }); },
     out() { for (let i = 0; i < swap.length; i += 2) swap[i].geometry = swap[i + 1]; swap.length = 0; },
     tick() { if (!wait) return; const [g, o] = wait; wait = null; const e = o.matrixWorld.elements; let k = Math.hypot(e[0], e[1], e[2]) || 1; if (o.isInstancedMesh && o.count) { const a = o.instanceMatrix.array; k *= Math.hypot(a[0], a[1], a[2]) || 1; }
@@ -14572,17 +14623,44 @@ const SHG = (() => { const done = new WeakMap(), swap = []; let wait = null;
         else for (const c of [1.3, 2, 3]) { q = make(g, dot * c); if (q && q.index.count < n0 * 0.35) break; }
         done.set(g, q); } catch (err) { done.set(g, null); console.warn('shadow copy', err); } } };
 })();
+// v74: shadows that stay where they are. The shadow picture was drawn only every third (on a slow phone every eighth) frame, but was laid on the ground by where she stands NOW, so between two drawings all shadows slid along with her and then snapped back.
+// Now there are two: what stands still is drawn into a kept picture (again when she has gone 3 m, four times a second for the sun, or when something falls), and on every frame that one is copied and only what moves (she, animals, people) is drawn over it
+const SHS = (() => {
+  let kept = null, need = true, at = new V3(1e9, 0, 0), t = -9, fresh = false; const stat = [], mv = new WeakMap(), no = () => {}, root = { visible: true, layers: { test: () => false }, children: [] }, hidden = [];
+  const fb = (rt) => renderer.properties.get(rt).__webglFramebuffer, blit = (a, b) => { const gl = renderer.getContext(), w = a.width, h = a.height; renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb(b)); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb(a)); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST); };
+  const seen = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, within = (o, set) => { for (let q = o.parent; q; q = q.parent) if (set.has(q)) return true; return false; };
+  let dyn = [];
+  function sort() {   // who moves and who stands
+    stat.length = 0; const D = new Set(), walk = (o, v) => { v = v && o.visible; one(o, v); for (const c of o.children) walk(c, v); }, one = (o, v) => { if (!o.castShadow || !o.isMesh) return; if (o.isSkinnedMesh || clock - (mv.get(o) ?? -9) < 3) D.add(o); /* also those out of sight now: they may step in before the next sorting */ else if (v && !o.isInstancedMesh) { const e = o.matrixWorld.elements; stat.push(o, e[12], e[13], e[14], e[0], e[8]); } }; walk(scene, true);
+    dyn = [...D].filter((o) => !within(o, D)); }
+  return { on: TOUCH && !OLDDRAW && renderer.shadowMap.enabled,
+    due() {   // is a new kept picture needed? Only then does the sun's box move
+      if (P.pos.distanceToSquared(at) > 9 || Math.abs(clock - t) > 0.25) need = true;
+      else { for (const n of POOLS.tree.act) if (n.fall || n.shake) { if (clock - t > 0.06) need = true; break; }
+        for (let i = 0; i < stat.length; i += 6) { const e = stat[i].matrixWorld.elements; if (Math.abs(e[12] - stat[i + 1]) + Math.abs(e[13] - stat[i + 2]) + Math.abs(e[14] - stat[i + 3]) + Math.abs(e[0] - stat[i + 4]) + Math.abs(e[8] - stat[i + 5]) > 0.004) { mv.set(stat[i], clock); need = true; } } }
+      if (need) { at.copy(P.pos); t = clock; } return need; },
+    draw(sr, a) {
+      const S = renderer.shadowMap, sh = sunL.shadow; SHPASS = true;
+      try {
+        if (need || !sh.map) { sort(); hidden.length = 0; for (const o of dyn) o.traverse((q) => { if (q.castShadow) { q.castShadow = false; hidden.push(q); } }); SHG.into();
+          try { sr.apply(S, a); } finally { SHG.out(); for (const q of hidden) q.castShadow = true; }
+          if (!sh.map) return; if (!kept || kept.width !== sh.map.width) { kept?.dispose(); kept = new THREE.WebGLRenderTarget(sh.map.width, sh.map.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); renderer.initRenderTarget(kept); }
+          const was = renderer.getRenderTarget(); blit(sh.map, kept); renderer.setRenderTarget(was); need = false; fresh = true; }
+        root.children = dyn.filter((o) => o.parent && seen(o)); SHG.into(root.children); const clear = renderer.clear; renderer.clear = () => { if (!fresh) blit(kept, sh.map); fresh = false; };   // where three would empty the picture, the kept one is laid down
+        try { sr.call(S, a[0], root, a[2]); } finally { renderer.clear = clear; SHG.out(); }
+      } finally { SHPASS = false; } SHG.tick(); },
+    get info() { return { dyn: dyn.length, stat: stat.length / 6 }; } };
+})();
 { const F = THREE.Frustum.prototype, was = F.intersectsObject, C = new V3(), K = TOUCH ? 0.0048 : 0.003;
   F.intersectsObject = function (o) { if (!was.call(this, o)) return false; if (o.isInstancedMesh || o.isSkinnedMesh) return true; const s = o.geometry?.boundingSphere; if (!s) return true; const e = o.matrixWorld.elements, k = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10])), r = s.radius * k, q = SHPASS ? 0.012 : K;
     return r * r > C.copy(s.center).applyMatrix4(o.matrixWorld).distanceToSquared(camera.position) * q * q; };
-  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (SPD.noShadow) return; if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; SHG.into(); try { sr.apply(S, a); } finally { SHPASS = false; SHG.out(); } SHG.tick(); }; }
+  const S = renderer.shadowMap, sr = S.render; let odd = 0; S.render = function (...a) { if (SPD.noShadow) return; if (SHS.on) return SHS.draw(sr, a); if (S.enabled && S.first && (perf.slow ? (odd = (odd + 1) % 8) : TOUCH && (odd = (odd + 1) % 3))) return; S.first = true; SHPASS = true; SHG.into(); try { sr.apply(S, a); } finally { SHPASS = false; SHG.out(); } SHG.tick(); }; }
 let camNear = 9, camArm = 6;   // camArm: the arm after walls (snaps in, eases out); camNear: last frame's, to hide her when the lens is at her head
 let last = performance.now(), clock = 0;
 const perf = { sum: 0, n: 0, tier: 0, js: 0, fps: 0, bad: 0, cap: 9, hist: [] };
 // v70: her two speed tests showed the same picture at 41 ms and, right after a few seconds of very light frames, at 16 ms, and it stayed there. A phone picks its gear by what it has just been doing: once frames come late it can stay in the low one.
 // So it is given two seconds of light frames, drawn into a tiny hidden picture, behind the loading screen
 const KICK = { t: 0, chk: 0, end: null, log: [], rt: null, mat: null };
-const PACE = { on: false, low: 0, till: 0 };
 function kick(end) { KICK.t = 2; KICK.t0 = performance.now(); KICK.end = end; }
 function kickFrame(raw) {   // one light frame; false when it is over
   KICK.t -= raw; const done = KICK.t <= 0 || performance.now() - KICK.t0 > 3500; if (done) KICK.t = 0;
@@ -14592,16 +14670,16 @@ function kickFrame(raw) {   // one light frame; false when it is over
   else { const f = KICK.end; KICK.end = null; KICK.chk = 2; perf.sum = perf.n = 0; f?.(); }
   return !done;
 }
+// v74: how fast it really is while SHE walks, with no test going on: seconds and frames, kept apart for the old and the new drawing
+const WALKED = (() => { const K = LS('ffv_walked'), ver = (import.meta.url.match(/v=(\d+)/) || [])[1] || '0'; let d = null; try { d = JSON.parse(lsGet(K) || 'null'); } catch (e) { } if (!d || d.ver !== ver) d = { ver, old: [0, 0], now: [0, 0] }; let t = 0;
+  return { add(raw) { if (P.state !== 'play' || SPD.on || document.hidden || Math.hypot(P.vel.x, P.vel.z) < 1.5) return; const q = d[OLDDRAW ? 'old' : 'now']; q[0] += raw; q[1]++; t += raw; if (t > 5) { t = 0; try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) { } } },
+    txt() { const f = (q) => q[0] < 3 ? 'още няма' : `${Math.round(q[1] / q[0])} кадъра/с (${Math.round(q[0])} с)`; return `нова ${f(d.now)} · стара ${f(d.old)}`; } }; })();
 function watchPerf(raw) {
+  WALKED.add(raw);
   perf.sum += raw; perf.n++; if (perf.sum < 2) return;
   const avg = perf.sum / perf.n; perf.sum = 0; perf.n = 0; perf.fps = 1 / avg; perf.hist.push(Math.round(perf.fps)); if (perf.hist.length > 15) perf.hist.shift();
   if (KICK.chk && !--KICK.chk) { KICK.log.push(`·→${Math.round(perf.fps)}`); }
   // v72: no more light frames while playing: on her phone they gave 17 -> 21 fps and froze the picture for a second and a half. Only behind the loading screen (60 fps after it)
-  if (TOUCH && !SPD.on) {   // v72: a phone that swings under 42 looks like jumping. Then the picture comes at an even 30, and every 8 seconds it is let free for 2 (v73: it held 30 in the village, where the phone can do 60)
-    if (PACE.on) { if (performance.now() > PACE.till) { PACE.on = false; PACE.low = 1; } }
-    else if (perf.fps < 42) { if (++PACE.low > 1) { PACE.on = true; PACE.till = performance.now() + 8000; } }
-    else PACE.low = 0;
-  }
   if (TOUCH && perf.fps < 24) { if (++perf.bad > 6) speedAsk(); } else perf.bad = 0;
   $('fps').textContent = `${Math.round(1 / avg)} FPS`;
   // phones in the Claude app often run at a steady 30 fps: that is fine, keep the picture sharp
@@ -14624,7 +14702,7 @@ async function speedTest() {
   const box = document.createElement('div'); box.id = 'spdbox'; box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;background:#1f2a44f2;color:#fff;border:2px solid #ffe7a0;border-radius:16px;padding:12px 18px;font:700 15px/1.35 Nunito,sans-serif;max-width:94cqw;pointer-events:auto'; document.body.appendChild(box);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), meas = async (ms = 1000, set = 350) => { await wait(set); const l = []; let t0 = 0; SPD.frame = (t) => { if (t0) l.push(t - t0); t0 = t; }; await wait(ms); SPD.frame = null; if (!l.length) return ms; l.sort((p, q) => p - q); const c = Math.max(1, Math.ceil(l.length * 0.85)); return l.slice(0, c).reduce((p, q) => p + q, 0) / c; };   // the slowest frames (something was just loading) left out
   const hideAll = (l, h) => { for (const o of l) { if (h) { o.userData.lm = o.layers.mask; o.layers.mask = 0; } else if (o.userData.lm !== undefined) { o.layers.mask = o.userData.lm; delete o.userData.lm; } } };
-  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 13; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
+  const px = pixScale, rows = [], names = Object.keys(G), all = names.length + 8; let i = 0; const say2 = (t) => { box.textContent = `⏱ Меря скоростта… ${++i} от ${all} (${t})`; };
   try {
     const hist = perf.hist.join(' '); say2('всичко'); const base = await meas(2000), bs = [base], at = [0], again = async () => { bs.push(await meas()); at.push(rows.length); }, tris = renderer.info.render.triangles, calls = renderer.info.render.calls, js = perf.js;
     for (const k of names) { say2('без ' + k); hideAll(G[k], true); const m = await meas(); hideAll(G[k], false); rows.push([k, m]); if (rows.length % 3 === 0) await again(); }
@@ -14635,24 +14713,18 @@ async function speedTest() {
     say2('прости бои'); scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x88aa77 }); rows.push(['боите и светлината', await meas(1000, 1500)]); scene.overrideMaterial.dispose(); scene.overrideMaterial = null;
     say2('празно'); const cm = camera.layers.mask; camera.layers.mask = 0; SPD.noShadow = true; const empty = await meas(); camera.layers.mask = cm; SPD.noShadow = false;
     say2('пак всичко'); at.push(rows.length); for (let q = 0; q < 4; q++) bs.push(await meas(1500, q ? 0 : 350));   // v69: a phone can change its own speed (when it is warm it slows down), so the whole picture is measured again and again, and every part is held against the whole picture measured round it
-    // v73: she always stood still in this test, and it is walking that is slow. Now she walks there and back by herself, then is put back where she was
-    const W0 = P.pos.clone(), y0 = P.yaw, wk = []; let fwd = false;
-    const walk = async (t) => { say2('ходи' + t); fwd = !fwd; const k = fwd ? 'KeyW' : 'KeyS'; keys.add(k); try { wk.push((t.trim() || 'всичко') + ' ' + (await meas(2000, 500)).toFixed(0)); } finally { keys.delete(k); } };
-    try { await walk(''); SPD.noShadow = true; await walk(' без сенки'); SPD.noShadow = false; hideAll(G['тревата'] || [], true); await walk(' без трева'); hideAll(G['тревата'] || [], false); renderer.setPixelRatio(0.4); await walk(' дребна картина'); renderer.setPixelRatio(px); await walk(' '); }
-    finally { SPD.noShadow = false; hideAll(G['тревата'] || [], false); P.pos.copy(W0); P.vel.set(0, 0, 0); P.yaw = y0; }
     const base2 = bs[bs.length - 1], L = rows.map(([k, m], r) => { let q = 0; while (q + 1 < at.length - 1 && at[q + 1] <= r) q++; return [k, (bs[q] + bs[q + 1]) / 2 - m]; }).sort((p, q) => q[1] - p[1]);
-    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\nДокато ходи: ${wk.join(' · ')} мс\nКадри/с преди теста: ${hist || '·'} · засилки: ${KICK.log.join(', ') || '·'}${PACE.on ? ' · равни 30' : ''}\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
+    const gl = renderer.getContext(), txt = `⏱ ${Math.round(1000 / base)} кадъра/с (${base.toFixed(0)} мс, накрая ${base2.toFixed(0)}) · празно ${empty.toFixed(0)} мс · сметки ${js.toFixed(0)} мс\nКолко мс печели, ако се махнат:\n` + L.map(([k, d]) => `${k} ${d.toFixed(0)}`).join(' · ') + `\nЦялата картина през теста: ${bs.map((v) => v.toFixed(0)).join(' ')} мс\nКогато ти ходиш: ${WALKED.txt()}\nКадри/с преди теста: ${hist || '·'} · засилки: ${KICK.log.join(', ') || '·'}\n${Math.round(tris / 1000)}к, ${calls} · ${gl.drawingBufferWidth}×${gl.drawingBufferHeight} · x${pixScale} · лек ${perf.tier}${OLDDRAW ? ' · СТАРА РИСУНКА' : ''}${LOW ? ' LOW' : ''} · ${P.pos.x | 0},${P.pos.z | 0} · v${VER}`;
     box.innerHTML = `<div style="white-space:pre-wrap">${txt}</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="spdc">📋 Копирай</button><button class="btn alt" id="spdx">Затвори</button></div>`;
     $('spdc').onclick = async () => { try { await navigator.clipboard.writeText(txt); $('spdc').textContent = '✓ Копирано'; } catch (e) { $('spdc').textContent = 'Направи снимка на екрана'; } }; $('spdx').onclick = () => box.remove(); SPD.res = txt;
   } catch (e) { console.warn('speed', e); box.remove(); } finally { SPD.on = SPD.noShadow = SPD.noStep = false; SPD.frame = null; scene.overrideMaterial = null; renderer.setPixelRatio(pixScale); }
 }
 function speedAsk() {   // a slow phone: one tap starts the test
-  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (1 мин)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
+  if (SPD.asked || SPD.on || P.state !== 'play') return; SPD.asked = true; const b = document.createElement('button'); b.id = 'spdask'; b.className = 'btn'; b.textContent = '⏱ Насича? Докосни, за да измеря защо (40 сек)'; b.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;pointer-events:auto'; b.onclick = () => speedTest(); document.body.appendChild(b); setTimeout(() => b.remove(), 25000);
 }
 function loop(now) {
   if (LEAVING) return;
   requestAnimationFrame(loop);   // first: whatever happens below, the next frame comes
-  if (PACE.on && !SPD.on && now - last < 27) return;   // an even 30
   const raw = Math.min(0.1, (now - last) / 1000); last = now; SPD.frame?.(now);
   if (SPD.noStep) { renderer.render(scene, camera); return; }
   if (KICK.t > 0 || KICK.end) { let on = false; try { on = kickFrame(raw); } catch (e) { czErr(e, 'kick'); KICK.t = 0; const f = KICK.end; KICK.end = null; f?.(); } if (on) return; }
@@ -14801,8 +14873,9 @@ function frame(dt, draw = true) {
   guard('wheat', () => { WF.update(clock); WHEAT.tick(dt); });   // v24: the wheat field, the seed switch at a bed
   guard('tiers', TIERS.update, dt);   // v26: sparks over enchanted things, spent nodes, the level-up toast
   const L = W.lightDir || new V3(0, 1, 0);
-  { const sn = 2 * SBOX / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
-    sunL.target.position.set(tx, P.pos.y, tz); sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
+  if (!SHS.on || SHS.due()) { const sn = 2 * SBOX / sunL.shadow.mapSize.x, tx = Math.round(P.pos.x / sn) * sn, tz = Math.round(P.pos.z / sn) * sn;   // snap to shadow texels: no crawling edges
+    sunL.target.position.set(tx, P.pos.y, tz); if (SHS.on) { const X = new V3(L.z, 0, -L.x).normalize(), Y = new V3().crossVectors(L, X), p = P.pos, a = p.dot(X), b = p.dot(Y); sunL.target.position.copy(p).addScaledVector(X, Math.round(a / sn) * sn - a).addScaledVector(Y, Math.round(b / sn) * sn - b); }   // v74: to the dots as the sun sees them
+    sunL.position.copy(sunL.target.position).addScaledVector(L, 80); }
   nearModels(dt); VIEW.run();   // after the camera and the sun are placed: only what can be seen goes to the GPU
   guard('cull', TOWN.cull);   // v24: villagers she cannot see are not drawn
   blob.position.set(P.pos.x, groundAt(P.pos.x, P.pos.z, P.pos.y + 0.2) + 0.03, P.pos.z); blob.visible = !renderer.shadowMap.enabled && !P.swim;
@@ -14822,7 +14895,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, get BIGL() { return BIGL; }, rockLook, rockName, mine, TIERS_: () => TIERS, FC, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { SHS, SHG, TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, get BIGL() { return BIGL; }, rockLook, rockName, mine, TIERS_: () => TIERS, FC, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   get PAD() { return PAD; }, MV, PK, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, MUS, musNow, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
