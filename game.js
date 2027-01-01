@@ -4,22 +4,22 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798829895';
-import { makeCat } from './cat.js?v=1798829895';
-import { makeFightCam } from './fcam.js?v=1798829895';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798829895';
-import { makeHud } from './hud.js?v=1798829895';
-import { makeMusic } from './music.js?v=1798829895';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798829895';   // v55: magic without end
-import { makeFin } from './fin.js?v=1798829895';
-import { makeLand as landPicture } from './light.js?v=1798829895';   // v76: the last step of the picture: edges at the screen's full size
-import { makeFolk } from './folk.js?v=1798829895';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798829895';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798829895';
-import { makeLand, LANDK } from './land.js?v=1798829895';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798829895';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798829895';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798829895';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798834901';
+import { makeCat } from './cat.js?v=1798834901';
+import { makeFightCam } from './fcam.js?v=1798834901';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798834901';
+import { makeHud } from './hud.js?v=1798834901';
+import { makeMusic } from './music.js?v=1798834901';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798834901';   // v55: magic without end
+import { makeFin } from './fin.js?v=1798834901';
+import { makeLand as landPicture } from './light.js?v=1798834901';   // v76: the last step of the picture: edges at the screen's full size
+import { makeFolk } from './folk.js?v=1798834901';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798834901';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798834901';
+import { makeLand, LANDK } from './land.js?v=1798834901';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798834901';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798834901';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798834901';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -999,7 +999,7 @@ const PLOT = { x0: 11, z0: 33, x1: 41, z1: 63, gx: 11, gz: 48 };
 const ROOMS = (() => {
   const day = { value: 1 }, flick = { value: 1 }, near = { value: 0 };
   const SKIP = /IN_g_(bench|stool|table|map\b|chest|rack|rug|crate3|sack|net|wallmap)|IN_u_(chest|cot|jug|net|rug|shelf|stool|table|wood)/;   // what these replace, each on its own spot, so the way through the rooms is as it was
-  const SOLID = [[8.25, -3.75, 9.98, -3.12, 2.86, 3.72, 'u_counter']];
+  const SOLID = [[8.25, -3.75, 9.8, -2.94, 2.86, 3.84, "u_counter"], [8.25, -3.1, 9.02, -1.52, 2.86, 3.84, "u_counter"], [12.43, 2.05, 13.75, 4.25, 2.86, 3.52, "u_bed"], [8.25, -1.5, 8.94, -0.04, 2.86, 3.88, "u_logs"], [8.25, 1.92, 8.7, 2.96, 2.86, 5.3, "u_bookcase"], [13.2, 0.49, 13.75, 1.99, 2.86, 5.3, "u_dresser"], [9.74, -3.1, 12.26, -1.98, 2.86, 4.6, "u_hearth"], [12.82, -2.34, 13.43, -0.58, 0.2, 1.14, "g_cupboard"], [8.57, -1.86, 9.16, -0.74, 0.2, 2.2, "g_boat"], [12.49, -3.67, 13.68, -2.93, 2.86, 3.46, "u_crate", 93], [12.83, -1.75, 13.69, 0.27, 2.86, 3.77, "u_table", 105], [8.56, 2.52, 10.04, 3.95, 2.86, 4.43, "u_armchair", 138], [10.85, 3.57, 11.99, 4.17, 2.86, 3.54, "u_chest", 203], [10.08, 2.04, 12.01, 3.2, 2.86, 3.8, "u_table", 204], [9.39, 2.32, 10.08, 2.98, 2.86, 4.18, "u_chair", 217], [12.35, 0.13, 13.37, 2.3, 0.2, 1.11, "g_table", 2], [12.46, 2.69, 13.42, 3.39, 0.2, 0.76, "g_crate", 44], [12.52, -3.41, 13.42, -2.73, 0.2, 0.8, "g_crate", 75], [11.83, -3.38, 12.51, -2.8, 0.2, 0.66, "g_crate", 78]], POSTS = [[8.71, -1.93, 0.24, 2.86, 3.16, "u_pumpkin", 19], [12.4, -2.66, 0.23, 2.86, 3.14, "u_pumpkin", 97], [13.3, -2.63, 0.26, 2.86, 3.18, "u_pumpkin", 98], [12.86, -2.34, 0.16, 2.86, 3.07, "u_pumpkin", 99], [12.5, -0.74, 0.25, 2.86, 3.5, "u_stool", 116], [10.16, 3.78, 0.32, 2.86, 3.5, "u_sidetable", 191], [11.47, 1.64, 0.25, 2.86, 3.45, "u_stool", 218], [10.58, 3.58, 0.23, 2.86, 3.42, "u_stool", 219], [12.76, 2.45, 0.22, 0.2, 0.76, "g_stool", 19], [12.97, 0.92, 0.21, 0.2, 0.46, "g_pumpkin", 20], [13.04, 1.51, 0.19, 0.2, 0.59, "g_sack", 21], [12.2, 3.1, 0.24, 0.2, 0.5, "g_pumpkin", 47], [12.26, 2.66, 0.14, 0.2, 0.4, "g_pumpkin", 48], [10.03, 3.11, 0.24, 0.2, 0.71, "g_boots", 53], [8.93, -1.12, 0.18, 0.2, 0.47, "g_pumpkin", 56], [9.4, -2.02, 0.22, 0.2, 0.45, "g_rope", 68], [9.04, -2.96, 0.39, 0.2, 1.21, "g_barrel", 69], [9.84, -3.03, 0.34, 0.2, 1.01, "g_barrel", 70], [9.8, -2.38, 0.21, 0.2, 0.7, "g_bucket", 73], [12.53, -2.47, 0.25, 0.2, 0.51, "g_pumpkin", 80], [12.09, -2.62, 0.14, 0.2, 0.36, "g_pumpkin", 81]], LOW = [[9.7, -1.99, 12.3, -1.14, 3.0, "hearth"], [11.81, 0.27, 12.23, 2.12, 0.75, "g_bench", 18], [8.81, 2.35, 9.51, 3.05, 0.32, "g_cat_bed", 49]];
   const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
   let sd = 11; const R = (a = 0, b = 1) => { const s = Math.sin(sd++ * 91.345) * 47453.5453; return a + (s - Math.floor(s)) * (b - a); }, RS = (a) => R(-a, a), pick = (L) => L[Math.floor(R() * L.length)];
   const C = { pump: [0.78, 0.23, 0.025], pump2: [0.66, 0.30, 0.05], stem: [0.16, 0.20, 0.05], garlic: [0.70, 0.56, 0.38], garlicP: [0.52, 0.30, 0.34], onion: [0.50, 0.20, 0.05], chili: [0.56, 0.035, 0.015], apple: [0.42, 0.018, 0.02], appleG: [0.35, 0.40, 0.05], plum: [0.13, 0.03, 0.14],
@@ -1142,7 +1142,11 @@ const ROOMS = (() => {
       #if OUTSIDE == 0 && KIND == 3
       if (p.x > -.05 && p.x < 1.25 && abs(p.z) < .12 && p.y < 2.45) { p = vec3(10.4 + p.x, p.y, 2.6); }   // a door: it swings in a frame of its own
       #endif
-      float o = .42 * uNear; bool up = p.y > 2.83; if (up ? (p.x < 8.14 - o || p.x > 13.86 + o || p.z < -3.86 - o || p.z > 4.7 + o || p.y > 9.3) : (p.x < 8.3 - o || p.x > 13.66 + o || p.z < -3.66 - o || p.z > 3.66 + o || p.y < .1)) return;
+      float o = .42 * uNear; bool up = p.y > 2.83;
+      #if OUTSIDE == 1
+      if (up && p.z > 4.15 && n.z > .35) return;   // the front gable's own face stands in the sun, not in the room behind it
+      #endif
+      if (up ? (p.x < 8.14 - o || p.x > 13.86 + o || p.z < -3.86 - o || p.z > 4.7 + o || p.y > 9.3) : (p.x < 8.3 - o || p.x > 13.66 + o || p.z < -3.66 - o || p.z > 3.66 + o || p.y < .1)) return;
       #if KIND == 1
       K *= vec3(.80, .60, .43);
       #elif KIND == 3
@@ -1164,7 +1168,7 @@ const ROOMS = (() => {
 // one more for what is see-through (bottles, the bright windows, the rays, the flames, the soft shadow under each thing).
 // Every loose thing has a number: HANDROOMS.set(room, i, pos, quat) moves it, with its own shadow.
 const HANDROOMS = (() => {
-  const files = { u: 'assets/rooms/morenia_u', g: 'assets/rooms/morenia_g' }, U = { uDay: ROOMS.day, uFlick: ROOMS.flick, uT: { value: 0 }, uCat: { value: new THREE.Vector4(0, -99, 0, 0) }, uPaint: { value: null } }, rooms = {}, M4 = new THREE.Matrix4();
+  const files = { u: 'assets/rooms/morenia_u', g: 'assets/rooms/morenia_g' }, U = { uDay: ROOMS.day, uFlick: ROOMS.flick, uT: { value: 0 }, uCat: { value: new THREE.Vector4(0, -99, 0, 0) }, uPaint: { value: null }, uFine: { value: null } }, rooms = {}, M4 = new THREE.Matrix4();
   const SKIP = /^IN_(g_|u_|Hearth|Joists_Boards|Lining_Guard|Upper_Roof)/, can = typeof DecompressionStream === 'function';
   // what stands in them, as she bumps into it: boxes, round things and low ones she steps onto; the last number is the thing's own, so that it can take its box along
   const OLD = /^(g_(table|rack|stool|barrel|crate|sack|bench|chest|lamp)|u_(cot|table|stool|chest|wood|shelf|lamp)|fire|jamb|hearth)/;
@@ -1174,7 +1178,7 @@ const HANDROOMS = (() => {
     for (const [name, ty, len, at] of h.buf) a[name] = new T[ty](b, 4 + n + at, len);
     return { h, a };
   }
-  const pic = (u, rep) => new Promise((ok, no) => new THREE.TextureLoader().load(AV(u), (t) => { t.colorSpace = THREE.NoColorSpace; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } ok(t); }, undefined, no));
+  const pic = (u, rep) => new Promise((ok, no) => new THREE.TextureLoader().load(AV(u), (t) => { t.colorSpace = THREE.NoColorSpace; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } ok(t); }, undefined, no));
   const VERT = `
     uniform highp sampler2D uObj; attribute float aObj;
     vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -1192,11 +1196,12 @@ const HANDROOMS = (() => {
         attribute vec4 aNK, aCol; attribute vec3 aDL, aNL; attribute vec2 aUV, aUL; uniform float uUV, uR; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF; flat varying int vK;
         void main() { vec3 p = position, n = aNK.xyz; place(aObj, p, n); vC = aCol.rgb * aCol.rgb; vF = aCol.a; vD = aDL * aDL * uR; vN = aNL * aNL * uR; vU = aUV * uUV; vL = vec2(aUL.x, aUL.y); vK = int(aNK.w * 127. + .5); vW = p; vec4 v = modelViewMatrix * vec4(p, 1.); vV = n; gl_Position = projectionMatrix * v; }`,
       fragmentShader: `
-        uniform sampler2D uPaint, uLD, uLN; uniform float uDay, uFlick, uR, uExp, uNight; uniform vec4 uCat; uniform vec3 uEye; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF; flat varying int vK;${TONE}
+        uniform sampler2D uPaint, uFine, uLD, uLN; uniform float uDay, uFlick, uR, uExp, uNight; uniform vec4 uCat; uniform vec3 uEye; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF; flat varying int vK;${TONE}
         void main() {
-          vec3 t = texture2D(uPaint, vU).rgb, n = normalize(vV), d, m; float h = vK == 0 ? t.r : vK == 1 || vK == 2 || vK == 5 ? t.g : t.b, a = vK == 0 ? .40 : vK == 1 ? .42 : vK == 2 ? .26 : vK == 3 ? .30 : vK == 4 ? .14 : vK == 5 ? .25 : 0.;
+          vec3 t = texture2D(uPaint, vU).rgb, g = texture2D(uFine, vU * (vK == 0 ? vec2(4., 5.) : vec2(5.))).rgb, n = normalize(vV), d, m;   // the big brush, and the grain one sees with her nose against it
+          float h = vK == 0 ? t.r : vK == 1 ? t.g : t.b, a = vK == 0 ? .46 : vK == 1 ? .50 : vK == 2 ? .26 : vK == 3 ? .20 : vK == 4 ? .10 : vK == 5 ? .22 : 0., f_ = vK == 0 ? g.r : vK == 3 ? g.b : g.g, b_ = vK == 0 ? .34 : vK == 1 ? .44 : vK == 2 ? .17 : vK == 3 ? .46 : vK == 4 ? .07 : vK == 5 ? .12 : 0.;
           if (vF > .5) { d = texture2D(uLD, vL).rgb; d *= d * uR; m = texture2D(uLN, vL).rgb; m *= m * uR; } else { d = vD; m = vN; }
-          vec3 c = vC * mix(1. - a, 1. + a * .75, h); c *= mix(vec3(.96, .97, 1.08), vec3(1.05, 1.01, .93), smoothstep(.2, .8, h));   // the paint turns cooler in its hollows
+          vec3 c = vC * mix(1. - a, 1. + a * .75, h) * (1. + b_ * (f_ - .5)); c *= mix(vec3(.96, .97, 1.08), vec3(1.05, 1.01, .93), smoothstep(.2, .8, h));   // the paint turns cooler in its hollows
           vec3 L = mix(m * uFlick * uNight + vec3(.044, .046, .070), d + vec3(.034, .028, .040), uDay); { float l = dot(L, vec3(.33)); if (l > 5.) { float k = 5. * (1. + .6 * log(l / 5.)); L *= k / l; l = k; } L *= pow(l / .30 + .02, .22) * mix(vec3(.90, .86, 1.16), vec3(1.07, 1., .90), smoothstep(.02, .42, l)); }   // a little cool air in the corners
           float s = length((vW - uCat.xyz) * vec3(1., 2.2, 1.)); if (vV.y > .5 && vW.y < uCat.y + .25) L *= 1. - .55 * smoothstep(.42, .06, s) * uCat.w;   // she darkens the floor under her
           vec3 o = c * L;
@@ -1221,7 +1226,8 @@ const HANDROOMS = (() => {
         uniform float uDay, uFlick, uT, uExp; uniform vec3 uEye; varying vec3 vC, vN, vW; varying vec2 vU; varying float vS; flat varying int vK;${TONE}
         float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 a = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(a.x, a.y, f.x), mix(a.z, a.w, f.x), f.y); }
         void main() { vec4 o = vec4(0.); float r = length(vU);
-          if (vK == 6) { vec3 e = normalize(uEye - vW), n = normalize(vN); float f = pow(1. - abs(dot(e, n)), 2.2), L = mix(.28, 1., uDay); vec3 q = reflect(-e, n); float s = smoothstep(.72, .86, abs(q.x)) * smoothstep(.1, .3, n.y + .3); float a = .42 + .45 * f; o = vec4(pow(vC, vec3(.45)) * L * (.55 + .9 * f) * a + s * vec3(.75, .72, .66) * L * .6, a); }
+          if (vK == 6) { vec3 e = normalize(uEye - vW), n = normalize(vN); float k = dot(e, n), front = step(0., k); if (k < 0.) { n = -n; k = -k; } float f = pow(1. - k, 2.4), L = mix(.30, 1., uDay); vec3 q = reflect(-e, n);   // clear glass: a bright rim, and the window in it, sharp, as two panes
+            vec2 w = mat2(.82, -.57, .57, .82) * q.xz; float u = abs(w.x) > abs(w.y) ? w.y / abs(w.x) : w.x / abs(w.y), y = front * smoothstep(-.22, -.17, n.y) * smoothstep(.80, .74, n.y), s = (smoothstep(-.26, -.24, u) * smoothstep(-.05, -.07, u) + .6 * smoothstep(.03, .05, u) * smoothstep(.12, .10, u)) * y * smoothstep(.25, .45, k); float a = .10 + .62 * f + .10 * smoothstep(.5, 1., n.y); o = vec4(pow(vC, vec3(.55)) * L * (.45 + .95 * f) * a + s * vec3(.80, .77, .70) * L * .62, clamp(a + s * .35, 0., 1.)); }
           else if (vK == 8) { vec2 b = abs(vU); float e = smoothstep(1., .55, max(b.x, b.y)); float y = vU.y + .10 * n2(vU * 2.1 + vW.xz * 1.7) - .05; vec3 sky = mix(vec3(1., .93, .78), vec3(.80, .93, .98), smoothstep(-.1, .9, y)), sea = mix(vec3(.55, .78, .78), vec3(.72, .90, .88), smoothstep(-.55, -.12, y)), g = mix(vec3(.47, .58, .42), vec3(.72, .76, .56), n2(vU * 5. + vW.zx * 3.)); vec3 v_ = mix(sea, sky, smoothstep(-.20, -.08, y)); v_ = mix(v_, g, smoothstep(.10, -.10, y + .55 - .5 * n2(vec2(vU.x * 2.6 + vW.x * 2. + vW.z, 3.)))); v_ = mix(v_, vec3(1., .96, .86), .16 + .14 * e) * .94; vec3 c = mix(vec3(.05, .075, .17), v_, uDay); float a = mix(.55, .96, uDay); o = vec4(c * a, a); }
           else if (vK == 9) { vec2 b = max(abs(vU) * 1.9 - .9, 0.); vec2 i_ = abs(vU) * 1.9; o = vec4(vec3(1., .80, .54) * mix(.36, .15, smoothstep(1.04, .92, max(i_.x, i_.y))) * exp(-dot(b, b) * 2.6) * smoothstep(1., .55, max(abs(vU.x), abs(vU.y))) * uDay * uDay, 0.); }
           else if (vK == 10) { float t = vU.y; o = vec4(vec3(1., .74, .42) * vS * smoothstep(0., .25, vU.x) * smoothstep(1., .75, vU.x) * (1. - t) * (1. - t) * smoothstep(0., .04, t) * (.8 + .4 * n2(vec2(vU.x * 5., t * 2. - uT * .05))) * uDay * uDay, 0.); }
@@ -1241,11 +1247,12 @@ const HANDROOMS = (() => {
     // the thin things
     const B = { p: [], n: [], c: [], a: [], o: [], ix: [] }, vx = (p, nn, c, aa, o = 0) => { WONK.bend(v.set(...p)); B.p.push(v.x, v.y, v.z); B.n.push(...nn); B.c.push(...c); B.a.push(...aa); B.o.push(o); return B.p.length / 3 - 1; }, quad = (i) => B.ix.push(i, i + 1, i + 2, i, i + 2, i + 3);
     const gv = new Map(), add = (w, x, k) => w.map((q, i) => q + x[i] * k), CO = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    h.objects.forEach((o, i) => { if (/pan|coat|bag|door/.test(o.name)) return; const [x0, x1, z0, z1, y] = o.foot, low = o.hi[1] - y < .03, big = Math.max(x1 - x0, z1 - z0), m = Math.min(.16, .05 + big * .22), X = (x0 + x1) / 2, Z = (z0 + z1) / 2, w = (x1 - x0) / 2, d = (z1 - z0) / 2, legs = /table|stool|chair|bench/.test(o.name) && o.name !== 'sidetable'; let i0 = -1; CO.forEach(([s, t]) => { const q = vx([X + s * (w + m), y + .006, Z + t * (d + m)], [0, 1, 0], [w * .55 / (w + m), d * .55 / (d + m), 0], [s, t, legs ? .42 : low ? .35 : .66, 11], i + 1); if (i0 < 0) i0 = q; }); quad(i0); });
+    h.objects.forEach((o, i) => { if (o.shade) { const [x, y, z, ux, uy, uz, vx_, vy, vz, nx, ny, nz, w, d, k] = o.shade, m = .07, i0 = B.p.length / 3; CO.forEach(([s, t]) => vx([x + ux * s * (w + m) + vx_ * t * (d + m) + nx * .006, y + uy * s * (w + m) + vy * t * (d + m) + ny * .006, z + uz * s * (w + m) + vz * t * (d + m) + nz * .006], [nx, ny, nz], [w * .35 / (w + m), d * .6 / (d + m), 0], [s, t, k, 11], i + 1)); quad(i0); }   // what hangs on a wall shades it there
+      if (/door/.test(o.name) || o.hook) return; const [x0, x1, z0, z1, y] = o.foot, low = o.hi[1] - y < .03, big = Math.max(x1 - x0, z1 - z0), m = Math.min(.16, .05 + big * .22), X = (x0 + x1) / 2, Z = (z0 + z1) / 2, w = (x1 - x0) / 2, d = (z1 - z0) / 2, legs = /table|stool|chair|bench/.test(o.name) && o.name !== 'sidetable'; let i0 = -1; CO.forEach(([s, t]) => { const q = vx([X + s * (w + m), y + .006, Z + t * (d + m)], [0, 1, 0], [w * .55 / (w + m), d * .55 / (d + m), 0], [s, t, legs ? .42 : low ? .35 : .66, 11], i + 1); if (i0 < 0) i0 = q; }); quad(i0); });
     for (const q of h.win) for (const k of [8, 9]) { const f = k === 9 ? 1.9 : 1, e = k === 9 ? .16 : .034, i0 = B.p.length / 3; CO.forEach(([s, t]) => vx(add(add(add(q.c, q.u, s * q.w / 2 * f), q.v, t * q.h / 2 * f), q.n, e), q.n, [1, 1, 1], [s, t, 0, k])); quad(i0); }
     const D = [-.72, -.46, -.18]; for (const q of h.win) if ((q.n[2] < -.5 || q.n[0] < -.5) && q.w > .5) for (let j = 0; j < 4; j++) { const t = (j + .5) / 4 - .5, len = (q.c[1] + q.h * .1 - h.lo[1]) / .62, a_ = add(add(add(q.c, q.v, t * q.h), q.n, .1), q.u, -q.w / 2), b_ = add(a_, q.u, q.w), i0 = B.p.length / 3; vx(a_, q.n, [1, 1, 1], [0, 0, .19, 10]); vx(b_, q.n, [1, 1, 1], [1, 0, .19, 10]); vx(add(b_, D, len), q.n, [1, 1, 1], [1, 1, .19, 10]); vx(add(a_, D, len), q.n, [1, 1, 1], [0, 1, .19, 10]); quad(i0); }
-    const spr = (p, s, k, c) => { const i0 = B.p.length / 3; CO.forEach(([x, y]) => vx(p, [0, 0, 1], c, [x, y, s, k])); quad(i0); };
-    h.flames.forEach((f, i) => { const big = f[3] > 2; spr([f[0], f[1], f[2]], big ? .55 : .34, 12, [1, .55, .2]); if (!big) spr([f[0], f[1] - .012, f[2]], .085, 13, [i * .37 % 1, 0, 0]); });
+    const spr = (p, s, k, c, o = 0) => { const i0 = B.p.length / 3; CO.forEach(([x, y]) => vx(p, [0, 0, 1], c, [x, y, s, k], o)); quad(i0); };   // a flame goes where its candle goes
+    h.flames.forEach((f, i) => { const big = f[3] > 2; const o = (f[4] ?? -1) + 1; spr([f[0], f[1], f[2]], big ? .55 : .34, 12, [1, .55, .2], o); if (!big) spr([f[0], f[1] - .012, f[2]], .085, 13, [i * .37 % 1, 0, 0], o); });
     if (R.k === 'u') { spr([11, 3.25, -2.2], 1.35, 12, [1, .42, .12]); [[-.24, .30, .0], [.21, .33, .05], [-.05, .36, .10], [.08, .30, .18], [-.15, .24, .19], [.30, .22, .1]].forEach((f, i) => spr([11 + f[0], 3.06, -2.42 + f[2]], f[1], 13, [i * .29 % 1, 0, 0])); }
     for (let t = h.glass; t < a.ix.length; t++) { const i = a.ix[t]; let j = gv.get(i); if (j === undefined) { j = B.p.length / 3; gv.set(i, j); B.p.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); B.n.push(a.nk[i * 4] / 127, a.nk[i * 4 + 1] / 127, a.nk[i * 4 + 2] / 127); B.c.push(...[0, 1, 2].map((q) => (a.col[i * 4 + q] / 255) ** 2)); B.a.push(0, 0, 0, 6); B.o.push(a.obj[i]); } B.ix.push(j); }
     const t = new THREE.BufferGeometry(); t.setAttribute('position', new BA(new Float32Array(B.p), 3)); t.setAttribute('aN', new BA(new Float32Array(B.n), 3)); t.setAttribute('aC', new BA(new Float32Array(B.c), 3)); t.setAttribute('aA', new BA(new Float32Array(B.a), 4)); t.setAttribute('aObj', new BA(new Float32Array(B.o), 1)); t.setIndex(B.ix); t.computeBoundingSphere(); t.boundingSphere.radius += 2;
@@ -1253,7 +1260,7 @@ const HANDROOMS = (() => {
     mesh.onBeforeRender = (r, s, cam) => { R.eye.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(M4.copy(mesh.matrixWorld).invert()); if (api.who) { v.copy(api.who()).applyMatrix4(M4); U.uCat.value.set(v.x, v.y, v.z, 1); } U.uT.value = performance.now() / 1000 % 1000; };
     R.mesh = mesh; R.thin = th; const grp = new THREE.Group(); grp.name = 'handroom_group_' + R.k; grp.add(mesh, th); return grp;
   }
-  async function load(k) { const R = { k, eye: new THREE.Vector3(), ...(await read(k)) }; [R.ld, R.ln] = await Promise.all([pic(files[k] + '_d.webp'), pic(files[k] + '_n.webp')]); U.uPaint.value ||= await pic('assets/tex/room_paint.webp', true); rooms[k] = R; R.group = make(R); delete R.a; return R; }
+  async function load(k) { const R = { k, eye: new THREE.Vector3(), ...(await read(k)) }; [R.ld, R.ln] = await Promise.all([pic(files[k] + '_d.webp'), pic(files[k] + '_n.webp')]); [U.uPaint.value, U.uFine.value] = await Promise.all([U.uPaint.value || pic('assets/tex/room_paint.webp', true), U.uFine.value || pic('assets/tex/room_fine.webp', true)]); rooms[k] = R; R.fd = R.a.field?.slice(); R.group = make(R); delete R.a; return R; }
   function set(k, i, pos, quat) { const R = rooms[k]; if (!R) return; const o = R.h.objects[i], at = (i + 1) * 12; R.data.set([pos.x, pos.y, pos.z, 1, quat.x, quat.y, quat.z, quat.w, ...o.base, 0], at); R.tex.needsUpdate = true; }   // pos: where the middle of its base now is, in the model's frame
   const DQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), DN = { D1: 'door1', D2: 'door2' };
   function door(id, a) { const R = rooms.g; if (!R || !DN[id]) return; const i = R.h.objects.findIndex((o) => o.name === DN[id]); if (i < 0) return; const b = R.h.objects[i].base; set('g', i, { x: b[0], y: b[1], z: b[2] }, DQ.setFromAxisAngle(UP, a)); }   // her own door leaves turn with the hinges of the old ones
@@ -1262,7 +1269,12 @@ const HANDROOMS = (() => {
     z -= u * (0.055 * Math.sin(x * 0.9 + 0.6) + 0.022 * Math.sin(x * 2.1 + h * 0.8)) + s(3, 5.6, h) * s(1, 4.5, z) * 0.14; x -= u * (0.05 * Math.sin(z + 1.1) + 0.03 * Math.sin(h * 1.1 + z * 0.7)) + s(3, 9, h) * 0.10; y += s(5.5, 9.6, h) * (0.42 * Math.exp(-((z + 0.6) ** 2) / 7) - 0.12 * s(2.5, 5, z));
     return y > 2.79 ? x > Math.max(x0, 8.20) && x < 13.79 && z > -3.79 && z < 4.29 && y < 9.52 - 1.297 * Math.abs(x - 11) : y < .36 ? y > .12 && x > Math.max(x0, 8.48) && x < 13.6 && Math.abs(z) < (x > 10.1 && x < 11.9 ? 4.1 : 3.62) : x > Math.max(x0, 8.56) && x < 13.47 && z > -3.47 && z < 3.47; }
   function clear(grp, x0 = 0) { for (const m of grp.children) { if (!m.isMesh || /glass|glow/.test(m.name)) continue; const P = m.geometry.attributes.position, I = m.geometry.index.array, n = P.count, F = new Uint8Array(n), K = []; for (let i = 0; i < n; i++) F[i] = inHand(P.getX(i), P.getY(i), P.getZ(i), x0); for (let t = 0; t < I.length; t += 3) if (!(F[I[t]] && F[I[t + 1]] && F[I[t + 2]])) K.push(I[t], I[t + 1], I[t + 2]); if (K.length < I.length) m.geometry.setIndex(K); } }
-  const api = { clear, SKIP, can, OLD, SOLID, POSTS, LOW, load, set, door, rooms, U, who: null }; return api;
+  // how far it is from a point of a room to the nearest wall, beam or hanging thing (up to half a metre): worked out beforehand, every 10 cm; the lens and her eyes keep clear by it
+  const FD = {}; function field(k) { const h = rooms[k]?.h.field; if (!h) return null; return FD[k] ||= ((D, [x0, y0, z0], [nx, ny, nz], s) => (x, y, z) => { x = (x - x0) / s; y = (y - y0) / s; z = (z - z0) / s; const i = Math.floor(x), j = Math.floor(y), l = Math.floor(z); if (i < 0 || j < 0 || l < 0 || i > nx - 2 || j > ny - 2 || l > nz - 2) return .5; x -= i; y -= j; z -= l; const a = (i * ny + j) * nz + l, b = a + nz, c = a + ny * nz, d = c + nz, m = (q) => D[q] * (1 - z) + D[q + 1] * z; return ((m(a) * (1 - y) + m(b) * y) * (1 - x) + (m(c) * (1 - y) + m(d) * y) * x) / 510; })(rooms[k].fd, h.o, h.n, h.s); }
+  const NEAR = .17;   // the corners of the picture's near side are this far from the lens
+  function arm(k, x, y, z, dx, dy, dz, dist, top) { const f = field(k); if (!f) return dist; let r = Math.min(NEAR, Math.max(.03, f(x, y, z) - .02)); for (let u = .04; u < dist;) { const g = f(x + dx * u, Math.min(y + dy * u, Math.max(y, top)), z + dz * u); if (g < r) return Math.max(.2, u - .02); r = Math.min(NEAR, Math.max(r, g - .02)); u += Math.max(.04, g - r); } return dist; }   // how far back the lens may go
+  function clearOf(k, p) { const f = field(k); if (!f) return p; for (let n = 0; n < 6; n++) { const g = f(p[0], p[1], p[2]); if (g >= NEAR - .01) break; const e = .05, a = f(p[0] + e, p[1], p[2]) - f(p[0] - e, p[1], p[2]), b = f(p[0], p[1] + e, p[2]) - f(p[0], p[1] - e, p[2]), c = f(p[0], p[1], p[2] + e) - f(p[0], p[1], p[2] - e), l = Math.hypot(a, b, c) || 1, m = Math.min(.06, NEAR - g); p[0] += a / l * m; p[1] += b / l * m; p[2] += c / l * m; } return p; }   // her eyes do not go into a lantern
+  const api = { clear, SKIP, can, OLD, SOLID, POSTS, LOW, load, set, door, rooms, U, field, arm, clearOf, TOP: { g: 2.03, u: 5.44 }, who: null }; return api;
 })();
 const KITSKIN = (() => {
   let KS_MS = 0; let tex = null; const get = () => { if (!tex) { tex = new THREE.TextureLoader().load(AV('assets/tex/kit_grain.webp')); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 2; } return tex; };
@@ -1470,6 +1482,8 @@ const WONK = (() => {
       bar(T, [x0 - 0.1, y0, z1 - 0.05], [x1 + 0.12, y0 - 0.03, z1 - 0.05], 0.24, 0.2, { seg: 3, bow: -0.03 }); bar(T, [x0 - 0.08, y1, z1 - 0.06], [x1 + 0.08, y1 + 0.04, z1 - 0.06], 0.2, 0.18, { seg: 3 });
       for (const x of [x0 + 0.02, x1 - 0.02]) { bar(T, [x, y0, z1 - 0.06], [x + RS(0.03), y1, z1 - 0.05], 0.19, 0.17, { seg: 2 }); bar(T, [x, y0, z0 - 0.1], [x, y0, z1 + 0.06], 0.17, 0.18); bar(T, [x, y1, z0 - 0.1], [x, y1, z1 + 0.04], 0.15, 0.15); }
       bar(T, [x0, y0 + 0.02, (z0 + z1) / 2], [x1, y0 + 0.02, (z0 + z1) / 2], z1 - z0, 0.07, { ch: 0.01, j: 0 });
+      for (let i = 0, n = far ? 2 : 6; i < n; i++) { const w = (x1 - x0 + 0.12) / n, x = x0 - 0.06 + w * (i + 0.5); bar(T, [x, y0 - 0.075 + RS(0.006), z0 - 0.42], [x + RS(0.012), y0 - 0.075 + RS(0.006), z1 - 0.05], w * 0.96, 0.055, { ch: 0.012, j: 0.004, col: R(0.62, 0.86) }); }   // boarded underneath
+      bar(T, [x0 - 0.02, y0 - 0.13, z0 - 0.38], [x1 + 0.02, y0 - 0.15, z0 - 0.38], 0.12, 0.13, { seg: 2 });
       for (const x of [x0 + 0.1, 9.0, x1 - 0.12]) bar(T, [x, 2.15, 4.1], [x + RS(0.04), y0 - 0.05, z1 - 0.1], 0.17, 0.2, { seg: 4, bow: -0.09, t: 1.15 });
       tiles([x0 - 0.22, y1 + 0.06, z1 + 0.24], [x1 + 0.24, y1 + 0.02, z1 + 0.24], [x1 + 0.02, y1 + 0.66, z0 + 0.02], [x0 + 0.02, y1 + 0.70, z0 + 0.02]); }
     // 2. a closet hung on the tower's front, off its middle, a storey over the gate roof
@@ -1496,14 +1510,22 @@ const WONK = (() => {
       bar('in_main', [-4.75, -0.02, 0.35], [-4.72, 0.42, 0.33], 0.5, 0.5, { ch: 0.14, rgb: [0.36, 0.2, 0.1], t: 0.93 }); }
     // 5. a prop under the jetty, a sign on a bracket, a bench by the door
     { bar(T, [13.85, -0.3, 5.0], [13.9, 2.55, 4.55], 0.24, 0.24, { seg: 4, bow: 0.05, t: 0.85 });
-      bar(T, [10.05, 2.2, 4.0], [10.05, 2.28, 5.35], 0.11, 0.12, { seg: 2, bow: 0.03 }); bar('in_main', [10.05, 1.95, 4.66], [10.06, 1.93, 5.28], 0.05, 0.42, { ch: 0.02, rgb: [0.55, 0.33, 0.15] });
+      { const x = 10.05, yb = 2.55; bar(T, [x, yb, 3.95], [x, yb + 0.05, 5.42], 0.10, 0.12, { seg: 3, bow: 0.02, t: 0.8 }); bar(T, [x, yb - 0.50, 4.02], [x, yb - 0.03, 4.55], 0.08, 0.09, { seg: 3, bow: -0.05 }); bar(T, [x, yb - 0.62, 4.05], [x, yb + 0.16, 4.05], 0.13, 0.10);
+        const sg = [[4.72, yb + 0.02], [5.20, yb + 0.035]], yt = yb - 0.14;   // a board with her paw on it, on two chains
+        for (const [z, yy] of sg) { bar('kit_iron', [x, yy + 0.075, z], [x, yy + 0.07, z + 0.02], 0.13, 0.016, { ch: 0.003, j: 0 }); for (const dx of [-0.062, 0.062]) bar('kit_iron', [x + dx, yy + 0.078, z + 0.01], [x + dx * 0.3, yy - 0.085, z + 0.01], 0.012, 0.012, { ch: 0.003, j: 0 }); if (!far) for (let q_ = 0; q_ < 3; q_++) for (const k of [-1, 1]) { const a_ = yy - 0.075 - q_ * 0.026, d = 0.009 * k; bar('kit_iron', q_ % 2 ? [x + d, a_, z + 0.01] : [x, a_, z + 0.01 + d], q_ % 2 ? [x + d, a_ - 0.036, z + 0.01] : [x, a_ - 0.036, z + 0.01 + d], 0.007, 0.007, { ch: 0.002, j: 0 }); } }
+        bar('in_main', [x, yt - 0.215, 4.60], [x, yt - 0.20, 5.32], 0.045, 0.40, { ch: 0.010, j: 0.004, seg: 2, rgb: [0.50, 0.28, 0.12] }); for (const e_ of [-1, 1]) { const X_ = x + e_ * 0.026, P_ = (z, y, w, h) => bar('in_main', [X_ - e_ * 0.012, yt - 0.205 + y, z], [X_ + e_ * 0.008, yt - 0.205 + y, z], w, h, { ch: Math.min(w, h) * 0.27, j: 0.002, rgb: [0.95, 0.86, 0.66] }); P_(4.96, -0.065, 0.19, 0.125); P_(4.835, 0.035, 0.062, 0.085); P_(4.915, 0.092, 0.062, 0.092); P_(5.005, 0.092, 0.062, 0.092); P_(5.085, 0.035, 0.062, 0.085); } }
       bar('in_main', [11.85, 0.42, 4.42], [13.3, 0.45, 4.4], 0.34, 0.08, { seg: 2, bow: -0.02, rgb: [0.40, 0.23, 0.11] }); for (const x of [12.05, 13.1]) bar(S, [x, -0.1, 4.42], [x, 0.39, 4.42], 0.24, 0.26, { ch: 0.05 }); }
+    for (const z of [-3.70, 3.70]) { bar(T, [10.30, 2.27, z], [11.70, 2.29, z], 0.16, 0.32, { seg: 3, bow: 0.015 }); }   // the lintels over both doors, in front of the ends of the ceiling beams
     // 6. ivy: up the gate's left corner and round the closet's bracket
-    { const b = K.B.in_leaf = { p: [], c: [], a: [], ix: [] }, leaf = (x, y, z, nx, nz, s) => { if (far) { if (R() < 0.75) return; s *= 1.9; } const t = RS(0.9), tx = -nz, tz = nx, i = b.p.length / 3, c = R(0.5, 1.15), lift = R(0.03, 0.11), dn = R(0.7, 1.1);
-        const pt = (u, w, l) => { const uu = u * Math.cos(t) - w * Math.sin(t), ww = u * Math.sin(t) + w * Math.cos(t); b.p.push(x + tx * uu + nx * l, y + ww, z + tz * uu + nz * l); b.c.push(0.085 * c + 0.03 * c * c, 0.17 * c, 0.045 * c); b.a.push(0, 1, 0, 0); };
-        pt(0, s * 0.3, 0.02); pt(-s * 0.55, 0, lift * 0.6); pt(0, -s * dn, lift); pt(s * 0.55, 0, lift * 0.6); b.ix.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+    { const b = K.B.in_leaf = { p: [], c: [], a: [], ix: [] }, LF = [[0, 0.34], [-0.30, 0.50], [-0.62, 0.10], [-0.34, -0.12], [-0.44, -0.52], [0, -1.0], [0.44, -0.52], [0.34, -0.12], [0.62, 0.10], [0.30, 0.50]], leaf = (x, y, z, nx, nz, s) => { if (far) { if (R() < 0.75) return; s *= 1.9; } else if (R() < 0.42) return;
+        const t = RS(0.75), tx = -nz, tz = nx, i = b.p.length / 3, c = R(0.55, 1.2), old = R(), lift = R(0.012, 0.05), tip = R(0.02, 0.07), ct = Math.cos(t), st = Math.sin(t), col = old < 0.10 ? [0.20 * c, 0.15 * c, 0.035 * c] : old < 0.34 ? [0.13 * c, 0.25 * c, 0.05 * c] : [0.055 * c, 0.15 * c, 0.055 * c]; s *= far ? 1 : 1.12;
+        const pt = (u, w, l, k) => { const uu = u * ct - w * st, ww = u * st + w * ct; b.p.push(x + tx * uu + nx * l, y + ww, z + tz * uu + nz * l); b.c.push(col[0] * k, col[1] * k, col[2] * k); b.a.push(0, 1, 0, 0); };
+        if (far) { pt(0, s * 0.3, 0.02, 1); pt(-s * 0.55, 0, lift, 1); pt(0, -s, tip, 1); pt(s * 0.55, 0, lift, 1); b.ix.push(i, i + 1, i + 2, i, i + 2, i + 3); return; }
+        pt(0, 0, lift + 0.016, 1.9); LF.forEach(([u, w], q_) => pt(u * s * R(0.88, 1.1), w * s * R(0.9, 1.08), q_ === 5 ? tip * 0.5 : q_ % 2 ? lift * 0.9 : lift * 0.55, q_ === 5 ? 1.15 : q_ % 2 ? 0.95 : 0.72)); for (let q_ = 0; q_ < 10; q_++) b.ix.push(i, i + 1 + q_, i + 1 + (q_ + 1) % 10); },
+        stem = (p0, p1, nx, nz, w) => { const i = b.p.length / 3, dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2], l = Math.hypot(dx, dy, dz) || 1, sx = -dy / l * -nz, sz = -dy / l * nx, sy = (dx * -nz + dz * nx) / l; for (const [p, k] of [[p0, 1], [p1, 1]]) for (const [e_, h] of [[-1, 0.004], [0, 0.004 + w * 0.8], [1, 0.004]]) { b.p.push(p[0] + sx * w * e_ + nx * h, p[1] + sy * w * e_, p[2] + sz * w * e_ + nz * h); b.c.push(0.15 * (1 + e_ * 0.3), 0.085 * (1 + e_ * 0.3), 0.045); b.a.push(0, 1, 0, 0); } b.ix.push(i, i + 1, i + 3, i + 1, i + 4, i + 3, i + 1, i + 2, i + 4, i + 2, i + 5, i + 4); };
       // a stem climbs and forks; the leaves hang in clumps along it, thick at the foot, single at the tips
-      const vine = (x, z, tx, tz, nx, nz, H, n, lean, lo, hi) => { const go = (u, h, du, len, den, lv) => { let w = 0; for (let s_ = 0; s_ < len; s_ += 0.05) { const f = s_ / len; w += RS(0.12); u += (du + w * 0.5) * 0.05; h += 0.05 * (0.95 - Math.abs(du) * 0.4); if (h > H || u < lo || u > hi) break;
+      const vine = (x, z, tx, tz, nx, nz, H, n, lean, lo, hi) => { const go = (u, h, du, len, den, lv) => { let w = 0, was = null; for (let s_ = 0; s_ < len; s_ += 0.05) { const f = s_ / len; w += RS(0.12); u += (du + w * 0.5) * 0.05; h += 0.05 * (0.95 - Math.abs(du) * 0.4); if (h > H || u < lo || u > hi) break;
+          if (!far && Math.round(s_ / 0.05) % 2 === 0) { const at_ = [x + tx * u, h, z + tz * u]; if (was) stem(was, at_, nx, nz, (lv ? 0.007 : 0.013) * (1.15 - f)); was = at_; }
           const cl = Math.max(0.12, Math.sin(s_ * 5.3 + u * 9) * 0.5 + 0.6), m = Math.round(den * cl * (1 - f * 0.75)); for (let i = 0; i < m; i++) { const sp = (0.07 + 0.17 * cl) * (1 - f * 0.55), a_ = R(6.28), rr = Math.sqrt(R()) * sp; leaf(x + tx * (u + rr * Math.cos(a_)), h + rr * Math.sin(a_), z + tz * (u + rr * Math.cos(a_)), nx, nz, R(0.055, 0.125)); }
           if (lv < 3 && R() < 0.045) go(u, h, du + (R() < 0.5 ? -1 : 1) * R(0.45, 1.0), len * R(0.3, 0.6) * (1 - f * 0.4), den * 0.7, lv + 1); } }; go(0, -0.1, lean, H * 1.05, n, 0); };
       vine(-3.75, 2.15, 1, 0, 0, 1, 4.7, 11, 0.04, -0.3, 1.2); vine(-3.3, 2.15, 1, 0, 0, 1, 2.9, 9, -0.12, -0.7, 0.9); vine(-4.14, 1.7, 0, -1, -1, 0, 4.3, 9, 0.05, -0.3, 2.5); vine(4.15, 3.36, 1, 0, 0, 1, 5.6, 8, 0.06, -0.3, 3.0); vine(13.2, -4.2, 1, 0, 0, -1, 4.8, 10, -0.15, -2.5, 0.7); }
@@ -1534,7 +1556,7 @@ const GATEHOUSE = (() => {
       pal: { kit_stone: 0xeceae4, kit_plaster: 0xfdfcf8, kit_roof: 0x3a70b8, kit_timber: 0x1f5aa4, kit_iron: 0x1c2638 } },   // Морения's houses (ZB): stone and plaster white as foam, a blue roof, blue timber
   };
   const S = SPOTS[ZID];
-  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, lightAt: () => null, stairBasis: () => null, stairCam: () => false, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
+  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, eye: (p) => p, lightAt: () => null, stairBasis: () => null, stairCam: () => false, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
   const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), D2R = Math.PI / 180, HER = 1.81;
   const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
   const FOOT = [-7.1, -4.6, 15.4, 5.6];   // all of it, eaves and the tower's battered foot included
@@ -1678,6 +1700,7 @@ const GATEHOUSE = (() => {
           }
         } }
     }
+    const hk = m && hand && (m.id === 'guard' ? 'g' : m.id === 'upper' ? 'u' : ''); if (hk) dist = HR.arm(hk, ax, ay, az, dx, dy, dz, dist, Math.min(m.cam, HR.TOP[hk]));   // and clear of the beams and of what hangs from them
     return dist;
   }
   // ---- v32: on the stair. The stick follows the flight (forward is up it, or down it once she has turned, latched while the stick
@@ -1871,7 +1894,10 @@ const GATEHOUSE = (() => {
     const [lx, lz] = LO(x, z), py = ty - 1.5 - A.y;
     if (room.id === 'stair') return A.y + Math.min(stairOver(lx, lz, py), py + 2.2) - 0.12;
     if (room.roof) return A.y + loftRoof(room, lx, lz) - 0.3;
-    return A.y + room.cam;
+    const hk = hand && (room.id === 'guard' ? 'g' : room.id === 'upper' ? 'u' : ''); return A.y + Math.min(room.cam, hk && HR.rooms[hk] ? HR.TOP[hk] : 1e9);
+  }
+  function eye(p) {   // first person: her eyes keep clear of beams, lanterns and bunches of herbs
+    const hk = hand && room && (room.id === 'guard' ? 'g' : room.id === 'upper' ? 'u' : ''); if (!hk) return p; const [lx, lz] = LO(p.x, p.z), q = HR.clearOf(hk, [lx, p.y - A.y, lz]); [p.x, p.z] = W(q[0], q[2]); p.y = q[1] + A.y; return p;
   }
   function build() {
     A.y = terrainH(A.x, A.z); ready = true;
@@ -1947,7 +1973,7 @@ const GATEHOUSE = (() => {
   function night(v) { ROOMS.day.value = 1 - v; ROOMS.flick.value = 1 + 0.13 * Math.sin(clock * 11) * Math.sin(clock * 6.7 + 1); const ray = inner?.getObjectByName('gatehouse_in_in_ray'); if (ray) { ray.visible = v < 0.97; ray.material.opacity = 1 - v; } if (glass) { glass.emissive.copy(GLASS_DAY).lerp(AMBER, v); glass.emissiveIntensity = 0.4 + v; } }   // its windows glow at night like her finished houses
   const roomOut = () => room;
   const lightAt = () => { if (!room) return null; const hl = { guard: HR.rooms.g && [12.5, 1.75, 1.5, .5], upper: HR.rooms.u && [11.1, 3.75, -1.75, .8] }[room.id]; if (hl) { const [x, z] = W(hl[0], hl[2]); return { x, y: A.y + hl[1], z, k: hl[3] }; } if (!room.light) return { x: P.pos.x, y: P.pos.y + 1.9, z: P.pos.z }; const [x, z] = W(room.light[0], room.light[2]); return { x, y: A.y + room.light[1], z }; };
-  return { A, S, on, push, build, night, ground, tick, camClip, camTop, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null,
+  return { A, S, on, push, build, night, ground, tick, camClip, camTop, eye, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null,
     stairBasis, stairCam, stairBlend, stair: () => (SC.on ? { phi: SC.phi, s: SC.s, sIn: SC.sIn, rel: SC.rel } : null), guide: () => SG.mode, guideInput, guiding: () => SG.mode === 'move' || SG.mode === 'exit' || SG.mode === 'ask', guideSpeed: () => (SG.mode === 'move' ? GSPEED : SG.mode === 'exit' ? GEXIT : null), stairFov: (dt) => (SC.fov = lerp(SC.fov || 0, SC.fovT || 0, Math.min(1, 4 * dt))) };
 })();
 const TOWN_LANES = !INVALLEY ? [] : [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
@@ -15524,7 +15550,7 @@ function frame(dt, draw = true) {
     if (!P.act && !PK.on()) P.yaw = camYaw + Math.PI;
     camNear = 9; camArm = camDistNow;
     eyeY = lerp(eyeY ?? P.pos.y, P.pos.y, Math.min(1, 6 * dt));
-    camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12);
+    camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12); GATEHOUSE.eye(camera.position);
     if (P.swim && Math.abs(camera.position.y - WATER) < 0.3) camera.position.y = WATER + (camera.position.y < WATER ? -0.3 : 0.3);   // never on the waterline
     camera.lookAt(camera.position.clone().sub(dir));
   } else if (GATEHOUSE.stairCam(camera, dt)) {   // v32: on the gatehouse's stair the lens rides the flight behind her
@@ -15540,7 +15566,7 @@ function frame(dt, draw = true) {
     if (roomIn) dist = Math.min(dist, 2.9);
     camArm += (dist - camArm) * (1 - Math.exp((dist < camArm ? -28 : -5) * dt));   // in within a blink, not in one jump; back out gently
     camera.position.copy(camTarget).addScaledVector(dir, camArm); camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.1;
-    if (roomIn) { const ceil = inH || SITE.room ? (inH ? inH.base : SITE.room.y) + 2.45 : GATEHOUSE.camTop(camera.position.x, camera.position.z, camTarget.y); if (camera.position.y > ceil) camera.position.y = ceil; }
+    if (roomIn) { const ceil = inH || SITE.room ? (inH ? inH.base : SITE.room.y) + 2.45 : GATEHOUSE.camTop(camera.position.x, camera.position.z, camTarget.y); if (camera.position.y > ceil) camera.position.y = ceil; if (gRoom) GATEHOUSE.eye(camera.position); }
     const th = terrainH(camera.position.x, camera.position.z);
     if (P.subm && th + 0.5 < WATER - 0.35) camera.position.y = clamp(camera.position.y, th + 0.5, WATER - 0.35);   // stay under, never on the waterline
     else { const gy = Math.max(th, WATER) + 0.5; if (camera.position.y < gy) camera.position.y = gy; }
@@ -15603,7 +15629,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { WARP, CONTACT, LIGHT, landShade, FIN, LABELS, drawAll, GOV, get pix() { return pixScale; }, setQual, SHS, SHG, FARSH, FSH, TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, get BIGL() { return BIGL; }, rockLook, rockName, mine, TIERS_: () => TIERS, FC, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { WARP, CONTACT, LIGHT, landShade, FIN, LABELS, drawAll, GOV, get pix() { return pixScale; }, setQual, SHS, SHG, FARSH, FSH, TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, get BIGL() { return BIGL; }, rockLook, rockName, mine, TIERS_: () => TIERS, FC, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   get PAD() { return PAD; }, MV, PK, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, MUS, musNow, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
