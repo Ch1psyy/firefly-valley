@@ -54,7 +54,8 @@ export async function makeRoomPhys(X) {
     const R = t.R, o = R.h.objects[t.i], mp = toModel(shownAt(t, t.dp, t.dq, tv), tv), mq = tq.copy(IQ).multiply(t.dq), up = 1 - 2 * (mq.x * mq.x + mq.z * mq.z), w = tq2.copy(mq).multiply(t.turn); row(R, t.i + 1, mp, w, o.base, t.lit === undefined ? 0 : 1 - t.lit);
     if (t.hang) { row(R, t.i + 1 + R.h.objects.length, mp, w, o.base, 1); return; }
     // its shadow stays on what is under it, and fades as it rises
-    const h = ph.under(t.dp.x, t.dp.z, t.dp.y + Math.min(0.12, t.def.h * 0.5), 1.6, t.body), dy = h ? t.dp.y - h.y : 1, low = clamp(1 - Math.max(0, dy) / 0.55, 0, 1); yq.set(0, w.y, 0, w.w); if (yq.lengthSq() < 1e-4) yq.identity(); yq.normalize(); tv3.copy(mp); tv3.y = mp.y - dy + 0.002; row(R, t.i + 1 + R.h.objects.length, tv3, yq, o.base, 1 - low * low * (up > 0.6 || t.def.how === 'ball' ? 1 : 0.6));
+    const h = ph.under(t.dp.x, t.dp.z, t.dp.y + Math.min(0.12, t.def.h * 0.5), 1.6, t.body), dy = h ? t.dp.y - h.y : 1, low = clamp(1 - Math.max(0, dy) / 0.55, 0, 1); yq.set(0, w.y, 0, w.w); if (yq.lengthSq() < 1e-4) yq.identity(); yq.normalize(); if (up > 0.9 && Math.abs(dy) < 0.03) yq.copy(w); tv3.copy(mp); tv3.y = mp.y - Math.max(0, dy) + (yq.y === w.y && yq.x === w.x ? 0 : 0.002);   // at rest the shadow leans with the thing, or it would cut through a plate on a round book
+    row(R, t.i + 1 + R.h.objects.length, tv3, yq, o.base, 1 - low * low * (up > 0.6 || t.def.how === 'ball' ? 1 : 0.6));
   }
   function hide(t) { row(t.R, t.i + 1, NO, yq.identity(), t.R.h.objects[t.i].base, 1); row(t.R, t.i + 1 + t.R.h.objects.length, NO, yq, t.R.h.objects[t.i].base, 1); }
 
@@ -94,7 +95,7 @@ export async function makeRoomPhys(X) {
 
   // ---- where she has put things is kept (apart from the game's own save), once they have come to rest
   let saveT = 0; const settle = (t) => { t.keep = true; saveT = 4; };
-  function keep() { const o = {}; for (const k in all) for (const t of all[k]) if (t && t.keep && !t.gone && !t.hang) { const p = toModel(t.p1, tv), q = tq.copy(IQ).multiply(t.q1); o[t.k + t.i + t.def.kind] = [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((x) => +x.toFixed(4)); } X.save?.(JSON.stringify(o)); }
+  function keep() { const o = {}; for (const k in all) for (const t of all[k]) if (t && !t.gone && !t.hang && !t.prop && (t.keep || t.wasHung || t.p1.distanceTo(t.home[0]) > 0.03 || t.q1.angleTo(t.home[1]) > 0.2)) { const p = toModel(t.p1, tv), q = tq.copy(IQ).multiply(t.q1); o[t.k + t.i + t.def.kind] = [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((x) => +x.toFixed(4)); } X.save?.(JSON.stringify(o)); }
 
   // ---- what she can take hold of: near, before her, and not behind a wall. Through her own eyes: what she looks at
   const NP = V(), ND = V(), EP = V(), ED = V();
@@ -143,6 +144,7 @@ export async function makeRoomPhys(X) {
       for (let i = goos.length - 1; i >= 0; i--) { const g = goos[i]; g.t += dt; const u = clamp((g.t - g.wait) / 0.35, 0.01, 1); g.m.scale.setScalar(1 - (1 - u) ** 3 + 0.001); g.m.material.opacity = 0.85 * clamp(24 - g.t, 0, 1); g.m.material.color.copy(g.c).multiplyScalar(0.25 + 0.6 * HR.U.uDay.value); if (g.t > 24) dry(g); }
       // dragged or pushed over the boards it scrapes
       const dt0 = ph.cat.pushing?.t || (h?.drag ? h.t : null), v = dt0 ? Math.hypot(ph.speedOf(dt0).x, ph.speedOf(dt0).z) : 0; if (dt0 && (dragS += Math.max(v, dt0.def.drag ? 0 : 0.4) * dt) > 0.2) { dragS = 0; hear('woodtap', 0.25, 0.55, 0.1); hear('dirt', 0.3, 0.7, 0.1); }
+      if (ph.cat.aside || ph.cat.held) saveT = 4;
       if (saveT > 0 && (saveT -= dt) <= 0) { if (ph.stat.awake > 1 && !h) saveT = 1.5; else keep(); } flush();
     },
     restore() { if (posed) { paws.restore(); posed = false; } },

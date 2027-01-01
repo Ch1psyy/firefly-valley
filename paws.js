@@ -59,7 +59,7 @@ export function makePaws(THREE, root, kit, rest, A, ph, CAT, hooks) {
   function gripsAt(rel) {
     const j = job, t = j.t, d = t.def, m = d.mass, h = d.hold || {}, r = h.grips?.(rel) || h, p1 = t.p1, q1 = t.q1; if (r.rel !== undefined && j.spin === undefined) rel = r.rel;
     t.p1 = pos.clone().addScaledVector(F, 0.5).setY(pos.y + 0.8); t.q1 = Q().setFromAxisAngle(UPv, yaw + rel); let G, up = 0;
-    if (j.level) { const k = j.s === 'l' ? 1 : -1, c = t.p1.clone().addScaledVector(F, -Math.min(0.035, d.r * 0.3)).addScaledVector(L, k * 0.012), p = march(t, c.clone().addScaledVector(UPv, -0.3), UPv.clone()) || c; G = { [j.s]: { at: 'palm', p, n: UPv.clone(), d: F.clone().addScaledVector(L, -k * 0.3) } }; }
+    if (j.level) { const k = j.s === 'l' ? 1 : -1, c = t.p1.clone().addScaledVector(F, -Math.min(0.035, d.r * 0.3)).addScaledVector(L, k * 0.012), p = (march(t, c.clone().addScaledVector(UPv, -0.3), UPv.clone()) || c).addScaledVector(UPv, -0.011); G = { [j.s]: { at: 'palm', p, n: UPv.clone(), d: F.clone().addScaledVector(L, -k * 0.3) } }; }
     else { G = r.rim ? rim(t, r) : sides(t, { y: r.y ?? null, from: r.from ?? (m > 1.2 ? 0.45 : 0.15), back: r.back ?? d.r * 0.25 });
       for (const s of ['l', 'r']) { const sh = pos.clone().addScaledVector(L, (s === 'l' ? 1 : -1) * 0.135).addScaledVector(F, 0.02).setY(pos.y + 1.36), at = G[s].p.clone().sub(t.p1).add(pos).addScaledVector(F, CAT.front + 0.02 + ph.extent(d, -F.x, -F.z, t.q1) + (r.out || 0)), flat = Math.hypot(at.x - sh.x, at.z - sh.z), most = Math.sqrt(Math.max(0.01, 0.46 ** 2 - flat * flat)); at.y += goalY(d, r); up = Math.max(up, Math.min(0.3, sh.y - most - at.y)); } }   // her arms are only so long: a wide thing is carried higher
     const out = { rel, r, up, y: goalY(d, r) + up, out: r.out || 0, G: {}, C: {} }; for (const s in G) { out.G[s] = toLocal(t, G[s]); out.C[s] = curl(s, t, G[s]); } t.p1 = p1; t.q1 = q1; return out;
@@ -75,7 +75,7 @@ export function makePaws(THREE, root, kit, rest, A, ph, CAT, hooks) {
   function spin() { const j = job; if (!j || j.drag || j.phase !== 'hold' || j.u < j.lift || !turns(j.t) || (j.tw && j.tw.u < 0.8)) return; frame(); const was = j.now, from = j.tw ? j.tw.to : j.rel, to = from + Math.PI / 2; j.spin = true; const c = gripsAt(to); j.tw = { u: 0, from, to, was }; j.rel = to; j.now = c; j.G2 = c.G; j.C2 = c.C; on.turned(j.t); }
   const TURN = 0.5;
   function grabbed() {   // the palms are on it: now the fingers close and it is hers
-    const j = job, t = j.t; frame(); if (t.gone) { job = null; return; } for (const s in j.G) HND[s].want = curl(s, t, toWorld(j.G[s], t.p1, t.q1)); if (j.drag) { ph.hold(t, { drag: true }); j.phase = 'hold'; j.u = 0; return; }
+    const j = job, t = j.t; frame(); if (t.gone) { job = null; return; } for (const s in j.G) { HND[s].want = curl(s, t, toWorld(j.G[s], t.p1, t.q1)); if (j.level) HND[s].want[0] = [-0.3, -0.12, 0]; } if (j.drag) { ph.hold(t, { drag: true }); j.phase = 'hold'; j.u = 0; return; }
     carryOf(); j.p0 = t.p1.clone().sub(pos); j.q0 = t.q1.clone(); j.yaw0 = yaw; if (j.one && !j.level) { const g = toWorld(j.G[j.s], t.p1, t.q1); j.hand = Q().copy(palmQ(j.s, g)).invert().multiply(t.q1); j.off = t.p1.clone().sub(g.p).applyQuaternion(palmQ(j.s, g).invert()); }
     ph.hold(t, { drag: false, goal: j.p0.clone(), goalQ: j.q0.clone(), light: j.one }); j.phase = 'hold'; j.u = 0;
   }
@@ -104,9 +104,13 @@ export function makePaws(THREE, root, kit, rest, A, ph, CAT, hooks) {
   const SP = V();
   function spot() {
     const j = job, t = j?.t, d = t?.def, H = ph.cat.held; if (!H || j.drag || j.phase !== 'hold' || j.u < j.lift * 0.5) return null; frame(); let best = null; const q = j.one && !j.level ? Q().setFromAxisAngle(UPv, yawOf(H.goalQ)) : Q().setFromAxisAngle(UPv, yaw + j.rel);
+    // does it stand there? level under all of it, and room around it
+    const r = Math.min(d.r, 0.24) * 0.62, test = (x, z, a, far, plus, level = null) => { let hi = -1e9, lo = 1e9, mid = null; for (const [i, k] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = ph.under(x + i * r, z + k * r, pos.y + 1.32, 2.2, t.body, undefined); if (!h) { lo = -1e9; continue; } if (!i && !k) mid = h.y; hi = Math.max(hi, h.y); lo = Math.min(lo, h.y); } if (mid === null || hi - mid > 0.02 || mid - lo > 0.03 || (level !== null && Math.abs(mid - level) > 0.16)) return false; SP.set(x, mid + 0.006, z); if (!ph.fits(t, SP, q)) return false;
+      const sc = plus + (mid - pos.y > 0.3 && mid - pos.y < 1.2 ? 1 : 0) - far * 1.2 - Math.abs(a) * 0.5; if (!best || sc > best.sc) best = { sc, x, y: mid, z, q, a }; return true; };
+    // through her eyes it goes where she looks, if her arm gets there
+    if (eye) { const from = V(pos.x + eye.x, pos.y + eye.y, pos.z + eye.z), dir = F.clone().multiplyScalar(Math.cos(eye.pitch)).addScaledVector(UPv, -Math.sin(eye.pitch)), see = ph.look(from, dir, 3.2, t), D = see ? Math.hypot(see.x - pos.x, see.z - pos.z) : 9, near = CAT.front + 0.1 + ph.extent(d, -F.x, -F.z, q), most = 1.3, mid = Math.min(Math.max(D, near), most); const up = see && see.y - pos.y > 0.3 && D < most + 0.25; if (see) { for (const e of [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36]) for (const o of [0, 0.07, 0.14, 0.21, 0.28, -0.07, -0.14, -0.21, -0.28]) { const k = mid + o; if (k < near || k > most + 0.02) continue; if (test(pos.x + F.x * k + L.x * e, pos.z + F.z * k + L.z * e, 0, Math.hypot(o, e) * 0.3, 0.8, D < most + 0.3 ? see.y : null)) return best; } if (up) return null; } }   // she looks at a table that is full: not on the floor then
     for (const a of [0, 0.4, -0.4, 0.8, -0.8]) { const dx = F.x * Math.cos(a) + L.x * Math.sin(a), dz = F.z * Math.cos(a) + L.z * Math.sin(a), base = j.one ? 0.4 : CAT.front + 0.04 + ph.extent(d, -dx, -dz, q); if (best && Math.abs(a) > 0.1 && best.sc > 0.4) break;
-      for (const o of [0.02, 0.12, 0.24, 0.36]) { const x = pos.x + dx * (base + o), z = pos.z + dz * (base + o), r = Math.min(d.r, 0.24) * 0.62; let hi = -1e9, lo = 1e9, mid = null; for (const [i, k] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = ph.under(x + i * r, z + k * r, pos.y + 1.32, 2.2, t.body, undefined); if (!h) { lo = -1e9; continue; } if (!i && !k) mid = h.y; hi = Math.max(hi, h.y); lo = Math.min(lo, h.y); } if (mid === null || hi - mid > 0.02 || mid - lo > 0.03) continue; SP.set(x, mid + 0.006, z); if (!ph.fits(t, SP, q)) continue;
-        const sc = (mid - pos.y > 0.3 && mid - pos.y < 1.2 ? 1 : 0) - o * 1.2 - Math.abs(a) * 0.5; if (!best || sc > best.sc) best = { sc, x, y: mid, z, q, a }; } }
+      for (const o of j.one ? [0.02, 0.12, 0.24, 0.36, 0.46] : [0.02, 0.12, 0.24, 0.36]) test(pos.x + dx * (base + o), pos.z + dz * (base + o), a, o, 0); }
     return best;
   }
   function place() {

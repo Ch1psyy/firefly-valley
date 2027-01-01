@@ -62,6 +62,8 @@ export async function makePhysics(THREE, RAPIER) {
   const mine = (o) => { const t = byCol.get(o.handle); return o !== cat.col && t !== cat.held?.t; };
   // is there room for a thing at a spot, turned so?
   function fits(t, at, quat) { for (const p of t.def.parts) { u.copy(p.off).applyQuaternion(quat); if (W.intersectionWithShape({ x: at.x + u.x, y: at.y + u.y + 0.012, z: at.z + u.z }, quat, p.sh, undefined, GROUP.way, undefined, t.body, (o) => byCol.get(o.handle) !== t && o !== cat.col)) return false; } return true; }
+  // what a look meets
+  function look(from, dir, max, not = null) { const h = W.castRay(new RAPIER.Ray(from, dir), max, true, undefined, GROUP.way, undefined, not?.body, mine); return h ? { x: from.x + dir.x * h.timeOfImpact, y: from.y + dir.y * h.timeOfImpact, z: from.z + dir.z * h.timeOfImpact, d: h.timeOfImpact } : null; }
   // what stands on a thing: that has to be taken first
   const riders = (t) => things.filter((o) => o !== t && !o.def.bit && !o.gone && !o.hang && o.p1.y > t.p1.y + 0.03 && Math.abs(o.p1.x - t.p1.x) < t.def.r + 0.5 && Math.abs(o.p1.z - t.p1.z) < t.def.r + 0.5 && Math.abs(dist(t, v.set(o.p1.x, o.p1.y, o.p1.z), t.p1, t.q1, t.def.parts)) < 0.035);
   // how far a thing stretches from its origin along a level direction, turned as quat says
@@ -195,5 +197,5 @@ export async function makePhysics(THREE, RAPIER) {
     if (N) { stat.ms = stat.ms * 0.95 + (performance.now() - t0) * 0.05; stat.awake = things.reduce((s, t) => s + (t.awake ? 1 : 0), 0); } return stat.k = clamp(acc / STEP, 0, 1);   // drawn between two steps, so nothing shakes at any frame rate
   }
   const pose = (t, k, pos, quat) => { pos.lerpVectors(t.p0, t.p1, k); quat.copy(t.q0).slerp(t.q1, k); };
-  return { W, on, things, cat, stat, room, slab, mat, add, remove, hook, unhook, step, pose, hold, free, under, sight, steer, push, ground, gap, speedOf, upOf, dist, distIn, wallAt, extent, clear, element, nudge, gust, riders, fits, reach, move, wake, befriend, inside, pal, pairs, nook, nooks, buried, byCol };
+  return { W, on, things, cat, stat, room, slab, mat, add, remove, hook, unhook, step, pose, hold, free, under, sight, steer, push, ground, gap, speedOf, upOf, dist, distIn, wallAt, extent, clear, element, nudge, gust, riders, look, fits, reach, move, wake, befriend, inside, pal, pairs, nook, nooks, buried, byCol };
 }
