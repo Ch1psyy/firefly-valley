@@ -4,20 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798768350';
-import { makeCat } from './cat.js?v=1798768350';
-import { makeFightCam } from './fcam.js?v=1798768350';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798768350';
-import { makeHud } from './hud.js?v=1798768350';
-import { makeMusic } from './music.js?v=1798768350';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798768350';   // v55: magic without end
-import { makeFolk } from './folk.js?v=1798768350';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798768350';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798768350';
-import { makeLand, LANDK } from './land.js?v=1798768350';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798768350';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798768350';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798768350';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798810804';
+import { makeCat } from './cat.js?v=1798810804';
+import { makeFightCam } from './fcam.js?v=1798810804';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798810804';
+import { makeHud } from './hud.js?v=1798810804';
+import { makeMusic } from './music.js?v=1798810804';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798810804';   // v55: magic without end
+import { makeFolk } from './folk.js?v=1798810804';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798810804';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798810804';
+import { makeLand, LANDK } from './land.js?v=1798810804';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798810804';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798810804';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798810804';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -935,6 +935,262 @@ const PLOT = { x0: 11, z0: 33, x1: 41, z1: 63, gx: 11, gz: 48 };
 // rooms come from the model's own plan (GI, written by its export from the interior spec); the furniture is Морения's.
 // Inside, the house stays whole and the camera comes in with her (as in her own houses): under each room's ceiling, in
 // front of its walls, and the panes go clear so she can look out.
+// v75: a hewn skin for the gatehouse: every stone, tile, beam and cloth gets its grain from one small picture (kit_grain: red stone,
+// green slate, blue oak). The picture lies along each piece's own length (aP: its axis and a number of its own), so the grain runs
+// down a post and along a beam and no two stones are alike; its height also bends the light. Nothing is unwrapped, nothing repeats.
+const KITSKIN = (() => {
+  let KS_MS = 0; let tex = null; const get = () => { if (!tex) { tex = new THREE.TextureLoader().load(AV('assets/tex/kit_grain.webp')); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 2; } return tex; };
+  const KIND = { kit_stone: 0, kit_plaster: 1, kit_roof: 2, kit_timber: 3, in_main: 3, in_cloth: 5 };
+  function pieces(geo) {   // which corners belong to one piece (a stone, a board), which way the piece is long
+    if (geo.userData.aP) return geo.userData.aP;
+    const t0 = performance.now(); const P = geo.attributes.position, n = P.count, ix = geo.index, up = new Int32Array(n), map = new Map();
+    for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 5e3) + ',' + Math.round(P.getY(i) * 5e3) + ',' + Math.round(P.getZ(i) * 5e3), j = map.get(k); if (j === undefined) map.set(k, i); up[i] = j === undefined ? i : j; }
+    const f = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let t = 0; t < ix.count; t += 3) { const a = f(ix.getX(t)), b = f(ix.getX(t + 1)), c = f(ix.getX(t + 2)); up[b] = a; up[f(c)] = a; }
+    const G = new Map(); for (let i = 0; i < n; i++) { const r = f(i); (G.get(r) || G.set(r, []).get(r)).push(i); }
+    const out = new Float32Array(n * 4); let id = 0;
+    for (const L of G.values()) {
+      let mx = 0, my = 0, mz = 0; for (const i of L) { mx += P.getX(i); my += P.getY(i); mz += P.getZ(i); } mx /= L.length; my /= L.length; mz /= L.length;
+      let a = 0, b = 0, c = 0, d = 0, e = 0, g = 0; for (const i of L) { const x = P.getX(i) - mx, y = P.getY(i) - my, z = P.getZ(i) - mz; a += x * x; b += y * y; c += z * z; d += x * y; e += x * z; g += y * z; }
+      let v = a > b && a > c ? [1, 0.02, 0.01] : b > c ? [0.02, 1, 0.01] : [0.01, 0.02, 1];
+      for (let k = 0; k < 24; k++) { const w = [a * v[0] + d * v[1] + e * v[2], d * v[0] + b * v[1] + g * v[2], e * v[0] + g * v[1] + c * v[2]], m = Math.hypot(...w) || 1; v = w.map((q) => q / m); }
+      const r = (Math.sin(++id * 12.9898 + mx * 7.1 + my * 3.3 + mz * 5.7) * 43758.5453) % 1; for (const i of L) { out[i * 4] = v[0]; out[i * 4 + 1] = v[1]; out[i * 4 + 2] = v[2]; out[i * 4 + 3] = Math.abs(r); }
+    }
+    KS_MS += performance.now() - t0; geo.userData.pc = [...G.values()]; return geo.userData.aP = out;
+  }
+  const v = new THREE.Vector3(), m3 = new THREE.Matrix3();
+  function mark(src, g, mat, at) {   // onto one placed copy: its axes turned with it, its numbers its own
+    const A = pieces(src), B = new Int8Array(A.length), j = Math.abs(Math.sin(at.x * 3.17 + at.y * 5.31 + at.z * 7.77) * 91.7) % 1; m3.setFromMatrix4(mat);
+    for (let i = 0; i < A.length; i += 4) { v.set(A[i], A[i + 1], A[i + 2]).applyMatrix3(m3).normalize(); B[i] = v.x * 127; B[i + 1] = v.y * 127; B[i + 2] = v.z * 127; B[i + 3] = ((A[i + 3] + j) % 1) * 127; }
+    g.setAttribute('aP', new THREE.BufferAttribute(B, 4, true));
+  }
+  function skin(m, k, out, gy) {
+    const kind = KIND[k]; if (kind === undefined) return m;
+    const was = m.onBeforeCompile, U = { uGr: { value: get() }, uGy: { value: gy } };
+    m.onBeforeCompile = (sh) => { was(sh); Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aP; varying vec4 vKA; varying vec3 vKP;').replace('#include <project_vertex>', '#include <project_vertex>\n vKA = aP; vKP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        #define KIND ${kind}
+        #define SOFT ${k === 'in_main' ? 1 : 0}
+        #define OUTSIDE ${out ? 1 : 0}
+        uniform sampler2D uGr; uniform float uGy; uniform mat3 normalMatrix; varying vec4 vKA; varying vec3 vKP;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 px = dFdx(vKP), py = dFdy(vKP), gn = normalize(cross(px, py)), ax = vKA.xyz, c = diffuseColor.rgb; float rn = vKA.w;
+        ax = normalize(ax); vec3 b1 = normalize(abs(ax.y) < .8 ? vec3(-ax.z, 0., ax.x) : vec3(0., ax.z, -ax.y)), b2 = cross(ax, b1);   // a frame that belongs to the piece, so the picture never swims
+        float n1 = abs(dot(gn, b1)), n2 = abs(dot(gn, b2)); vec3 bt = n1 > n2 ? b2 : b1; if (abs(dot(gn, ax)) > .8) { ax = b1; bt = b2; }
+        #if KIND == 0
+          const float S = 0.62, DEP = 0.07; const vec3 CH = vec3(1., 0., 0.);
+        #elif KIND == 1
+          const float S = 0.3, DEP = 0.03; const vec3 CH = vec3(.75, .25, 0.);
+        #elif KIND == 2
+          const float S = 1.1, DEP = 0.022; const vec3 CH = vec3(.3, .7, 0.);
+        #else
+          const float S = 1.0, DEP = 0.012; const vec3 CH = vec3(0., 0., 1.);
+        #endif
+        vec2 uv = vec2(dot(vKP, ax), dot(vKP, bt)) * S + vec2(rn * 7.31, rn * 13.7), gx = vec2(dot(px, ax), dot(px, bt)) * S, gy = vec2(dot(py, ax), dot(py, bt)) * S;
+        #if KIND == 5
+          vec2 q = vKP.xz * 260.; if (abs(gn.y) < 0.6) q = vec2(abs(gn.x) > abs(gn.z) ? vKP.z : vKP.x, vKP.y) * 260.;
+          float fw = clamp(1.4 - length(fwidth(q)) * .5, 0., 1.), wv = mix(.5, .5 + .5 * sin(q.x) * sin(q.y), fw);
+          float bl = textureGrad(uGr, uv * .5, gx * .5, gy * .5).g; c *= mix(.72, 1.1, wv * .6 + bl * .4);
+        #else
+          vec3 t = textureGrad(uGr, uv, gx, gy).rgb; float h = dot(t, CH), e = max(1. / 700., length(gx));
+          float nr = 1. - smoothstep(9., 15., length(vViewPosition)); if (nr > 0.) {   // the relief only where the eye can see it
+            float hu = dot(textureGrad(uGr, uv + vec2(e, 0.), gx, gy).rgb, CH), hv = dot(textureGrad(uGr, uv + vec2(0., e), gx, gy).rgb, CH);
+            normal = normalize(normal - (normalMatrix * ax * (hu - h) + normalMatrix * bt * (hv - h)) / e * S * DEP * nr); }
+          vec2 wuv = vec2(vCWP.x + vCWP.z, vCWP.y * .8) * .16; float big = texture2D(uGr, wuv).g, y = vCWP.y - uGy;
+        #endif
+        #if KIND == 0
+          c *= mix(vec3(1.05, .97, .87), vec3(.9, .97, 1.04), fract(rn * 5.)) * (.88 + .2 * fract(rn * 17.));
+          c *= mix(vec3(.74, .70, .66), vec3(1.12), smoothstep(.05, .7, h));
+          #if OUTSIDE
+            float al = smoothstep(1.5, .0, y + (big - .5) * 2.2 + (h - .5) * .8); c = mix(c, c * vec3(.50, .66, .40), al * .8);
+            c = mix(c, c * vec3(.70, .80, .50), smoothstep(.5, .9, gn.y) * smoothstep(.5, .75, big) * .6);
+            c *= mix(1., .82, smoothstep(.55, .9, big) * step(abs(gn.y), .5));
+          #endif
+        #elif KIND == 1
+          c *= mix(vec3(.84, .76, .64), vec3(1.03, 1.0, .95), smoothstep(.1, .62, h)); c *= mix(vec3(.90, .84, .74), vec3(1.), smoothstep(.2, .6, big));
+        #elif KIND == 2
+          c *= mix(vec3(.72, .84, .95), vec3(1.2, 1.1, .98), fract(rn * 7.)) * (.74 + .42 * fract(rn * 23.)); c *= mix(.62, 1.18, h);
+          #if OUTSIDE
+            c = mix(c, vec3(.34, .42, .22), smoothstep(.62, .85, big) * smoothstep(.35, .6, t.r) * .55);
+          #endif
+        #elif KIND == 3
+          #if SOFT == 1   // the blankets and pillows are in the same file as the wood: told apart by their colour
+            float cl = smoothstep(.48, .56, c.g / max(c.r, .01)) * step(c.b, c.r * .2) * step(.25, c.r); cl = max(cl, smoothstep(.55, .9, c.b / max(c.g, .01)) * step(c.b, c.r)); cl = max(cl, step(.55, c.g) * smoothstep(.62, .72, c.b / max(c.r, .01)));
+            h = mix(h, .72 + .25 * (t.g - .5), cl);
+          #endif
+          c *= mix(.52, 1.18, smoothstep(.05, .85, h)) * (.84 + .26 * fract(rn * 11.));
+          float blue = smoothstep(1.3, 1.9, c.b / max(c.r, .01)); float ch = smoothstep(.40, .28, h + (big - .5) * .7 + (OUTSIDE == 1 ? .0 : .1)) * blue;
+          c = mix(c, vec3(.30, .19, .11) * mix(.6, 1.4, h), ch * .85);
+        #endif
+        diffuseColor.rgb = c; }`); };
+    m.customProgramCacheKey = () => 'kitskin' + k + (out ? 1 : 0); return m;
+  }
+  return { get ms() { return KS_MS; }, mark, skin, cloth: (n) => /rug|sack|net|map|rope|coil/i.test(n) };
+})();
+// v76: built by hands, not by a ruler. The same model, but: one slow bend runs through everything (the ridges sag, the walls belly, the
+// spire leans), every stone, tile and beam sits a little its own way, and the house has grown over the years: an oriel, a closet on
+// the tower, a chimney up the east wall, a lean-to by the gate, ivy. Nothing bends at the floors, so where she walks is unchanged.
+const WONK = (() => {
+  const sm = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
+  let seed = 1; const R = (a = 1, b) => { const r = hash(seed++ * 0.731); return b === undefined ? r * a : a + r * (b - a); }, RS = (a) => R(-a, a);
+  function bend(p) {   // the bend of the whole house at a point (model frame), the same for the walls, the rooms and the far copy
+    const { x, y, z } = p, up = sm(0.6, 3, y), hi = sm(4.9, 6.2, y);
+    let dx = 0, dy = 0, dz = 0;
+    dz += up * (0.055 * Math.sin(x * 0.9 + 0.6) + 0.022 * Math.sin(x * 2.1 + y * 0.8)); dx += up * (0.05 * Math.sin(z * 1.0 + 1.1) + 0.03 * Math.sin(y * 1.1 + z * 0.7));   // walls that belly
+    const gw = sm(7.9, 9.2, x), aw = 1 - sm(3.0, 4.4, x);
+    const rg = sm(5.5, 9.6, y), ra = sm(5.0, 8.4, y);
+    dy -= gw * rg * (0.42 * Math.exp(-((z + 0.6) ** 2) / 7) - 0.12 * sm(2.5, 5, z));   // the ridges sag in the middle, the front gable rears up
+    dy -= aw * ra * (0.40 * Math.exp(-((x - 0.9) ** 2) / 5) - 0.10 * sm(-1.5, -3.5, x));
+    dy += hi * (1 - sm(7, 8.6, y)) * 0.05 * (gw * Math.sin(z * 1.5) + aw * Math.sin(x * 1.7 + 1));   // and the eaves are not level
+    dz += gw * sm(3, 5.6, y) * sm(1, 4.5, z) * 0.14; dx += gw * sm(3, 9, y) * 0.10;   // the upper floor leans out over the street
+    const t = Math.max(0, y - 6.5); dx -= 0.016 * t ** 1.35; dz += 0.008 * t ** 1.3;   // the tower is out of true,
+    const s = Math.max(0, y - 12); dx -= 0.030 * s * s; dz += 0.012 * s * s; dx += 0.05 * Math.sin(s * 1.5) * Math.min(1, s);   // its spire more so
+    if (y > 11.5) { const a = (y - 11.5) * 0.05, rx = x - 6, rz = z - 1; dx += rx * (Math.cos(a) - 1) - rz * Math.sin(a); dz += rx * Math.sin(a) + rz * (Math.cos(a) - 1); }
+    p.x += dx; p.y += dy; p.z += dz; return p;
+  }
+  const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), o = new THREE.Vector3(), a = new THREE.Vector3(), cM = new THREE.Vector3();
+  // what one piece does on its own: k its material, name its module; out: the way the wall faces
+  function loosen(g, groups, k, name, mat) {
+    const P = g.attributes.position, A = g.attributes.aP, wall = /Stone|Pillar|Found|Tower_(Base|Shaft|Corbel)|Chimney|GateArch|Buttress/.test(name), tower = /Tower/.test(name), win = /Window|Dormer|Lantern|Door/.test(name), paving = /Paving|Flags|Stair|Boards|Joists|rug|net|rope|coil|map|Loft/i.test(name);
+    if (paving || k === 'kit_glass' || k === 'in_glow' || k === 'kit_iron' || k === 'kit_plaster') return;
+    for (const L of groups) {
+      let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+      for (const i of L) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      const D = [x1 - x0, y1 - y0, z1 - z0], big = Math.hypot(...D), c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], r1 = hash(c[0], c[1], c[2]), r2 = hash(c[2], c[0], c[1]), r3 = hash(c[1], c[2], c[0]), n = (r) => r * 2 - 1;
+      cM.set(...c); o.set(0, 0, 0); let rot = 0, sc = [1, 1, 1], taper = 0;
+      if (k === 'kit_stone' && wall) {
+        if (tower) { const ux = c[0] - 6, uz = c[2] - 1; Math.abs(ux) > Math.abs(uz) ? o.set(Math.sign(ux), 0, 0) : o.set(0, 0, Math.sign(uz)); }
+        else if (/GateArch|Found/.test(name)) { if (Math.abs(c[2]) > 1.75) o.set(0, 0, Math.sign(c[2])); }
+        else if (/Chimney/.test(name)) o.set(c[0] - 11, 0, c[2] + 2.5).normalize();
+        else o.set(0, 0, 1).transformDirection(mat);
+        if (big > 1.7) { const sh = (w, lo, hi) => (w - lo < 0.2 && hi - w > 0.25 ? 0.045 : hi - w < 0.2 && w - lo > 0.25 ? -0.045 : 0); for (const i of L) { const x = P.getX(i), z = P.getZ(i); P.setXYZ(i, x + sh(x, x0, x1), P.getY(i), z + sh(z, z0, z1)); } continue; }   // the mortar steps back behind the stones
+        const out = r1 < 0.55 ? n(r2) * 0.012 : r1 < 0.83 ? 0.022 + r2 * 0.02 : r1 < 0.94 ? 0.05 + r2 * 0.035 : -0.014;
+        o.multiplyScalar(out); rot = 0.03; sc = [1 + n(r3) * 0.03, 1 + n(r2) * 0.05, 1 + n(r1) * 0.03];
+      } else if (k === 'kit_roof') {
+        if (big > 1.2) { rot = 0.006; } else { rot = 0.075; o.set(0, n(r1) * 0.014 + 0.006, 0); if (r2 < 0.07) { o.y -= 0.07; rot = 0.16; } sc = [1 + n(r3) * 0.05, 1, 1 + n(r3) * 0.05]; }   // a slipped tile here and there
+      } else if (k === 'kit_timber') { rot = win ? 0.004 : big > 1 ? 0.014 : 0.03; taper = win ? 0.03 : 0.2; if (D[1] < big * 0.3) rot = taper = 0; }   // (a rail goes on into the next module: it only follows the bend)
+      else if (k === 'in_main') { rot = 0.010; taper = 0.10; }
+      else continue;
+      q.setFromEuler(e.set(n(r1) * rot, n(r2) * rot, n(r3) * rot));
+      const i0 = L[0]; a.set(A.getX(i0), A.getY(i0), A.getZ(i0)).normalize(); const half = big / 2 || 1, tw = n(r3) * taper, th = 1 + n(r1) * taper * 0.5;
+      for (const i of L) {
+        v.set(P.getX(i), P.getY(i), P.getZ(i)).sub(cM);
+        if (taper) { const t = v.dot(a), f = th * (1 + tw * t / half); v.addScaledVector(a, -t).multiplyScalar(f).addScaledVector(a, t); }   // a beam is thicker at the root end of its tree
+        v.x *= sc[0]; v.y *= sc[1]; v.z *= sc[2]; v.applyQuaternion(q).add(cM).add(o); P.setXYZ(i, v.x, v.y, v.z);
+      }
+    }
+  }
+  function warp(g) {   // long faces are cut first (at 1.1 m), so that they can follow the bend with their neighbours
+    const src = g.attributes, names = Object.keys(src), P0 = src.position, ix = g.index.array, more = [], tri = [], mid = new Map(); let n = P0.count;
+    const px = Array.from({ length: n }, (_, i) => P0.getX(i)), py = Array.from({ length: n }, (_, i) => P0.getY(i)), pz = Array.from({ length: n }, (_, i) => P0.getZ(i));
+    const d2 = (i, j) => (px[i] - px[j]) ** 2 + (py[i] - py[j]) ** 2 + (pz[i] - pz[j]) ** 2;
+    const half = (i, j) => { const k = i < j ? i * 4e6 + j : j * 4e6 + i; let m = mid.get(k); if (m === undefined) { m = n++; mid.set(k, m); more.push([i, j]); px.push((px[i] + px[j]) / 2); py.push((py[i] + py[j]) / 2); pz.push((pz[i] + pz[j]) / 2); } return m; };
+    const st = []; for (let t = 0; t < ix.length; t += 3) st.push(ix[t], ix[t + 1], ix[t + 2]);
+    while (st.length) { const c = st.pop(), b = st.pop(), a_ = st.pop(), ab = d2(a_, b), bc = d2(b, c), ca = d2(c, a_), m = Math.max(ab, bc, ca);
+      if (m < 1.3) tri.push(a_, b, c); else if (m === ab) { const h = half(a_, b); st.push(a_, h, c, h, b, c); } else if (m === bc) { const h = half(b, c); st.push(a_, b, h, a_, h, c); } else { const h = half(c, a_); st.push(a_, b, h, h, b, c); } }
+    for (const k of names) { const A = src[k], w = A.itemSize, arr = new A.array.constructor(n * w); arr.set(A.array.subarray(0, P0.count * w)); more.forEach(([i, j], q_) => { const at = (P0.count + q_) * w; for (let c = 0; c < w; c++) arr[at + c] = (arr[i * w + c] + arr[j * w + c]) / 2; }); g.setAttribute(k, new THREE.BufferAttribute(arr, w, A.normalized)); }
+    g.setIndex(tri); const P = g.attributes.position; for (let i = 0; i < n; i++) { bend(v.set(px[i], py[i], pz[i])); P.setXYZ(i, v.x, v.y, v.z); } return g;
+  }
+  // ---- the parts that were added later, made here out of hewn bars (a stone, a beam and a tile are all one: eight sides, cut ends)
+  function kit(far) {
+    const B = {}, bin = (k) => B[k] ||= { p: [], c: [], a: [], ix: [] };
+    const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), tmp = new THREE.Vector3();
+    function bar(k, p0, p1, w, h, opt = {}) {   // from p0 to p1, w wide, h high (h along `up`)
+      const b = bin(k), up = opt.up || [0, 1, 0], n = opt.seg || 1, ch = opt.ch ?? Math.min(w, h) * 0.14, bow = opt.bow || 0, t1 = opt.t ?? 1, sh = opt.col ?? R(0.86, 1.06), j = opt.j ?? Math.min(w, h) * 0.06;
+      X.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]); const len = X.length(); X.normalize(); Z.set(...up).cross(X); if (Z.lengthSq() < 1e-4) Z.set(1, 0, 0).cross(X); Z.normalize(); Y.crossVectors(X, Z).normalize();
+      const at = [[0, 1 - ch * 2 / Math.min(w, h)], [Math.min(ch, len * 0.2), 1]]; for (let i = 1; i < n; i++) at.push([len * i / n, 1]); at.push([len - Math.min(ch, len * 0.2), 1], [len, 1 - ch * 2 / Math.min(w, h)]);
+      if (far) { at.shift(); at.pop(); if (k === 'kit_roof') at.length = 2; } const base = b.p.length / 3, rn = R(), co = opt.rgb || [sh, sh, sh];
+      for (const [s, f] of at) { const u = s / len, g = f * (1 + (t1 - 1) * u), hw = w / 2 * g, hh = h / 2 * g, c = Math.min(ch, hw * 0.9, hh * 0.9), bo = bow * Math.sin(u * Math.PI), jy = RS(j), jz = RS(j);
+        for (const [cy, cz] of [[-hh, -hw + c], [-hh, hw - c], [-hh + c, hw], [hh - c, hw], [hh, hw - c], [hh, -hw + c], [hh - c, -hw], [-hh + c, -hw]]) {
+          tmp.set(...p0).addScaledVector(X, s).addScaledVector(Y, cy + bo + jy + RS(j * 0.4)).addScaledVector(Z, cz + jz + RS(j * 0.4)); b.p.push(tmp.x, tmp.y, tmp.z); b.c.push(...co); b.a.push(X.x, X.y, X.z, rn); } }
+      const m = at.length; for (let r = 0; r < m - 1; r++) for (let i = 0; i < 8; i++) { const p = base + r * 8 + i, q_ = base + r * 8 + (i + 1) % 8; b.ix.push(p, q_, p + 8, q_, q_ + 8, p + 8); }
+      const E = base + (m - 1) * 8; for (let i = 1; i < 7; i++) { b.ix.push(base, base + i + 1, base + i, E, E + i, E + i + 1); }
+    }
+    const S = 'kit_stone', T = 'kit_timber', RF = 'kit_roof', PL = 'kit_plaster';
+    // a wall of laid stones: corner o, along u for L, up for H, facing n, D thick; courses and lengths as they came; shape(s, y) false: none there
+    function wall(o_, u, L, H, n, D, shape) { const F = far ? 1.7 : 1;
+      let y = 0; while (y < H - 0.05) { const h = Math.min(R(0.2, 0.36) * F, H - y); let s = -R(0, 0.1); while (s < L - 0.03) { const l = Math.min(R(0.28, 0.62) * F, L - s), d = D + (R() < 0.2 ? R(0.03, 0.07) : RS(0.02)), m = y + h / 2;
+        if (!shape || shape(s + l / 2, m)) { const a_ = [o_[0] + u[0] * (s + 0.012) + n[0] * d / 2, o_[1] + m, o_[2] + u[2] * (s + 0.012) + n[2] * d / 2], b_ = [a_[0] + u[0] * (l - 0.024), a_[1] + RS(0.012), a_[2] + u[2] * (l - 0.024)]; bar(S, a_, b_, d, h - 0.02, { ch: 0.035, j: 0.008 }); }
+        s += l; } y += h; }
+      }
+    function tiles(a_, b_, c_, d_, w = 0.3, l = 0.34) { if (far) { w *= 2; l *= 1.9; }   // a slope: a-b the eave, d-c the top; rows of slates, each its own way
+      const A_ = new THREE.Vector3(...a_), Bv = new THREE.Vector3(...b_), C_ = new THREE.Vector3(...c_), D_ = new THREE.Vector3(...d_), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), nn = Bv.clone().sub(A_).cross(D_.clone().sub(A_)).normalize(); if (nn.y < 0) nn.negate();
+      const at = (s, t, h) => { P0.lerpVectors(A_, Bv, s); P1.lerpVectors(D_, C_, s); return P0.lerp(P1, t).addScaledVector(nn, h).toArray(); };
+      const rows = Math.max(1, Math.round(A_.distanceTo(D_) / (l * 0.72))), up = nn.toArray();
+      bar(T, at(0.5, -0.01, -0.03), at(0.5, 1, -0.03), A_.distanceTo(Bv) * 0.97, 0.05, { up, ch: 0.01, j: 0 });
+      for (let r = 0; r < rows; r++) { const wd = P0.lerpVectors(A_, D_, r / rows).distanceTo(P1.lerpVectors(Bv, C_, r / rows)), n = Math.max(1, Math.round(wd / w)), off = (r % 2) * 0.5;
+        for (let i = -1; i < n + 1; i++) { let s0 = (i + off) / n, s1 = s0 + 1 / n; s0 = Math.max(0, s0); s1 = Math.min(1, s1); if (s1 - s0 < 0.25 / n) continue; const s = (s0 + s1) / 2 + RS(0.05) / n;
+          bar(RF, at(s + RS(0.05) / n, r / rows - R(0.01, 0.06), 0.055 + R(0.015)), at(s, Math.min(1.02, (r + 1.25) / rows), 0.015), wd * (s1 - s0) * 0.96, 0.03, { up, ch: 0.008, j: 0.004, col: R(0.7, 1.12) }); } }
+    }
+    return { B, bar, wall, tiles, S, T, RF, PL };
+  }
+  function extras(far) {
+    seed = 7; const K = kit(far), { bar, wall, tiles, S, T, RF, PL } = K;
+    const slab = (x0, y0, z0, x1, y1, z1) => bar(PL, [x0, (y0 + y1) / 2, (z0 + z1) / 2], [x1, (y0 + y1) / 2, (z0 + z1) / 2], z1 - z0, y1 - y0, { ch: 0.01, j: 0, col: 1 });
+    // 1. an oriel: the left window of the upper front steps out over the street on three brackets, under a roof of its own
+    { const x0 = 8.12, x1 = 9.98, z0 = 4.45, z1 = 5.02, y0 = 2.95, y1 = 5.25;
+      slab(x0, y0 + 0.05, z0, x0 + 0.1, y1, z1 - 0.05); slab(x1 - 0.1, y0 + 0.05, z0, x1, y1, z1 - 0.05);
+      bar(T, [x0 - 0.1, y0, z1 - 0.05], [x1 + 0.12, y0 - 0.03, z1 - 0.05], 0.24, 0.2, { seg: 3, bow: -0.03 }); bar(T, [x0 - 0.08, y1, z1 - 0.06], [x1 + 0.08, y1 + 0.04, z1 - 0.06], 0.2, 0.18, { seg: 3 });
+      for (const x of [x0 + 0.02, x1 - 0.02]) { bar(T, [x, y0, z1 - 0.06], [x + RS(0.03), y1, z1 - 0.05], 0.19, 0.17, { seg: 2 }); bar(T, [x, y0, z0 - 0.1], [x, y0, z1 + 0.06], 0.17, 0.18); bar(T, [x, y1, z0 - 0.1], [x, y1, z1 + 0.04], 0.15, 0.15); }
+      bar(T, [x0, y0 + 0.02, (z0 + z1) / 2], [x1, y0 + 0.02, (z0 + z1) / 2], z1 - z0, 0.07, { ch: 0.01, j: 0 });
+      for (const x of [x0 + 0.1, 9.0, x1 - 0.12]) bar(T, [x, 2.15, 4.1], [x + RS(0.04), y0 - 0.05, z1 - 0.1], 0.17, 0.2, { seg: 4, bow: -0.09, t: 1.15 });
+      tiles([x0 - 0.22, y1 + 0.06, z1 + 0.24], [x1 + 0.24, y1 + 0.02, z1 + 0.24], [x1 + 0.02, y1 + 0.66, z0 + 0.02], [x0 + 0.02, y1 + 0.70, z0 + 0.02]); }
+    // 2. a closet hung on the tower's front, off its middle, a storey over the gate roof
+    { const x0 = 4.35, x1 = 5.95, z0 = 2.95, z1 = 3.95, y0 = 6.15, y1 = 8.1;
+      slab(x0, y0, z0, x1, y1, z1); bar(T, [5.15, y0 - 0.02, z0], [5.15, y0 - 0.02, z1 + 0.05], x1 - x0 + 0.06, 0.12, { ch: 0.02 });
+      for (const x of [x0, x1]) { bar(T, [x, y0 - 0.05, z1], [x + RS(0.04), y1 + 0.05, z1], 0.2, 0.18, { seg: 2, bow: 0.015 }); bar(T, [x, y1, z0], [x, y1, z1 + 0.05], 0.15, 0.17); bar(T, [x, y0 + 0.02, z0], [x, y0, z1 + 0.1], 0.19, 0.2); bar(T, [x, y0 + 0.2, z0 + 0.1], [x, y1 - 0.1, z1 - 0.1], 0.13, 0.14, { seg: 3, bow: 0.05 }); }
+      bar(T, [x0 - 0.1, y1, z1], [x1 + 0.14, y1 - 0.04, z1], 0.19, 0.18, { seg: 3, bow: -0.03 }); bar(T, [x0 - 0.12, y0 + 0.02, z1 + 0.02], [x1 + 0.1, y0 - 0.02, z1 + 0.02], 0.2, 0.2, { seg: 3 });
+      bar(T, [x0, 6.95, z1 + 0.01], [x1, 7.0, z1 + 0.01], 0.13, 0.14, { seg: 2 }); bar(T, [5.3, y0, z1 + 0.01], [5.22, 6.95, z1 + 0.01], 0.13, 0.15); bar(T, [x0 + 0.1, y0 + 0.1, z1], [5.2, 6.9, z1], 0.12, 0.13, { seg: 3, bow: 0.06 });
+      bar('kit_glass', [5.0, 7.5, z1 + 0.02], [5.62, 7.5, z1 + 0.02], 0.05, 0.62, { ch: 0.01, j: 0, col: 1 }); for (const q_ of [[4.96, 7.12, 5.68, 7.14], [4.94, 7.86, 5.7, 7.84]]) bar(T, [q_[0], q_[1], z1 + 0.05], [q_[2], q_[3], z1 + 0.05], 0.12, 0.1); for (const x of [4.98, 5.32, 5.66]) bar(T, [x, 7.12, z1 + 0.05], [x + 0.01, 7.86, z1 + 0.05], 0.08, x === 5.32 ? 0.05 : 0.1);
+      for (const x of [x0 + 0.15, x1 - 0.15]) bar(S, [x, 5.08, 2.8], [x, 5.1, 3.24], 0.3, 0.24, { ch: 0.06 }), bar(T, [x, 5.1, 2.9], [x + 0.03, y0 - 0.02, z1 - 0.1], 0.2, 0.2, { seg: 4, bow: -0.13 });
+      tiles([x0 - 0.24, y1 + 0.05, z1 + 0.28], [x1 + 0.22, y1 + 0.0, z1 + 0.28], [x1 + 0.05, y1 + 0.95, z0 + 0.0], [x0 - 0.05, y1 + 0.98, z0 + 0.0]); }
+    // 3. the kitchen chimney up the outside of the east wall: a broad breast that steps in, and a stack that is not quite straight
+    { const X_ = 14.0, zc = 1.45; const part = (y0, H, w, d, lean) => { wall([X_ + lean, y0, zc + w / 2], [0, 0, -1], w, H, [1, 0, 0], d); wall([X_ + lean, y0, zc - w / 2], [1, 0, 0], d, H, [0, 0, 1], 0.3); wall([X_ + lean, y0, zc + w / 2], [1, 0, 0], d, H, [0, 0, -1], 0.3); };
+      part(-0.5, 2.9, 1.75, 0.95, 0); part(2.4, 2.6, 1.4, 0.78, 0.02); part(5.0, 3.6, 0.98, 0.66, 0.06);
+      for (const [y, w, d] of [[2.4, 1.85, 1.02], [5.0, 1.48, 0.86], [8.55, 1.16, 0.86]]) for (let i = 0; i < 4; i++) bar(S, [X_ + d / 2, y + RS(0.015), zc - w / 2 + w * i / 4 + 0.01], [X_ + d / 2, y + RS(0.015), zc - w / 2 + w * (i + 1) / 4 - 0.01], d, 0.15, { ch: 0.04, j: 0.01 });
+      bar(S, [X_ + 0.3, 8.6, zc - 0.22], [X_ + 0.32, 9.15, zc - 0.24], 0.34, 0.34, { t: 0.8, ch: 0.08 }); bar(S, [X_ + 0.34, 8.6, zc + 0.24], [X_ + 0.38, 8.98, zc + 0.27], 0.3, 0.3, { t: 0.82, ch: 0.08 }); }
+    // 4. the lean-to by the gate: a low stone wall behind, crooked posts, a roof that runs down from under the eaves; firewood in it
+    { const x0 = -6.55, x1 = -4.1, z0 = -1.75, z1 = 1.15;
+      wall([x0, -0.5, z0], [1, 0, 0], x1 - x0, 2.75, [0, 0, 1], 0.34, (s, y) => y < 2.35 + s * 0.42 + RS(0.1)); wall([x0, -0.5, z0], [0, 0, 1], 1.5, 2.2, [1, 0, 0], 0.34, (s, y) => y < 2.3 - s * 0.55 + RS(0.15));
+      bar(T, [x0 + 0.12, 0, z1 - 0.1], [x0 + 0.2, 2.12, z1 - 0.06], 0.22, 0.22, { seg: 4, bow: 0.06 }); bar(T, [-4.3, 0, z1 - 0.05], [-4.28, 3.1, z1 - 0.1], 0.2, 0.2, { seg: 4, bow: -0.04 });
+      bar(T, [x0 - 0.05, 2.1, z1 + 0.14], [x0 + 0.1, 2.02, z0 - 0.12], 0.2, 0.2, { seg: 4, bow: -0.07 }); bar(T, [x0 + 0.05, 2.06, z1 - 0.06], [-4.1, 3.12, z1 - 0.1], 0.18, 0.18, { seg: 3, bow: 0.03 }); bar(T, [x0 + 0.2, 1.45, z1 - 0.06], [-5.75, 2.35, z1 - 0.06], 0.13, 0.14, { seg: 3, bow: -0.05 });
+      tiles([x0 - 0.42, 1.95, z0 - 0.3], [x0 - 0.36, 2.03, z1 + 0.34], [-4.06, 3.5, z1 + 0.26], [-4.06, 3.42, z0 - 0.24]);
+      for (let r = 0; r < 6; r++) for (let i = 0; i < 9 - (r % 2); i++) { if (r === 5 && R() < 0.5) continue; const x = -6.0 + (r % 2) * 0.1 + i * 0.19 + RS(0.015), d = R(0.15, 0.2); bar('in_main', [x, 0.1 + r * 0.165, -1.35 + RS(0.05)], [x + RS(0.02), 0.1 + r * 0.165, -0.35 + RS(0.08)], d, d, { ch: d * 0.28, rgb: [0.42 * R(0.8, 1.2), 0.25, 0.13] }); }
+      bar('in_main', [-4.75, -0.02, 0.35], [-4.72, 0.42, 0.33], 0.5, 0.5, { ch: 0.14, rgb: [0.36, 0.2, 0.1], t: 0.93 }); }
+    // 5. a prop under the jetty, a sign on a bracket, a bench by the door
+    { bar(T, [13.85, -0.3, 5.0], [13.9, 2.55, 4.55], 0.24, 0.24, { seg: 4, bow: 0.05, t: 0.85 });
+      bar(T, [10.05, 2.2, 4.0], [10.05, 2.28, 5.35], 0.11, 0.12, { seg: 2, bow: 0.03 }); bar('in_main', [10.05, 1.95, 4.66], [10.06, 1.93, 5.28], 0.05, 0.42, { ch: 0.02, rgb: [0.55, 0.33, 0.15] });
+      bar('in_main', [11.85, 0.42, 4.42], [13.3, 0.45, 4.4], 0.34, 0.08, { seg: 2, bow: -0.02, rgb: [0.40, 0.23, 0.11] }); for (const x of [12.05, 13.1]) bar(S, [x, -0.1, 4.42], [x, 0.39, 4.42], 0.24, 0.26, { ch: 0.05 }); }
+    // 6. ivy: up the gate's left corner and round the closet's bracket
+    { const b = K.B.in_leaf = { p: [], c: [], a: [], ix: [] }, leaf = (x, y, z, nx, nz, s) => { if (far) { if (R() < 0.75) return; s *= 1.9; } const t = RS(0.9), tx = -nz, tz = nx, i = b.p.length / 3, c = R(0.5, 1.15), lift = R(0.03, 0.11), dn = R(0.7, 1.1);
+        const pt = (u, w, l) => { const uu = u * Math.cos(t) - w * Math.sin(t), ww = u * Math.sin(t) + w * Math.cos(t); b.p.push(x + tx * uu + nx * l, y + ww, z + tz * uu + nz * l); b.c.push(0.085 * c + 0.03 * c * c, 0.17 * c, 0.045 * c); b.a.push(0, 1, 0, 0); };
+        pt(0, s * 0.3, 0.02); pt(-s * 0.55, 0, lift * 0.6); pt(0, -s * dn, lift); pt(s * 0.55, 0, lift * 0.6); b.ix.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+      // a stem climbs and forks; the leaves hang in clumps along it, thick at the foot, single at the tips
+      const vine = (x, z, tx, tz, nx, nz, H, n, lean, lo, hi) => { const go = (u, h, du, len, den, lv) => { let w = 0; for (let s_ = 0; s_ < len; s_ += 0.05) { const f = s_ / len; w += RS(0.12); u += (du + w * 0.5) * 0.05; h += 0.05 * (0.95 - Math.abs(du) * 0.4); if (h > H || u < lo || u > hi) break;
+          const cl = Math.max(0.12, Math.sin(s_ * 5.3 + u * 9) * 0.5 + 0.6), m = Math.round(den * cl * (1 - f * 0.75)); for (let i = 0; i < m; i++) { const sp = (0.07 + 0.17 * cl) * (1 - f * 0.55), a_ = R(6.28), rr = Math.sqrt(R()) * sp; leaf(x + tx * (u + rr * Math.cos(a_)), h + rr * Math.sin(a_), z + tz * (u + rr * Math.cos(a_)), nx, nz, R(0.055, 0.125)); }
+          if (lv < 3 && R() < 0.045) go(u, h, du + (R() < 0.5 ? -1 : 1) * R(0.45, 1.0), len * R(0.3, 0.6) * (1 - f * 0.4), den * 0.7, lv + 1); } }; go(0, -0.1, lean, H * 1.05, n, 0); };
+      vine(-3.75, 2.15, 1, 0, 0, 1, 4.7, 11, 0.04, -0.3, 1.2); vine(-3.3, 2.15, 1, 0, 0, 1, 2.9, 9, -0.12, -0.7, 0.9); vine(-4.14, 1.7, 0, -1, -1, 0, 4.3, 9, 0.05, -0.3, 2.5); vine(4.15, 3.36, 1, 0, 0, 1, 5.6, 8, 0.06, -0.3, 3.0); vine(13.2, -4.2, 1, 0, 0, -1, 4.8, 10, -0.15, -2.5, 0.7); }
+    return K.B;
+  }
+  const SOLID = [[-6.6, -1.8, -4.06, 1.2, -0.5, 2.0, 'lean_to'], [14.0, 0.5, 15.0, 2.4, -0.5, 9, 'chimney_e'], [11.8, 4.2, 13.35, 4.62, -0.5, 0.45, 'bench'], [13.7, 4.75, 14.02, 5.15, -0.5, 2.5, 'prop']];
+  // the modules that change as a whole: no two alike
+  const M = new THREE.Matrix4(), M2 = new THREE.Matrix4();
+  function place(name, mat) {   // a module's own turn and size, round a fixed point
+    const about = (x, y, z, sx, sy, sz, rz = 0) => M.makeTranslation(x, y, z).multiply(M2.makeRotationZ(rz)).multiply(M2.makeScale(sx, sy, sz)).multiply(M2.makeTranslation(-x, -y, -z)).multiply(mat);
+    if (/Dormer_01/.test(name)) return about(-1, 5.8, 0.6, 1.12, 1.24, 1.0, 0.03).clone();
+    if (/Dormer_02/.test(name)) return about(1, 5.8, 0.6, 1.03, 0.98, 1.0, -0.045).clone();
+    if (/Buttress_01/.test(name)) return about(-2.45, -0.5, 2, 1.25, 1.1, 1.3, 0.01).clone();
+    if (/Buttress_02/.test(name)) return about(2.45, -0.5, 2, 1, 0.72, 0.9, -0.015).clone();
+    if (/Chimney/.test(name)) return about(11, 8.4, -2.5, 0.95, 1.12, 0.95, 0.045).clone();
+    if (/TimberWindow_01/.test(name)) return M.makeTranslation(0, 0, 0.5).multiply(mat).clone();
+    const f = /IN_[gult]_(stool|bench_[tf]|table|rug|chest|crate\d?|barrel\d?|jug|cup|sack|chair|cot\d?)/.exec(name);   // and the furniture stands as people left it
+    if (f) { const x = mat.elements[12], y = mat.elements[13], z = mat.elements[14], t = (hash(x * 3.1, z * 1.7) * 2 - 1) * (/stool|crate|barrel|sack|chair/.test(f[1]) ? 0.45 : /cot|chest|bench_f/.test(f[1]) ? 0.025 : 0.07); return M.makeTranslation(x, y, z).multiply(M2.makeRotationY(t)).multiply(M2.makeTranslation(-x, -y, -z)).multiply(mat).clone(); }
+    return mat;
+  }
+  return { bend, loosen, warp, extras, SOLID, place };
+})();
 const GI = {"v":1,"frame":"game local: x = Blender x, z = -Blender y, y up (m)","F":[0.2,2.86,4.85,9.45],"floors":[[8.57,-3.43,13.43,3.43,0.2,"guard"],[10.4,3.46,11.6,4.04,0.2,"D1"],[10.4,-4.04,11.6,-3.46,0.2,"D2"],[7.3,0.55,8.575,1.45,0.2,"D3"],[8.25,-3.75,13.75,4.25,2.86,"upper"],[7.3,0.55,8.26,1.45,2.86,"E1"],[10.1,-3.0,11.9,-1.5,2.98,"hearth"],[-3.6,-1.9,4.0,1.9,4.85,"loft"],[3.99,-0.154,5.119,0.746,4.85,"W1"],[3.85,-1.15,8.15,3.15,9.45,"lantern"],[11.97,0.4,12.29,2.0,0.65,"g_bench_t"],[8.58,-0.9,9.06,-0.0,0.72,"g_chest"],[8.585,-3.5,8.905,-2.4,0.65,"g_bench_w"],[12.45,3.095,13.55,3.415,0.65,"g_bench_f"],[12.75,1.66,13.6,2.12,3.36,"u_chest1"],[12.75,-1.52,13.6,-1.06,3.36,"u_chest2"],[8.4,1.66,9.25,2.12,3.36,"u_chest3"],[12.265,-3.2,12.735,-2.2,3.33,"u_wood"],[-2.63,-1.58,-1.97,-1.12,5.06,"l_floats"],[2.2,1.26,3.0,1.7,5.33,"l_chest"],[5.15,-1.04,6.85,-0.72,9.88,"t_bench"],[7.54,-0.95,7.96,-0.25,9.9,"t_chest"]],"boxes":[[7.94,3.43,10.4,4.06,-0.5,2.8,"gw_front"],[7.94,-4.06,10.4,-3.43,-0.5,2.8,"gw_back"],[11.6,3.43,14.06,4.06,-0.5,2.8,"gw_front"],[11.6,-4.06,14.06,-3.43,-0.5,2.8,"gw_back"],[10.4,3.43,11.6,4.06,2.4,2.8,"gw_front_head"],[10.4,-4.06,11.6,-3.43,2.4,2.8,"gw_back_head"],[13.43,-4.06,14.06,4.06,-0.5,2.8,"gw_east"],[7.94,1.45,8.57,4.06,-0.5,2.8,"gw_west"],[7.94,-4.06,8.57,0.55,-0.5,2.8,"gw_west"],[7.94,0.55,8.57,1.45,2.3,2.8,"gw_west_head"],[7.94,4.25,14.06,4.56,2.8,5.6,"up_front"],[7.94,-4.06,14.06,-3.75,2.8,5.6,"up_back"],[13.75,-4.06,14.06,4.56,2.8,5.6,"up_east"],[7.94,1.45,8.25,4.56,2.8,5.6,"up_west"],[7.94,-4.06,8.25,0.55,2.8,5.6,"up_west"],[7.94,0.55,8.25,1.45,4.86,5.6,"up_west_head"],[7.6,1.45,8.57,1.85,-0.2,2.7,"D3_side"],[7.6,0.15,8.57,0.55,-0.2,2.7,"D3_side"],[7.6,1.45,8.25,1.85,2.46,5.26,"E1_side"],[7.6,0.15,8.25,0.55,2.46,5.26,"E1_side"],[4.0,0.746,4.53,1.146,4.45,7.25,"W1_side"],[4.0,-0.554,5.089,-0.154,4.45,7.25,"W1_side"],[3.69,0.746,4.5,3.31,-0.5,9.0,"tw_west"],[3.69,-1.31,4.5,-0.154,-0.5,9.0,"tw_west"],[3.69,-0.154,4.5,0.746,-0.5,4.79,"tw_west_low"],[3.69,-0.154,4.5,0.746,6.85,9.0,"tw_west_top"],[7.5,1.45,8.31,3.31,-0.5,9.0,"tw_east"],[7.5,-1.31,8.31,0.55,-0.5,9.0,"tw_east"],[7.5,0.55,8.31,1.45,2.3,2.8,"tw_east_mid"],[7.5,0.55,8.31,1.45,4.86,9.0,"tw_east_top"],[4.5,2.5,7.5,3.31,-0.5,9.0,"tw"],[4.5,-1.31,7.5,-0.5,-0.5,9.0,"tw"],[-4.06,-2.06,-1.6,2.06,-0.5,4.79,"aw_w"],[1.6,-2.06,4.06,2.06,-0.5,4.79,"aw_e"],[-2.75,1.96,-2.15,2.69,-0.5,3.65,"buttress"],[2.15,1.96,2.75,2.69,-0.5,3.65,"buttress"],[-1.6,-2.06,1.6,2.06,3.6,4.79,"aw_vault"],[-4.5,-2.4,4.0,-1.27,4.55,8.35,"loft_back"],[-4.5,1.27,-1.48,2.4,4.55,8.35,"loft_front"],[-0.52,1.27,0.52,2.4,4.55,8.35,"loft_front"],[1.48,1.27,4.0,2.4,4.55,8.35,"loft_front"],[-1.48,1.85,-0.52,2.4,4.55,8.35,"dormer_front"],[0.52,1.85,1.48,2.4,4.55,8.35,"dormer_front"],[-4.5,-2.4,-2.52,2.4,4.55,8.35,"loft_hip"],[3.57,-1.43,3.85,3.43,9.05,11.8,"lt_west"],[8.15,-1.43,8.43,3.43,9.05,11.8,"lt_east"],[3.85,3.15,8.15,3.43,9.05,11.8,"lt_front"],[3.85,-1.43,8.15,-1.15,9.05,11.8,"lt_back"],[12.45,0.3,13.43,2.1,0.1,0.96,"g_table"],[8.31,1.85,8.935,3.43,0.1,2.2,"g_rack"],[8.31,-0.41,8.9,-0.19,1.63,2.11,"g_lamp_w"],[9.69,-3.43,9.91,-3.1,1.63,2.11,"g_lamp_b"],[12.65,2.15,13.75,4.25,2.76,3.72,"u_cot1"],[12.65,-1.025,13.75,1.025,2.76,3.72,"u_cot2"],[8.25,2.15,9.35,4.25,2.76,3.72,"u_cot3"],[10.3,1.875,11.7,2.725,2.76,3.6,"u_table"],[8.25,-3.75,9.95,-3.44,4.29,4.37,"u_shelf"],[8.25,-0.51,8.58,-0.29,4.29,4.77,"u_lamp_w"],[10.45,-3.0,11.55,-2.05,2.86,4.0,"fire"],[10.15,-3.0,10.45,-2.05,2.86,4.0,"jamb"],[11.55,-3.0,11.85,-2.05,2.86,4.0,"jamb"]],"posts":[[6.0,1.0,0.18,0.1,10.4,"newel"],[12.875,2.45,0.2,0.2,0.65,"g_stool"],[9.45,-3.0,0.33,0.2,1.0,"g_barrel1"],[9.45,-2.25,0.297,0.2,0.92,"g_barrel2"],[13.05,-3.03,0.34,0.2,0.776,"g_crate1"],[12.3,-3.08,0.297,0.2,0.696,"g_crate2"],[13.05,-3.03,0.245,0.2,1.32,"g_crate3"],[12.35,-2.45,0.25,0.2,0.745,"g_sack"],[10.05,2.3,0.2,2.86,3.31,"u_stool1"],[11.95,2.3,0.2,2.86,3.31,"u_stool2"],[-1.9,1.45,0.281,4.85,5.53,"l_barrel1"],[-2.55,1.45,0.264,4.85,5.49,"l_barrel2"],[2.9,-1.45,0.331,4.85,5.41,"l_crate1"],[2.1,-1.45,0.297,4.85,5.346,"l_crate2"],[-0.8,-0.2,0.2,4.85,5.3,"l_stool"],[7.55,1.0,0.34,9.45,11.0,"t_signal"],[7.05,2.65,0.3,9.45,10.75,"t_spy"]],"stair":{"c":[6.0,1.0],"rN":0.18,"rS":1.47,"ramps":[[45.0,335.0,0.2,2.86,14],[385.0,543.0,2.86,4.85,10],[593.0,961.0,4.85,9.45,23]],"land":[[335.0,385.0,2.86],[543.0,593.0,4.85]],"foot":[-66.43,45.0],"footWall":66.43,"top":961.0,"hole":[119.0,295.0],"rail":0.95,"soffit":0.15,"riser":[0.19,0.199,0.2],"f0":0.2,"f3":9.45,"under":9.21,"solidBelow":2.3,"doors":[[0.0,18.0,0.2],[0.0,18.0,2.86],[152.0,18.0,4.85]]},"rooms":[{"id":"way_D3","r":[7.3,0.55,8.69,1.45],"y":[-0.3,1.5],"ceil":2.3,"cam":2.18,"arm":1.6,"light":null},{"id":"way_E1","r":[7.3,0.55,8.37,1.45],"y":[2.36,4.16],"ceil":4.86,"cam":4.74,"arm":1.6,"light":null},{"id":"way_W1","r":[3.8,-0.154,5.119,0.746],"y":[4.35,6.15],"ceil":6.85,"cam":6.73,"arm":1.6,"light":null},{"id":"guard","r":[8.5,-3.5,13.5,3.5],"y":[-0.3,1.5],"ceil":2.42,"cam":2.29,"arm":2.6,"light":[11.0,2.2,0.0]},{"id":"upper","r":[8.25,-3.75,13.75,4.25],"y":[2.36,4.36],"ceil":5.6,"cam":5.44,"arm":3.0,"light":[11.0,4.96,-0.2]},{"id":"loft","r":[-3.6,-1.9,4.0,1.9],"y":[4.35,6.35],"ceil":null,"cam":null,"arm":2.2,"light":[0.6,6.75,0.0],"roof":{"plate":5.2,"half":2.3,"west":-4.0,"tan":1.27994,"alcoves":[[-1.48,0.3,-0.52,1.85,6.99],[0.52,0.3,1.48,1.85,6.99]]}},{"id":"lantern","r":[3.85,-1.15,8.15,3.15],"y":[9.05,10.95],"ceil":11.34,"cam":11.24,"arm":2.0,"light":[6.0,11.15,1.0]},{"id":"stair","r":[4.5,-0.5,7.5,2.5],"y":[-0.3,9.05],"ceil":null,"cam":null,"arm":1.3,"light":null}],"doors":[{"id":"D1","node":"IN_Door_D1","pivot":[10.4,3.59],"swing":1.5359,"closed":[10.4,3.56,11.6,3.66],"open":[10.32,2.36,10.41,3.59],"near":2.6},{"id":"D2","node":"IN_Door_D2","pivot":[11.6,-3.59],"swing":1.5359,"closed":[10.4,-3.66,11.6,-3.56],"open":[11.59,-3.59,11.68,-2.36],"near":2.6}],"step":0.55};   // the interior's plan (tools/export_interior_data.py from spec/interior_spec.py)
 const GATEHOUSE = (() => {
   // per zone: the middle of its passage, its turn (its front, the side with the buttresses and the wing doors, faces the square), its colours
@@ -946,9 +1202,9 @@ const GATEHOUSE = (() => {
   if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, lightAt: () => null, stairBasis: () => null, stairCam: () => false, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
   const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), D2R = Math.PI / 180, HER = 1.81;
   const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
-  const FOOT = [-4.7, -4.6, 14.7, 5.1];   // all of it, eaves and the tower's battered foot included
+  const FOOT = [-7.1, -4.6, 15.4, 5.6];   // all of it, eaves and the tower's battered foot included
   const on = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return lx > FOOT[0] - m && lx < FOOT[2] + m && lz > FOOT[1] - m && lz < FOOT[3] + m; };
-  const G = GI, ST = G.stair, BOX = G.boxes, inBox = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return BOX.some((b) => b[4] < 2 && lx > b[0] - m && lx < b[2] + m && lz > b[1] - m && lz < b[3] + m); };
+  const G = GI, ST = G.stair, BOX = G.boxes.concat(WONK.SOLID), inBox = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return BOX.some((b) => b[4] < 2 && lx > b[0] - m && lx < b[2] + m && lz > b[1] - m && lz < b[3] + m); };
   let ready = false, glass = null, room = null, inner = null;
   const doors = G.doors.map((d) => ({ ...d, a: 0, g: null }));
   // ---- the stair: the plan angle of a point (the model's own: 0 along +x, 90 toward the back), how far round it has climbed (phi), the height she walks at
@@ -1297,11 +1553,12 @@ const GATEHOUSE = (() => {
     const mat = (k) => mats[k] || (mats[k] = (() => {
       if (k === 'in_glow') return new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });   // lamp glass and the fire: lit from within
       const m = clouds(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad, ...(k === 'kit_glass' ? { emissive: GLASS_DAY.clone(), emissiveIntensity: 0.4 } : {}) }));
+      KITSKIN.skin(m, k.replace(/@in$/, ''), !k.endsWith('@in'), A.y);
       m.flatShading = true;   // a hewn stone is flat faces: toon light per face (the toon material has no such option of its own, its shader does)
-      if (k === 'kit_glass') glass = m;
+      if (k === 'kit_glass') glass = m; if (k === 'in_leaf') m.side = THREE.DoubleSide;
       return m; })());
     const tint = (geo, k) => {   // the land's colour for this material; each vertex keeps its own lighter or darker of the painted one
-      const hex = S.pal[k], col = geo.attributes.color; if (hex === undefined || !col || !refs[k]) return;
+      const hex = S.pal[k.replace(/@in$/, '')], col = geo.attributes.color; if (hex === undefined || !col || !refs[k]) return;
       const t = new THREE.Color(hex);
       for (let i = 0; i < col.count; i++) { const f = clamp(lum(col.getX(i), col.getY(i), col.getZ(i)) / refs[k], 0.25, 1.6); col.setXYZ(i, Math.min(1, t.r * f), Math.min(1, t.g * f), Math.min(1, t.b * f)); }
       col.needsUpdate = true;
@@ -1321,10 +1578,16 @@ const GATEHOUSE = (() => {
       gl.scene.updateMatrixWorld(true);
       const parts = {}, droots = doors.map((d) => hinged ? gl.scene.getObjectByName(d.node) : null);
       gl.scene.traverse((o) => { if (!o.isMesh) return; let p = o, di = -1; while (p && hinged) { di = droots.indexOf(p); if (di >= 0) break; p = p.parent; }
-        const k = o.material.name; refs[k] ||= lum(o.material.color.r, o.material.color.g, o.material.color.b);
-        const g = o.geometry.clone();
+        let k = o.material.name; if (k === 'in_main' && KITSKIN.cloth(o.name + o.geometry.name + (o.parent?.name || ''))) k = 'in_cloth'; if (hinged && k !== 'in_glow' && k !== 'kit_glass') k += '@in'; refs[k] ||= lum(o.material.color.r, o.material.color.g, o.material.color.b);
+        const mw = di >= 0 ? droots[di].matrixWorld.clone().invert().multiply(o.matrixWorld) : WONK.place(o.name + ' ' + (o.parent?.name || ''), o.matrixWorld), g = o.geometry.clone(); g.userData = {}; KITSKIN.mark(o.geometry, g, mw, new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
         if (di >= 0) { g.applyMatrix4(droots[di].matrixWorld.clone().invert().multiply(o.matrixWorld)); ((doors[di].parts ||= {})[k] ||= []).push(g); }
-        else { g.applyMatrix4(o.matrixWorld); (parts[k] ||= []).push(g); } });
+        else { g.applyMatrix4(mw); if (!/_far$/.test(name)) WONK.loosen(g, o.geometry.userData.pc, k.replace(/@in$/, ''), o.name + ' ' + (o.parent?.name || ''), mw); (parts[k] ||= []).push(g); } });
+      if (!hinged) for (const [k, b] of Object.entries(WONK.extras(/_far$/.test(name)))) {   // what was built on later: near and far alike
+        const f = refs[k] || 1, n = b.p.length / 3, g = new THREE.BufferGeometry(), C = new Uint16Array(n * 4), D = new Int8Array(n * 4), gc = k === 'kit_glass' && parts[k]?.[0].attributes.color;
+        for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { C[i * 4 + j] = Math.min(1, gc ? gc.getComponent(0, j) : b.c[i * 3 + j] * f) * 65535; D[i * 4 + j] = b.a[i * 4 + j] * 127; } C[i * 4 + 3] = 65535; D[i * 4 + 3] = b.a[i * 4 + 3] * 127; }
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.p), 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aP', new THREE.BufferAttribute(D, 4, true)); g.setIndex(b.ix); (parts[k] ||= []).push(g);
+      }
+      for (const gs of Object.values(parts)) gs.forEach(WONK.warp);
       const grp = merged(parts, name, shadow); grp.position.set(A.x, A.y, A.z); grp.rotation.y = S.yaw;
       doors.forEach((d, i) => { if (!d.parts) return; const dg = merged(d.parts, 'gatehouse_door_' + d.id, true); d.parts = null;
         droots[i].matrixWorld.decompose(dg.position, dg.quaternion, dg.scale); dg.userData.rest = new THREE.Euler().setFromQuaternion(dg.quaternion, 'YXZ').y;
