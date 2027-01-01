@@ -4,22 +4,22 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798842148';
-import { makeCat } from './cat.js?v=1798842148';
-import { makeFightCam } from './fcam.js?v=1798842148';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798842148';
-import { makeHud } from './hud.js?v=1798842148';
-import { makeMusic } from './music.js?v=1798842148';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798842148';   // v55: magic without end
-import { makeFin } from './fin.js?v=1798842148';
-import { makeLand as landPicture } from './light.js?v=1798842148';   // v76: the last step of the picture: edges at the screen's full size
-import { makeFolk } from './folk.js?v=1798842148';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798842148';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798842148';
-import { makeLand, LANDK } from './land.js?v=1798842148';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798842148';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798842148';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798842148';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798842718';
+import { makeCat } from './cat.js?v=1798842718';
+import { makeFightCam } from './fcam.js?v=1798842718';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798842718';
+import { makeHud } from './hud.js?v=1798842718';
+import { makeMusic } from './music.js?v=1798842718';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798842718';   // v55: magic without end
+import { makeFin } from './fin.js?v=1798842718';
+import { makeLand as landPicture } from './light.js?v=1798842718';   // v76: the last step of the picture: edges at the screen's full size
+import { makeFolk } from './folk.js?v=1798842718';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798842718';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798842718';
+import { makeLand, LANDK } from './land.js?v=1798842718';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798842718';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798842718';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798842718';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1180,9 +1180,9 @@ const HANDROOMS = (() => {
   }
   const pic = (u, rep) => new Promise((ok, no) => new THREE.TextureLoader().load(AV(u), (t) => { t.colorSpace = THREE.NoColorSpace; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } ok(t); }, undefined, no));
   const VERT = `
-    uniform highp sampler2D uObj; attribute float aObj;
+    uniform highp sampler2D uObj; attribute float aObj; float gone = 0., went = 0.;
     vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-    void place(float id, inout vec3 p, inout vec3 n) { if (id < .5) return; int i = int(id + .5); vec4 a = texelFetch(uObj, ivec2(0, i), 0); if (a.w < .5) return; vec4 q = texelFetch(uObj, ivec2(1, i), 0), b = texelFetch(uObj, ivec2(2, i), 0); p = qrot(q, p - b.xyz) + a.xyz; n = qrot(q, n); }`;
+    void place(float id, inout vec3 p, inout vec3 n) { if (id < .5) return; int i = int(id + .5); vec4 a = texelFetch(uObj, ivec2(0, i), 0); if (a.w < .5) return; vec4 q = texelFetch(uObj, ivec2(1, i), 0), b = texelFetch(uObj, ivec2(2, i), 0); p = qrot(q, p - b.xyz) + a.xyz; n = qrot(q, n); gone = b.w; went = smoothstep(.05, .5, length(a.xyz - b.xyz)); }`;
   const TONE = `
     vec3 film(vec3 c) { c = max(c * uExp, 0.);   // AgX, as Blender shows it, with a little more contrast
       c = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956) * c; c = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859) * c;
@@ -1193,14 +1193,15 @@ const HANDROOMS = (() => {
   function solid(R) {
     return new THREE.ShaderMaterial({ toneMapped: false, side: THREE.DoubleSide, uniforms: { ...U, uExp: { value: R.k === 'u' ? .60 : .72 }, uNight: { value: R.k === 'u' ? 2.3 : 4.6 }, uObj: { value: R.tex }, uLD: { value: R.ld }, uLN: { value: R.ln }, uR: { value: R.h.range }, uUV: { value: R.h.uv } },
       vertexShader: `${VERT}
-        attribute vec4 aNK, aCol; attribute vec3 aDL, aNL; attribute vec2 aUV, aUL; uniform float uUV, uR; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF; flat varying int vK;
-        void main() { vec3 p = position, n = aNK.xyz; place(aObj, p, n); vC = aCol.rgb * aCol.rgb; vF = aCol.a; vD = aDL * aDL * uR; vN = aNL * aNL * uR; vU = aUV * uUV; vL = vec2(aUL.x, aUL.y); vK = int(aNK.w * 127. + .5); vW = p; vec4 v = modelViewMatrix * vec4(p, 1.); vV = n; gl_Position = projectionMatrix * v; }`,
+        attribute vec4 aNK, aCol; attribute vec3 aDL, aNL; attribute vec2 aUV, aUL; uniform float uUV, uR; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF, vM; flat varying int vK;
+        void main() { vec3 p = position, n = aNK.xyz; place(aObj, p, n); vM = went; vC = aCol.rgb * aCol.rgb; vF = aCol.a; vD = aDL * aDL * uR; vN = aNL * aNL * uR; vU = aUV * uUV; vL = vec2(aUL.x, aUL.y); vK = int(aNK.w * 127. + .5); vW = p; vec4 v = modelViewMatrix * vec4(p, 1.); vV = n; gl_Position = projectionMatrix * v; }`,
       fragmentShader: `
-        uniform sampler2D uPaint, uFine, uLD, uLN; uniform float uDay, uFlick, uR, uExp, uNight; uniform vec4 uCat; uniform vec3 uEye; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF; flat varying int vK;${TONE}
+        uniform sampler2D uPaint, uFine, uLD, uLN; uniform float uDay, uFlick, uR, uExp, uNight; uniform vec4 uCat; uniform vec3 uEye; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF, vM; flat varying int vK;${TONE}
         void main() {
           vec3 t = texture2D(uPaint, vU).rgb, g = texture2D(uFine, vU * (vK == 0 ? vec2(4., 5.) : vec2(5.))).rgb, n = normalize(vV), d, m;   // the big brush, and the grain one sees with her nose against it
           float h = vK == 0 ? t.r : vK == 1 ? t.g : t.b, a = vK == 0 ? .46 : vK == 1 ? .50 : vK == 2 ? .26 : vK == 3 ? .20 : vK == 4 ? .10 : vK == 5 ? .22 : 0., f_ = vK == 0 ? g.r : vK == 3 ? g.b : g.g, b_ = vK == 0 ? .34 : vK == 1 ? .44 : vK == 2 ? .17 : vK == 3 ? .46 : vK == 4 ? .07 : vK == 5 ? .12 : 0.;
           if (vF > .5) { d = texture2D(uLD, vL).rgb; d *= d * uR; m = texture2D(uLN, vL).rgb; m *= m * uR; } else { d = vD; m = vN; }
+          if (vM > 0.) { float u = .5 + .22 * n.y + .55 * max(dot(n, vec3(.83, .53, .2)), 0.); d = mix(d, d * .3 + vec3(.50, .44, .40) * u, vM * .9); vec3 r = (vW.y > 2.8 ? vec3(11., 3.45, -1.9) : vec3(11., 2.2, 0.)) - vW; float q = dot(r, r); m = mix(m, m * .3 + vec3(.040, .030, .024) * (.6 + .3 * n.y) + vec3(.34, .15, .05) * max(dot(n, r) / sqrt(q) * .75 + .25, 0.) / (.5 + q), vM * .9); }
           vec3 c = vC * mix(1. - a, 1. + a * .75, h) * (1. + b_ * (f_ - .5)); c *= mix(vec3(.96, .97, 1.08), vec3(1.05, 1.01, .93), smoothstep(.2, .8, h));   // the paint turns cooler in its hollows
           vec3 L = mix(m * uFlick * uNight + vec3(.044, .046, .070), d + vec3(.034, .028, .040), uDay); { float l = dot(L, vec3(.33)); if (l > 5.) { float k = 5. * (1. + .6 * log(l / 5.)); L *= k / l; l = k; } L *= pow(l / .30 + .02, .22) * mix(vec3(.90, .86, 1.16), vec3(1.07, 1., .90), smoothstep(.02, .42, l)); }   // a little cool air in the corners
           float s = length((vW - uCat.xyz) * vec3(1., 2.2, 1.)); if (vV.y > .5 && vW.y < uCat.y + .25) L *= 1. - .55 * smoothstep(.42, .06, s) * uCat.w;   // she darkens the floor under her
@@ -1218,8 +1219,8 @@ const HANDROOMS = (() => {
     return new THREE.ShaderMaterial({ toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, uExp: { value: 1 }, uObj: { value: R.tex } },
       vertexShader: `${VERT}
         attribute vec4 aA; attribute vec3 aN, aC; uniform float uT; varying vec3 vC, vN, vW; varying vec2 vU; varying float vS; flat varying int vK;
-        void main() { vec3 p = position, n = aN; vK = int(aA.w + .5); place(aObj, p, n); vU = aA.xy; vS = aA.z; vC = aC; vN = n; vW = p; vec4 v;
-          if (vK >= 12) { v = modelViewMatrix * vec4(p, 1.); vec3 up = vK == 13 ? normalize((modelViewMatrix * vec4(0., 1., 0., 0.)).xyz * vec3(1., 1., .35) + vec3(0., .18, 0.)) : vec3(0., 1., 0.), rt = vK == 13 ? normalize(cross(up, vec3(0., 0., 1.))) : vec3(1., 0., 0.); v.xyz += (rt * aA.x * (vK == 13 ? .42 : 1.) + up * (vK == 13 ? aA.y * .5 + .5 : aA.y)) * aA.z; v.xyz -= normalize(v.xyz) * (vK == 12 ? min(.12, aA.z) : .014); }   // (seen from above a flame leans back, so that it never becomes a line)
+        void main() { vec3 p = position, n = aN; vK = int(aA.w + .5); place(aObj, p, n); vU = aA.xy; vS = aA.z * (1. - gone); vC = aC; vN = n; vW = p; vec4 v;
+          if (vK >= 12) { v = modelViewMatrix * vec4(p, 1.); vec3 up = vK == 13 ? normalize((modelViewMatrix * vec4(0., 1., 0., 0.)).xyz * vec3(1., 1., .35) + vec3(0., .18, 0.)) : vec3(0., 1., 0.), rt = vK == 13 ? normalize(cross(up, vec3(0., 0., 1.))) : vec3(1., 0., 0.); v.xyz += (rt * aA.x * (vK == 13 ? .42 : 1.) + up * (vK == 13 ? aA.y * .5 + .5 : aA.y)) * vS; v.xyz -= normalize(v.xyz) * (vK == 12 ? min(.12, aA.z) : .014); }   // (seen from above a flame leans back, so that it never becomes a line)
           else v = modelViewMatrix * vec4(p, 1.);
           if (vK == 11) v.xyz -= normalize(v.xyz) * aC.z;   // over the bumps of what it lies on, but never over the thing itself
           gl_Position = projectionMatrix * v; }`,
@@ -1277,6 +1278,17 @@ const HANDROOMS = (() => {
   function clearOf(k, p) { const f = field(k); if (!f) return p; for (let n = 0; n < 6; n++) { const g = f(p[0], p[1], p[2]); if (g >= NEAR - .01) break; const e = .05, a = f(p[0] + e, p[1], p[2]) - f(p[0] - e, p[1], p[2]), b = f(p[0], p[1] + e, p[2]) - f(p[0], p[1] - e, p[2]), c = f(p[0], p[1], p[2] + e) - f(p[0], p[1], p[2] - e), l = Math.hypot(a, b, c) || 1, m = Math.min(.06, NEAR - g); p[0] += a / l * m; p[1] += b / l * m; p[2] += c / l * m; } return p; }   // her eyes do not go into a lantern
   const api = { clear, SKIP, can, OLD, SOLID, POSTS, LOW, load, set, door, rooms, U, field, arm, clearOf, TOP: { g: 2.03, u: 5.44 }, who: null }; return api;
 })();
+// v81: the things in those rooms are real (roomphys.js, phys.js, paws.js): they stand, hang, fall, roll and break, and her hands take them. Made in slices while she is still outside; nothing of it runs elsewhere.
+const THINGS = { m: null, state: 0, turned: false,
+  tick(dt) { if (this.m) this.m.step(dt); else if (!this.state && CAT.on && CAT.rest && HANDROOMS.rooms.g && HANDROOMS.rooms.u && GATEHOUSE.on(P.pos.x, P.pos.z, 45)) { this.state = 1; this.make().catch((e) => console.warn('things', e)); } },
+  async make() {
+    const { makeRoomPhys } = await import('./roomphys.js?v=1798842718'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o),
+      swing: () => startAct('OverhandThrow', 0.78, { mob: false }), ouch: (t) => toast(t), first: () => CAM.mode === 'first', load: () => lsGet(LS('cozy_rooms')), save: (t) => lsSet(LS('cozy_rooms'), t), stop: () => stopUp(0.1) });
+    this.m = m; },
+  keys() { const m = this.m; if (!m?.live) { this.ui(false, false); return; } if (m.stuck) { pressed.delete('Space'); pressed.delete('KeyG'); } if (m.canFling() && (pressed.has('KeyG') || pressed.has('Fling'))) { m.fling(); pressed.delete('KeyG'); } if (m.canTurn() && (pressed.has('KeyR') || pressed.has('Turn'))) { m.spin(); pressed.delete('KeyR'); } this.ui(m.canFling(), m.canTurn()); },
+  ui(a, b) { const c = document.body.classList; if (c.contains('hasthing') !== a) c.toggle('hasthing', a); if (c.contains('canturn') !== b) c.toggle('canturn', b); const h = !!this.m?.live; if (c.contains('inhouse') !== h) c.toggle('inhouse', h); },
+  speed(v) { return this.m?.live ? this.m.speed(v) : v; },
+};
 const KITSKIN = (() => {
   let KS_MS = 0; let tex = null; const get = () => { if (!tex) { tex = new THREE.TextureLoader().load(AV('assets/tex/kit_grain.webp')); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 2; } return tex; };
   const KIND = { kit_stone: 0, kit_plaster: 1, kit_roof: 2, kit_timber: 3, in_main: 3, in_cloth: 5, in_prop: 6 };
@@ -2009,7 +2021,8 @@ const GATEHOUSE = (() => {
   function night(v) { ROOMS.day.value = 1 - v; ROOMS.flick.value = 1 + 0.13 * Math.sin(clock * 11) * Math.sin(clock * 6.7 + 1); const ray = inner?.getObjectByName('gatehouse_in_in_ray'); if (ray) { ray.visible = v < 0.97; ray.material.opacity = 1 - v; } if (glass) { glass.emissive.copy(GLASS_DAY).lerp(AMBER, v); glass.emissiveIntensity = 0.4 + v; } }   // its windows glow at night like her finished houses
   const roomOut = () => room;
   const lightAt = () => { if (!room) return null; const hl = { guard: HR.rooms.g && [12.5, 1.75, 1.5, .5], upper: HR.rooms.u && [11.1, 3.75, -1.75, .8] }[room.id]; if (hl) { const [x, z] = W(hl[0], hl[2]); return { x, y: A.y + hl[1], z, k: hl[3] }; } if (!room.light) return { x: P.pos.x, y: P.pos.y + 1.9, z: P.pos.z }; const [x, z] = W(room.light[0], room.light[2]); return { x, y: A.y + room.light[1], z }; };
-  return { A, S, on, push, build, night, ground, tick, camClip, camTop, eye, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null,
+  const loose = () => { for (const L of [BOX, G.posts, G.floors]) for (let i = L.length - 1; i >= 0; i--) { const b = L[i], n = b.length; if (typeof b[n - 1] === 'number' && typeof b[n - 2] === 'string') L.splice(i, 1); } };   // v81: what has a number of its own stands by itself now (THINGS)
+  return { G, loose, A, S, on, push, build, night, ground, tick, camClip, camTop, eye, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null,
     stairBasis, stairCam, stairBlend, stair: () => (SC.on ? { phi: SC.phi, s: SC.s, sIn: SC.sIn, rel: SC.rel } : null), guide: () => SG.mode, guideInput, guiding: () => SG.mode === 'move' || SG.mode === 'exit' || SG.mode === 'ask', guideSpeed: () => (SG.mode === 'move' ? GSPEED : SG.mode === 'exit' ? GEXIT : null), stairFov: (dt) => (SC.fov = lerp(SC.fov || 0, SC.fovT || 0, Math.min(1, 4 * dt))) };
 })();
 const TOWN_LANES = !INVALLEY ? [] : [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
@@ -4115,7 +4128,7 @@ function groundAt(x, z, y) {          // terrain, or a floor, path or bed you ca
   let g = terrainH(x, z);
   { const b = bridgeAt(x, z); if (b !== null && b <= y + 0.9) g = Math.max(g, b); }
   if (BIGL) { const t = BIGL.top(x, z, y + 0.55); if (t !== null && t > g) g = t; }
-  { const gh = GATEHOUSE.ground(x, z, y); if (gh !== null && gh > g) g = gh; }   // v31: the gatehouse's floors and stair
+  { const gh = GATEHOUSE.ground(x, z, y); if (gh !== null && gh > g) g = gh; const tt = THINGS.m?.ground(x, z, y) ?? null; if (tt !== null && tt > g) g = tt; }   // v31: the gatehouse's floors and stair
   if (Math.abs(x - RUINS.c.x) < 18 && Math.abs(z - RUINS.c.z) < 18) for (const b of RUINS.boxes) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.55) g = Math.max(g, b.max.y);
   for (const p of pieces) if (p.top !== undefined && p.type !== 'fire' && p.type !== 'lamp' && Math.abs(x - p.x) < 1.0 && Math.abs(z - p.z) < 1.0 && p.top <= y + 0.55) g = Math.max(g, p.top);
   for (const s of SITES) if (s.stage > 0 && Math.abs(x - s.x) < 7 && Math.abs(z - s.z) < 7) { const h = siteGround(s, x, z); if (h !== null && h <= y + 0.55) g = Math.max(g, h); }
@@ -4301,6 +4314,7 @@ const SFX = (() => {
       loop('wind', 0.02 + o.high * 0.12 + (1 - w) * 0.12 + clamp(((o.spd || 0) - 6.5) / 12, 0, 1) * 0.3, (o.spd || 0) > 7 ? 0.2 : 0.8);
       nextBird -= dt; if (nextBird < 0) { nextBird = 7 + Math.random() * 14; if (day > 0.5 && w > 0.5) { vol = 0.35 + Math.random() * 0.65; hear('bird', 0.14, { lp: 5200 }); vol = 1; } }
     },
+    sound(k, v, o) { if (ctx && !muted && PK && ctx.state === 'running') hear(k, v, o); },   // v81: one recording, as loud and as high as the blow was
     under(on) { if (lp) lp.frequency.setTargetAtTime(on ? 600 : 20000, ctx.currentTime, 0.06); },
     toggle() { muted = !muted; try { localStorage.setItem('ff-mute', muted ? '1' : '0'); } catch {} if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02); if (!muted) init(); return muted; },   // a soft ramp: no click
     pause(h) { if (!ctx) return; if (h) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); },   // silent while the game is in the background
@@ -5993,7 +6007,7 @@ let MOVE = lsGet('ffv_move') === 'stick' ? 'stick' : 'arrows', PAD = PADS[MOVE],
   ui.innerHTML = `<div id="joy"><div id="knob"></div></div><div id="dpad">${['ul', 'u', 'ur', 'l', 'mid', 'r', 'dl', 'd', 'dr'].map((d) => `<i class="dp ${d}"><b></b></i>`).join('')}</div>
     <button data-k="Use" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
     <button data-k="Draw" class="tb">Магии</button><button data-k="KeyB" class="tb">Строй</button>
-    <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="Slide" class="tb sld">Плъзни</button><button data-k="Sprint" class="tb spr" aria-pressed="false">Спринт</button><button data-k="Crouch" class="tb crc" aria-pressed="false">Пълзене</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
+    <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="Slide" class="tb sld">Плъзни</button><button data-k="Sprint" class="tb spr" aria-pressed="false">Спринт</button><button data-k="Crouch" class="tb crc" aria-pressed="false">Пълзене</button><button data-k="Fling" class="tb fl">Хвърли</button><button data-k="Turn" class="tb tn">Завърти</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
   document.body.appendChild(ui);
   const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob'), dpad = ui.querySelector('#dpad'), dps = Object.fromEntries([...DIRS, 'mid'].map((d) => [d, dpad.querySelector('.' + d)]));
   let cid = null, c0 = null, pid = null, p0 = null, pinchD = 0, wp = null; const taps = {}, hsT = {};
@@ -6776,6 +6790,7 @@ function interactTarget(skipLocked) {   // skipLocked: the auto mode does not st
     else if (p.crop.stage >= 3) consider(p, p.x, p.z, 2.3, p.crop.kind === 'wheat' ? 'Ожъни житото' : CROP27[p.crop.kind]?.reap || 'Обери тиквите', () => harvest(p));
     else if (!p.crop.watered) consider(p, p.x, p.z, 2.3, 'Полей', () => water(p));
   }
+  { const t = skipLocked ? null : THINGS.m?.target(); if (t) consider({ id: 'thing', type: 'thing' }, P.pos.x + fw.x * 0.3, P.pos.z + fw.z * 0.3, 1, t.label, t.fn, THINGS.m.full ? -9 : 0); }   // v81
   return best || (skipLocked ? null : bagUse());
 }
 const faceTo = (x, z) => Math.atan2(x - P.pos.x, z - P.pos.z);
@@ -7372,6 +7387,7 @@ function pushOut(p) {
     }
   }
   if (BIGL) BIGL.push(p, R);
+  THINGS.m?.push(p, P.vel.x, P.vel.z);   // v81: the things in its rooms
   GATEHOUSE.push(p, R);   // and the gatehouse's walls
   if (P.ride && !P.nose && !P.air) { P.nose = true; const sx = Math.sin(P.yaw), sz = Math.cos(P.yaw); for (const t of [-0.8, 1.15]) { const q = new V3(p.x + sx * t, p.y, p.z + sz * t), x = q.x, z = q.z; pushOut(q); p.x += q.x - x; p.z += q.z - z; } P.nose = false; }   // in the saddle: the animal's head and rump stay out of the walls too
   p.x = clamp(p.x, -632, 632); p.z = clamp(p.z, -632, 632);   // v25: land all round now: she can walk up to the gates at the edge
@@ -7724,7 +7740,7 @@ function moveButtons(canPK) {   // „Спринт“ and „Пълзене“; 
   return false;
 }
 function update(dt) {
-  P.cd = Math.max(0, P.cd - dt); moveStep();
+  P.cd = Math.max(0, P.cd - dt); moveStep(); THINGS.keys();
   if (pressed.has('Draw')) { if (DR.on) { saveSpell(DR.power); openDraw(false); } else openBook(!$('book').classList.contains('on')); }   // v66: the phone's magic button opens the book: she taps the runes there, drawing them is only a choice
   if (pressed.has('KeyZ')) { if (DR.on) saveSpell(DR.power); openDraw(!DR.on); }
   if (pressed.has('KeyC')) camNext();
@@ -7769,9 +7785,10 @@ function update(dt) {
   const mag = PETS.climbing() ? 0 : P.joy && !GUIDED ? MV.mag : inp.length();
   const sneak = P.sneak = MV.low && !P.swim && !P.ride && !P.air, auto = !MV.mag;   // auto: the auto mode, a trip or the stair walks her
   const tier = auto ? (P.autoRun && P.autoDir ? 3 : 2) : MV.tier, run = tier === 3 && !sneak, muls = CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul();
-  const speed = GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() * muls : (sneak ? SPEED.crouch : run ? SPEED.sprint : tier === 1 ? SPEED.walk : SPEED.run) * muls) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1);
+  const speed = THINGS.speed(GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() * muls : (sneak ? SPEED.crouch : run ? SPEED.sprint : tier === 1 ? SPEED.walk : SPEED.run) * muls) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1));
   const beastly = P.ride && PETS.heavy();
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
+  if (THINGS.m?.live) THINGS.m.steer(want, P.air, dt);   // v81: round what stands there
   if (beastly) {   // v48: a heavy animal: it walks, trots, then gallops; it goes where it looks and needs room to turn and to stop
     const v0 = P.rideV ?? 0, top = (run ? 13 : tier === 1 ? 2.1 : 6.6) * PETS.pace() * CRAFT.rideMul() * CRAFT.walkMul() * SYS.speedMul() * SK.speedMul();
     const da = mag > 0.05 ? angDiff(Math.atan2(inp.x, inp.z), P.yaw) : 0, free = !(P.act?.lock && !P.act.lock.gone), rate = lerp(3.4, 1.9, clamp(v0 / 12, 0, 1)); if (free && mag > 0.05 && !P.air) P.yaw += clamp(da * 6, -rate, rate) * dt; else if (P.air) P.yaw += clamp(da * 3, -1, 1) * dt;
@@ -7789,7 +7806,8 @@ function update(dt) {
   { const a = P.act, L = a?.lunge, t1 = a ? a.dur * a.at : 0;   // v45: she steps in while the blade is on its way, instead of being put there at the moment of the hit
     if (L && !a.layer && !P.air && !L.e.gone && a.t < t1 && a.t > t1 * 0.3) { const dx = L.e.x - P.pos.x, dz = L.e.z - P.pos.z, d = Math.hypot(dx, dz), m = Math.min(d - L.want, 2.6); if (m > 0.02) { const v = Math.min(9, m / Math.max(t1 - a.t, dt)); P.vel.x = dx / d * v; P.vel.z = dz / d * v; } } }
   if (P.act?.mob && P.act.lock && !P.act.lock.gone) P.yaw += angDiff(Math.atan2(P.act.lock.x - P.pos.x, P.act.lock.z - P.pos.z), P.yaw) * Math.min(1, 14 * dt);   // she keeps her eyes on the one she fights
-  if (mag > 0.05 && !beastly && (!P.act || (P.act.mob && !P.act.lock))) { const ty = Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : 12) * dt); }
+  const byHand = THINGS.turned = !!THINGS.m?.live && THINGS.m.face(dt);   // v81: her hands turn her to what they take
+  if (mag > 0.05 && !beastly && !byHand && (!P.act || (P.act.mob && !P.act.lock))) { const ty = THINGS.m?.live && want.x * want.x + want.z * want.z > 0.02 ? Math.atan2(want.x, want.z) : Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : THINGS.m?.turnRate() ?? 12) * dt); }
   const jump = pressed.has('Space') || (P.jumpBuf > clock && !P.air), coyote = P.air && clock - (P.offT ?? -9) < 0.12;   // pressed a moment before she lands, or a moment after the edge: it still counts
   if (jump && (!P.air || coyote) && !P.act && !P.subm && !GUIDED) {
     P.jumpBuf = 0; P.offT = -9; MV.stand();   // crouching she stands up and jumps
@@ -10682,6 +10700,7 @@ assetsP.then(async ([hero, mine, cat]) => {
   { const sk = []; model.traverse((o) => { if (o.isSkinnedMesh) sk.push(o); }); if (!CAT.on) sk.forEach(inkOutline); }
   anchor.add(model);
   handBone = model.getObjectByName('hand_r'); HANDS.init(model); rootBone = model.getObjectByName('root'); headBone = model.getObjectByName('Head'); neckBone = model.getObjectByName('neck_01');
+  if (CAT.on) { CAT.root = model; CAT.rest = new Map(); model.traverse((o) => { if (o.isBone) CAT.rest.set(o, [o.quaternion.clone(), o.position.clone()]); }); }   // v81
   mixer = new THREE.AnimationMixer(model);
   if (CAT.on) CAT.actionsOf(mixer, actions, clipInfo);
   else { for (const c of clips) { actions[c.name] = mixer.clipAction(c); clipInfo[c.name] = c; }   // v23: split copies of the clips: the legs of a walk, the chest and arms of a blow, so she can fight on the move
@@ -15505,6 +15524,7 @@ function loop(now) {
 function frame(dt, draw = true) {
   const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sdt = dt / n;
   for (let i = 0; i < n; i++) { clock += sdt; guard('update', update, sdt); }
+  guard('things', () => THINGS.tick(dt));   // v81
   guard('world', updateWorld, dt, clock); guard('magic', updateMagic, dt); guard('fx', updateFX, dt); guard('bub', BUB.update, dt); guard('adv', ADV.update, dt); guard('pets', PETS.update, dt); guard('craft', CRAFT.update, dt); guard('sys', SYS.update, dt); guard('food', FOOD.update, dt); guard('catch', CATCH.update, dt); guard('sk', SK.update, dt); tapped.clear(); guard('npc', updateNPC, dt); guard('ff', updateFireflies, clock);   // v27: CATCH reads the taps (strike, reel in)
   guard('town', TOWN.update, dt);   // v24: far village houses drawn as one mesh each
   guard('zt', ZT.update, dt); if (!loop.zt) { loop.zt = true; guard('zt', ZT.hello); }   // v25: the zone's people and the gates' light; a village start's first hello
@@ -15512,7 +15532,7 @@ function frame(dt, draw = true) {
   if (LANDFX) guard('land', LANDFX.update, dt);   // v26: the land's weather, small plants and birds
   guard('gods', GODS.update, dt);   // v26
   try {
-  HANDS.restore(); mixer.update(dt); FEET.tick(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
+  THINGS.m?.restore(); HANDS.restore(); mixer.update(dt); FEET.tick(dt); PK.afterMixer();   // hands: put back what the last frame bent, then let the clip move her
   anchor.position.copy(rootBone.position).negate(); anchor.position.y = PK.rm() ? -rootBone.position.y : 0;   // a climb's rise is in her position, not twice in the body
   CONTACT.tick(dt); player.position.copy(P.pos); player.rotation.y = P.yaw + HANDS.yawOff; const CL = P.ride && CAT.on ? PETS.climbPose(HANDS.RD.h) : null; if (CL) { player.position.set(CL.hip.x, CL.hip.y - HANDS.RD.h, CL.hip.z); player.rotation.y = CL.yaw; } else { const st = P.ride && CAT.on ? PETS.seat() : null; if (st) { const po = clamp(1 - Math.abs((st.gait || 0) - 1) * 1.6, 0, 1); player.position.y += PETS.saddle() + 0.085 - HANDS.RD.h + po * 0.075 * Math.max(0, Math.sin((st.ph || 0) * 6.283));   /* v59: in a trot she rises and sits, once a stride */ { const fw = fwdOf(P.yaw); player.position.addScaledVector(fw, st.fwd - HANDS.RD.f); const s = PETS.saddle() * Math.sin(st.roll || 0); player.position.x -= fw.z * s; player.position.z += fw.x * s; } } else if (P.ride) player.position.y += PETS.saddle(); }   // v35: her hips sit lower than the mannequin's
   {   // the rider leans with her animal; swimming she rolls with each stroke, noses down to dive and bobs; running she leans in and banks
@@ -15553,7 +15573,8 @@ function frame(dt, draw = true) {
   scene.updateMatrixWorld();
   if (P.act?.bow && P.act.aim) HANDS.B.aim.copy(P.act.aim()).sub(P.pos).setY(P.act.aim().y - P.pos.y - 1.4);   // where the arrow should go, from her chest
   { const f = HANDS.FD, on = ADV.heldKey()?.startsWith('F:') && !P.act && !P.swim && !P.air; f.w += ((on ? 1 : 0) - f.w) * Math.min(1, 11 * dt); f.up += ((EATS.on ? 1 : 0) - f.up) * Math.min(1, 9 * dt); f.bob = EATS.on ? 0.012 * Math.sin(clock * 13) : 0; }
-  guard('hands', () => HANDS.apply(dt, ADV.handsWant(), ADV.held()));
+  { const full = THINGS.m?.full, hd = ADV.held(); guard('hands', () => HANDS.apply(dt, full ? { r: null, l: null } : ADV.handsWant(), full ? null : hd)); if (hd && (full || THINGS.hid)) { hd.visible = !full; THINGS.hid = full; } }   // v81: with a thing in her arms she has no axe in her fist
+  if (THINGS.m) guard('things', () => THINGS.m.pose(dt, CAM.mode === 'first' ? { x: Math.sin(P.yaw) * 0.12, z: Math.cos(P.yaw) * 0.12, y: 1.52, pitch: camPitch } : null));   // v81: her hands, feet and back among the things
   updateHair(dt);
   GATEHOUSE.tick(dt);   // v31: the room she is in, the wing doors
   updateGhost(); updateSites(dt); updateAim(dt);
@@ -15583,10 +15604,10 @@ function frame(dt, draw = true) {
       camYaw += angDiff(Math.atan2(-gi[0], -gi[1]), camYaw) * Math.min(1, 5 * dt);
       const gd = GATEHOUSE.stair()?.s; if (GATEHOUSE.guide() === 'move' && gd) camPitch = lerp(camPitch, gd > 0 ? 0.02 : 0.5, Math.min(1, 3 * dt)); } }   // and down at the treads going down, along them going up   // v33: walked by the stair, the view looks the way she goes
     { const st = GATEHOUSE.stair(); if (st && !GATEHOUSE.guiding() && (P.joy || MOVE_KEYS.some((k) => keys.has(k))) && performance.now() - lastMouse > 400) { const sb = GATEHOUSE.stairBasis(true); camYaw += angDiff(Math.atan2(-sb[0], -sb[1]), camYaw) * Math.min(1, 6 * dt); camPitch = lerp(camPitch, st.sIn > 0 ? 0.12 : 0.38, Math.min(1, 3 * dt)); } }   // v32: on the stair the view turns with the flight
-    if (!P.act && !PK.on()) P.yaw = camYaw + Math.PI;
+    if (!P.act && !PK.on() && !THINGS.turned) P.yaw = camYaw + Math.PI;
     camNear = 9; camArm = camDistNow;
     eyeY = lerp(eyeY ?? P.pos.y, P.pos.y, Math.min(1, 6 * dt));
-    camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12); GATEHOUSE.eye(camera.position);
+    camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK - (THINGS.m?.dip ?? 0) - (THINGS.m?.lean ?? 0) ** 2 * 0.5, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12 + (THINGS.m?.dip ?? 0) * 0.35 + (THINGS.m?.lean ?? 0)); GATEHOUSE.eye(camera.position);
     if (P.swim && Math.abs(camera.position.y - WATER) < 0.3) camera.position.y = WATER + (camera.position.y < WATER ? -0.3 : 0.3);   // never on the waterline
     camera.lookAt(camera.position.clone().sub(dir));
   } else if (GATEHOUSE.stairCam(camera, dt)) {   // v32: on the gatehouse's stair the lens rides the flight behind her
@@ -15677,7 +15698,7 @@ window.__cz = { WARP, CONTACT, LIGHT, landShade, FIN, LABELS, drawAll, GOV, get 
     keys.clear(); return log.join('\n'); },
 };
 window.__cz.TOWN = TOWN; window.__cz.PLOT = PLOT;   // v24
-window.__cz.GATEHOUSE = GATEHOUSE; window.__cz.HANDROOMS = HANDROOMS; HANDROOMS.who = () => P.pos;   // the gatehouse
+window.__cz.GATEHOUSE = GATEHOUSE; window.__cz.HANDROOMS = HANDROOMS; window.__cz.THINGS = THINGS; HANDROOMS.who = () => P.pos;   // the gatehouse
 window.__cz.ZB = ZB;   // v26
 Object.assign(window.__cz, { WF, WHEAT });   // v24: the wheat field, reaping, wheat beds, flour and bread
 Object.assign(window.__cz, { ROADS, roadD, roadGrade, GRADE, PIERS, SIGNS, GATES, crPath });   // v24: the roads
