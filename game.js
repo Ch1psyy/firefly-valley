@@ -4,22 +4,22 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798819631';
-import { makeCat } from './cat.js?v=1798819631';
-import { makeFightCam } from './fcam.js?v=1798819631';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798819631';
-import { makeHud } from './hud.js?v=1798819631';
-import { makeMusic } from './music.js?v=1798819631';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798819631';   // v55: magic without end
-import { makeFin } from './fin.js?v=1798819631';
-import { makeLand as landPicture } from './light.js?v=1798819631';   // v76: the last step of the picture: edges at the screen's full size
-import { makeFolk } from './folk.js?v=1798819631';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798819631';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798819631';
-import { makeLand, LANDK } from './land.js?v=1798819631';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798819631';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798819631';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798819631';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798829895';
+import { makeCat } from './cat.js?v=1798829895';
+import { makeFightCam } from './fcam.js?v=1798829895';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798829895';
+import { makeHud } from './hud.js?v=1798829895';
+import { makeMusic } from './music.js?v=1798829895';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798829895';   // v55: magic without end
+import { makeFin } from './fin.js?v=1798829895';
+import { makeLand as landPicture } from './light.js?v=1798829895';   // v76: the last step of the picture: edges at the screen's full size
+import { makeFolk } from './folk.js?v=1798829895';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798829895';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798829895';
+import { makeLand, LANDK } from './land.js?v=1798829895';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798829895';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798829895';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798829895';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1159,6 +1159,111 @@ const ROOMS = (() => {
     }`;
   return { build, SKIP, SOLID, GLSL, day, flick, near };
 })();
+// v80: the two rooms of the gatehouse, made by hand in Blender (every board, stone, jar and head of garlic is its own shape), with light that
+// Cycles worked out once for day and once for night: in a picture for the big faces, in the points for the things. One draw for each room,
+// one more for what is see-through (bottles, the bright windows, the rays, the flames, the soft shadow under each thing).
+// Every loose thing has a number: HANDROOMS.set(room, i, pos, quat) moves it, with its own shadow.
+const HANDROOMS = (() => {
+  const files = { u: 'assets/rooms/morenia_u', g: 'assets/rooms/morenia_g' }, U = { uDay: ROOMS.day, uFlick: ROOMS.flick, uT: { value: 0 }, uCat: { value: new THREE.Vector4(0, -99, 0, 0) }, uPaint: { value: null } }, rooms = {}, M4 = new THREE.Matrix4();
+  const SKIP = /^IN_(g_|u_|Hearth|Joists_Boards|Lining_Guard|Upper_Roof)/, can = typeof DecompressionStream === 'function';
+  // what stands in them, as she bumps into it: boxes, round things and low ones she steps onto; the last number is the thing's own, so that it can take its box along
+  const OLD = /^(g_(table|rack|stool|barrel|crate|sack|bench|chest|lamp)|u_(cot|table|stool|chest|wood|shelf|lamp)|fire|jamb|hearth)/;
+  const SOLID = [[8.25, -3.75, 9.8, -2.94, 2.86, 3.84, "u_counter"], [8.25, -3.1, 9.02, -1.52, 2.86, 3.84, "u_counter"], [12.43, 2.05, 13.75, 4.25, 2.86, 3.52, "u_bed"], [8.25, -1.5, 8.94, -0.04, 2.86, 3.88, "u_logs"], [8.25, 1.92, 8.7, 2.96, 2.86, 5.3, "u_bookcase"], [13.2, 0.49, 13.75, 1.99, 2.86, 5.3, "u_dresser"], [9.74, -3.1, 12.26, -1.98, 2.86, 4.6, "u_hearth"], [12.82, -2.34, 13.43, -0.58, 0.2, 1.14, "g_cupboard"], [8.57, -1.86, 9.16, -0.74, 0.2, 2.2, "g_boat"], [12.48, -3.63, 13.68, -2.81, 2.86, 3.46, "u_crate", 74], [12.83, -1.71, 13.69, 0.3, 2.86, 3.76, "u_table", 83], [8.56, 2.52, 10.04, 3.95, 2.86, 4.44, "u_armchair", 103], [10.85, 3.57, 11.99, 4.17, 2.86, 3.55, "u_chest", 165], [10.09, 2.04, 11.99, 3.2, 2.86, 3.78, "u_table", 166], [9.39, 2.32, 10.07, 2.98, 2.86, 4.17, "u_chair", 179], [12.35, 0.13, 13.37, 2.3, 0.2, 1.1, "g_table", 2], [12.41, 2.64, 13.43, 3.4, 0.2, 0.76, "g_crate", 36], [12.48, -3.43, 13.44, -2.69, 0.2, 0.8, "g_crate", 58], [11.75, -3.43, 12.49, -2.77, 0.2, 0.66, "g_crate", 61]], POSTS = [[8.72, -1.92, 0.24, 2.86, 3.18, "u_pumpkin", 14], [12.42, -2.72, 0.25, 2.86, 3.18, "u_pumpkin", 78], [13.35, -2.49, 0.34, 2.86, 3.3, "u_pumpkin", 79], [12.98, -2.36, 0.16, 2.86, 3.07, "u_pumpkin", 80], [12.52, -0.72, 0.24, 2.86, 3.43, "u_stool", 93], [10.16, 3.77, 0.33, 2.86, 3.5, "u_sidetable", 153], [11.45, 1.65, 0.24, 2.86, 3.43, "u_stool", 180], [10.61, 3.58, 0.23, 2.86, 3.41, "u_stool", 181], [12.84, 2.58, 0.24, 0.2, 0.75, "g_stool", 19], [13.0, 0.87, 0.25, 0.2, 0.55, "g_pumpkin", 20], [13.11, 1.62, 0.21, 0.2, 0.63, "g_sack", 21], [12.28, 3.1, 0.26, 0.2, 0.52, "g_pumpkin", 39], [12.3, 2.66, 0.14, 0.2, 0.4, "g_pumpkin", 40], [9.97, 3.14, 0.24, 0.2, 0.73, "g_boots", 45], [8.94, -1.13, 0.18, 0.2, 0.51, "g_pumpkin", 46], [9.06, -2.96, 0.4, 0.2, 1.22, "g_barrel", 54], [9.84, -3.02, 0.34, 0.2, 1.19, "g_barrel", 55], [9.72, -2.38, 0.21, 0.2, 0.72, "g_bucket", 57], [12.52, -2.59, 0.28, 0.2, 0.53, "g_pumpkin", 63], [12.1, -2.66, 0.16, 0.2, 0.41, "g_pumpkin", 64]], LOW = [[9.7, -1.99, 12.3, -1.14, 3.0, "hearth"], [11.81, 0.31, 12.23, 2.12, 0.75, "g_bench", 18], [8.86, 2.36, 9.59, 3.09, 0.32, "g_cat_bed", 41]];
+  async function read(k) {
+    const r = new Response(new Blob([await getBytes(files[k] + '.bin')]).stream().pipeThrough(new DecompressionStream('gzip'))), b = await r.arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), T = { uint16: Uint16Array, int8: Int8Array, uint8: Uint8Array, uint32: Uint32Array }, a = {};
+    for (const [name, ty, len, at] of h.buf) a[name] = new T[ty](b, 4 + n + at, len);
+    return { h, a };
+  }
+  const pic = (u, rep) => new Promise((ok, no) => new THREE.TextureLoader().load(AV(u), (t) => { t.colorSpace = THREE.NoColorSpace; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; } else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } ok(t); }, undefined, no));
+  const VERT = `
+    uniform highp sampler2D uObj; attribute float aObj;
+    vec3 qrot(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+    void place(float id, inout vec3 p, inout vec3 n) { if (id < .5) return; int i = int(id + .5); vec4 a = texelFetch(uObj, ivec2(0, i), 0); if (a.w < .5) return; vec4 q = texelFetch(uObj, ivec2(1, i), 0), b = texelFetch(uObj, ivec2(2, i), 0); p = qrot(q, p - b.xyz) + a.xyz; n = qrot(q, n); }`;
+  const TONE = `
+    vec3 film(vec3 c) { c = max(c * uExp, 0.);   // AgX, as Blender shows it, with a little more contrast
+      c = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956) * c; c = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859) * c;
+      c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0., 1.); vec3 a = c * c, b = a * a; c = 15.5 * b * a - 40.14 * b * c + 31.96 * b - 6.868 * a * c + .4298 * a + .1191 * c - .00232;
+      c = pow(max(c, 0.), vec3(1.16)); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.14);
+      c = mat3(1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405) * c; c = pow(max(c, 0.), vec3(2.2));
+      return clamp(mat3(1.6605, -.1246, -.0182, -.5876, 1.1329, -.1006, -.0728, -.0083, 1.1187) * c, 0., 1.); }`;
+  function solid(R) {
+    return new THREE.ShaderMaterial({ toneMapped: false, side: THREE.DoubleSide, uniforms: { ...U, uExp: { value: R.k === 'u' ? .60 : .72 }, uNight: { value: R.k === 'u' ? 2.3 : 4.6 }, uObj: { value: R.tex }, uLD: { value: R.ld }, uLN: { value: R.ln }, uR: { value: R.h.range }, uUV: { value: R.h.uv } },
+      vertexShader: `${VERT}
+        attribute vec4 aNK, aCol; attribute vec3 aDL, aNL; attribute vec2 aUV, aUL; uniform float uUV, uR; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF; flat varying int vK;
+        void main() { vec3 p = position, n = aNK.xyz; place(aObj, p, n); vC = aCol.rgb * aCol.rgb; vF = aCol.a; vD = aDL * aDL * uR; vN = aNL * aNL * uR; vU = aUV * uUV; vL = vec2(aUL.x, aUL.y); vK = int(aNK.w * 127. + .5); vW = p; vec4 v = modelViewMatrix * vec4(p, 1.); vV = n; gl_Position = projectionMatrix * v; }`,
+      fragmentShader: `
+        uniform sampler2D uPaint, uLD, uLN; uniform float uDay, uFlick, uR, uExp, uNight; uniform vec4 uCat; uniform vec3 uEye; varying vec3 vC, vD, vN, vW, vV; varying vec2 vU, vL; varying float vF; flat varying int vK;${TONE}
+        void main() {
+          vec3 t = texture2D(uPaint, vU).rgb, n = normalize(vV), d, m; float h = vK == 0 ? t.r : vK == 1 || vK == 2 || vK == 5 ? t.g : t.b, a = vK == 0 ? .40 : vK == 1 ? .42 : vK == 2 ? .26 : vK == 3 ? .30 : vK == 4 ? .14 : vK == 5 ? .25 : 0.;
+          if (vF > .5) { d = texture2D(uLD, vL).rgb; d *= d * uR; m = texture2D(uLN, vL).rgb; m *= m * uR; } else { d = vD; m = vN; }
+          vec3 c = vC * mix(1. - a, 1. + a * .75, h); c *= mix(vec3(.96, .97, 1.08), vec3(1.05, 1.01, .93), smoothstep(.2, .8, h));   // the paint turns cooler in its hollows
+          vec3 L = mix(m * uFlick * uNight + vec3(.044, .046, .070), d + vec3(.034, .028, .040), uDay); { float l = dot(L, vec3(.33)); if (l > 5.) { float k = 5. * (1. + .6 * log(l / 5.)); L *= k / l; l = k; } L *= pow(l / .30 + .02, .22) * mix(vec3(.90, .86, 1.16), vec3(1.07, 1., .90), smoothstep(.02, .42, l)); }   // a little cool air in the corners
+          float s = length((vW - uCat.xyz) * vec3(1., 2.2, 1.)); if (vV.y > .5 && vW.y < uCat.y + .25) L *= 1. - .55 * smoothstep(.42, .06, s) * uCat.w;   // she darkens the floor under her
+          vec3 o = c * L;
+          if (vK == 5 || vK == 4) { vec3 e = normalize(uEye - vW), r = reflect(-e, n); float f = pow(1. - clamp(dot(e, n), 0., 1.), 3.), w = smoothstep(.62, .90, r.z) * smoothstep(-.35, .05, r.y) + smoothstep(.66, .92, r.x) * smoothstep(-.35, .05, r.y) + .35 * smoothstep(.35, .9, r.y), b = .5 + .5 * r.y;   // metal shows the windows and the dark floor
+            if (vK == 5) { float q = max(vC.r, max(vC.g, vC.b)); vec3 M = vC * vC / max(q, .02); o = mix(vC, M, .30) * L * mix(.34, 1.25, b) + mix(mix(vC, M, .4), vec3(1.), .14) * (L + .10 * uDay) * (1.35 * w + .30 * f); } else o += L * vec3(.05 * w + .07 * f); }
+          if (vK == 7) o = vC * vec3(2.6, 2.1, 1.7) * mix(1.5 * uFlick, 1.1, uDay);
+          o = film(o); { float z = length(uEye - vW), a = (1. - exp(-z * .030)) * uDay * uDay; o = o + (1. - o) * vec3(.62, .36, .20) * a * .28; }   // the air is full of warm dust
+          gl_FragColor = vec4(o, 1.);
+          #include <colorspace_fragment>
+        }` });
+  }
+  // what is see-through: kind 6 glass, 8 a bright pane, 9 the glow in front of it, 10 a ray, 11 a soft shadow, 12 a light's halo, 13 a flame
+  function thin(R) {
+    return new THREE.ShaderMaterial({ toneMapped: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, uExp: { value: 1 }, uObj: { value: R.tex } },
+      vertexShader: `${VERT}
+        attribute vec4 aA; attribute vec3 aN, aC; uniform float uT; varying vec3 vC, vN, vW; varying vec2 vU; varying float vS; flat varying int vK;
+        void main() { vec3 p = position, n = aN; vK = int(aA.w + .5); place(aObj, p, n); vU = aA.xy; vS = aA.z; vC = aC; vN = n; vW = p; vec4 v;
+          if (vK >= 12) { v = modelViewMatrix * vec4(p, 1.); vec3 up = vK == 13 ? normalize((modelViewMatrix * vec4(0., 1., 0., 0.)).xyz) : vec3(0., 1., 0.), rt = vK == 13 ? normalize(cross(up, vec3(0., 0., 1.))) : vec3(1., 0., 0.); v.xyz += (rt * aA.x * (vK == 13 ? .42 : 1.) + up * (vK == 13 ? aA.y * .5 + .5 : aA.y)) * aA.z; if (vK == 12) v.xyz -= normalize(v.xyz) * min(.12, aA.z); }
+          else v = modelViewMatrix * vec4(p, 1.);
+          gl_Position = projectionMatrix * v; if (vK == 11) gl_Position.z -= .0012 * gl_Position.w / max(1., gl_Position.w) ; }`,
+      fragmentShader: `
+        uniform float uDay, uFlick, uT, uExp; uniform vec3 uEye; varying vec3 vC, vN, vW; varying vec2 vU; varying float vS; flat varying int vK;${TONE}
+        float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 a = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(a.x, a.y, f.x), mix(a.z, a.w, f.x), f.y); }
+        void main() { vec4 o = vec4(0.); float r = length(vU);
+          if (vK == 6) { vec3 e = normalize(uEye - vW), n = normalize(vN); float f = pow(1. - abs(dot(e, n)), 2.2), L = mix(.28, 1., uDay); vec3 q = reflect(-e, n); float s = smoothstep(.72, .86, abs(q.x)) * smoothstep(.1, .3, n.y + .3); float a = .42 + .45 * f; o = vec4(pow(vC, vec3(.45)) * L * (.55 + .9 * f) * a + s * vec3(.75, .72, .66) * L * .6, a); }
+          else if (vK == 8) { vec2 b = abs(vU); float e = smoothstep(1., .55, max(b.x, b.y)); float y = vU.y + .10 * n2(vU * 2.1 + vW.xz * 1.7) - .05; vec3 sky = mix(vec3(1., .93, .78), vec3(.80, .93, .98), smoothstep(-.1, .9, y)), sea = mix(vec3(.55, .78, .78), vec3(.72, .90, .88), smoothstep(-.55, -.12, y)), g = mix(vec3(.47, .58, .42), vec3(.72, .76, .56), n2(vU * 5. + vW.zx * 3.)); vec3 v_ = mix(sea, sky, smoothstep(-.20, -.08, y)); v_ = mix(v_, g, smoothstep(.10, -.10, y + .55 - .5 * n2(vec2(vU.x * 2.6 + vW.x * 2. + vW.z, 3.)))); v_ = mix(v_, vec3(1., .96, .86), .16 + .14 * e) * .94; vec3 c = mix(vec3(.05, .075, .17), v_, uDay); float a = mix(.55, .96, uDay); o = vec4(c * a, a); }
+          else if (vK == 9) { vec2 b = max(abs(vU) * 1.9 - .9, 0.); vec2 i_ = abs(vU) * 1.9; o = vec4(vec3(1., .80, .54) * mix(.36, .15, smoothstep(1.04, .92, max(i_.x, i_.y))) * exp(-dot(b, b) * 2.6) * smoothstep(1., .55, max(abs(vU.x), abs(vU.y))) * uDay * uDay, 0.); }
+          else if (vK == 10) { float t = vU.y; o = vec4(vec3(1., .74, .42) * vS * smoothstep(0., .25, vU.x) * smoothstep(1., .75, vU.x) * (1. - t) * (1. - t) * smoothstep(0., .04, t) * (.8 + .4 * n2(vec2(vU.x * 5., t * 2. - uT * .05))) * uDay * uDay, 0.); }
+          else if (vK == 11) { vec2 b = max(abs(vU) - vC.xy, 0.) / max(1. - vC.xy, .001); float a = clamp(1. - dot(b, b), 0., 1.); a *= a * vS; o = vec4(vec3(.035, .018, .03) * a, a); }
+          else if (vK == 12) { float a = exp(-r * r * 5.) * smoothstep(1., .6, r); o = vec4(vC * a * mix(.42 * uFlick, .10, uDay), 0.); }
+          else { float y = vU.y * .5 + .5, s = vC.x; vec2 w = vec2(vU.x + (n2(vec2(y * 2.5 - uT * 2.6 + s * 9., s * 31.)) - .5) * 1.1 * y, y); float f = smoothstep(0., .30, (1. - y) * .95 * smoothstep(-.02, .22, y) - abs(w.x) * (.75 + .35 * y)); float i = smoothstep(.15, .75, (1. - y) * 1.05 * smoothstep(-.02, .16, y) - abs(w.x) * 1.5); o = vec4(mix(vec3(1., .33, .05), vec3(1., .86, .48), i) * f, f * .8); }
+          o.rgb = min(o.rgb, 1.); gl_FragColor = o; }` });   // these colours are already as the screen shows them
+  }
+  function make(R) {
+    const { h, a } = R, n = h.n, P = new Float32Array(n * 3), v = new THREE.Vector3(), S = h.hi.map((q, i) => (q - h.lo[i]) / 65535);
+    for (let i = 0; i < n; i++) { v.set(h.lo[0] + a.pos[i * 3] * S[0], h.lo[1] + a.pos[i * 3 + 1] * S[1], h.lo[2] + a.pos[i * 3 + 2] * S[2]); WONK.bend(v); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+    const BA = THREE.BufferAttribute, g = new THREE.BufferGeometry(), IB = THREE.InterleavedBuffer, IA = THREE.InterleavedBufferAttribute;
+    g.setAttribute('position', new BA(P, 3)); g.setAttribute('aNK', new BA(a.nk, 4, true)); g.setAttribute('aCol', new BA(a.col, 4, true)); g.setAttribute('aDL', new IA(new IB(a.dl, 4), 3, 0, true)); g.setAttribute('aNL', new IA(new IB(a.nl, 4), 3, 0, true)); g.setAttribute('aUV', new BA(a.uv, 2, true)); g.setAttribute('aUL', new BA(a.ul, 2, true)); g.setAttribute('aObj', new BA(Float32Array.from(a.obj), 1)); g.setIndex(new BA(a.ix.slice(0, h.glass), 1)); g.computeBoundingSphere(); g.boundingSphere.radius += 1;
+    const N = h.objects.length + 1; R.data = new Float32Array(3 * N * 4); R.tex = new THREE.DataTexture(R.data, 3, N, THREE.RGBAFormat, THREE.FloatType); R.tex.needsUpdate = true;
+    h.objects.forEach((o) => { o.base = WONK.bend(v.set(...o.pos)).toArray(); });
+    const mesh = new THREE.Mesh(g, solid(R)); mesh.name = 'handroom_' + R.k; mesh.material.uniforms.uEye = { value: R.eye };
+    // the thin things
+    const B = { p: [], n: [], c: [], a: [], o: [], ix: [] }, vx = (p, nn, c, aa, o = 0) => { WONK.bend(v.set(...p)); B.p.push(v.x, v.y, v.z); B.n.push(...nn); B.c.push(...c); B.a.push(...aa); B.o.push(o); return B.p.length / 3 - 1; }, quad = (i) => B.ix.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    const gv = new Map(), add = (w, x, k) => w.map((q, i) => q + x[i] * k), CO = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    h.objects.forEach((o, i) => { if (/pan|coat|bag|door/.test(o.name)) return; const [x0, x1, z0, z1, y] = o.foot, low = o.hi[1] - y < .03, big = Math.max(x1 - x0, z1 - z0), m = Math.min(.16, .05 + big * .22), X = (x0 + x1) / 2, Z = (z0 + z1) / 2, w = (x1 - x0) / 2, d = (z1 - z0) / 2, legs = /table|stool|chair|bench/.test(o.name) && o.name !== 'sidetable'; let i0 = -1; CO.forEach(([s, t]) => { const q = vx([X + s * (w + m), y + .006, Z + t * (d + m)], [0, 1, 0], [w * .55 / (w + m), d * .55 / (d + m), 0], [s, t, legs ? .42 : low ? .35 : .66, 11], i + 1); if (i0 < 0) i0 = q; }); quad(i0); });
+    for (const q of h.win) for (const k of [8, 9]) { const f = k === 9 ? 1.9 : 1, e = k === 9 ? .16 : .034, i0 = B.p.length / 3; CO.forEach(([s, t]) => vx(add(add(add(q.c, q.u, s * q.w / 2 * f), q.v, t * q.h / 2 * f), q.n, e), q.n, [1, 1, 1], [s, t, 0, k])); quad(i0); }
+    const D = [-.72, -.46, -.18]; for (const q of h.win) if ((q.n[2] < -.5 || q.n[0] < -.5) && q.w > .5) for (let j = 0; j < 4; j++) { const t = (j + .5) / 4 - .5, len = (q.c[1] + q.h * .1 - h.lo[1]) / .62, a_ = add(add(add(q.c, q.v, t * q.h), q.n, .1), q.u, -q.w / 2), b_ = add(a_, q.u, q.w), i0 = B.p.length / 3; vx(a_, q.n, [1, 1, 1], [0, 0, .19, 10]); vx(b_, q.n, [1, 1, 1], [1, 0, .19, 10]); vx(add(b_, D, len), q.n, [1, 1, 1], [1, 1, .19, 10]); vx(add(a_, D, len), q.n, [1, 1, 1], [0, 1, .19, 10]); quad(i0); }
+    const spr = (p, s, k, c) => { const i0 = B.p.length / 3; CO.forEach(([x, y]) => vx(p, [0, 0, 1], c, [x, y, s, k])); quad(i0); };
+    h.flames.forEach((f, i) => { const big = f[3] > 2; spr([f[0], f[1], f[2]], big ? .55 : .34, 12, [1, .55, .2]); if (!big) spr([f[0], f[1] - .012, f[2]], .085, 13, [i * .37 % 1, 0, 0]); });
+    if (R.k === 'u') { spr([11, 3.25, -2.2], 1.35, 12, [1, .42, .12]); [[-.24, .30, .0], [.21, .33, .05], [-.05, .36, .10], [.08, .30, .18], [-.15, .24, .19], [.30, .22, .1]].forEach((f, i) => spr([11 + f[0], 3.06, -2.42 + f[2]], f[1], 13, [i * .29 % 1, 0, 0])); }
+    for (let t = h.glass; t < a.ix.length; t++) { const i = a.ix[t]; let j = gv.get(i); if (j === undefined) { j = B.p.length / 3; gv.set(i, j); B.p.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); B.n.push(a.nk[i * 4] / 127, a.nk[i * 4 + 1] / 127, a.nk[i * 4 + 2] / 127); B.c.push(...[0, 1, 2].map((q) => (a.col[i * 4 + q] / 255) ** 2)); B.a.push(0, 0, 0, 6); B.o.push(a.obj[i]); } B.ix.push(j); }
+    const t = new THREE.BufferGeometry(); t.setAttribute('position', new BA(new Float32Array(B.p), 3)); t.setAttribute('aN', new BA(new Float32Array(B.n), 3)); t.setAttribute('aC', new BA(new Float32Array(B.c), 3)); t.setAttribute('aA', new BA(new Float32Array(B.a), 4)); t.setAttribute('aObj', new BA(new Float32Array(B.o), 1)); t.setIndex(B.ix); t.computeBoundingSphere(); t.boundingSphere.radius += 2;
+    const th = new THREE.Mesh(t, thin(R)); th.name = 'handroom_thin_' + R.k; th.renderOrder = 3; th.material.uniforms.uEye = { value: R.eye };
+    mesh.onBeforeRender = (r, s, cam) => { R.eye.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(M4.copy(mesh.matrixWorld).invert()); if (api.who) { v.copy(api.who()).applyMatrix4(M4); U.uCat.value.set(v.x, v.y, v.z, 1); } U.uT.value = performance.now() / 1000 % 1000; };
+    R.mesh = mesh; R.thin = th; const grp = new THREE.Group(); grp.name = 'handroom_group_' + R.k; grp.add(mesh, th); return grp;
+  }
+  async function load(k) { const R = { k, eye: new THREE.Vector3(), ...(await read(k)) }; [R.ld, R.ln] = await Promise.all([pic(files[k] + '_d.webp'), pic(files[k] + '_n.webp')]); U.uPaint.value ||= await pic('assets/tex/room_paint.webp', true); rooms[k] = R; R.group = make(R); delete R.a; return R; }
+  function set(k, i, pos, quat) { const R = rooms[k]; if (!R) return; const o = R.h.objects[i], at = (i + 1) * 12; R.data.set([pos.x, pos.y, pos.z, 1, quat.x, quat.y, quat.z, quat.w, ...o.base, 0], at); R.tex.needsUpdate = true; }   // pos: where the middle of its base now is, in the model's frame
+  const DQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), DN = { D1: 'door1', D2: 'door2' };
+  function door(id, a) { const R = rooms.g; if (!R || !DN[id]) return; const i = R.h.objects.findIndex((o) => o.name === DN[id]); if (i < 0) return; const b = R.h.objects[i].base; set('g', i, { x: b[0], y: b[1], z: b[2] }, DQ.setFromAxisAngle(UP, a)); }   // her own door leaves turn with the hinges of the old ones
+  // what of the old house still stands in these rooms (the backs of its timbers and boards) is taken out once: back along the bend, then a box for each room
+  function inHand(x, y, z, x0) { const s = (a, b, v) => { v = Math.min(1, Math.max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, u = s(0.6, 3, y), h = y;
+    z -= u * (0.055 * Math.sin(x * 0.9 + 0.6) + 0.022 * Math.sin(x * 2.1 + h * 0.8)) + s(3, 5.6, h) * s(1, 4.5, z) * 0.14; x -= u * (0.05 * Math.sin(z + 1.1) + 0.03 * Math.sin(h * 1.1 + z * 0.7)) + s(3, 9, h) * 0.10; y += s(5.5, 9.6, h) * (0.42 * Math.exp(-((z + 0.6) ** 2) / 7) - 0.12 * s(2.5, 5, z));
+    return y > 2.79 ? x > Math.max(x0, 8.20) && x < 13.79 && z > -3.79 && z < 4.29 && y < 9.52 - 1.297 * Math.abs(x - 11) : y < .36 ? y > .12 && x > Math.max(x0, 8.48) && x < 13.6 && Math.abs(z) < (x > 10.1 && x < 11.9 ? 4.1 : 3.62) : x > Math.max(x0, 8.56) && x < 13.47 && z > -3.47 && z < 3.47; }
+  function clear(grp, x0 = 0) { for (const m of grp.children) { if (!m.isMesh || /glass|glow/.test(m.name)) continue; const P = m.geometry.attributes.position, I = m.geometry.index.array, n = P.count, F = new Uint8Array(n), K = []; for (let i = 0; i < n; i++) F[i] = inHand(P.getX(i), P.getY(i), P.getZ(i), x0); for (let t = 0; t < I.length; t += 3) if (!(F[I[t]] && F[I[t + 1]] && F[I[t + 2]])) K.push(I[t], I[t + 1], I[t + 2]); if (K.length < I.length) m.geometry.setIndex(K); } }
+  const api = { clear, SKIP, can, OLD, SOLID, POSTS, LOW, load, set, door, rooms, U, who: null }; return api;
+})();
 const KITSKIN = (() => {
   let KS_MS = 0; let tex = null; const get = () => { if (!tex) { tex = new THREE.TextureLoader().load(AV('assets/tex/kit_grain.webp')); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 2; } return tex; };
   const KIND = { kit_stone: 0, kit_plaster: 1, kit_roof: 2, kit_timber: 3, in_main: 3, in_cloth: 5, in_prop: 6 };
@@ -1434,8 +1539,8 @@ const GATEHOUSE = (() => {
   const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
   const FOOT = [-7.1, -4.6, 15.4, 5.6];   // all of it, eaves and the tower's battered foot included
   const on = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return lx > FOOT[0] - m && lx < FOOT[2] + m && lz > FOOT[1] - m && lz < FOOT[3] + m; };
-  const G = GI, ST = G.stair, BOX = G.boxes.concat(WONK.SOLID, ROOMS.SOLID), inBox = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return BOX.some((b) => b[4] < 2 && lx > b[0] - m && lx < b[2] + m && lz > b[1] - m && lz < b[3] + m); };
-  let ready = false, glass = null, room = null, inner = null;
+  const HR = HANDROOMS, G = HR.can ? { ...GI, boxes: GI.boxes.filter((b) => !HR.OLD.test(b[6])).concat(HR.SOLID), posts: GI.posts.filter((b) => !HR.OLD.test(b[5])).concat(HR.POSTS), floors: GI.floors.filter((b) => !HR.OLD.test(b[5])).concat(HR.LOW) } : GI, ST = G.stair, BOX = G.boxes.concat(WONK.SOLID, HR.can ? [] : ROOMS.SOLID), inBox = (x, z, m = 0) => { const [lx, lz] = LO(x, z); return BOX.some((b) => b[4] < 2 && lx > b[0] - m && lx < b[2] + m && lz > b[1] - m && lz < b[3] + m); };
+  let ready = false, glass = null, room = null, inner = null, hand = null;
   const doors = G.doors.map((d) => ({ ...d, a: 0, g: null }));
   // ---- the stair: the plan angle of a point (the model's own: 0 along +x, 90 toward the back), how far round it has climbed (phi), the height she walks at
   const thetaOf = (lx, lz) => Math.atan2(ST.c[1] - lz, lx - ST.c[0]) / D2R;   // the model's y is the game's -z
@@ -1527,7 +1632,7 @@ const GATEHOUSE = (() => {
     for (const d of doors) {   // a wing door swings in when she comes near
       const near = Math.hypot(lx - d.pivot[0], lz - d.pivot[1]) < d.near && Math.abs(py - ST.f0) < 1.5;
       const a = d.a + ((near ? 1 : 0) - d.a) * Math.min(1, 5 * dt);
-      if (Math.abs(a - d.a) > 1e-3) { d.a = a; if (d.g) d.g.rotation.set(0, d.g.userData.rest + d.swing * a, 0); }
+      if (Math.abs(a - d.a) > 1e-3) { d.a = a; if (d.g) d.g.rotation.set(0, d.g.userData.rest + d.swing * a, 0); HR.door(d.id, d.swing * a); }
     }
     if (glass) { const clear = !!room; if (glass.transparent !== clear) { glass.transparent = clear; glass.opacity = clear ? 0.35 : 1; ROOMS.near.value = clear ? 1 : 0; glass.depthWrite = !clear; glass.needsUpdate = true; } }   // from inside she sees out
   }
@@ -1810,12 +1915,12 @@ const GATEHOUSE = (() => {
     const make = (gl, name, shadow = true, hinged = false) => {   // the file's shared modules, placed and merged; the doors stay their own, on their hinges
       gl.scene.updateMatrixWorld(true);
       const parts = {}, droots = doors.map((d) => hinged ? gl.scene.getObjectByName(d.node) : null);
-      gl.scene.traverse((o) => { if (!o.isMesh || (hinged && ROOMS.SKIP.test(o.name + ' ' + (o.parent?.name || '')))) return; let p = o, di = -1; while (p && hinged) { di = droots.indexOf(p); if (di >= 0) break; p = p.parent; }
+      gl.scene.traverse((o) => { if (!o.isMesh || (hinged && (hand ? HR : ROOMS).SKIP.test(hand ? (/^IN_/.test(o.name) ? o.name : o.parent?.name || '') : o.name + ' ' + (o.parent?.name || '')))) return; let p = o, di = -1; while (p && hinged) { di = droots.indexOf(p); if (di >= 0) break; p = p.parent; }
         let k = o.material.name; if (k === 'in_main' && KITSKIN.cloth(o.name + o.geometry.name + (o.parent?.name || ''))) k = 'in_cloth'; if (hinged && k !== 'in_glow' && k !== 'kit_glass') k += '@in'; refs[k] ||= lum(o.material.color.r, o.material.color.g, o.material.color.b);
-        const mw = di >= 0 ? droots[di].matrixWorld.clone().invert().multiply(o.matrixWorld) : WONK.place(o.name + ' ' + (o.parent?.name || ''), o.matrixWorld), g = o.geometry.clone(); g.userData = {}; KITSKIN.mark(o.geometry, g, mw, new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
+        const mw = di >= 0 ? droots[di].matrixWorld.clone().invert().multiply(o.matrixWorld) : WONK.place(o.name + ' ' + (o.parent?.name || ''), o.matrixWorld), g = o.geometry.clone(); g.userData = {}; if (hand && hinged && /IN_Flags/.test(o.name + (o.parent?.name || ''))) { const v = new THREE.Vector3(), I = g.index.array, Q = g.attributes.position, K = []; for (let t = 0; t < I.length; t += 3) { v.set(0, 0, 0); for (let j = 0; j < 3; j++) v.x += new THREE.Vector3().fromBufferAttribute(Q, I[t + j]).applyMatrix4(o.matrixWorld).x / 3; if (v.x < 8.6) K.push(I[t], I[t + 1], I[t + 2]); } g.setIndex(K); } KITSKIN.mark(o.geometry, g, mw, new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
         if (di >= 0) { g.applyMatrix4(droots[di].matrixWorld.clone().invert().multiply(o.matrixWorld)); ((doors[di].parts ||= {})[k] ||= []).push(g); }
         else { g.applyMatrix4(mw); if (!/_far$/.test(name)) WONK.loosen(g, o.geometry.userData.pc, k.replace(/@in$/, ''), o.name + ' ' + (o.parent?.name || ''), mw); (parts[k] ||= []).push(g); } });
-      for (let [k, b] of Object.entries(hinged ? ROOMS.build() : WONK.extras(/_far$/.test(name)))) {   // what was built on later: near and far alike
+      for (let [k, b] of Object.entries(hinged ? (hand ? {} : ROOMS.build()) : WONK.extras(/_far$/.test(name)))) {   // what was built on later: near and far alike
         const flat = k === 'in_shade' || k === 'in_ray', w = flat ? 4 : 3, f = hinged ? 1 : refs[k] || 1, n = b.p.length / 3; if (flat) { b.a = new Array(n * 4).fill(0); } if (hinged && !flat && k !== 'in_glow') k += '@in';
         const g = new THREE.BufferGeometry(), C = new Uint16Array(n * 4), D = new Int8Array(n * 4), gc = k === 'kit_glass' && parts[k]?.[0].attributes.color;
         for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { C[i * 4 + j] = Math.min(1, gc ? gc.getComponent(0, j) : b.c[i * w + j] * f) * 65535; D[i * 4 + j] = b.a[i * 4 + j] * 127; } C[i * 4 + 3] = flat ? b.c[i * 4 + 3] * 65535 : 65535; D[i * 4 + 3] = b.a[i * 4 + 3] * 127; }
@@ -1832,15 +1937,16 @@ const GATEHOUSE = (() => {
     const lod = { near: null, far: null, inner: null }, pick = () => {
       const p = camera.position, d = Math.hypot(p.x - A.x, p.z - A.z), close = !!lod.near && (d < 48 || (d < 54 && lod.near.visible));
       if (lod.near) lod.near.visible = close; if (lod.far) lod.far.visible = !close; if (lod.inner) lod.inner.visible = close;
+      if (hand) { const id = room?.id || '', U_ = /upper|E1|stair/.test(id), [gx, gz] = W(11, 0), G_ = /guard|D3|stair/.test(id) || !id && Math.hypot(p.x - gx, p.z - gz) < 11; hand.forEach((R) => { R.group.visible = R.k === 'u' ? U_ : G_; }); }
     };
     loadModel('assets/kit/gatehouse_far.gltf.json', 'g').then((gl) => { lod.far = make(gl, 'gatehouse_far'); pick(); setInterval(pick, 250); return loadModel('assets/kit/gatehouse.gltf.json', 'g'); })
-      .then((gl) => { lod.near = make(gl, 'gatehouse'); GATEHOUSE.group = lod.near; GATEHOUSE.far = lod.far; pick(); return loadModel('assets/kit/gatehouse_in.gltf.json', 'g'); })
-      .then((gl) => { lod.inner = inner = make(gl, 'gatehouse_in', false, true); GATEHOUSE.inner = inner; pick(); })
+      .then((gl) => { lod.near = make(gl, 'gatehouse'); GATEHOUSE.group = lod.near; GATEHOUSE.far = lod.far; pick(); return Promise.all([loadModel('assets/kit/gatehouse_in.gltf.json', 'g'), HR.can ? Promise.all([HR.load('g'), HR.load('u')]).catch((e) => (console.warn('handrooms', e), null)) : null]); })
+      .then(([gl, hr]) => { hand = hr; lod.inner = inner = make(gl, 'gatehouse_in', false, true); if (hand) { HR.clear(lod.near); HR.clear(inner, 8.7); hand.forEach((R) => inner.add(R.group)); for (const k of ['in_main@in', 'kit_timber@in']) mats[k]?.color.setRGB(.50, .34, .26); } GATEHOUSE.inner = inner; pick(); })
       .catch((e) => czErr(e, 'gatehouse'));
   }
   function night(v) { ROOMS.day.value = 1 - v; ROOMS.flick.value = 1 + 0.13 * Math.sin(clock * 11) * Math.sin(clock * 6.7 + 1); const ray = inner?.getObjectByName('gatehouse_in_in_ray'); if (ray) { ray.visible = v < 0.97; ray.material.opacity = 1 - v; } if (glass) { glass.emissive.copy(GLASS_DAY).lerp(AMBER, v); glass.emissiveIntensity = 0.4 + v; } }   // its windows glow at night like her finished houses
   const roomOut = () => room;
-  const lightAt = () => { if (!room) return null; if (!room.light) return { x: P.pos.x, y: P.pos.y + 1.9, z: P.pos.z }; const [x, z] = W(room.light[0], room.light[2]); return { x, y: A.y + room.light[1], z }; };
+  const lightAt = () => { if (!room) return null; const hl = { guard: HR.rooms.g && [12.5, 1.75, 1.5, .5], upper: HR.rooms.u && [11.1, 3.75, -1.75, .8] }[room.id]; if (hl) { const [x, z] = W(hl[0], hl[2]); return { x, y: A.y + hl[1], z, k: hl[3] }; } if (!room.light) return { x: P.pos.x, y: P.pos.y + 1.9, z: P.pos.z }; const [x, z] = W(room.light[0], room.light[2]); return { x, y: A.y + room.light[1], z }; };
   return { A, S, on, push, build, night, ground, tick, camClip, camTop, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null,
     stairBasis, stairCam, stairBlend, stair: () => (SC.on ? { phi: SC.phi, s: SC.s, sIn: SC.sIn, rel: SC.rel } : null), guide: () => SG.mode, guideInput, guiding: () => SG.mode === 'move' || SG.mode === 'exit' || SG.mode === 'ask', guideSpeed: () => (SG.mode === 'move' ? GSPEED : SG.mode === 'exit' ? GEXIT : null), stairFov: (dt) => (SC.fov = lerp(SC.fov || 0, SC.fovT || 0, Math.min(1, 4 * dt))) };
 })();
@@ -13120,8 +13226,9 @@ function cutaway(dt = 0.016) {
     const kr = inH ? null : SITE.room, gr = inH || kr ? null : GATEHOUSE.lightAt(), g = inH ? inH.glow : null, fire = (!!g && (g.p ? g.p.lit : !!g.fire)) || (!!gr && GATEHOUSE.room()?.id === 'upper');   // v31: the gatehouse's rooms (the guards' hearth burns)
     if (g) roomLight.position.set(g.x, g.y, g.z); else if (inH) roomLight.position.set(inH.c.x, inH.base + 2.0, inH.c.z); else if (kr) roomLight.position.set(kr.x, kr.y + 2.0, kr.z); else if (gr) roomLight.position.set(gr.x, gr.y, gr.z);
     roomLight.color.setHex(fire ? 0xffa458 : 0xffc98a);
-    roomLight.userData.k = lerp(roomLight.userData.k || 0, inH ? 6 : kr ? 4 : gr ? 5 : 0, Math.min(1, 4 * dt));
+    roomLight.userData.k = lerp(roomLight.userData.k || 0, inH ? 6 : kr ? 4 : gr ? 5 * (gr.k ?? 1) : 0, Math.min(1, 4 * dt));
     roomLight.intensity = roomLight.userData.k * (fire ? 0.85 + 0.15 * Math.sin(clock * 11) * Math.sin(clock * 6.7 + 1) : 1);   // firelight breathes
+    { const q = roomLight.userData.w = lerp(roomLight.userData.w || 0, gr?.k ? W.night : 0, Math.min(1, 4 * dt)); if (q > 0.01) { hemi.color.lerp(cA.setHex(0xe8a678), 0.8 * q); hemi.groundColor.lerp(cA.setHex(0x8a4c2c), 0.8 * q); } }   // at night her fur takes the colour of the fire and the lamps, not of the moon outside
     ROOM.in = inH || kr || (gr ? GATEHOUSE.room() : null); }
   for (const h of houses) {
     if (!h.open) continue;
@@ -15508,7 +15615,7 @@ window.__cz = { WARP, CONTACT, LIGHT, landShade, FIN, LABELS, drawAll, GOV, get 
     keys.clear(); return log.join('\n'); },
 };
 window.__cz.TOWN = TOWN; window.__cz.PLOT = PLOT;   // v24
-window.__cz.GATEHOUSE = GATEHOUSE;   // the gatehouse
+window.__cz.GATEHOUSE = GATEHOUSE; window.__cz.HANDROOMS = HANDROOMS; HANDROOMS.who = () => P.pos;   // the gatehouse
 window.__cz.ZB = ZB;   // v26
 Object.assign(window.__cz, { WF, WHEAT });   // v24: the wheat field, reaping, wheat beds, flour and bread
 Object.assign(window.__cz, { ROADS, roadD, roadGrade, GRADE, PIERS, SIGNS, GATES, crPath });   // v24: the roads
