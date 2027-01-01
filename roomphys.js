@@ -1,10 +1,10 @@
 // v81: real things in the hand-made rooms. What stands, lies and hangs there is moved by Rapier (phys.js) and by her hands (paws.js); this file ties them to the game: it reads what the workshop wrote
 // down about each thing (assets/rooms/morenia_phys.bin), draws what has moved through HANDROOMS, finds what she can take, and makes the sounds, the shards and the swinging.
 // Nothing here runs while she is elsewhere. In the rooms: things that lie still cost almost nothing, because they sleep.
-import { makePhysics, CAT } from './phys.js';
-import { makePaws } from './paws.js';
-import { unpack, layOf } from './things.js';
-import RAPIER from './vendor/rapier/rapier.js';
+import { makePhysics, CAT } from './phys.js?v=1798842718';
+import { makePaws } from './paws.js?v=1798842718';
+import { unpack, layOf } from './things.js?v=1798842718';
+import RAPIER from './vendor/rapier/rapier.js?h=795df2406e';
 
 const SPARE = 72, PIECES = 46, WALKV = 1.45;   // SPARE: rows for broken pieces
 const NAME = { float: 'плавка', shell: 'мида', starfish: 'морска звезда', oar: 'гребло', 'fishing rod': 'въдица', rope: 'въже', braid: 'плитка лук', chilis: 'люти чушки', chandelier: 'полилей', 'crystal ball': 'кристално кълбо', broom: 'метла', poker: 'ръжен', knife: 'нож', mortar: 'хаванче', 'cutting board': 'дъска', table: 'маса', loaf: 'хляб', bread: 'хляб', cheese: 'кашкавал', crock: 'гърне', bottle: 'шише', plate: 'чиния', fish: 'риба', candle: 'свещ', apple: 'ябълка', bench: 'пейка', stool: 'табуретка', pumpkin: 'тиква', sack: 'чувал', jar: 'буркан', scales: 'везни', plant: 'саксия', crate: 'щайга', 'cat bed': 'котешко легло', yarn: 'кълбо', bowl: 'купа', boots: 'ботуши', flask: 'отвара', barrel: 'бъчва', bucket: 'кофа', pan: 'тиган', cauldron: 'котле', log: 'дърво', book: 'книга', kettle: 'чайник', basket: 'кошница', hat: 'шапка', gem: 'кристал', 'ship in a bottle': 'кораб в шише', armchair: 'кресло', sidetable: 'масичка', coat: 'палто', bag: 'торба', chest: 'ракла', pie: 'пай', slice: 'парче пай', chair: 'стол', cup: 'чаша', mug: 'чаша', jug: 'кана', lantern: 'фенер', wheel: 'рул', herbs: 'билки', garlic: 'чесън', chilli: 'люти чушки', sausages: 'наденици' };
