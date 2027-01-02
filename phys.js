@@ -199,5 +199,5 @@ export async function makePhysics(THREE, RAPIER) {
     if (N) { stat.ms = stat.ms * 0.95 + (performance.now() - t0) * 0.05; stat.awake = things.reduce((s, t) => s + (t.awake ? 1 : 0), 0); } return stat.k = clamp(acc / STEP, 0, 1);   // drawn between two steps, so nothing shakes at any frame rate
   }
   const pose = (t, k, pos, quat) => { pos.lerpVectors(t.p0, t.p1, k); quat.copy(t.q0).slerp(t.q1, k); };
-  return { W, on, things, cat, stat, room, slab, mat, add, remove, hook, unhook, step, pose, hold, free, under, sight, steer, push, brush, ground, gap, speedOf, upOf, dist, distIn, wallAt, extent, clear, element, nudge, gust, riders, look, fits, reach, move, wake, befriend, inside, pal, pairs, nook, nooks, buried, byCol };
+  return { near: GROUP.things, W, on, things, cat, stat, room, slab, mat, add, remove, hook, unhook, step, pose, hold, free, under, sight, steer, push, brush, ground, gap, speedOf, upOf, dist, distIn, wallAt, extent, clear, element, nudge, gust, riders, look, fits, reach, move, wake, befriend, inside, pal, pairs, nook, nooks, buried, byCol };
 }

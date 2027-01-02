@@ -162,6 +162,7 @@ export async function makeRoomPhys(X) {
     if (h < 0.55 && !d.drag) { const go = l - Math.min(d.r, 0.2) - 0.36; if (go > 0.1) for (const y of [0.45, 0.95, 1.35]) if (ph.clear({ x: p.x, y: p.y + y, z: p.z }, ND, go + 0.24, 0.1) < go + 0.1) return null; }   // low things: she must be able to step up to it
     const from = (y, u) => { const e = a.y + d.h * u - p.y - y, L = Math.hypot(l, e); return ph.clear({ x: p.x, y: p.y + y, z: p.z }, tv3.set(dx / L, e / L, dz / L), L, 0.03) >= L - 0.12; };
     if (ph.clear({ x: p.x, y: p.y + 0.9, z: p.z }, ND, l, 0.04) < l - 0.05 && !from(1.25, 0.6) && !from(1.6, 0.8) && !from(1.9, 0.9)) return null;   // from her shoulder, from her eyes, or with the arm up and over the edge of a shelf
+    if (h < 0.7 && !d.drag) { const go = l - Math.min(ph.extent(d, -ND.x, -ND.z, t.q1), 0.45) - 0.42; if (go > 0.12) { const g = ph.gap(p, p.y, Math.atan2(ND.x, ND.z), go); if (g.t !== t && g.d < go - 0.28) return null; } }   // a bench or a table keeps her from it: from here it is not offered
     return gap + (1 - f) * 0.9 + d.mass * 0.006 - h * 0.12 + (t.hang ? 0.1 : 0);
   }
   function find() {
@@ -217,7 +218,7 @@ export async function makeRoomPhys(X) {
     eye: makeEye(THREE, X.cam, (a, d, most, r) => ph.clear(a, d, most, r)),
     // after the camera stands where it will: what it must see through, where a thing would go, the stars
     after(dt) { const on = inRoom && !X.first(); if (!on && !pierced && !pale.visible && !star.visible) return; between(on, dt); pierced = on; shade(dt); stars(); },
-    watch(dt, o) { api.eye.update(dt, { ...o, pos: P.pos, vx: P.vel.x, vz: P.vel.z, air: P.air, low: clamp(paws.st.bend.x, 0, 1), busy: !!paws.job, work: !!paws.job && paws.job.phase !== 'hold', spot: paws.job && !paws.job.drag && (paws.job.phase === 'place' || paws.job.phase === 'reach' && Math.abs(paws.job.err ?? 9) < 0.5) ? paws.job.t.dp : null }); },
+    watch(dt, o) { api.eye.update(dt, { ...o, pos: P.pos, vx: P.vel.x, vz: P.vel.z, air: P.air, low: clamp(paws.st.bend.x, 0, 1), busy: !!paws.job, face: P.yaw, big: ph.cat.held && !paws.job?.drag && !paws.job?.one ? clamp((ph.cat.held.t.def.h - 0.7) / 0.35, 0, 1) : 0, work: !!paws.job && paws.job.phase !== 'hold', spot: paws.job && !paws.job.drag && (paws.job.phase === 'place' || paws.job.phase === 'reach' && Math.abs(paws.job.err ?? 9) < 0.5) ? paws.job.t.dp : null }); },
     get aim() { const J = paws.job; return inRoom && J && J.phase === 'reach' && !J.drag ? J.t.p1 : null; },   // what she bends for: her eyes go with her hand
     get dip() { return inRoom && X.first() ? clamp(paws.st.drop || 0, 0, 0.75) * 0.9 : 0; }, get lean() { return inRoom && X.first() ? clamp(paws.st.see.x || 0, 0, 0.62) : 0; }, drop: () => paws.drop(), gust: (p, r, x, z) => ph.gust(p, r, x, z), element: (e) => inRoom && ph.element(e),
     // after she has moved: her hands, then the things
