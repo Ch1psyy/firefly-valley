@@ -3,6 +3,7 @@
 //  - every rune in the row adds what it does (burns, freezes, chains, pulls, repeats...), and a rune written twice does it harder
 //  - the row itself is the seed for the numbers: how many, how wide, on what path, in what rhythm; so fire+ice is not ice+fire
 // designSpell() is pure and gives the same spell for the same row, always. makeArcane() holds the looks.
+import { alloyOf } from './alloys.js';
 export const MAXR = 9;
 export const EL = {   // look: colours in SK.LOOK; a: adjective (he, she, it, they), p: first half of a double word, g: "of the ..."
   fire: { look: 'fire', c: [0xffb03a, 0xff3d1f], a: ['огнен', 'огнена', 'огнено', 'огнени'], p: 'огнено', g: 'огъня', o: { burn: 3 }, d: 'пали' },
@@ -19,6 +20,7 @@ export const EL = {   // look: colours in SK.LOOK; a: adjective (he, she, it, th
   summon: { look: 'spirit', c: [0xe2fffb, 0x2fc9dd], a: ['духовен', 'духовна', 'духовно', 'духовни'], p: 'духовно', g: 'духовете', o: {}, d: 'пуска светулки-пазачи' },
   beast: { look: 'claw', c: [0xffe6a0, 0xf0841f], a: ['див', 'дива', 'диво', 'диви'], p: 'диво', g: 'зверовете', o: { burn: 1.5 }, d: 'разкъсва' },
 };
+for (const k in EL) EL[k].c.el = k;   // v60: the colours know whose they are
 // each shape: its word, the word's gender (index in a), a sign, what it does
 export const FORM = {
   bolt: ['снаряд', 0, '☄️', 'летят към врага и избухват'], beam: ['лъч', 0, '🔆', 'лъч пробива всичко по пътя си'], whip: ['камшик', 0, '〰️', 'дълги камшици помитат пред теб'], wave: ['вълна', 1, '🌊', 'вълна помита напред'],
@@ -44,6 +46,7 @@ const RANK = [null, null, null, null, null, ['велик', 'велика', 'ве
 const cap = (s) => s[0].toUpperCase() + s.slice(1), list = (L) => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' и ' + L[L.length - 1];
 export const cleanRow = (r) => (Array.isArray(r) ? r : []).filter((x) => typeof x === 'string' && Object.hasOwn(EL, x)).slice(0, MAXR);
 export const countSpells = (k, n = MAXR) => { let s = 0; for (let i = 1; i <= n; i++) s += k ** i; return s; };
+const WITH = { fire: 'огън', water: 'вода', growth: 'цветя', earth: 'камъни', wind: 'вятър', lightning: 'искри', light: 'светлина', space: 'звезди', ice: 'скреж', shadow: 'сенки', time: 'пясък', summon: 'духове', beast: 'нокти' };
 const CACHE = new Map();
 export function designSpell(row) {
   const runes = cleanRow(row), key = runes.join('+'); if (!runes.length) return null; if (CACHE.has(key)) return CACHE.get(key);
@@ -54,6 +57,8 @@ export function designSpell(row) {
   if (o.burn) o.burnEl = has('beast') && !has('fire') ? 'beast' : 'fire';
   // the colours: the first rune paints the heart, the last one the edge, the others shine through in turn
   const pal = uniq.map((r) => EL[r].c), cols = [EL[first].c[0], n > 1 ? EL[last].c[1] : EL[first].c[1]];
+  // two different ends become one material (alloys.js); the same element at both ends: the next one in the row joins it
+  const mate = last !== first ? last : uniq.find((r) => r !== first) || null, mix = alloyOf(first, mate); cols.el = first; cols.el2 = mate || first; cols.mid = uniq.filter((r) => r !== first && r !== mate);
   const total = 1 + 0.07 * (n - 1) + 0.04 * (n - uniq.length);
   const S = {};
   for (const [i, slot] of ['q', 'w', 'e'].entries()) {
@@ -61,8 +66,9 @@ export function designSpell(row) {
     S[slot] = { form, h, n: 1 + Math.floor(R(1) * 3) + (n > 3 ? 1 : 0) + (n > 6 ? 1 : 0), spread: 0.1 + R(2) * 0.24, path: ['straight', 'helix', 'weave', 'arc'][has('wind') && R(3) < 0.6 ? 1 : Math.floor(R(3) * 4)], beat: ['all', 'row', 'pairs'][Math.floor(R(4) * 3)], size: (0.85 + R(5) * 0.45) * (has('earth') ? 1.25 : 1) * (1 + 0.03 * n), turn: R(6) < 0.5 ? -1 : 1, speed: 0.85 + R(7) * 0.4, amp: 0.35 + R(8) * 0.75 };
   }
   // the name: rank by length, a double adjective from the first and last rune, the shape, and the rest of the runes as "of the ..."
-  const nm = (form) => { const [w, g] = FORM[form], ends = first === last ? [first] : [first, last], rest = uniq.filter((r) => !ends.includes(r)), rk = RANK[n];
-    const adj = ends.length > 1 ? `${EL[first].p}-${EL[last].a[g]}` : EL[first].a[g]; return cap(`${rk ? rk[g] + ' ' : ''}${adj} ${w}${rest.length ? ' на ' + list(rest.map((r) => EL[r].g)) : ''}`); };
+  const nm = (form) => { const [w, g] = FORM[form], rest = cols.mid, rk = RANK[n], R = rk ? rk[g] + ' ' : '';
+    if (!mix) return cap(`${R}${EL[first].a[g]} ${w}`);
+    return cap(`${R}${w} от ${mix.n}${rest.length ? (/^[сз]/.test(WITH[rest[0]]) ? ' със ' : ' с ') + list(rest.map((r) => WITH[r])) : ''}`); };   // "вълна от лава", "меч от обсидиан със звезди"
   const does = list(uniq.map((r) => EL[r].d));
   for (const s of ['q', 'w', 'e']) { const f = FORM[S[s].form]; S[s].name = nm(S[s].form); S[s].icon = f[2]; S[s].d = `${f[3]}; ${does}`; }
   const sp = { key, runes, n, first, second, last, uniq, cnt, has, seed, o, pal, cols, power: total, level: n < 2 ? 1 : n < 3 ? 2 : n < 5 ? 3 : n < 7 ? 4 : 5, title: S.e.name, does, ...S };

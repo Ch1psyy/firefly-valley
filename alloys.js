@@ -1,0 +1,96 @@
+// Two elements in one spell do not fly side by side: they become ONE new material. Fire and earth are lava, water and shadow are ink, wind and space are the northern lights.
+// n: its name ("a wave of lava")   b: whose body it has (a word, or one for each shape)   r: its colours, from the edge to the heart
+// c: its light   liq: the liquid [deep, middle, sky, glint, shines by itself]   rock / ice / leaf / bolt: what colour stones, crystals, leaves and lightning take   smoke: [lit, shade, inner]   hot: glowing stones
+const gas = (b) => ({ all: b });
+export const ALLOY = {
+  // ---- fire ----
+  'fire+water': { n: 'пара', b: { all: 'fire', beam: 'wind', whip: 'wind' }, r: [0xf0a070, 0xf8cdb0, 0xfbe9dc, 0xffffff, 0xffffff, 0xffffff], k: [.35, .92, .25, .9], c: 0xffd8c0, halo: 0xd08a60, smoke: [0xffffff, 0xe8d2c6] },
+  'earth+fire': { n: 'лава', b: { all: 'earth', beam: 'water', whip: 'water', wave: 'water', orb: 'earth', trail: 'fire', moon: 'fire', dome: 'fire', wings: 'fire', vortex: 'water', dragon: 'fire', sword: 'fire', cage: 'earth' }, r: [0x5a0f06, 0xb02408, 0xf0520a, 0xff8c1e, 0xffc850, 0xfff3b0], c: 0xff6a1a, liq: [0x8a1604, 0xf2540a, 0xffd24a, 0xff9a24, 1], rock: [0x4a3530, .6], hot: 1.1, crust: 1, smoke: [0x6a5650, 0x3a2a28, 0xe04a10] },
+  'fire+wind': { n: 'огнена вихрушка', b: { all: 'wind', orb: 'fire', meteor: 'fire', dome: 'fire', sword: 'fire', dragon: 'fire', wave: 'fire', cage: 'fire', lance: 'fire' }, r: [0xe0480a, 0xff7a14, 0xffa838, 0xffd070, 0xffefb8, 0xffffff], k: [.75, .95, .8, .7], c: 0xffa040, leaf: [0xff8a2a, .9] },
+  'fire+growth': { n: 'жар-цвете', b: { all: 'growth', dome: 'fire', vortex: 'fire', moon: 'fire', wings: 'fire', sword: 'fire', dragon: 'fire', beam: 'growth' }, r: [0xb01a10, 0xe83a1a, 0xff6a2a, 0xff9e4a, 0xffd890, 0xfff6dc], c: 0xff7038, leaf: [0xff6a22, .92] },
+  'fire+lightning': { n: 'плазма', b: { all: 'fire', beam: 'lightning', lance: 'lightning', cage: 'lightning' }, r: [0x6a18e0, 0xb432f0, 0xf052d8, 0xff90d8, 0xffd8f4, 0xffffff], c: 0xff6ae0, bolt: [0xff5ad8, .95] },
+  'fire+light': { n: 'слънчев огън', b: gas('fire'), r: [0xf07a08, 0xffa012, 0xffc838, 0xffe67a, 0xfff8d0, 0xffffff], k: [.8, .9, 1, .5], c: 0xffc040 },
+  'fire+space': { n: 'звезден огън', b: gas('fire'), r: [0x2a1698, 0x7224c8, 0xd63aa8, 0xff7a5a, 0xffc878, 0xffffff], c: 0xe05ac0 },
+  'fire+ice': { n: 'студен пламък', b: { all: 'fire', cage: 'ice', lance: 'ice' }, r: [0x0a44c0, 0x1a78ea, 0x3fb0ff, 0x88dcff, 0xd8f8ff, 0xffffff], c: 0x50b8ff, ice: [0x3f9cff, .7] },
+  'fire+shadow': { n: 'черен пламък', b: gas('shadow'), r: [0xff3c1c, 0xb41818, 0x560a1c, 0x240410, 0x12020a, 0x060104], k: [.95, .98, .7, .25], c: 0xe02a2a, smoke: [0x3a0c18, 0x0c0206, 0xc02018], ground: 0x1a0408 },
+  'fire+time': { n: 'вечен огън', b: gas('fire'), r: [0xc02a78, 0xf04a70, 0xff7e5a, 0xffb060, 0xffe2a0, 0xffffff], c: 0xff7a78 },
+  'fire+summon': { n: 'блуждаещ огън', b: gas('summon'), r: [0x0c8a4a, 0x22c468, 0x72ec86, 0xbcffa0, 0xf0ffd8, 0xffffff], k: [.5, .95, .85, .6], c: 0x70f090 },
+  'beast+fire': { n: 'огнени нокти', b: gas('beast'), r: [0x8c1206, 0xd42a06, 0xff5410, 0xff8a2c, 0xffc870, 0xfff0d0], c: 0xff6420 },
+  // ---- water ----
+  'earth+water': { n: 'кал', b: { all: 'water', orb: 'water', cage: 'earth', lance: 'earth', sword: 'earth', meteor: 'earth', pop: 'water' }, r: [0x3a2414, 0x5c3c22, 0x7e5834, 0xa67c50, 0xd0ac80, 0xf0dcb8], k: [.95, 1, .05, .9], c: 0xa87c50, liq: [0x3c2513, 0x80582f, 0xd8bc92, 0x94693c], rock: [0x6e4c2e, .7] , smoke: [0xc8a888, 0x8a6a4c] },
+  'water+wind': { n: 'морска буря', b: { all: 'water', vortex: 'wind', moon: 'wind', wings: 'wind' }, r: [0x1f6a8c, 0x3f94b0, 0x7cc4d4, 0xb8e6ec, 0xeafafc, 0xffffff], k: [.4, .9, .2, 1], c: 0xa8e0ea, liq: [0x0f4a66, 0x3f98ac, 0xf0fbff, 0xa8ecec] },
+  'growth+water': { n: 'водни лилии', b: { all: 'growth', beam: 'water', wave: 'water', dome: 'water', vortex: 'water', orb: 'growth', dragon: 'water' }, r: [0x0c6e66, 0x1ea488, 0x58d8a4, 0xa4f4c4, 0xe4fff0, 0xffffff], c: 0x7cf0c0, liq: [0x0a5a5c, 0x2cb49a, 0xe8fff0, 0x8af4c0], leaf: [0x38c8a0, .7] },
+  'lightning+water': { n: 'жива искра', b: { all: 'water', lance: 'lightning', cage: 'lightning' }, r: [0x1230a0, 0x2a68e8, 0x58b0ff, 0xa0e0ff, 0xfff4b0, 0xffffff], c: 0x88c8ff, liq: [0x10309a, 0x2c86f4, 0xfff6c0, 0x8ae0ff, 1], bolt: [0x58b8ff, .9] },
+  'light+water': { n: 'течно злато', b: gas('water'), r: [0xc8741a, 0xf0a42c, 0xffcc58, 0xffe896, 0xfffbe0, 0xffffff], c: 0xffd060, liq: [0xc46a10, 0xffb838, 0xfffce8, 0xffe084, 1] },
+  'space+water': { n: 'звездно море', b: { all: 'water', orb: 'space', dome: 'space', meteor: 'space' }, r: [0x120a4a, 0x3424a8, 0x6a50e8, 0xa48cff, 0xdcd0ff, 0xffffff], c: 0x8a74ff, liq: [0x140a58, 0x4a38d8, 0xe0d4ff, 0x9a7cff, 1] },
+  'ice+water': { n: 'ледена река', b: { all: 'ice', beam: 'water', wave: 'water', whip: 'water', vortex: 'water', dragon: 'water' }, r: [0x3a94c0, 0x6cc0de, 0xa8e4f2, 0xd8f8fc, 0xffffff, 0xffffff], c: 0xb8f0ff, liq: [0x3486b4, 0x8cd6ec, 0xffffff, 0xd0f8ff] },
+  'shadow+water': { n: 'мастило', b: { all: 'water', cage: 'shadow', wings: 'shadow', dome: 'shadow', moon: 'shadow' }, r: [0x8a5ae0, 0x3a1c80, 0x1c0c48, 0x0e0628, 0x080318, 0x04010c], k: [.95, .98, .5, .3], c: 0x6a3ad0, liq: [0x04020e, 0x1a0c3c, 0x8a66d8, 0x3c2080], smoke: [0x241244, 0x06020e, 0x4a20a0], ground: 0x0a0418 },
+  'time+water': { n: 'розов прилив', b: gas('water'), r: [0x8a2c7c, 0xc850a0, 0xf088b8, 0xffbcc4, 0xfff0dc, 0xffffff], c: 0xff9cc0, liq: [0x7a2474, 0xdc6ca8, 0xfff0dc, 0xffb0c4, 1] },
+  'summon+water': { n: 'морски духове', b: { all: 'water', orb: 'summon', lance: 'summon' }, r: [0x0a6a78, 0x1aa8a8, 0x56dcd0, 0xa0f8e8, 0xe4fff8, 0xffffff], c: 0x70f0e0, liq: [0x0a5868, 0x20bcb4, 0xe4fff8, 0x84ffe8, 1] },
+  'beast+water': { n: 'хищен прилив', b: { all: 'water', moon: 'beast' }, r: [0x0a3470, 0x2466a8, 0x5c9cc8, 0xa8c8d0, 0xffe2b0, 0xffffff], c: 0x8ac0d8, liq: [0x0a2e66, 0x2c78b4, 0xffe0b0, 0x6ab8d8] },
+  // ---- earth ----
+  'earth+wind': { n: 'пясъчна буря', b: { all: 'wind', meteor: 'earth', cage: 'earth', lance: 'earth', orb: 'earth', sword: 'earth' }, r: [0x9a6c30, 0xbf8f4a, 0xdcb470, 0xf0d49c, 0xfcecc8, 0xfff8e4], k: [.5, .9, .1, 1], c: 0xe8c888, rock: [0xe0b070, .7], leaf: [0xd0a860, .9], smoke: [0xf6dca8, 0xc49a5c] },
+  'earth+growth': { n: 'жива скала', b: { all: 'earth', beam: 'growth', whip: 'growth', dome: 'growth', vortex: 'growth', wings: 'growth', moon: 'growth' }, r: [0x2c3a14, 0x4f6a24, 0x7c9a38, 0xa8c458, 0xdcec9c, 0xfbffe0], c: 0xa8d060, rock: [0x6f9440, .62], leaf: [0x6aa83a, .4] },
+  'earth+lightning': { n: 'гръмокамък', b: { all: 'earth', beam: 'lightning', whip: 'lightning', wings: 'lightning', dome: 'lightning', moon: 'lightning' }, r: [0x3a3440, 0x6a5a50, 0xc89030, 0xffc838, 0xffeca0, 0xffffff], c: 0xffc848, rock: [0x4c5470, .72] },
+  'earth+light': { n: 'злато', b: { all: 'earth', beam: 'light', dome: 'light', whip: 'light', wings: 'light', vortex: 'light', moon: 'light', dragon: 'earth', sword: 'light' }, r: [0xa86408, 0xdc9414, 0xffbe34, 0xffdc78, 0xfff4c4, 0xffffff], c: 0xffc844, rock: [0xffd250, .94], hot: .12, smoke: [0xffeebc, 0xd8a850] },
+  'earth+space': { n: 'метеорит', b: { all: 'earth', dome: 'space', beam: 'space', whip: 'space', wings: 'space', vortex: 'space', moon: 'space' }, r: [0x160c3c, 0x3c2490, 0x7a48d8, 0xb084ff, 0xe0ccff, 0xffffff], c: 0x9a78ff, rock: [0x4a3a78, .8], hot: .35 },
+  'earth+ice': { n: 'вечен лед', b: { all: 'ice', orb: 'earth', meteor: 'earth', whip: 'ice' }, r: [0x3c6a84, 0x6a9cb4, 0xa0c8d8, 0xd0e8f0, 0xf4fcff, 0xffffff], c: 0xb0d8e8, rock: [0x8cb8cc, .7], ice: [0x7a9cb0, .7] },
+  'earth+shadow': { n: 'обсидиан', b: { all: 'ice', dome: 'shadow', beam: 'shadow', whip: 'shadow', wings: 'shadow', moon: 'shadow', vortex: 'shadow', dragon: 'shadow' }, r: [0xa890e0, 0x4a3a7c, 0x241a44, 0x120c26, 0x0a0618, 0x05030c], k: [.95, .98, .55, .25], c: 0x8a70d0, ice: [0x1e1438, .96], rock: [0x2c2240, .85], smoke: [0x2c2244, 0x0c0816, 0x5a3ab0], ground: 0x0c0818 },
+  'earth+time': { n: 'пясъка на времето', b: { all: 'time', lance: 'earth', meteor: 'earth', wave: 'wind' }, r: [0x8a4c14, 0xc47c2a, 0xeaae50, 0xffd684, 0xfff0c4, 0xffffff], k: [.8, .95, .3, 1], c: 0xf0bc60, rock: [0xe0a850, .7], smoke: [0xffe4ac, 0xc89848] },
+  'earth+summon': { n: 'рунен камък', b: { all: 'earth', dome: 'summon', beam: 'summon', whip: 'summon', wings: 'summon', vortex: 'summon', moon: 'summon' }, r: [0x1c4c54, 0x2e8c8c, 0x60ccc0, 0xa4f4e0, 0xe4fff8, 0xffffff], c: 0x70f0dc, rock: [0x548c90, .7] },
+  'beast+earth': { n: 'бивни', b: { all: 'earth', moon: 'beast', dome: 'beast', beam: 'earth', wings: 'beast', vortex: 'beast' }, r: [0x8a5a2c, 0xc0924c, 0xe8c88c, 0xf8e6bc, 0xfffaec, 0xffffff], c: 0xf0d098, rock: [0xfbeecb, .92] },
+  // ---- wind ----
+  'growth+wind': { n: 'листопад', b: { all: 'wind', orb: 'growth', lance: 'growth', cage: 'growth', meteor: 'growth' }, r: [0x4c8c34, 0x78b84c, 0xa8d878, 0xd0f0a4, 0xf0ffd8, 0xffffff], k: [.3, .88, .2, 1.1], c: 0xb8e880 },
+  'lightning+wind': { n: 'гръмотевичен облак', b: { all: 'wind', orb: 'lightning', beam: 'lightning', lance: 'lightning', cage: 'lightning' }, r: [0x3c4070, 0x5c64a0, 0x8a94cc, 0xbcc6ee, 0xe8ecff, 0xffffff], k: [.55, .9, .2, 1], c: 0xa8b4f0, smoke: [0x8088b0, 0x3c4064] },
+  'light+wind': { n: 'слънчев вятър', b: gas('wind'), r: [0xe09c28, 0xf8c04c, 0xffdc88, 0xfff0bc, 0xfffbe8, 0xffffff], k: [.3, .88, .6, 1], c: 0xffe090, smoke: [0xfff6d0, 0xe8c878] },
+  'space+wind': { n: 'северно сияние', b: gas('wind'), r: [0x5a28d0, 0x3a6ce8, 0x1cc8b0, 0x5cf0a8, 0xb8ffd0, 0xffffff], k: [.45, .9, .8, 1], c: 0x5cf0c0, smoke: [0xb0f0e0, 0x4a50b0] },
+  'ice+wind': { n: 'виелица', b: { all: 'wind', orb: 'ice', lance: 'ice', cage: 'ice', meteor: 'ice' }, r: [0x8cc8e0, 0xb0e0f0, 0xd4f2fa, 0xf0fcff, 0xffffff, 0xffffff], k: [.4, .88, .2, 1], c: 0xd0f4ff, smoke: [0xffffff, 0xb4dcec] },
+  'shadow+wind': { n: 'черен вятър', b: { all: 'wind', cage: 'shadow', orb: 'shadow' }, r: [0x8a60c8, 0x4a2a80, 0x2a1450, 0x180a34, 0x0c0520, 0x060212], k: [.75, .95, .4, .6], c: 0x7a48c8, smoke: [0x3a2460, 0x100820, 0x6a30b8], leaf: [0x4a2a70, .9], ground: 0x140828 },
+  'time+wind': { n: 'вчерашния вятър', b: { all: 'wind', orb: 'time' }, r: [0xc87898, 0xe4a0a8, 0xf4c8b8, 0xfee4cc, 0xfff8ec, 0xffffff], k: [.35, .9, .4, 1], c: 0xf8c0c0, leaf: [0xe89878, .9], smoke: [0xfff0e0, 0xd8a8a0] },
+  'summon+wind': { n: 'шепот на духове', b: { all: 'wind', orb: 'summon', lance: 'summon' }, r: [0x50b8b8, 0x80d8d0, 0xb0f0e4, 0xd8fff4, 0xf4fffc, 0xffffff], k: [.3, .88, .6, 1], c: 0xa8f8e8, leaf: [0x80e0d0, .8], smoke: [0xe8fff8, 0x88c8c0] },
+  'beast+wind': { n: 'орлови криле', b: { all: 'wind', orb: 'beast', moon: 'beast', lance: 'beast' }, r: [0xa85c1c, 0xd48c3c, 0xf0bc74, 0xfce0ac, 0xfff6e0, 0xffffff], k: [.5, .92, .4, .9], c: 0xf8c880, leaf: [0xc88a48, .9] },
+  // ---- growth ----
+  'growth+lightning': { n: 'електрически лози', b: { all: 'growth', beam: 'lightning', dome: 'lightning', vortex: 'lightning' }, r: [0x4a7c08, 0x8cc010, 0xc8f02c, 0xe8ff78, 0xfbffcc, 0xffffff], c: 0xd0f850, leaf: [0xd0f030, .8], bolt: [0xb0f030, .9] },
+  'growth+light': { n: 'слънчогледи', b: { all: 'growth', dome: 'light', vortex: 'light', beam: 'light' }, r: [0xa87808, 0xe0ac18, 0xffd034, 0xffe878, 0xfffac8, 0xffffff], c: 0xffd848, leaf: [0xffc820, .8] },
+  'growth+space': { n: 'звездна градина', b: { all: 'growth', dome: 'space', vortex: 'space', beam: 'space' }, r: [0x1c0c5c, 0x4428b8, 0x7c5cf0, 0xb49cff, 0xe4d8ff, 0xffffff], c: 0x9c84ff, leaf: [0x6c58f0, .9] },
+  'growth+ice': { n: 'скрежни цветя', b: { all: 'growth', lance: 'ice', dome: 'ice', meteor: 'ice' }, r: [0x4c9cc0, 0x84cce4, 0xbcecf8, 0xe4fcff, 0xffffff, 0xffffff], c: 0xc0f0ff, leaf: [0xb0e8fa, .92], ice: [0x8ce0d8, .6] },
+  'growth+shadow': { n: 'черна роза', b: { all: 'growth', dome: 'shadow', vortex: 'shadow', beam: 'shadow', moon: 'shadow', wings: 'shadow', dragon: 'shadow' }, r: [0xd83070, 0x801848, 0x440c2c, 0x20061a, 0x10030e, 0x080108], k: [.95, .98, .6, .25], c: 0xc02868, leaf: [0x6a1440, .95], smoke: [0x40102c, 0x10040c, 0xa01c50], ground: 0x1c0614 },
+  'growth+time': { n: 'есенни листа', b: { all: 'growth', dome: 'time', vortex: 'wind', wave: 'wind', moon: 'wind' }, r: [0x94380c, 0xcc6418, 0xf09430, 0xffbe58, 0xffe8a8, 0xffffff], k: [.5, .92, .3, .9], c: 0xf8a848, leaf: [0xf08a24, .92] },
+  'growth+summon': { n: 'горски духове', b: { all: 'growth', dome: 'summon', vortex: 'summon', beam: 'summon', orb: 'summon' }, r: [0x0c7c5c, 0x20b884, 0x60ecb0, 0xa8ffd4, 0xe8fff4, 0xffffff], c: 0x78f8c0, leaf: [0x50e8b4, .85] },
+  'beast+growth': { n: 'диви тръни', b: { all: 'growth', moon: 'beast', dome: 'beast' }, r: [0x54300c, 0x8c5c14, 0xc49428, 0xe8c454, 0xfff0a8, 0xffffff], c: 0xe0b848, leaf: [0xa08828, .8] },
+  // ---- lightning ----
+  'light+lightning': { n: 'бяла мълния', b: { all: 'lightning', dome: 'light', wings: 'light' }, r: [0xf0b428, 0xffd864, 0xfff0a8, 0xfffce0, 0xffffff, 0xffffff], c: 0xfff0b0, bolt: [0xfff2c0, .95] },
+  'lightning+space': { n: 'лилава мълния', b: { all: 'lightning', dome: 'space', meteor: 'space' }, r: [0x3c14b8, 0x6c38f0, 0x9c74ff, 0xc8b0ff, 0xf0e8ff, 0xffffff], c: 0x9a70ff, bolt: [0x8a50ff, 1] },
+  'ice+lightning': { n: 'ледена мълния', b: { all: 'lightning', dome: 'ice', meteor: 'ice', cage: 'ice', lance: 'ice', sword: 'ice' }, r: [0x1c8cd0, 0x4cc0f0, 0x94e8ff, 0xd0faff, 0xffffff, 0xffffff], c: 0x90e8ff, bolt: [0x48d0ff, 1] },
+  'lightning+shadow': { n: 'черна мълния', b: { all: 'lightning', dome: 'shadow', wings: 'shadow', orb: 'shadow', dragon: 'shadow', vortex: 'shadow', cage: 'shadow' }, r: [0xff58c8, 0x9a2498, 0x440e58, 0x1c0830, 0x0e041c, 0x06010e], k: [.95, .98, .7, .25], c: 0xd040c8, bolt: [0xf038c0, 1], smoke: [0x38124c, 0x0e0416, 0xb028a0], ground: 0x160620 },
+  'lightning+time': { n: 'спряния миг', b: { all: 'lightning', dome: 'time', vortex: 'time', orb: 'time' }, r: [0xd03484, 0xf468a4, 0xffa0b8, 0xffd0b4, 0xfff2dc, 0xffffff], c: 0xff98b8, bolt: [0xff70a8, .95] },
+  'lightning+summon': { n: 'гръмовен дух', b: { all: 'lightning', dome: 'summon', wings: 'summon', orb: 'summon', dragon: 'summon' }, r: [0x0ca07c, 0x30d8a8, 0x80ffcc, 0xc0ffe4, 0xf0fff8, 0xffffff], c: 0x80ffd0, bolt: [0x48ffc0, 1] },
+  'beast+lightning': { n: 'гръмовни нокти', b: { all: 'beast', beam: 'lightning', lance: 'lightning', cage: 'lightning' }, r: [0xb06404, 0xe89c0c, 0xffcc2c, 0xffe870, 0xfffcd0, 0xffffff], c: 0xffd040, bolt: [0xffa830, .9] },
+  // ---- light ----
+  'light+space': { n: 'свръхнова', b: gas('light'), r: [0x4c20b8, 0xb040e0, 0xff80b8, 0xffcc80, 0xfff4d0, 0xffffff], c: 0xffa8d0 },
+  'ice+light': { n: 'диамант', b: { all: 'ice', dome: 'ice', beam: 'light', wings: 'light', vortex: 'light', whip: 'light' }, r: [0x8cb8f0, 0xb8dcff, 0xe0f4ff, 0xffffff, 0xffffff, 0xffffff], c: 0xf0fbff, ice: [0xc4dcff, .7], glint: .6 },
+  'light+shadow': { n: 'затъмнение', b: gas('shadow'), r: [0xffd060, 0xc87818, 0x5a2c10, 0x24100c, 0x100608, 0x050204], k: [.98, .98, .9, .3], c: 0xffb848, smoke: [0x3c2414, 0x0c0604, 0xe09828], ground: 0x140a06 },
+  'light+time': { n: 'златния час', b: { all: 'time', beam: 'light', lance: 'light' }, r: [0xe85c6c, 0xff8c64, 0xffb85c, 0xffdc88, 0xfff6d0, 0xffffff], c: 0xffb070 },
+  'light+summon': { n: 'светли духове', b: gas('summon'), r: [0x68bcc8, 0xa4e4d4, 0xe4f8c4, 0xfff4b4, 0xfffde8, 0xffffff], c: 0xf0f8c0 },
+  'beast+light': { n: 'златна грива', b: gas('beast'), r: [0xc87808, 0xf0a81c, 0xffcc4c, 0xffe894, 0xfffbe0, 0xffffff], c: 0xffcc50 },
+  // ---- space ----
+  'ice+space': { n: 'кометен лед', b: { all: 'ice', dome: 'space', vortex: 'space', beam: 'space', wings: 'space' }, r: [0x2c2c9c, 0x5068e0, 0x84b0ff, 0xbce0ff, 0xf0faff, 0xffffff], c: 0x90b8ff, ice: [0x7478f4, .85] },
+  'shadow+space': { n: 'бездната', b: gas('space'), r: [0x030110, 0x180a48, 0x50209c, 0x2c48b8, 0x7c60e0, 0xe0d0ff], c: 0x6a40d0, smoke: [0x1c1040, 0x04020c, 0x5028b0], ground: 0x080418 },
+  'space+time': { n: 'пространство и време', b: { all: 'time', orb: 'space', dome: 'space', beam: 'space', vortex: 'space' }, r: [0x2c1698, 0x7434dc, 0xc85ce0, 0xff94c8, 0xffdcd4, 0xffffff], c: 0xc880f0 },
+  'space+summon': { n: 'звездни духове', b: { all: 'summon', dome: 'space', orb: 'space' }, r: [0x1c34b8, 0x3c78f0, 0x74c0ff, 0xb4ecff, 0xecfbff, 0xffffff], c: 0x80c8ff },
+  'beast+space': { n: 'звезден звяр', b: gas('beast'), r: [0x3c1098, 0x8028d8, 0xd04ce0, 0xff88c8, 0xffd4e0, 0xffffff], c: 0xd060e8 },
+  // ---- ice ----
+  'ice+shadow': { n: 'черен лед', b: { all: 'ice', dome: 'ice', beam: 'shadow', whip: 'shadow', wings: 'shadow', moon: 'shadow', vortex: 'shadow' }, r: [0x68c8f0, 0x246894, 0x10304c, 0x081828, 0x040c16, 0x02060c], k: [.95, .98, .6, .25], c: 0x58b0e0, ice: [0x143450, .95], smoke: [0x20384c, 0x060c14, 0x2c80b0], ground: 0x06101a },
+  'ice+time': { n: 'ледената епоха', b: { all: 'ice', dome: 'time', vortex: 'time', beam: 'time' }, r: [0x8c6cc0, 0xb89cdc, 0xdcc8f0, 0xf4e8fc, 0xffffff, 0xffffff], c: 0xe0c8f8, ice: [0xd0b0e8, .8] },
+  'ice+summon': { n: 'ледени духове', b: { all: 'summon', lance: 'ice', cage: 'ice', meteor: 'ice' }, r: [0x2c84cc, 0x5cb8ec, 0xa0e0fc, 0xd4f6ff, 0xffffff, 0xffffff], c: 0xa0e4ff, ice: [0x7cd8f0, .5] },
+  'beast+ice': { n: 'ледени зъби', b: { all: 'ice', moon: 'beast', dome: 'ice', vortex: 'beast' }, r: [0x2c7ca8, 0x60b4d4, 0xa4dcec, 0xdcf6fa, 0xffffff, 0xffffff], c: 0xb8ecf8, ice: [0xb4dce4, .6] },
+  // ---- shadow, time, spirits, beasts ----
+  'shadow+time': { n: 'полунощ', b: { all: 'shadow', vortex: 'time' }, r: [0xff78b8, 0xa03088, 0x481450, 0x1e082c, 0x0e0418, 0x06020c], k: [.95, .98, .7, .25], c: 0xe058a8, smoke: [0x3c1444, 0x0e0414, 0xb03080], ground: 0x180820 },
+  'shadow+summon': { n: 'призраци', b: gas('summon'), r: [0x5430b8, 0x7460d8, 0xa4a8f4, 0xd4e0ff, 0xf8faff, 0xffffff], k: [.4, .9, .7, .8], c: 0xa8a8ff },
+  'beast+shadow': { n: 'нощен звяр', b: { all: 'shadow', moon: 'beast' }, r: [0xffb040, 0xb05010, 0x4c1c0c, 0x1c0a0a, 0x0e0406, 0x060203], k: [.95, .98, .7, .25], c: 0xf08830, smoke: [0x40200c, 0x0e0604, 0xc06010], ground: 0x180a04 },
+  'summon+time': { n: 'спомени', b: gas('summon'), r: [0xb4588c, 0xe08cac, 0xf8c0c0, 0xffe4d0, 0xfffaf0, 0xffffff], k: [.35, .9, .7, .8], c: 0xffc0c4 },
+  'beast+time': { n: 'праисторически нокти', b: gas('beast'), r: [0x8c1c4c, 0xc8405c, 0xf07858, 0xffac68, 0xffe0b0, 0xffffff], c: 0xff8868 },
+  'beast+summon': { n: 'призрачна глутница', b: gas('beast'), r: [0x0c6c90, 0x1ca8c0, 0x54dce0, 0xa0f8f0, 0xe4fffc, 0xffffff], c: 0x68e8e8 },
+};
+export const alloyKey = (a, b) => a < b ? a + '+' + b : b + '+' + a;
+export const alloyOf = (a, b) => a && b && a !== b ? ALLOY[alloyKey(a, b)] || null : null;

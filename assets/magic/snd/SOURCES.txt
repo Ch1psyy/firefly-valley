@@ -1,0 +1,3 @@
+The sounds of magic, one file per element (list.json says where each cue starts). Cut, layered and mixed for this game by our own program (kit.py, pack1.py, pack2.py, pack.py).
+Recordings: CC0 1.0, no credit required. npm packages game-sound-effects 0.2.6 (Kenney, OpenGameArt authors, FSD50K/Freesound clips marked CC0) and @fastmotion/sfx 0.7.0 (LICENSE-SOUNDS: CC0 1.0), plus the game's own assets/snd/fx.bin (see its SOURCES.txt).
+Low thumps, bells, hums and the air around the blows are made by the program itself. No AI music or sound service was used for these.

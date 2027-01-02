@@ -17,6 +17,7 @@ export function makeFightCam(THREE, { clamp, lerp, angDiff, glowTex }) {
   // o: { P, on, free (seconds since she turned the camera herself), yaw, pitch, zoom, aim (his middle), plain (no shoulder: rooms, building, riding) } → the new yaw and pitch
   F.update = (dt, o) => {
     const { P } = o, e = o.on ? F.foe : null; let { yaw, pitch } = o;
+    if (o.mg && o.on && !o.plain) return F.magic(dt, o);
     F.k += ((e ? 1 : 0) - F.k) * ease(e ? 5 : 2.2, dt); if (F.k < 0.002) F.k = 0;
     if (F.fin) { F.finT += dt; if (F.finT > F.finD) F.fin = 0; }
     const u = F.fin && o.on ? F.finT / F.finD : 1, dip = u < 1 ? Math.min(1, Math.sin(Math.PI * Math.pow(u, 0.7)) * 1.25) : 0;
@@ -35,6 +36,18 @@ export function makeFightCam(THREE, { clamp, lerp, angDiff, glowTex }) {
     F.pitch = lerp(F.pitch, -0.24 * dip, ease(9, dt)); F.want = want * (1 - 0.16 * dip); F.fov = lerp(F.fov, -5 * F.k - 5 * dip, ease(7, dt));
     dot.visible = F.k > 0.05 && !!e; if (dot.visible) { dot.position.copy(o.aim); dot.material.opacity = 0.9 * F.k; dot.scale.setScalar(0.07 * o.far); }
     return [yaw, pitch];
+  };
+  // With magic in her hands the lens looks over her right shoulder: she stands on the left third, the one she means and the whole spell on the free side.
+  // mg: { e: whom she means, hold: she keeps that one, cast: a spell is leaving her hands, aim: { yaw, d } while the thumb aims, big: how far to step back for a great spell }
+  F.mg = 0;
+  F.magic = (dt, o) => {
+    const { P, mg } = o, e = mg.e; let { yaw, pitch } = o; F.mg = Math.min(1, F.mg + dt * 3); F.k += (0 - F.k) * ease(4, dt); F.fin = 0; F.foe = null; dot.visible = false;
+    const R0 = R.set(Math.cos(yaw), 0, -Math.sin(yaw)), t = mg.aim || (e ? { yaw: Math.atan2(e.x - P.pos.x, e.z - P.pos.z), d: Math.hypot(e.x - P.pos.x, e.z - P.pos.z) } : null), busy = mg.cast || mg.hold || mg.aim, zk = clamp(o.zoom / 3.6, 0.7, 1.8);
+    goal.copy(R0).multiplyScalar(1.0 * clamp(zk, 0.8, 1.3)); if (t) { const w = clamp((busy ? 0.16 : 0.08) * t.d, 0, 1.3); goal.x += Math.sin(t.yaw) * w; goal.z += Math.cos(t.yaw) * w; }
+    if (t && busy && !mg.aim && o.free > 0.7) { const turn = angDiff(t.yaw + Math.PI + 0.10, yaw), s = turn * ease(mg.cast ? 3.2 : 2.2, dt), m = 2.6 * dt; yaw += clamp(s, -m, m); pitch = lerp(pitch, 0.13, ease(1.6, dt)); }
+    F.big = lerp(F.big || 0, mg.big || 0, ease(mg.big ? 4 : 1.6, dt));
+    F.was = !!e; F.off.lerp(goal, ease(4.5, dt)); F.h = lerp(F.h ?? 1.3, 1.3, ease(4, dt)); F.pitch = lerp(F.pitch, 0, ease(9, dt));
+    F.want = (3.3 + (t ? 0.05 * Math.min(t.d, 12) : 0) + 0.45 * F.big) * zk; F.fov = lerp(F.fov, 2.2 * F.big - (mg.aim ? 2.5 : 0), ease(6, dt)); return [yaw, pitch];
   };
   return F;
 }
