@@ -1,6 +1,6 @@
 // Her hands and her body among things, over her recorded moves: she bends to what lies low, takes it with her palms and closes her fingers on it, carries light things in one hand and big ones against her belly,
 // leans into what is heavy, keeps her hands, feet and tail out of walls and tables, and has the small comedy of a bumped knee or toe. Made in the trial room first; rig.js moves the joints, phys.js the things.
-import { makeBody, RIG } from './rig.js?v=1798883024';
+import { makeBody, RIG } from './rig.js?v=1798908409';
 // root: her model; kit: { fist, grip } of her own fingers; rest: how her joints lie before any move; A: her recorded moves; hooks: { swing() starts the throw }
 export function makePaws(THREE, root, kit, rest, A, ph, CAT, hooks) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, angD = (a, b) => { let d = (b - a) % 6.28319; if (d > Math.PI) d -= 6.28319; if (d < -Math.PI) d += 6.28319; return d; };

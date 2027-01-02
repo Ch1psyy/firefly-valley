@@ -4,22 +4,22 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798883024';
-import { makeCat } from './cat.js?v=1798883024';
-import { makeFightCam } from './fcam.js?v=1798883024';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798883024';
-import { makeHud } from './hud.js?v=1798883024';
-import { makeMusic } from './music.js?v=1798883024';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798883024';   // v55: magic without end
-import { makeFin } from './fin.js?v=1798883024';
-import { makeLand as landPicture } from './light.js?v=1798883024';   // v76: the last step of the picture: edges at the screen's full size
-import { makeFolk } from './folk.js?v=1798883024';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798883024';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798883024';
-import { makeLand, LANDK } from './land.js?v=1798883024';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798883024';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798883024';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798883024';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798908409';
+import { makeCat } from './cat.js?v=1798908409';
+import { makeFightCam } from './fcam.js?v=1798908409';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798908409';
+import { makeHud } from './hud.js?v=1798908409';
+import { makeMusic } from './music.js?v=1798908409';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798908409';   // v55: magic without end
+import { makeFin } from './fin.js?v=1798908409';
+import { makeLand as landPicture } from './light.js?v=1798908409';   // v76: the last step of the picture: edges at the screen's full size
+import { makeFolk } from './folk.js?v=1798908409';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798908409';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798908409';
+import { makeLand, LANDK } from './land.js?v=1798908409';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798908409';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798908409';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798908409';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1282,7 +1282,7 @@ const HANDROOMS = (() => {
 const THINGS = { m: null, state: 0, turned: false,
   tick(dt) { if (this.m) this.m.step(dt); else if (!this.state && CAT.on && CAT.rest && HANDROOMS.rooms.g && HANDROOMS.rooms.u && GATEHOUSE.on(P.pos.x, P.pos.z, 45)) { this.state = 1; this.make().catch((e) => console.warn('things', e)); } },
   async make() {
-    const { makeRoomPhys } = await import('./roomphys.js?v=1798883024'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o), scrape: (v, h) => SFX.scrape(v, h),
+    const { makeRoomPhys } = await import('./roomphys.js?v=1798908409'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o), scrape: (v, h) => SFX.scrape(v, h),
       swing: () => startAct('OverhandThrow', 0.78, { mob: false }), ouch: (t) => toast(t), first: () => CAM.mode === 'first', load: () => lsGet(LS('cozy_rooms')), save: (t) => lsSet(LS('cozy_rooms'), t), stop: () => stopUp(0.1) });
     this.m = m; },
   keys() { const m = this.m; if (!m?.live) { this.ui(false, false); return; } if (m.stuck) { pressed.delete('Space'); pressed.delete('KeyG'); } if (m.canFling() && (pressed.has('KeyG') || pressed.has('Fling'))) { m.fling(); pressed.delete('KeyG'); } if (m.canTurn() && (pressed.has('KeyR') || pressed.has('Turn'))) { m.spin(); pressed.delete('KeyR'); } if (pressed.has('Tidy')) { pressed.delete('Tidy'); const now = performance.now(); if (now - (this.tidyT || -9e9) < 4000) { this.tidyT = 0; m.tidy(); toast('Всичко е по местата си'); } else { this.tidyT = now; toast('Да подредя ли всичко наново? Натисни пак 🧹'); } } this.ui(m.canFling(), m.canTurn()); },
