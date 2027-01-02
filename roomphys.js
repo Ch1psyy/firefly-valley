@@ -1,9 +1,9 @@
 // v81: real things in the hand-made rooms. What stands, lies and hangs there is moved by Rapier (phys.js) and by her hands (paws.js); this file ties them to the game: it reads what the workshop wrote
 // down about each thing (assets/rooms/morenia_phys.bin), draws what has moved through HANDROOMS, finds what she can take, and makes the sounds, the shards and the swinging.
 // Nothing here runs while she is elsewhere. In the rooms: things that lie still cost almost nothing, because they sleep.
-import { makePhysics, CAT } from './phys.js?v=1798860604';
-import { makePaws } from './paws.js?v=1798860604';
-import { unpack, layOf } from './things.js?v=1798860604';
+import { makePhysics, CAT } from './phys.js?v=1798861731';
+import { makePaws } from './paws.js?v=1798861731';
+import { unpack, layOf } from './things.js?v=1798861731';
 import RAPIER from './vendor/rapier/rapier.js?h=795df2406e';
 
 const SPARE = 72, PIECES = 46, WALKV = 1.45;   // SPARE: rows for broken pieces

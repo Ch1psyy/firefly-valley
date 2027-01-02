@@ -4,23 +4,23 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798860604';
-import { makeCat } from './cat.js?v=1798860604';
-import { makeFightCam } from './fcam.js?v=1798860604';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798860604';
-import { makeHud } from './hud.js?v=1798860604';
-import { makeMusic } from './music.js?v=1798860604';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798860604';   // v55: magic without end
-import { makeFin } from './fin.js?v=1798860604';
-import { makeLand as landPicture } from './light.js?v=1798860604';   // v76: the last step of the picture: edges at the screen's full size
-import { makeFolk } from './folk.js?v=1798860604';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798860604';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798860604';
-import { makeLand, LANDK } from './land.js?v=1798860604';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798860604';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798860604';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798860604';   // v29: the plants in her beds
-import { hasTown, houseMat, doorGeo, makeTown } from './houses.js?v=1798860604';   // v80: the houses of every place, each with a plan of its own
+import { icon } from './icons.js?v=1798861731';
+import { makeCat } from './cat.js?v=1798861731';
+import { makeFightCam } from './fcam.js?v=1798861731';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798861731';
+import { makeHud } from './hud.js?v=1798861731';
+import { makeMusic } from './music.js?v=1798861731';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798861731';   // v55: magic without end
+import { makeFin } from './fin.js?v=1798861731';
+import { makeLand as landPicture } from './light.js?v=1798861731';   // v76: the last step of the picture: edges at the screen's full size
+import { makeFolk } from './folk.js?v=1798861731';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798861731';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798861731';
+import { makeLand, LANDK } from './land.js?v=1798861731';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798861731';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798861731';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798861731';   // v29: the plants in her beds
+import { hasTown, houseMat, doorGeo, makeTown } from './houses.js?v=1798861731';   // v80: the houses of every place, each with a plan of its own
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1283,7 +1283,7 @@ const HANDROOMS = (() => {
 const THINGS = { m: null, state: 0, turned: false,
   tick(dt) { if (this.m) this.m.step(dt); else if (!this.state && CAT.on && CAT.rest && HANDROOMS.rooms.g && HANDROOMS.rooms.u && GATEHOUSE.on(P.pos.x, P.pos.z, 45)) { this.state = 1; this.make().catch((e) => console.warn('things', e)); } },
   async make() {
-    const { makeRoomPhys } = await import('./roomphys.js?v=1798860604'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o),
+    const { makeRoomPhys } = await import('./roomphys.js?v=1798861731'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o),
       swing: () => startAct('OverhandThrow', 0.78, { mob: false }), ouch: (t) => toast(t), first: () => CAM.mode === 'first', load: () => lsGet(LS('cozy_rooms')), save: (t) => lsSet(LS('cozy_rooms'), t), stop: () => stopUp(0.1) });
     this.m = m; },
   keys() { const m = this.m; if (!m?.live) { this.ui(false, false); return; } if (m.stuck) { pressed.delete('Space'); pressed.delete('KeyG'); } if (m.canFling() && (pressed.has('KeyG') || pressed.has('Fling'))) { m.fling(); pressed.delete('KeyG'); } if (m.canTurn() && (pressed.has('KeyR') || pressed.has('Turn'))) { m.spin(); pressed.delete('KeyR'); } this.ui(m.canFling(), m.canTurn()); },
@@ -8975,7 +8975,7 @@ const ZB = (() => {
   }
   // ---- v80: a house with a plan of its own (houses.js). Here: its floor, the bare walls of the room, what one bumps into, the door; the shell
   //      (stones, beams, windows, roof, all that stands by its walls) is made by TOWNH, light from afar and whole when she is near.
-  const TOWNH = hasTown(ZID) ? makeTown(THREE, { scene, mat: houseMat(THREE, { clouds, grad, tex: KITSKIN.tex }), NEAR: WEAK ? 16 : TOUCH ? 26 : 36, MOST: WEAK ? 1 : TOUCH ? 3 : 6 }) : null;
+  const TOWNH = hasTown(ZID) ? makeTown(THREE, { scene, zone: ZID, mat: houseMat(THREE, { clouds, grad, tex: KITSKIN.tex }), NEAR: WEAK ? 16 : TOUCH ? 26 : 36, MOST: WEAK ? 1 : TOUCH ? 3 : 6 }) : null;
   function placeNew(o, l) {
     const W = o.W, D = o.D, hw = W / 2, hd = D / 2, lime = mt('plaster', 0xfaf3e6), g = grp(chunk(o.x, o.z), o.x, o.y, o.z, o.yaw), rg = new THREE.Group(); rg.position.copy(g.position); rg.rotation.y = o.yaw; scene.add(rg); o.g = g; o.rg = rg; o.tW = T; o.wm = lime; o.chim = false;
     tbox(W - 2 * T + 0.04, 0.06, D - 2 * T + 0.04, 0, 0, 0, FLOOR, g);
@@ -9427,14 +9427,14 @@ const ZB = (() => {
       if ([-sp, 0, sp].some((q) => road(a + q, r) || road(a + q, pr + 1)) || used.some((u) => Math.abs(angDiff(a, u[0])) * Math.min(r, u[1]) < 2.6 && Math.abs(r - u[1]) < 2.5)) continue; out.push(a); used.push([a, r]); } return out; };
     const bench = (x, z, yaw, log) => {   // a bench (or a log by a campfire) facing yaw: two seats
       const b = grp(g, x, Y(x, z), z, yaw);
-      if (log) { const l = cyl(0.27, 0.3, 1.9, 0, 0.27, 0, BARK, b, 8); l.rotation.z = Math.PI / 2; } else if (TOWNH) PROPS.push(['bench', x, Y(x, z), z, yaw]); else buildMesh('bench', b);
+      if (log && TOWNH) PROPS.push(['logseat', x, Y(x, z), z, yaw]); else if (log) { const l = cyl(0.27, 0.3, 1.9, 0, 0.27, 0, BARK, b, 8); l.rotation.z = Math.PI / 2; } else if (TOWNH) PROPS.push(['bench', x, Y(x, z), z, yaw]); else buildMesh('bench', b);
       addNode({ type: 'deco', x: x - Math.sin(yaw) * 0.1, z: z - Math.cos(yaw) * 0.1, y: Y(x, z), r: 0.35, solid: true });
       for (const s of [-0.45, 0.45]) { const sx = x + Math.cos(yaw) * s, sz = z - Math.sin(yaw) * s, id = 'z:pl' + PL.seats.length; VSEATS[id] = { x: sx, z: sz, y: Y(x, z) + (log ? 0.52 : 0.57), yaw, fx: sx + Math.sin(yaw) * 0.8, fz: sz + Math.cos(yaw) * 0.8 }; PL.seats.push(id); }
     };
     const fx = F ? F.i * CELL : C.x, fz = F ? F.j * CELL : C.z;
     if (F) {   // the campfire: logs to sit on all round it, a few stones
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4, x = fx + Math.cos(a) * 2.8, z = fz + Math.sin(a) * 2.8; bench(x, z, Math.atan2(fx - x, fz - z), true); }
-      used.push([0, 0]);
+      used.push([0, 0]); if (TOWNH) { PROPS.push(['firering', fx, Y(fx, fz), fz, 0]); }
     } else centrepiece(g, C.x, Y(C.x, C.z), C.z);
     if (!F || KIND === 'capital' || KIND === 'town') {   // benches round the square, facing its middle
       const rb = clamp(pr * 0.58, 4.2, 7.5), n = KIND === 'capital' ? 8 : KIND === 'town' ? 6 : F ? 0 : 4;
@@ -9450,6 +9450,10 @@ const ZB = (() => {
       halo(g, x + Math.cos(yaw) * 0.52, Y(x, z) + 1.78, z - Math.sin(yaw) * 0.52, 1.1); addNode({ type: 'deco', x, z, y: Y(x, z), r: 0.3, solid: true });
     }
     for (const a of freeA(Math.max(3.6, pr * 0.72), 6, 2.0, 0.15)) { const [x, z] = at(a, Math.max(3.6, pr * 0.72)); PL.talk.push({ x, z, a }); }   // where two friends stand in the evening
+    if (TOWNH) for (const [k, r, w, q] of TOWNH.edge) {   // things of the trade at the rim of the square, where nobody walks, sits or talks
+      for (let t = 0; t < 60; t++) { const a = k.length * 1.3 + t * 0.73, d = pr + r, [x, z] = at(a, d), yaw = Math.atan2(C.x - x, C.z - z); if (roadD(x, z) < w + 1.3 || used.some((u) => Math.hypot(Math.cos(a) * d - Math.cos(u[0]) * u[1], Math.sin(a) * d - Math.sin(u[0]) * u[1]) < w + 1.3) || L.lots.some((l) => Math.hypot(l.x - x, l.z - z) < Math.max(l.W, l.D) * 0.6 + w + 1.6)) continue;
+        used.push([a, d]); PROPS.push([k, x, Y(x, z), z, yaw, q]); addNode({ type: 'deco', x, z, y: Y(x, z), r: w, solid: true }); break; }
+    }
     for (const a of freeA(pr - 1.6, 6, 0.3, 0.15)) { const [x, z] = at(a, pr - 1.6); PL.spots.push({ x, z, yaw: Math.atan2(C.x - x, C.z - z) }); }
   }
   function centrepiece(g0, x, y, z) {   // the middle of the square, each land its own
@@ -9681,7 +9685,7 @@ const ZB = (() => {
     hbPrep(); for (const t of X.trees || []) t.y0 = terrainH(t.x, t.z) - 0.1;
     terraces();
     for (const l of L.lots) { const o = place(l); if (o) H.push(o); }
-    trees(); walls(); cliff(); harbour(); plaza(); if (TOWNH) TOWNH.props(PROPS, 'sea'); camp();
+    trees(); walls(); cliff(); harbour(); plaza(); if (TOWNH) TOWNH.props(PROPS, ZID); camp();
     for (const f of DECKS) f(); for (const f of STAIRS) f();
     for (const o of H) furnish(o, null);   // the first pass: what they bump into, the beds, the seats, where each works
     for (const g of CH.values()) bakeGroup(g);
