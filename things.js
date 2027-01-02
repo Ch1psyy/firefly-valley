@@ -67,22 +67,28 @@ export const layOf = (d) => d.lie || { q: [0, -Math.sin(d.yaw / 2), 0, Math.cos(
 // the outline of a round thing: how wide it is at each height
 function outline(V, n, h, steps = 9) { const R = new Float32Array(steps + 1); for (let i = 0; i < n; i++) { const k = clamp(Math.round(V[i * 3 + 1] / h * steps), 0, steps), r = Math.hypot(V[i * 3], V[i * 3 + 2]); if (r > R[k]) R[k] = r; } for (let k = 0; k <= steps; k++) if (!R[k]) R[k] = Math.max(R[k - 1] || 0, R[k + 1] || 0) * 0.98; return R; }
 // how her hands take it: one hand about it or from above, flat on one palm, or both. y: how high the hands lie on it; carry: how high its base is held; rim: by its edges from below
-function holdOf(name, K, { h, dx, dz, wide, m }) {
+// a handle over the top, for a fist: where its middle is, how long it is and which way it runs
+const BAIL = /^(bucket|basket|lantern|kettle|bag)$/, POLE = { broom: 0.42, oar: 0.42, 'fishing rod': 0.42, poker: 0.85, pan: 0.88, herbs: 0.9, braid: 0.9, chilis: 0.9, coat: 0.9 };
+function bail(V, n) { let top = -1e9, x = 0, z = 0, c = 0, xx = 0, xz = 0, zz = 0, e1 = 0, e2 = 0; for (let i = 0; i < n; i++) top = Math.max(top, V[i * 3 + 1]); const up = (f) => { for (let i = 0; i < n; i++) if (V[i * 3 + 1] > top - 0.02) f(V[i * 3], V[i * 3 + 2]); }; up((a, b) => { x += a; z += b; c++; }); x /= c; z /= c; up((a, b) => { xx += (a - x) ** 2; xz += (a - x) * (b - z); zz += (b - z) ** 2; }); const a = 0.5 * Math.atan2(2 * xz, xx - zz), co = Math.cos(a), si = Math.sin(a); up((p, q) => { e1 = Math.max(e1, Math.abs((p - x) * co + (q - z) * si)); e2 = Math.max(e2, Math.abs((q - z) * co - (p - x) * si)); }); return c > 3 && e1 > 0.012 && e2 < 0.024 && e1 > e2 ? { x, z, a, e: e1, top } : null; }
+function holdOf(name, K, { h, dx, dz, wide, m, grip }) {
+  if (grip) return grip.hang ? { one: 1, hang: grip.p, y: h * 0.4 } : { one: 1, y: grip.p[1], at: grip.p };   // by its handle, or round its pole, its neck or its string
+  if (/fish$|knife/.test(name)) return { one: 1, top: 1 };
+  if (name === 'log') return { turn: 1, y: h * 0.45, back: 0, from: 0.5, carry: 0.98 };
   const flat = h < 0.13 && wide > 0.16, small = Math.min(dx, dz) < 0.2 && m < 1.5;
   if (name === 'chair') { const k = h / 0.98; return { turn: 1, grips: (rel) => (Math.abs(Math.sin(rel / 2)) < 0.41 ? { y: 0.62 * k, back: dz * 0.46, carry: 0.2, out: 0.06 } : { y: 0.445 * k, back: 0.06, rim: 1, carry: 0.33, out: 0.04 }) }; }
   if (/stool|sidetable/.test(name)) return { y: h - 0.05, back: 0.03, rim: 1, carry: Math.max(0.3, 0.93 - h), out: 0.05 };
   if (/crate|chest/.test(name)) return { y: 0.05, pick: h * 0.6, back: dz * 0.12, rim: 1, carry: 0.76, turn: 1 };
   if (name === 'apple' || name === 'yarn') return { one: 1, top: 1 };
-  if (name === 'book') return { one: 1, y: h * 0.45, flat: 1 };
+  if (name === 'book') return h < 0.13 && Math.min(dx, dz) > 0.1 ? { one: 1, level: 1, turn: 1, y: h * 0.5 } : { one: 1, y: h * 0.45 };   // one that lies goes on her palm
   if (flat && wide < (/plate|slice/.test(name) ? 0.48 : 0.3) && m < 1.3) return { one: 1, level: 1, y: h * 0.5 };
   if (flat) return { y: h * 0.45, back: 0.02, rim: 1, carry: 1.0, out: 0.02 };
   if (small) return { one: 1, y: h * 0.42 };
-  return { y: h * 0.4 };
+  return { y: h * 0.4, turn: name === 'loaf' ? 1 : 0 };
 }
 // what tools/rooms writes down for the game and how it comes back: whole millimetres
-export const pack = (d) => d && { kind: d.kind, mass: d.mass, yaw: +d.yaw.toFixed(4), lie: d.lie ? { q: d.lie.q.map((v) => +v.toFixed(5)), o: d.lie.o.map((v) => +v.toFixed(4)) } : undefined, h: +d.h.toFixed(3), r: +d.r.toFixed(3), wide: +d.wide.toFixed(3), box: d.box.map((v) => +v.toFixed(3)), how: d.how, parts: d.parts.map(mm), skin: d.skin && d.skin.map(mm) };
+export const pack = (d) => d && { kind: d.kind, mass: d.mass, yaw: +d.yaw.toFixed(4), lie: d.lie ? { q: d.lie.q.map((v) => +v.toFixed(5)), o: d.lie.o.map((v) => +v.toFixed(4)) } : undefined, h: +d.h.toFixed(3), r: +d.r.toFixed(3), wide: +d.wide.toFixed(3), box: d.box.map((v) => +v.toFixed(3)), how: d.how, parts: d.parts.map(mm), grip: d.grip ? { ...d.grip, p: d.grip.p.map((v) => +v.toFixed(4)) } : undefined, skin: d.skin && d.skin.map(mm) };
 const mm = (p) => (p.k === 'hull' ? { k: 'hull', p: p.p.flat().map((v) => Math.round(v * 2e3)) } : p.k === 'rev' ? { k: 'rev', c: p.c.map((v) => +v.toFixed(3)), L: p.L.map((q) => q.map((v) => +v.toFixed(3))) } : Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'number' ? +v.toFixed(4) : Array.isArray(v) ? v.map((q) => +q.toFixed(4)) : v])));
-export function unpack(d) { if (!d) return null; const K = KIND[d.kind] || { bg: d.kind, stuff: 'wood' }, dx = d.box[3] - d.box[0], dz = d.box[5] - d.box[2]; for (const p of d.parts) if (p.k === 'hull') { p.pts = Float32Array.from(p.p, (v) => v / 2e3); delete p.p; } return { ...d, bg: K.bg, stuff: K.stuff, breaks: K.breaks || 0, goo: K.goo || 0, stands: !!K.stands, tuck: !!K.tuck, roll: K.roll, hold: holdOf(d.kind, K, { h: d.h, dx, dz, wide: d.wide, m: d.mass }), drag: d.mass > 14 || (Math.min(dx, dz) > 0.62 && d.how !== 'round' && d.kind !== 'chair') || d.wide > 1.05, rail: d.kind === 'chair' ? [dx * 0.4, d.box[4] - 0.02, d.box[2] + 0.035] : null }; }
+export function unpack(d) { if (!d) return null; const K = KIND[d.kind] || { bg: d.kind, stuff: 'wood' }, dx = d.box[3] - d.box[0], dz = d.box[5] - d.box[2]; for (const p of d.parts) if (p.k === 'hull') { p.pts = Float32Array.from(p.p, (v) => v / 2e3); delete p.p; } return { ...d, bg: K.bg, stuff: K.stuff, breaks: K.breaks || 0, goo: K.goo || 0, stands: !!K.stands, tuck: !!K.tuck, roll: K.roll, hold: holdOf(d.kind, K, { h: d.h, dx, dz, wide: d.wide, m: d.mass, grip: d.grip }), drag: d.mass > 14 || (Math.min(dx, dz) > 0.62 && d.how !== 'round' && d.kind !== 'chair') || d.wide > 1.05, rail: d.kind === 'chair' ? [dx * 0.4, d.box[4] - 0.02, d.box[2] + 0.035] : null }; }
 // P: the points of the whole room (model frame, bent); ids: this thing's corners; tris: its faces as places in ids
 export function thingOf(o, P, ids, tris) {
   const K = KIND[o.name] || { bg: o.name, stuff: 'wood', kg: 2, how: 'hull' }, n = ids.length, V = new Float32Array(n * 3), B = o.base; for (let i = 0; i < n; i++) { V[i * 3] = P[ids[i] * 3] - B[0]; V[i * 3 + 1] = P[ids[i] * 3 + 1] - B[1]; V[i * 3 + 2] = P[ids[i] * 3 + 2] - B[2]; }
@@ -90,6 +96,7 @@ export function thingOf(o, P, ids, tris) {
   if (!/round|ball|ring|pot/.test(K.how)) { yaw = squareTo(V, n); turnY(V, yaw);
     if (K.front) { let m = boxOf(V, all_(n)), x = 0, z = 0, c = 0; for (let i = 0; i < n; i++) if (V[i * 3 + 1] > m[4] * 0.72) { x += V[i * 3]; z += V[i * 3 + 2]; c++; } x = x / c - (m[0] + m[3]) / 2; z = z / c - (m[2] + m[5]) / 2; const q = Math.round(Math.atan2(-x, -z) / (PI / 2)) * (PI / 2); if (q) { turnY(V, q); yaw += q; } }   // its back is where its top is
     else { const m = boxOf(V, all_(n)); if (m[5] - m[2] > m[3] - m[0] + 0.02) { turnY(V, PI / 2); yaw += PI / 2; } } }   // long things lie along x
+  if (BAIL.test(o.name)) { const q = bail(V, n); if (q) { turnY(V, -q.a); yaw -= q.a; } }   // and a handle too
   const b = boxOf(V, all_(n)), cx = (b[0] + b[3]) / 2, cz = (b[2] + b[5]) / 2, y0 = b[1], h = b[4] - b[1], wide = Math.max(b[3] - b[0], b[5] - b[2]), parts = [];
   const hull = (pts, most, g) => parts.push({ k: 'hull', p: level(pts, most, g && g.map((i) => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]])) });
   let round = null; if (K.how === 'ball') { const r = ((b[3] - b[0]) + (b[5] - b[2])) / 4; const q = Math.min(r, h / 2) * 1.02, L = [[cx, y0, cz]]; for (let i = 0; i < 40; i++) { const y = 1 - (i + 0.5) / 20, e = Math.sqrt(1 - y * y), a = i * 2.39996; L.push([cx + Math.cos(a) * e * q, y0 + q * 0.985 + y * q, cz + Math.sin(a) * e * q]); } parts.push({ k: 'hull', p: L }); round = [{ k: 'ball', c: [cx, y0 + q, cz], r: q }]; }   // with many small flat sides, so an apple lies where it is put and still rolls when it is pushed
@@ -117,8 +124,11 @@ export function thingOf(o, P, ids, tris) {
     for (const i of hit) { const q = [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]]; if (!P.some((r) => Math.hypot(r[0] - q[0], r[1] - q[1], r[2] - q[2]) < 1e-4)) P.push(q); } hull(P, hit.size > 3 ? 0.006 : undefined); }
   // how wide it is at each height, for her palms and fingers
   let skin = round; if (K.how === 'round') { for (let i = 0; i < n; i++) { V[i * 3] -= cx; V[i * 3 + 1] -= y0; V[i * 3 + 2] -= cz; } const R = outline(V, n, h, 14), L = [[0, 0]]; for (let k = 0; k <= 14; k++) L.push([R[k] * 0.985, h * k / 14]); L.push([0, h]); skin = [{ k: 'rev', c: [cx, y0, cz], L }]; for (let i = 0; i < n; i++) { V[i * 3] += cx; V[i * 3 + 1] += y0; V[i * 3 + 2] += cz; } }
+  let grip = null; if (BAIL.test(o.name)) { const q = bail(V, n); if (q) { grip = { hang: 1, p: [q.x, q.top - 0.009, q.z] }; for (let i = 0; i < n; i++) { V[i * 3] -= cx; V[i * 3 + 1] -= y0; V[i * 3 + 2] -= cz; } const R = outline(V, n, h, 14), L = [[0, 0]], most = Math.max(h * 0.45, h - 0.13); let y = 0; for (let k = 0; k <= 14 && h * k / 14 <= most; k++) { y = h * k / 14; L.push([R[k] * 0.985, y]); } L.push([0, y]); for (let i = 0; i < n; i++) { V[i * 3] += cx; V[i * 3 + 1] += y0; V[i * 3 + 2] += cz; }
+    skin = [{ k: 'rev', c: [cx, y0, cz], L }, { k: 'box', c: grip.p, h: [clamp(q.e, 0.02, 0.05), 0.008, 0.008] }]; } }   // under the handle there is room for her fingers
+  else if (POLE[o.name]) { const y = y0 + Math.min(0.95, h * POLE[o.name]); for (let w = 0.03; w < 1 && !grip; w *= 2) { let x = 0, z = 0, c = 0; for (let i = 0; i < n; i++) if (Math.abs(V[i * 3 + 1] - y) < w) { x += V[i * 3]; z += V[i * 3 + 2]; c++; } if (c > 5) grip = { p: [x / c, y, z / c] }; } }
   const s = K.at ? wide / K.at : 1, m = K.kg * clamp(s ** 2.2, 0.35, 2.4);
-  const dx = b[3] - b[0], dz = b[5] - b[2], d = { skin, hold: holdOf(o.name, K, { h, dx, dz, wide, m }), drag: m > 14 || (Math.min(dx, dz) > 0.62 && K.how !== 'round' && o.name !== 'chair') || wide > 1.05 };
+  const dx = b[3] - b[0], dz = b[5] - b[2], d = { skin, grip, hold: holdOf(o.name, K, { h, dx, dz, wide, m, grip }), drag: m > 14 || (Math.min(dx, dz) > 0.62 && K.how !== 'round' && o.name !== 'chair') || wide > 1.05 };
   return { ...d, kind: o.name, bg: K.bg, stuff: K.stuff, mass: +m.toFixed(2), breaks: K.breaks || 0, goo: K.goo || 0, stands: !!K.stands, tuck: !!K.tuck, roll: K.roll, yaw, lie, h: b[4], y0, r: Math.max(Math.hypot(b[0], b[2]), Math.hypot(b[3], b[5]), Math.hypot(b[0], b[5]), Math.hypot(b[3], b[2])) * (/round|ball|ring|pot/.test(K.how) ? 0.72 : 0.9), box: b, wide, how: K.how, parts, V, ids, tris, turn: 0 };
 }
 // every thing of a room. pos, obj: its points and whose they are; ix: all its faces, the glass too
