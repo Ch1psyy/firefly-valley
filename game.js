@@ -4,22 +4,23 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798842718';
-import { makeCat } from './cat.js?v=1798842718';
-import { makeFightCam } from './fcam.js?v=1798842718';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798842718';
-import { makeHud } from './hud.js?v=1798842718';
-import { makeMusic } from './music.js?v=1798842718';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798842718';   // v55: magic without end
-import { makeFin } from './fin.js?v=1798842718';
-import { makeLand as landPicture } from './light.js?v=1798842718';   // v76: the last step of the picture: edges at the screen's full size
-import { makeFolk } from './folk.js?v=1798842718';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798842718';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798842718';
-import { makeLand, LANDK } from './land.js?v=1798842718';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798842718';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798842718';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798842718';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798861731';
+import { makeCat } from './cat.js?v=1798861731';
+import { makeFightCam } from './fcam.js?v=1798861731';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798861731';
+import { makeHud } from './hud.js?v=1798861731';
+import { makeMusic } from './music.js?v=1798861731';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798861731';   // v55: magic without end
+import { makeFin } from './fin.js?v=1798861731';
+import { makeLand as landPicture } from './light.js?v=1798861731';   // v76: the last step of the picture: edges at the screen's full size
+import { makeFolk } from './folk.js?v=1798861731';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798861731';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798861731';
+import { makeLand, LANDK } from './land.js?v=1798861731';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798861731';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798861731';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798861731';   // v29: the plants in her beds
+import { hasTown, houseMat, doorGeo, makeTown } from './houses.js?v=1798861731';   // v80: the houses of every place, each with a plan of its own
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1282,7 +1283,7 @@ const HANDROOMS = (() => {
 const THINGS = { m: null, state: 0, turned: false,
   tick(dt) { if (this.m) this.m.step(dt); else if (!this.state && CAT.on && CAT.rest && HANDROOMS.rooms.g && HANDROOMS.rooms.u && GATEHOUSE.on(P.pos.x, P.pos.z, 45)) { this.state = 1; this.make().catch((e) => console.warn('things', e)); } },
   async make() {
-    const { makeRoomPhys } = await import('./roomphys.js?v=1798842718'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o),
+    const { makeRoomPhys } = await import('./roomphys.js?v=1798861731'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o),
       swing: () => startAct('OverhandThrow', 0.78, { mob: false }), ouch: (t) => toast(t), first: () => CAM.mode === 'first', load: () => lsGet(LS('cozy_rooms')), save: (t) => lsSet(LS('cozy_rooms'), t), stop: () => stopUp(0.1) });
     this.m = m; },
   keys() { const m = this.m; if (!m?.live) { this.ui(false, false); return; } if (m.stuck) { pressed.delete('Space'); pressed.delete('KeyG'); } if (m.canFling() && (pressed.has('KeyG') || pressed.has('Fling'))) { m.fling(); pressed.delete('KeyG'); } if (m.canTurn() && (pressed.has('KeyR') || pressed.has('Turn'))) { m.spin(); pressed.delete('KeyR'); } this.ui(m.canFling(), m.canTurn()); },
@@ -1386,7 +1387,7 @@ const KITSKIN = (() => {
         diffuseColor.rgb = c; }`); };
     m.customProgramCacheKey = () => 'kitskin' + k + (out ? 1 : 0); return m;
   }
-  return { get ms() { return KS_MS; }, mark, skin, cloth: (n) => /rug|sack|net|map|rope|coil/i.test(n) };
+  return { get tex() { return get(); }, get ms() { return KS_MS; }, mark, skin, cloth: (n) => /rug|sack|net|map|rope|coil/i.test(n) };
 })();
 // v76: built by hands, not by a ruler. The same model, but: one slow bend runs through everything (the ridges sag, the walls belly, the
 // spire leans), every stone, tile and beam sits a little its own way, and the house has grown over the years: an oriel, a closet on
@@ -8896,6 +8897,7 @@ const ZB = (() => {
     o.ridgeZ = o.W < o.D - 0.4 || o.seed % 4 === 0;
     const s0 = o.seed, wm = cliff ? mt('brick', 0xb8ae9c) : mt(S.wall[0], pick(S.wall[1], s0)), acc = pick(S.acc, s0 >> 3); o.acc = acc; o.wm = wm;
     if (S.up && o.st > 1) o.upM = mt(S.up[0], pick(S.up[1], s0 >> 2));
+    if (TOWNH && !cliff && !tower) return placeNew(o, l);
     const g = grp(chunk(o.x, o.z), o.x, o.y, o.z, o.yaw), rg = new THREE.Group(); rg.position.copy(g.position); rg.rotation.y = o.yaw; scene.add(rg); o.rg = rg; o.g = g;
     const tW = S.logs && !cliff ? 0.33 : T, hw = W / 2, hd = D / 2; o.tW = tW;
     // the plinth into the ground (stilts over the water, a deck in a tree), the floor
@@ -8970,6 +8972,39 @@ const ZB = (() => {
     o.room = { x: o.x, y: o.y, z: o.z }; o.R = Math.hypot(hw, hd);
     clearO(o, W, D);
     return o;
+  }
+  // ---- v80: a house with a plan of its own (houses.js). Here: its floor, the bare walls of the room, what one bumps into, the door; the shell
+  //      (stones, beams, windows, roof, all that stands by its walls) is made by TOWNH, light from afar and whole when she is near.
+  const TOWNH = hasTown(ZID) ? makeTown(THREE, { scene, zone: ZID, mat: houseMat(THREE, { clouds, grad, tex: KITSKIN.tex }), NEAR: WEAK ? 16 : TOUCH ? 26 : 36, MOST: WEAK ? 1 : TOUCH ? 3 : 6 }) : null;
+  function placeNew(o, l) {
+    const W = o.W, D = o.D, hw = W / 2, hd = D / 2, lime = mt('plaster', 0xfaf3e6), g = grp(chunk(o.x, o.z), o.x, o.y, o.z, o.yaw), rg = new THREE.Group(); rg.position.copy(g.position); rg.rotation.y = o.yaw; scene.add(rg); o.g = g; o.rg = rg; o.tW = T; o.wm = lime; o.chim = false;
+    tbox(W - 2 * T + 0.04, 0.06, D - 2 * T + 0.04, 0, 0, 0, FLOOR, g);
+    const f = grp(g, 0, 0, hd - T / 2), b = grp(g, 0, 0, -hd + T / 2, Math.PI), r = grp(g, hw - T / 2, 0, 0, Math.PI / 2), lf = grp(g, -hw + T / 2, 0, 0, -Math.PI / 2);
+    wallRun(f, W, H1, [{ c: o.dx, w: DW, h: DH }], lime); wallRun(b, W, H1, [], lime); wallRun(r, D - 2 * T, H1, [], lime); wallRun(lf, D - 2 * T, H1, [], lime);
+    tbox(W - 2 * T, 0.1, D - 2 * T, 0, H1 - 0.02, 0, FLOOR, rg); for (let x = -hw + 0.9; x < hw - 0.5; x += 1.15) tbox(0.2, 0.22, D - 2 * T, x, H1 - 0.17, 0, TRIM, rg);   // the ceiling on its beams
+    let steps = null;
+    const gAt = (lz) => { const [x, z] = o.w(o.dx, lz); let h = Math.max(terrainH(x, z), WATER - 0.3); if (HB.o) { const [qx, qz] = HB.o.lo(x, z); if (Math.abs(qx) < 10 && Math.abs(qz) < HB.L / 2) h = Math.max(h, HB.qy); } return h; };
+    deck(o, o.dx, hd + 0.62, DW + 0.9, 1.3, o.y);
+    let gy = o.gy !== undefined ? o.gy : gAt(hd + 1.7), len = (o.y - gy) / 0.45;
+    if (o.gy === undefined) for (let k = 0; k < 4; k++) { gy = gAt(hd + 1.27 + len); len = Math.min(12, Math.max(0, (o.y - gy) / 0.45)); }
+    const drop = o.y - gy; steps = { drop, len };
+    if (drop > 0.35 && o.on !== 'stilt') { deck(o, o.dx, hd + 1.27 + len / 2, DW + 0.5, len, o.y, gy); o.foot = o.w(o.dx, hd + 1.27 + len + 0.6);
+      if (drop > 1.1) for (const s of [-1, 1]) wallBox(o, o.dx + s * (DW / 2 + 0.35), hd + 1.27, o.dx + s * (DW / 2 + 0.35), hd + 1.27 + len, gy - 0.3, o.y + 0.9, 0.16); }
+    const s = 1, x0 = -Math.ceil(hw + 5), z0 = -Math.ceil(hd + 5), n = -2 * x0 + 1, m = -2 * z0 + 1, h = []; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const [x, z] = o.w(x0 + i, z0 + j); h.push(+((o.on === 'stilt' ? o.y - 0.08 : o.gy !== undefined ? o.gy : terrainH(x, z)) - o.y).toFixed(3)); }   // the lie of the land round it, so that nothing stands in the air
+    const free = (k) => { const al = k === 'b', n = al ? [0, -1] : [k === 'r' ? 1 : -1, 0], w = al ? hw : hd; let d = 0; for (let q = 0.5; q <= 4.3; q += 0.35) { let ok = true; for (let s = -1; s <= 1.01 && ok; s += 0.25) { const lx = al ? s * (hw + 0.3) : n[0] * (hw + q), lz = al ? -(hd + q) : s * hd, [x, z] = o.w(lx, lz), y = terrainH(x, z); if (roadD(x, z) < 1.1 || Math.hypot(x - C.x, z - C.z) < C.r + 1.2 || y < WATER + 0.35 || Math.abs(y - o.y) > 1.5) ok = false; else for (const m of L.lots) { if (m === l) continue; const c = Math.cos(m.yaw), t = Math.sin(m.yaw), ux = x - m.x, uz = z - m.z; if (Math.abs(ux * c - uz * t) < m.W / 2 + 2.1 && Math.abs(ux * t + uz * c) < m.D / 2 + 2.1) { ok = false; break; } } } if (!ok) break; d = q; } return +d.toFixed(2); };
+    o.spec = { zone: ZID, id: l.id, room: { b: free('b'), l: free('l'), r: free('r') }, sign: !!l.sign, W, D, st: o.st, H1, DW, DH, dx: o.dx, seed: o.seed % 99991, stilt: o.on === 'stilt', low: o.y0 - o.y, steps: o.on === 'stilt' ? null : steps, grid: { x0, z0, s, n, m, h } };
+    const q = TOWNH.add(o); o.sh = q;
+    for (const w of q.info.win) { const gg = { f, b, r, l: lf }[w.f], L_ = w.f === 'f' || w.f === 'b' ? W : D, x = (w.s - L_ / 2), zi = -T / 2 - 0.025; if (Math.abs(x) > (w.f === 'f' || w.f === 'b' ? W : D - 2 * T) / 2 - 0.3) continue;   // the same windows from the room
+      tbox(w.w, w.h, 0.04, x, w.y + w.h / 2, zi, M.glass, gg).castShadow = false; for (const e of [-1, 1]) { tbox(0.09, w.h + 0.18, 0.07, x + e * (w.w / 2 + 0.04), w.y + w.h / 2, zi - 0.015, TRIM, gg); tbox(w.w + 0.16, 0.09, 0.07, x, w.y + w.h / 2 + e * (w.h / 2 + 0.04), zi - 0.015, TRIM, gg); } tbox(0.05, w.h, 0.05, x, w.y + w.h / 2, zi - 0.02, TRIM, gg); tbox(w.w, 0.05, 0.05, x, w.y + w.h / 2, zi - 0.02, TRIM, gg); tbox(w.w + 0.24, 0.05, 0.2, x, w.y - 0.07, zi - 0.08, TRIM, gg); }
+    if (q.info.board) { const B_ = q.info.board, [bx, bz] = o.w(B_[0], B_[2]); BOARDS.push([l.sign[0], l.sign[1], bx, o.y + B_[1], bz, o.yaw, B_[3], B_[4]]); }
+    for (const b of q.info.solid) { const cx = (b[0] + b[2]) / 2, t = b[2] - b[0]; wallBox(o, cx, b[1], cx, b[3], o.y + b[4] - 0.3, o.y + b[5], t, 0.7); }
+    if (l.sign) { const [hx, hy, hz] = q.info.lamps[0] || [1.2, 2.2, hd + 0.4]; halo(g, hx, hy, hz, 1.1); }
+    const yb0 = o.y - 0.35, yb1 = o.y + o.Hw + 0.3, bz = hd - T / 2;
+    wallBox(o, -hw, bz, o.dx - DW / 2, bz, yb0, yb1); wallBox(o, o.dx + DW / 2, bz, hw, bz, yb0, yb1); wallBox(o, -hw, -bz, hw, -bz, yb0, yb1); wallBox(o, hw - T / 2, -hd, hw - T / 2, hd, yb0, yb1); wallBox(o, -hw + T / 2, -hd, -hw + T / 2, hd, yb0, yb1);
+    if (o.on !== 'stilt' && o.y - o.y0 > 0.5) { for (let z = -hd + 0.45; z < hd - 0.2; z += 0.8) wallBox(o, -hw + 0.35, z, hw - 0.35, z, o.y0 - 1, o.y - 0.3, 0.85, 0.8); for (const z of [hd + 0.3, hd + 0.95]) wallBox(o, o.dx - DW / 2 - 0.1, z, o.dx + DW / 2 + 0.1, z, o.y0 - 1, o.y - 0.3, 0.7, 0.8); }
+    o.floor = deck(o, 0, 0, W - 0.05, D - 0.05, o.y);
+    o.dp = o.w(o.dx, hd + 0.4); o.door = { lx: o.dx - DW / 2 + 0.03, lz: hd - T / 2, w: DW - 0.06, a: 0 };
+    o.room = { x: o.x, y: o.y, z: o.z }; o.R = Math.hypot(hw, hd); clearO(o, W, D, 2.4); return o;
   }
   function sunTemple(o) {   // Пламенград's sun temple: a round floor with a sun laid in it, seven columns open to the square, a gold sun over the altar
     const R = Math.min(o.W, o.D) / 2 - 0.2, CR = R - 0.55, CH = 3.3; let lo = 1e9, hi = -1e9;
@@ -9338,22 +9373,24 @@ const ZB = (() => {
     const h = X.harbour; if (!h || !HB.o) return;
     const o = HB.o, yaw = HB.yaw, qy = HB.qy, L = HB.L, pl = HB.pl, py = HB.py, g = grp(chunk(o.x, o.z), o.x, 0, o.z, yaw), stone = mt('brick', LAND === 'morenia' ? 0xe6e2d8 : 0xc8c0b0), wood = mt('plank', 0xa88460);
     tbox(20, qy + 3, L, 0, (qy - 3) / 2, 0, stone, g, 0.6); tbox(20.4, 0.25, L + 0.4, 0, qy, 0, stone, g);
-    for (const s of [-1, 1]) for (let q = -L / 2 + 2; q < L / 2; q += 4) cyl(0.25, 0.3, 0.7, s * 9.6, qy + 0.35, q, M.iron, g, 8);   // bollards
+    const put = (k, x, y, z, a = 0, q) => { const [wx, wz] = o.w(x, z); PROPS.push([k, wx, y, wz, yaw + a, q]); }; if (TOWNH) put('quay', 0, qy, 0, 0, { w: 20.4, l: L + 0.4 }); for (const s of [-1, 1]) for (let q = -L / 2 + 2; q < L / 2; q += 4) if (TOWNH) put('bollard', s * 9.4, qy + 0.1, q); else cyl(0.25, 0.3, 0.7, s * 9.6, qy + 0.35, q, M.iron, g, 8);   // bollards
     DECKS.push(() => deck(o, 0, 0, 20, L, qy));
     for (const s of [-1, 1]) wallBox(o, s * 10, -L / 2 + 3, s * 10, L / 2, qy - 4, qy + 0.5, 0.3);
     // the pier out over the water; the rails open where a stilt house has its door
     const doors = H.filter((q) => q.on === 'stilt').map((q) => { const [lx, lz] = o.lo(q.dp[0], q.dp[1]); return [Math.sign(lx), lz - L / 2]; });
     const p = grp(g, 0, 0, L / 2 + pl / 2);
-    for (let q = 0; q < pl / 0.5; q++) tbox(2.8, 0.12, 0.46, 0, py - 0.06, -pl / 2 + 0.25 + q * 0.5, wood, p);
-    for (let q = -pl / 2 + 1; q <= pl / 2; q += 3) for (const s of [-1, 1]) cyl(0.14, 0.16, py + 3, s * 1.3, py - (py + 3) / 2, q, BARK, p, 6);
+    if (TOWNH) put('pier', 0, py - 2, L / 2 + pl / 2, 0, { len: pl, h: 2, gaps: doors });
+    if (!TOWNH) for (let q = 0; q < pl / 0.5; q++) tbox(2.8, 0.12, 0.46, 0, py - 0.06, -pl / 2 + 0.25 + q * 0.5, wood, p);
+    if (!TOWNH) for (let q = -pl / 2 + 1; q <= pl / 2; q += 3) for (const s of [-1, 1]) cyl(0.14, 0.16, py + 3, s * 1.3, py - (py + 3) / 2, q, BARK, p, 6);
     for (const s of [-1, 1]) for (let q = 0; q < pl; q += 1) { if (doors.some(([ds, dz]) => ds === s && Math.abs(dz - (q + 0.5)) < 1.3)) continue;
-      tbox(0.1, 0.1, 1.02, s * 1.35, py + 0.85, -pl / 2 + q + 0.5, TRIM, p); if (q % 2 === 0) tbox(0.1, 0.85, 0.1, s * 1.35, py + 0.42, -pl / 2 + q + 0.5, TRIM, p);
+      if (!TOWNH) { tbox(0.1, 0.1, 1.02, s * 1.35, py + 0.85, -pl / 2 + q + 0.5, TRIM, p); if (q % 2 === 0) tbox(0.1, 0.85, 0.1, s * 1.35, py + 0.42, -pl / 2 + q + 0.5, TRIM, p); }
       wallBox(o, s * 1.45, L / 2 + q, s * 1.45, L / 2 + q + 1, py - 0.5, py + 0.9, 0.16); }
     lantern(p, 1.3, py + 1.4, pl / 2 - 0.2, 0.9); halo(p, 1.3, py + 1.4, pl / 2 - 0.2, 1.4); cyl(0.06, 0.06, 1.0, 1.3, py + 0.9, pl / 2 - 0.2, M.iron, p, 5);
     DECKS.push(() => deck(o, 0, L / 2 + pl / 2, 2.8, pl, py));
     HB.pier = o.w(0, L / 2 + pl - 1.2); HB.pierYaw = yaw;
     for (const [s, q] of [[1, 20.5], [-1, 22.5], [1, 25.5], [-1, 17]]) {   // boats tied beyond the stilt houses
       const b = grp(p, s * 3.1, WATER + 0.12, -pl / 2 + q, s * 0.08);
+      if (TOWNH) { b.add(TOWNH.one('boat', { col: [0x3a70b8, 0xd8604a, 0x2f8f96, 0xe0a83a][(q | 0) % 4], sail: q > 20, net: q < 20, fish: q < 20 || q > 25, stripe: q > 25 ? 0x3a7ec0 : 0xd8604a })); b.userData.keep = true; anims.push({ k: 'bob', g: b, t: q }); continue; }
       const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.6, 4.2, 10, 1, false, 0, Math.PI), mt('plank', pick([0xc85a3a, 0x3a70b8, 0xe0b040, 0xf4f4f4], q | 0))); hull.rotation.x = Math.PI / 2; hull.rotation.z = Math.PI; hull.scale.set(1, 1, 0.55); hull.castShadow = true; b.add(hull);
       tbox(1.3, 0.08, 3.8, 0, 0.02, 0, wood, b); tbox(1.2, 0.1, 0.3, 0, 0.1, 0.6, wood, b);
       if (q > 20) { cyl(0.06, 0.07, 3.6, 0, 1.8, -0.3, TRIM, b, 6); const sl = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.2), toon(0xf4ecd8, { side: THREE.DoubleSide })); sl.position.set(0, 2.1, -0.3); sl.rotation.y = Math.PI / 2; b.add(sl); }
@@ -9361,14 +9398,15 @@ const ZB = (() => {
     }
     // nets on frames, crates and barrels, benches for the meal, lamps
     for (const s of [-1, 1]) { const [nx0, nz0] = o.w(s * 6.5, -L / 2 + 5); if (H.some((h) => Math.hypot((h.foot || h.dp)[0] - nx0, (h.foot || h.dp)[1] - nz0) < 3.2)) continue;   // never in front of a house's steps
+      if (TOWNH) { put('netrack', s * 6.5, qy + 0.12, -L / 2 + 5); addNode({ type: 'deco', ...((w) => ({ x: w[0], z: w[1] }))(o.w(s * 6.5, -L / 2 + 5)), y: qy, r: 0.9, solid: true }); continue; }
       const ng = grp(g, s * 6.5, qy, -L / 2 + 5, 0); for (const e of [-1.4, 1.4]) tbox(0.12, 2.0, 0.12, e, 1.0, 0, TRIM, ng); tbox(3.0, 0.1, 0.1, 0, 1.95, 0, TRIM, ng);
       const net = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6, 8, 5), new THREE.MeshToonMaterial({ color: 0x5a7a6a, wireframe: true, gradientMap: grad })); net.position.set(0, 1.1, 0); ng.add(net);
       const [nx, nz] = o.w(s * 6.5, -L / 2 + 5); addNode({ type: 'deco', x: nx, z: nz, y: qy, r: 0.9, solid: true }); }
-    decoBarrel(g, -8, qy, L / 2 - 2.5, 0.8); decoBarrel(g, -7.2, qy, L / 2 - 1.8, 0.75); decoCrate(g, 7.8, qy, L / 2 - 2.4, 0.8, 0.3); decoCrate(g, 7.0, qy, L / 2 - 1.6, 0.7, 1.0);
+    if (TOWNH) { put('barrel', -8, qy + 0.12, L / 2 - 2.5, 0, { s: 1, fill: 'fish' }); put('barrel', -7.2, qy + 0.12, L / 2 - 1.8, 1, { s: 0.9 }); put('crate', 7.8, qy + 0.12, L / 2 - 2.4, 0.3, { s: 0.8, fill: 'shells' }); put('crate', 7.0, qy + 0.12, L / 2 - 1.6, 1.0, { s: 0.7, fill: 'fish' }); } else { decoBarrel(g, -8, qy, L / 2 - 2.5, 0.8); decoBarrel(g, -7.2, qy, L / 2 - 1.8, 0.75); decoCrate(g, 7.8, qy, L / 2 - 2.4, 0.8, 0.3); decoCrate(g, 7.0, qy, L / 2 - 1.6, 0.7, 1.0); }
     for (const [x, z, r] of [[-8, L / 2 - 2.5, 0.42], [-7.2, L / 2 - 1.8, 0.38], [7.8, L / 2 - 2.4, 0.45], [7.0, L / 2 - 1.6, 0.4]]) { const [wx, wz] = o.w(x, z); addNode({ type: 'deco', x: wx, z: wz, y: qy, r, solid: true }); }
-    for (const bx of [-3.2, 3.2]) { const bz = Math.min(L / 2 - 3.5, -L / 2 + 8), b = grp(g, bx, qy, bz, 0); buildMesh('bench', b); addNode({ type: 'deco', ...((w) => ({ x: w[0], z: w[1] }))(o.w(bx, bz - 0.1)), y: qy, r: 0.35, solid: true });
+    for (const bx of [-3.2, 3.2]) { const bz = Math.min(L / 2 - 3.5, -L / 2 + 8), b = grp(g, bx, qy, bz, 0); if (TOWNH) put('bench', bx, qy + 0.12, bz); else buildMesh('bench', b); addNode({ type: 'deco', ...((w) => ({ x: w[0], z: w[1] }))(o.w(bx, bz - 0.1)), y: qy, r: 0.35, solid: true });
       for (const sx of [-0.45, 0.45]) { const [wx, wz] = o.w(bx + sx, bz), Y = yaw, id = 'z:hb' + HB.seats.length; VSEATS[id] = { x: wx, z: wz, y: qy + 0.57, yaw: Y, fx: wx + Math.sin(Y) * 0.8, fz: wz + Math.cos(Y) * 0.8 }; HB.seats.push(id); } }
-    for (const s of [-1, 1]) { const lp = grp(g, s * 9.2, qy, -L / 2 + 3.2); buildMesh('lamp', lp); halo(g, s * 9.2 + 0.52, qy + 1.78, -L / 2 + 3.2, 1.1); }
+    for (const s of [-1, 1]) { const lp = grp(g, s * 9.2, qy, -L / 2 + 3.2); if (TOWNH) put('lamp', s * 9.2, qy + 0.12, -L / 2 + 3.2); else buildMesh('lamp', lp); halo(g, s * 9.2 + 0.52, qy + 1.78, -L / 2 + 3.2, 1.1); }
     for (let q = 0; q < 4; q++) HB.spots.push(o.w((q % 2 ? 1 : -1) * (2.5 + q), L / 2 - 1.5));
     clearO(o, 20, L, 2); clearO(frame({ x: o.w(0, L / 2 + pl / 2)[0], z: o.w(0, L / 2 + pl / 2)[1], yaw }), 3, pl, 1);
     // a flagstone path from the edge of the town down to the quay
@@ -9380,6 +9418,7 @@ const ZB = (() => {
     ZL.nob = ZL.nob || []; ZL.nob.push([o.w(0, L / 2)[0], o.w(0, L / 2)[1], Math.max(30, L / 2 + pl + 12)]);   // nothing of hers is built on the quay
   }
   // ---- the square: the fire or the land's own centrepiece, benches round it, market stalls, lamps; where people sit, sell and talk ----
+  const PROPS = [];   // v80: [kind, x, y, z, yaw, opts]: what TOWNH makes for the square and the quay
   const PL = { seats: [], spots: [], talk: [] }, STALLS = [];   // STALLS: where the market stalls stand, for the services' market posts
   function plaza() {
     const pr = C.r, Y = (x, z) => terrainH(x, z), g = grp(chunk(C.x, C.z)), F = L.props.find((p) => p.type === 'fire');
@@ -9388,14 +9427,14 @@ const ZB = (() => {
       if ([-sp, 0, sp].some((q) => road(a + q, r) || road(a + q, pr + 1)) || used.some((u) => Math.abs(angDiff(a, u[0])) * Math.min(r, u[1]) < 2.6 && Math.abs(r - u[1]) < 2.5)) continue; out.push(a); used.push([a, r]); } return out; };
     const bench = (x, z, yaw, log) => {   // a bench (or a log by a campfire) facing yaw: two seats
       const b = grp(g, x, Y(x, z), z, yaw);
-      if (log) { const l = cyl(0.27, 0.3, 1.9, 0, 0.27, 0, BARK, b, 8); l.rotation.z = Math.PI / 2; } else buildMesh('bench', b);
+      if (log && TOWNH) PROPS.push(['logseat', x, Y(x, z), z, yaw]); else if (log) { const l = cyl(0.27, 0.3, 1.9, 0, 0.27, 0, BARK, b, 8); l.rotation.z = Math.PI / 2; } else if (TOWNH) PROPS.push(['bench', x, Y(x, z), z, yaw]); else buildMesh('bench', b);
       addNode({ type: 'deco', x: x - Math.sin(yaw) * 0.1, z: z - Math.cos(yaw) * 0.1, y: Y(x, z), r: 0.35, solid: true });
       for (const s of [-0.45, 0.45]) { const sx = x + Math.cos(yaw) * s, sz = z - Math.sin(yaw) * s, id = 'z:pl' + PL.seats.length; VSEATS[id] = { x: sx, z: sz, y: Y(x, z) + (log ? 0.52 : 0.57), yaw, fx: sx + Math.sin(yaw) * 0.8, fz: sz + Math.cos(yaw) * 0.8 }; PL.seats.push(id); }
     };
     const fx = F ? F.i * CELL : C.x, fz = F ? F.j * CELL : C.z;
     if (F) {   // the campfire: logs to sit on all round it, a few stones
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4, x = fx + Math.cos(a) * 2.8, z = fz + Math.sin(a) * 2.8; bench(x, z, Math.atan2(fx - x, fz - z), true); }
-      used.push([0, 0]);
+      used.push([0, 0]); if (TOWNH) { PROPS.push(['firering', fx, Y(fx, fz), fz, 0]); }
     } else centrepiece(g, C.x, Y(C.x, C.z), C.z);
     if (!F || KIND === 'capital' || KIND === 'town') {   // benches round the square, facing its middle
       const rb = clamp(pr * 0.58, 4.2, 7.5), n = KIND === 'capital' ? 8 : KIND === 'town' ? 6 : F ? 0 : 4;
@@ -9407,10 +9446,14 @@ const ZB = (() => {
       for (const a of freeA(pr - 2.6, KIND === 'capital' ? 4 : 2, 1.1, 0.25)) { const [x, z] = at(a, pr - 2.6); stall(g, x, Y(x, z), z, Math.atan2(C.x - x, C.z - z), used.length); }
     }
     for (const a of freeA(pr - 0.7, KIND === 'wild' ? 2 : KIND === 'capital' ? 8 : 5, 0.75, 0.2)) {   // lamps at the edge of the square
-      const [x, z] = at(a, pr - 0.7), yaw = Math.atan2(C.x - x, C.z - z) - Math.PI / 2, lp = grp(g, x, Y(x, z), z, yaw); buildMesh('lamp', lp);
+      const [x, z] = at(a, pr - 0.7), yaw = Math.atan2(C.x - x, C.z - z) - Math.PI / 2, lp = grp(g, x, Y(x, z), z, yaw); if (TOWNH) PROPS.push(['lamp', x, Y(x, z), z, yaw]); else buildMesh('lamp', lp);
       halo(g, x + Math.cos(yaw) * 0.52, Y(x, z) + 1.78, z - Math.sin(yaw) * 0.52, 1.1); addNode({ type: 'deco', x, z, y: Y(x, z), r: 0.3, solid: true });
     }
     for (const a of freeA(Math.max(3.6, pr * 0.72), 6, 2.0, 0.15)) { const [x, z] = at(a, Math.max(3.6, pr * 0.72)); PL.talk.push({ x, z, a }); }   // where two friends stand in the evening
+    if (TOWNH) for (const [k, r, w, q] of TOWNH.edge) {   // things of the trade at the rim of the square, where nobody walks, sits or talks
+      for (let t = 0; t < 60; t++) { const a = k.length * 1.3 + t * 0.73, d = pr + r, [x, z] = at(a, d), yaw = Math.atan2(C.x - x, C.z - z); if (roadD(x, z) < w + 1.3 || used.some((u) => Math.hypot(Math.cos(a) * d - Math.cos(u[0]) * u[1], Math.sin(a) * d - Math.sin(u[0]) * u[1]) < w + 1.3) || L.lots.some((l) => Math.hypot(l.x - x, l.z - z) < Math.max(l.W, l.D) * 0.6 + w + 1.6)) continue;
+        used.push([a, d]); PROPS.push([k, x, Y(x, z), z, yaw, q]); addNode({ type: 'deco', x, z, y: Y(x, z), r: w, solid: true }); break; }
+    }
     for (const a of freeA(pr - 1.6, 6, 0.3, 0.15)) { const [x, z] = at(a, pr - 1.6); PL.spots.push({ x, z, yaw: Math.atan2(C.x - x, C.z - z) }); }
   }
   function centrepiece(g0, x, y, z) {   // the middle of the square, each land its own
@@ -9427,6 +9470,7 @@ const ZB = (() => {
       addNode({ type: 'deco', x, z, y, r: 2.4, solid: true }); return;
     }
     // Морения (and a square of any other land): a fountain, a fish spouting into the basin
+    if (TOWNH) { PROPS.push(['fountain', x, y, z, 0]); addNode({ type: 'deco', x, z, y, r: 2.5, solid: true }); return; }
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, 0.7, 20, 1, true), mt('brick', 0xeceae4, { side: THREE.DoubleSide })); ring.position.y = 0.35; ring.castShadow = true; g.add(ring);
     tbox(0.1, 0.1, 0.1, 0, -5, 0, STONE, g); cyl(2.55, 2.55, 0.12, 0, 0.72, 0, STONE, g, 20);
     const wat = new THREE.Mesh(new THREE.CircleGeometry(2.35, 20), toon(0x4aa8d8)); wat.rotation.x = -Math.PI / 2; wat.position.y = 0.55; g.add(wat);
@@ -9438,6 +9482,7 @@ const ZB = (() => {
   }
   function stall(g0, x, y, z, yaw, k) {   // a market stall: posts, a counter, a cloth roof in the land's colours, goods; the seller stands behind it
     const g = grp(g0, x, y, z, yaw), cl = toon(pick(S.acc, k), { side: THREE.DoubleSide });
+    if (TOWNH) { PROPS.push(['stall', x, y, z, yaw, { k: STALLS.length }]); STALLS.push([x, z]); addNode({ type: 'deco', x: x + Math.sin(yaw) * 0.25, z: z + Math.cos(yaw) * 0.25, y, r: 0.95, solid: true }); PL.spots.unshift({ x: x - Math.sin(yaw) * 1.15, z: z - Math.cos(yaw) * 1.15, yaw, stall: true }); return; }
     for (const a of [-1, 1]) for (const b of [-1, 1]) tbox(0.12, 2.3 + (b < 0 ? 0.3 : 0), 0.12, a * 1.0, 1.15 + (b < 0 ? 0.15 : 0), b * 0.65, TRIM, g);
     tbox(2.1, 0.9, 0.7, 0, 0.45, 0.2, mt('plank', 0xc8a070), g); tbox(2.2, 0.08, 0.8, 0, 0.92, 0.2, TRIM, g);
     const rf = tbox(2.5, 0.05, 1.8, 0, 2.5, 0, cl, g, 0.5); rf.rotation.x = 0.22; for (let q = 0; q < 5; q++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 3), cl); f.position.set(-1.0 + q * 0.5, 2.22, 0.95); f.rotation.x = Math.PI; g.add(f); }
@@ -9591,9 +9636,9 @@ const ZB = (() => {
   function setDoor(o) { const [x, z] = o.w(o.door.lx, o.door.lz); DE.set(0, o.yaw + o.door.a, 0); DQ.setFromEuler(DE); DP.set(x, o.y + 0.03, z); DM.compose(DP, DQ, DS); DOORS.setMatrixAt(o.di, DM); }
   function doors() {
     const list = H.filter((o) => o.door); if (!list.length) return;
-    const geo = new THREE.BoxGeometry(DW - 0.08, DH - 0.06, 0.09).translate((DW - 0.08) / 2, (DH - 0.06) / 2, 0);
-    DOORS = new THREE.InstancedMesh(geo, clouds(tm(TX.plank, 0xffffff)), list.length); DOORS.castShadow = true; DOORS.receiveShadow = true; DOORS.frustumCulled = false; DOORS.name = 'zb_doors';
-    const c = new THREE.Color(); list.forEach((o, i) => { o.di = i; setDoor(o); DOORS.setColorAt(i, c.setHex(LAND === 'vetria' ? pick([0x6a4a3a, 0x5a6c8a], o.seed) : LAND === 'gorania' ? pick([0x8a5a36, 0x7a4e2e], o.seed) : pick(S.acc, o.seed))); });
+    const geo = TOWNH ? doorGeo(THREE, DW - 0.08, DH - 0.06) : new THREE.BoxGeometry(DW - 0.08, DH - 0.06, 0.09).translate((DW - 0.08) / 2, (DH - 0.06) / 2, 0);
+    DOORS = new THREE.InstancedMesh(geo, TOWNH ? TOWNH.mat : clouds(tm(TX.plank, 0xffffff)), list.length); DOORS.castShadow = true; DOORS.receiveShadow = true; DOORS.frustumCulled = false; DOORS.name = 'zb_doors';
+    const c = new THREE.Color(); list.forEach((o, i) => { o.di = i; setDoor(o); DOORS.setColorAt(i, c.setHex(o.sh && o.sh.info.door ? o.sh.info.door : LAND === 'vetria' ? pick([0x6a4a3a, 0x5a6c8a], o.seed) : LAND === 'gorania' ? pick([0x8a5a36, 0x7a4e2e], o.seed) : pick(S.acc, o.seed))); });
     scene.add(DOORS);
   }
   function furnishNow(o) { const g = grp(scene, o.x, o.y, o.z, o.yaw); g.name = 'zb_room'; furnish(o, g); bakeGroup(g); o.in = g; }
@@ -9625,7 +9670,8 @@ const ZB = (() => {
     const cam = camera.position, hy = py + 1.3;
     for (const o of H) { if (!o.rg) continue;   // a roof between the lens and her lifts away (a little hysteresis, so it does not flicker)
       const hide = o !== inside && CAM.mode !== 'first' && Math.abs(o.x - px) < o.R + 16 && Math.abs(o.z - pz) < o.R + 16 && roofHides(o, cam, px, hy, pz);
-      o.cut = hide ? 0.3 : Math.max(0, o.cut - dt); const vis = o.cut <= 0; if (o.rg.visible !== vis) o.rg.visible = vis; }
+      o.cut = hide ? 0.3 : Math.max(0, o.cut - dt); const vis = o.cut <= 0; if (o.rg.visible !== vis) o.rg.visible = vis; if (o.sh) TOWNH.cut(o.sh, !vis); }
+    if (TOWNH) TOWNH.tick(cam.x, cam.z, px, pz, W.night, clock);
     for (const a of anims) {
       if (a.k === 'wheel') a.g.rotation.z += dt * 0.9;
       else if (a.k === 'vane') a.g.rotation.y = Math.sin(clock * 0.21 + a.g.id) * 0.9;
@@ -9639,7 +9685,7 @@ const ZB = (() => {
     hbPrep(); for (const t of X.trees || []) t.y0 = terrainH(t.x, t.z) - 0.1;
     terraces();
     for (const l of L.lots) { const o = place(l); if (o) H.push(o); }
-    trees(); walls(); cliff(); harbour(); plaza(); camp();
+    trees(); walls(); cliff(); harbour(); plaza(); if (TOWNH) TOWNH.props(PROPS, ZID); camp();
     for (const f of DECKS) f(); for (const f of STAIRS) f();
     for (const o of H) furnish(o, null);   // the first pass: what they bump into, the beds, the seats, where each works
     for (const g of CH.values()) bakeGroup(g);
@@ -9659,7 +9705,7 @@ const ZB = (() => {
       const at = o.furn === 'inn' ? { pot: [0, -id + 0.42] } : { furnace: [bx - 0.9, bz - 0.2], anvil: [bx + 0.9, bz + 0.5], loom: [bx, bz], wb: [bx, bz], saw: [bx + 1.9, bz + 0.6], pot: [bx - 0.9, bz] };
       for (const t of STN[o.craft] || []) { const q = at[t]; if (!q) continue; const [x, z] = o.w(q[0], q[1]); L.props.push({ type: t, i: x / CELL, j: z / CELL, r: 0, for: n.id, zb: true }); } }
   }
-  return { build, after, people, live, tick, H, get room() { return room.room; }, get inside() { return room.in; }, on: true, PL, HB, L };
+  return { TOWNH, build, after, people, live, tick, H, get room() { return room.room; }, get inside() { return room.in; }, on: true, PL, HB, L };
 })();
 // ---------------- v26: the old ruins, the portals, the star paths and the city of the gods ----------------
 // Every land's named ruin is built here from parts (walls, columns, stairs, an inner chamber), each kind to its own plan, with a trial for its tier, a chest and a stone tablet
