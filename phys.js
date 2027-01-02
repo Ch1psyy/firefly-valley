@@ -109,6 +109,8 @@ export async function makePhysics(THREE, RAPIER) {
     if (air) { if (cat.aside) endAside(); } else { const r = round(x, z, p, p.y); x = r.x; z = r.z; }
     if (H) { const k = 1 - 0.3 * clamp((H.t.def.mass - 1.5) / 6, 0, 1); x *= k; z *= k; } return { x, z };
   }
+  // is she within so much of a thing's side? Gives back which way it pushes
+  function brush(t, p, most) { if (Math.abs(t.p1.x - p.x) > t.def.r + 0.6 || Math.abs(t.p1.z - p.z) > t.def.r + 0.6) return null; for (const c of t.cols) { const k = c.contactShape(post, { x: p.x, y: p.y + CAT.h / 2 + 0.03, z: p.z }, ID, most); if (!k) continue; const l = Math.hypot(k.normal1.x, k.normal1.z); if (l > 0.6) return { nx: k.normal1.x / l, nz: k.normal1.z / l }; } return null; }
   // out of whatever stands in her, sideways. q: { x, y (feet), z }, changed in place; gives back whether she was moved
   const post = new RAPIER.Cylinder((CAT.h - 0.06) / 2, CAT.r - 0.01);
   function push(p, vx = 0, vz = 0) {
@@ -151,7 +153,7 @@ export async function makePhysics(THREE, RAPIER) {
     loosen(t); if (drag) t.body.setBodyType(KIN, true); else { groups(t, light ? GROUP.none : GROUP.held); t.body.setDominanceGroup(-5); t.body.setGravityScale(0, true); } t.body.wakeUp();
   }
   function wake(t) { for (const o of things) if (o !== t && !o.hang && Math.abs(o.p1.x - t.p1.x) < t.def.r + o.def.r + 0.15 && Math.abs(o.p1.z - t.p1.z) < t.def.r + o.def.r + 0.15 && Math.abs(o.p1.y - t.p1.y) < t.def.h + 0.5) o.body.wakeUp(); }   // what leaned on it or stood on it finds out
-  function free(t, vel) { const was = cat.held; cat.held = null; t.body.setBodyType(DYN, true); t.ghost = !was?.drag; groups(t, was?.drag ? homeGroup(t.def) : GROUP.held); t.body.setGravityScale(1, true); t.body.setDominanceGroup(0); t.body.wakeUp(); if (vel) { t.body.setLinvel(vel, true); t.flung = stat.n + 90; } else if (was?.drag) { t.body.setLinvel({ x: 0, y: 0, z: 0 }, true); t.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } }
+  function free(t, vel) { const was = cat.held; cat.held = null; t.body.setBodyType(DYN, true); t.ghost = !was?.drag; t.set = false; groups(t, was?.drag ? homeGroup(t.def) : GROUP.held); t.body.setGravityScale(1, true); t.body.setDominanceGroup(0); t.body.wakeUp(); if (vel) { t.body.setLinvel(vel, true); t.flung = stat.n + 90; } else if (was?.drag) { t.body.setLinvel({ x: 0, y: 0, z: 0 }, true); t.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } }
   function heldStep(me, mv) {
     const h = cat.held; if (!h) return; const t = h.t, b = t.body, a = b.translation();
     if (h.drag) { let dx = me.x + h.ox - a.x, dz = me.z + h.oz - a.z; const l = Math.hypot(dx, dz); if (l > 0.6) { on.slip({ t }); free(t); return; } if (l > 1e-4) { const s = Math.min(l, 1.2 * STEP), r = reach(t, { x: dx / l, y: 0, z: dz / l }, s + 0.02).d, m = Math.min(s, Math.max(0, r - 0.004)); const x = a.x + dx / l * m, z = a.z + dz / l * m; h.y += clamp(onto(t, x, z, h.y) - h.y, -0.3 * STEP, 0.5 * STEP); b.setNextKinematicTranslation({ x, y: h.y + 0.003, z }); } return; }
@@ -174,7 +176,7 @@ export async function makePhysics(THREE, RAPIER) {
   // ---- one sixtieth of a second
   const smashed = [], me0 = V(), me1 = V(), mv = V();
   function one(f) { stat.n++;
-    me1.lerpVectors(me0, cat.pos, f); mv.set(cat.vel.x, 0, cat.vel.z); cat.body.setNextKinematicTranslation(cat.here ? { x: me1.x, y: me1.y, z: me1.z } : { x: 0, y: -60, z: 0 }); asideStep(); heldStep(me1, mv);
+    me1.lerpVectors(me0, cat.pos, f); mv.set(cat.vel.x, 0, cat.vel.z); cat.body.setNextKinematicTranslation(cat.here ? { x: me1.x, y: me1.y, z: me1.z } : { x: 0, y: -60, z: 0 }); cat.at = me1; asideStep(); heldStep(me1, mv);
     for (const t of things) { if (t.awake = !t.prop && !t.body.isSleeping()) { const c = t.body.linvel(); if (t.hang) { const m = t.body.worldCom(), r = t.hang.rest, d = Math.hypot(m.x - r.x, m.z - r.z), s = Math.hypot(c.x, c.y, c.z); t.swing = (t.swing || 0) + 1; if (s > 0.5) t.swing = 0; if ((d > 0.008 || s > 0.04) && t.swing < 1500) t.body.wakeUp(); }   // a slow wide swing is not rest
       if (t.hang?.n) { const n = t.hang.n, m = t.body.worldCom(), r = t.hang.rest, d = (m.x - r.x) * n.x + (m.z - r.z) * n.z, s = c.x * n.x + c.z * n.z; if (d < -0.006 && s < 0) { const w = t.body.angvel(); t.body.setLinvel({ x: c.x - n.x * s * 1.25, y: c.y * 0.6, z: c.z - n.z * s * 1.25 }, true); t.body.setAngvel({ x: w.x * -0.25, y: w.y * 0.6, z: w.z * -0.25 }, true); if (s < -0.25) on.hit({ t, v: -s * 2, x: t.p1.x, y: t.p1.y, z: t.p1.z }); } } t.v.set(c.x, c.y, c.z); if (!t.hang) { const w = t.body.angvel(), v = Math.hypot(c.x, c.y, c.z), r = Math.hypot(w.x, w.y, w.z), e = t.def.roll ? v < 0.2 && r < 3 : v < 0.09 && r < 0.6; if (e !== t.lazy) { t.lazy = e; t.body.setAngularDamping(e ? 14 : t.def.roll ?? 0.5); t.body.setLinearDamping(e ? 6 : 0.05); } t.idle = e ? (t.idle || 0) + 1 : 0; if (t.idle > 70 && t !== cat.held?.t && t !== cat.aside?.t) { t.idle = 0; t.body.sleep(); } } } }   // nothing is a perfect ball and no table is ice: what is nearly still stays where it is
     if (pairs.length || nooks.size) { W.step(queue, hooks); if (++tick % 6 === 0) apart(); } else W.step();
@@ -185,7 +187,7 @@ export async function makePhysics(THREE, RAPIER) {
       if (jolt > 1.2 && !t.hang) for (const o of things) if (o.prop && Math.abs(o.p1.x - a.x) < o.def.r + t.def.r + 0.1 && Math.abs(o.p1.z - a.z) < o.def.r + t.def.r + 0.1 && inside(t, o) < 0) nudge(o, a, t.v.x * 0.3, 0, t.v.z * 0.3);
       if (jolt > (inArms ? 1.2 : t.hang ? 0.35 : 0.5)) { on.hit({ t, v: inArms ? jolt * 0.5 : jolt, x: a.x, y: a.y, z: a.z }); const hard = t.def.breaks * (stat.n < (t.flung || 0) ? 0.55 : 1); /* thrown on purpose it breaks, let slip it may not */ if (!inArms && t.def.breaks && jolt > hard && stat.calm <= 0) smashed.push([t, jolt]); }
       // what she let go of is not pushed out of her body: they only meet again once it is clear of her
-      if (t.ghost) { let d = 1e9; for (let y = 0.2; y < CAT.h; y += 0.3) d = Math.min(d, dist(t, me1.clone().setY(me1.y + y))); if (d > CAT.r + 0.02) { t.ghost = false; groups(t, homeGroup(t.def)); } else { const x = a.x - me1.x, z = a.z - me1.z, l = Math.hypot(x, z) || 1, vn = (c.x * x + c.z * z) / l, most = t.def.mass > 9 ? 0.5 : 0.9; if (vn < most) { const k = Math.min(0.14, most - vn) / l; t.body.setLinvel({ x: c.x + x * k, y: c.y, z: c.z + z * k }, true); } } }
+      if (t.ghost) { let d = 1e9; for (let y = 0.2; y < CAT.h; y += 0.3) d = Math.min(d, dist(t, me1.clone().setY(me1.y + y))); if (d > CAT.r + 0.02) { t.ghost = false; groups(t, homeGroup(t.def)); } else if (!t.set || d < 0.1) { /* what she has put down stays where it stands, she steps back from it */ const x = a.x - me1.x, z = a.z - me1.z, l = Math.hypot(x, z) || 1, vn = (c.x * x + c.z * z) / l, most = t.def.mass > 9 ? 0.5 : 0.9; if (vn < most) { const k = Math.min(0.14, most - vn) / l; t.body.setLinvel({ x: c.x + x * k, y: c.y, z: c.z + z * k }, true); } } }
       if (a.y < stat.bottom) { on.back({ t }); if (t.gone) continue; t.body.setTranslation(t.home[0], true); t.body.setRotation(t.home[1], true); t.body.setLinvel({ x: 0, y: 0, z: 0 }, true); t.body.setAngvel({ x: 0, y: 0, z: 0 }, true); t.p0.copy(t.p1.copy(t.home[0])); t.q0.copy(t.q1.copy(t.home[1])); }
     }
     for (const [t, j] of smashed) if (!t.gone) { const e = { t, v: j, p: t.p1.clone(), q: t.q1.clone(), vel: t.v.clone() }; remove(t); on.smash(e); } smashed.length = 0; stat.calm -= STEP;
@@ -197,5 +199,5 @@ export async function makePhysics(THREE, RAPIER) {
     if (N) { stat.ms = stat.ms * 0.95 + (performance.now() - t0) * 0.05; stat.awake = things.reduce((s, t) => s + (t.awake ? 1 : 0), 0); } return stat.k = clamp(acc / STEP, 0, 1);   // drawn between two steps, so nothing shakes at any frame rate
   }
   const pose = (t, k, pos, quat) => { pos.lerpVectors(t.p0, t.p1, k); quat.copy(t.q0).slerp(t.q1, k); };
-  return { W, on, things, cat, stat, room, slab, mat, add, remove, hook, unhook, step, pose, hold, free, under, sight, steer, push, ground, gap, speedOf, upOf, dist, distIn, wallAt, extent, clear, element, nudge, gust, riders, look, fits, reach, move, wake, befriend, inside, pal, pairs, nook, nooks, buried, byCol };
+  return { near: GROUP.things, W, on, things, cat, stat, room, slab, mat, add, remove, hook, unhook, step, pose, hold, free, under, sight, steer, push, brush, ground, gap, speedOf, upOf, dist, distIn, wallAt, extent, clear, element, nudge, gust, riders, look, fits, reach, move, wake, befriend, inside, pal, pairs, nook, nooks, buried, byCol };
 }

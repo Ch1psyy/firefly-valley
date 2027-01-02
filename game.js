@@ -4,22 +4,22 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { icon } from './icons.js?v=1798842718';
-import { makeCat } from './cat.js?v=1798842718';
-import { makeFightCam } from './fcam.js?v=1798842718';   // v44: the cat girl: her own body, her own movements
-import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798842718';
-import { makeHud } from './hud.js?v=1798842718';
-import { makeMusic } from './music.js?v=1798842718';   // v53: the hero tune in every land
-import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798842718';   // v55: magic without end
-import { makeFin } from './fin.js?v=1798842718';
-import { makeLand as landPicture } from './light.js?v=1798842718';   // v76: the last step of the picture: edges at the screen's full size
-import { makeFolk } from './folk.js?v=1798842718';   // v54: the villagers' hair and faces, made on the head they have
-import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798842718';   // v47: deer, fox, horse and bear
-import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798842718';
-import { makeLand, LANDK } from './land.js?v=1798842718';   // v49: the rocks and ores modelled in Blender
-import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798842718';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
-import { make as makeHeldModels } from './held.js?v=1798842718';   // v44: weapons and tools
-import { makeCrops } from './crops.js?v=1798842718';   // v29: the plants in her beds
+import { icon } from './icons.js?v=1798908409';
+import { makeCat } from './cat.js?v=1798908409';
+import { makeFightCam } from './fcam.js?v=1798908409';   // v44: the cat girl: her own body, her own movements
+import { makePad, makeArrows, makeMove, DIRS, SPEED } from './pad.js?v=1798908409';
+import { makeHud } from './hud.js?v=1798908409';
+import { makeMusic } from './music.js?v=1798908409';   // v53: the hero tune in every land
+import { makeArcane, designSpell, countSpells, cleanRow, EL, MAXR } from './arcane.js?v=1798908409';   // v55: magic without end
+import { makeFin } from './fin.js?v=1798908409';
+import { makeLand as landPicture } from './light.js?v=1798908409';   // v76: the last step of the picture: edges at the screen's full size
+import { makeFolk } from './folk.js?v=1798908409';   // v54: the villagers' hair and faces, made on the head they have
+import { makeBeast, SIZE as BEASTM } from './beast.js?v=1798908409';   // v47: deer, fox, horse and bear
+import { makeStones, lookOf, STONE as STONEN, ORE as ORENAME, STRANGE } from './stones.js?v=1798908409';
+import { makeLand, LANDK } from './land.js?v=1798908409';   // v49: the rocks and ores modelled in Blender
+import { TREES, WOODN, WOODX, FIBRE, FIBREX } from './trees.js?v=1798908409';   // v51: her trees and plants: pictures from Higgsfield, four sides each, made 3D in Tripo
+import { make as makeHeldModels } from './held.js?v=1798908409';   // v44: weapons and tools
+import { makeCrops } from './crops.js?v=1798908409';   // v29: the plants in her beds
 import * as WZ from './world.js?v=1798188840';   // v25: the lands beyond the passes (the name WORLD is the valley's width here)
 
 const $ = (id) => document.getElementById(id);
@@ -1282,12 +1282,12 @@ const HANDROOMS = (() => {
 const THINGS = { m: null, state: 0, turned: false,
   tick(dt) { if (this.m) this.m.step(dt); else if (!this.state && CAT.on && CAT.rest && HANDROOMS.rooms.g && HANDROOMS.rooms.u && GATEHOUSE.on(P.pos.x, P.pos.z, 45)) { this.state = 1; this.make().catch((e) => console.warn('things', e)); } },
   async make() {
-    const { makeRoomPhys } = await import('./roomphys.js?v=1798842718'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o),
+    const { makeRoomPhys } = await import('./roomphys.js?v=1798908409'), f = [CAT.fist, CAT.grip], m = await makeRoomPhys({ THREE, getBytes, HR: HANDROOMS, GH: GATEHOUSE, P, scene, root: CAT.root, kit: { fist: f[0], grip: f[1] }, rest: CAT.rest, actions, skins: HERO_MESH, cam: camera, burst: (p, c, n, o) => burst(p.clone(), c, n, o), hear: (k, v, o) => SFX.sound(k, v, o), scrape: (v, h) => SFX.scrape(v, h),
       swing: () => startAct('OverhandThrow', 0.78, { mob: false }), ouch: (t) => toast(t), first: () => CAM.mode === 'first', load: () => lsGet(LS('cozy_rooms')), save: (t) => lsSet(LS('cozy_rooms'), t), stop: () => stopUp(0.1) });
     this.m = m; },
-  keys() { const m = this.m; if (!m?.live) { this.ui(false, false); return; } if (m.stuck) { pressed.delete('Space'); pressed.delete('KeyG'); } if (m.canFling() && (pressed.has('KeyG') || pressed.has('Fling'))) { m.fling(); pressed.delete('KeyG'); } if (m.canTurn() && (pressed.has('KeyR') || pressed.has('Turn'))) { m.spin(); pressed.delete('KeyR'); } this.ui(m.canFling(), m.canTurn()); },
+  keys() { const m = this.m; if (!m?.live) { this.ui(false, false); return; } if (m.stuck) { pressed.delete('Space'); pressed.delete('KeyG'); } if (m.canFling() && (pressed.has('KeyG') || pressed.has('Fling'))) { m.fling(); pressed.delete('KeyG'); } if (m.canTurn() && (pressed.has('KeyR') || pressed.has('Turn'))) { m.spin(); pressed.delete('KeyR'); } if (pressed.has('Tidy')) { pressed.delete('Tidy'); const now = performance.now(); if (now - (this.tidyT || -9e9) < 4000) { this.tidyT = 0; m.tidy(); toast('Всичко е по местата си'); } else { this.tidyT = now; toast('Да подредя ли всичко наново? Натисни пак 🧹'); } } this.ui(m.canFling(), m.canTurn()); },
   ui(a, b) { const c = document.body.classList; if (c.contains('hasthing') !== a) c.toggle('hasthing', a); if (c.contains('canturn') !== b) c.toggle('canturn', b); const h = !!this.m?.live; if (c.contains('inhouse') !== h) c.toggle('inhouse', h); },
-  speed(v) { return this.m?.live ? this.m.speed(v) : v; },
+  speed(v, mag) { return this.m?.live ? this.m.speed(v, mag) : v; },
 };
 const KITSKIN = (() => {
   let KS_MS = 0; let tex = null; const get = () => { if (!tex) { tex = new THREE.TextureLoader().load(AV('assets/tex/kit_grain.webp')); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 2; } return tex; };
@@ -1604,7 +1604,7 @@ const GATEHOUSE = (() => {
       pal: { kit_stone: 0xeceae4, kit_plaster: 0xfdfcf8, kit_roof: 0x3a70b8, kit_timber: 0x1f5aa4, kit_iron: 0x1c2638 } },   // Морения's houses (ZB): stone and plaster white as foam, a blue roof, blue timber
   };
   const S = SPOTS[ZID];
-  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, eye: (p) => p, lightAt: () => null, stairBasis: () => null, stairCam: () => false, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
+  if (!S) return { on: () => false, push() {}, build() {}, night() {}, ground: () => null, room: () => null, tick() {}, camClip: (a, d, dist) => dist, camTop: () => 1e9, eye: (p) => p, lightAt: () => null, stairBasis: () => null, stairCam: () => false, gate: () => null, roomBack: () => 9, step: () => false, unblend() {}, stairBlend: () => false, stair: () => null, stairFov: () => 0, guide: () => 'off', guideInput: () => null, guiding: () => false, guideSpeed: () => null };
   const A = { x: S.x, z: S.z, y: 0 }, c = Math.cos(S.yaw), sn = Math.sin(S.yaw), D2R = Math.PI / 180, HER = 1.81;
   const W = (lx, lz) => [A.x + lx * c + lz * sn, A.z - lx * sn + lz * c], LO = (x, z) => { const dx = x - A.x, dz = z - A.z; return [dx * c - dz * sn, dx * sn + dz * c]; };
   const FOOT = [-7.1, -4.6, 15.4, 5.6];   // all of it, eaves and the tower's battered foot included
@@ -1704,7 +1704,7 @@ const GATEHOUSE = (() => {
       const a = d.a + ((near ? 1 : 0) - d.a) * Math.min(1, 5 * dt);
       if (Math.abs(a - d.a) > 1e-3) { d.a = a; if (d.g) d.g.rotation.set(0, d.g.userData.rest + d.swing * a, 0); HR.door(d.id, d.swing * a); }
     }
-    if (glass) { const clear = !!room; if (glass.transparent !== clear) { glass.transparent = clear; glass.opacity = clear ? 0.35 : 1; ROOMS.near.value = clear ? 1 : 0; glass.depthWrite = !clear; glass.needsUpdate = true; } }   // from inside she sees out
+    if (glass) { const clear = !!room; if (glass.transparent !== clear) { glass.transparent = clear; glass.opacity = clear ? 0.35 : 1; glass.depthWrite = !clear; glass.needsUpdate = true; } const [kx, kz] = LO(camera.position.x, camera.position.z); ROOMS.near.value = room && !(room.id === 'guard' && (Math.abs(kz) > 3.72 || kx < 8.3 || kx > 13.7)) ? 1 : 0; }   // from inside she sees out; v82: and while the lens is still outside the door, the house keeps its outer look
   }
   // ---- the camera inside: it stops in front of walls and furniture and stays inside the stair's shaft; the room's arm and ceiling
   function camClip(t, dir, dist) {
@@ -1793,7 +1793,7 @@ const GATEHOUSE = (() => {
     return true;
   }
   const SCF = { r: 1.1, upH: 2.35, dnH: 2.4, offs: [44, 36, 28, 20, 12], upAh: [40, 30, 20, 12], dnAh: [30, 22, 14], lookR: 0.8, upLook: 0.5, dnLook: 0.3 };
-  function stairCam(cam, dt) {   // on the stair the lens is placed here (and true); off it false, the usual camera goes on
+  function stairCam(cam, dt, go) {   // on the stair the lens is placed here (and true); off it false, the usual camera goes on
     if (!SC.on) {
       if (SC.was && SC.pos) { SC.out = 0.45; SC.outPos = cam.position.clone(); SC.outLook = SC.lookW.clone(); const d = SC.outPos.clone().sub(P.pos); camYaw = Math.atan2(d.x, d.z); camPitch = clamp(Math.atan2(d.y - 1.5, Math.hypot(d.x, d.z)), 0.15, 0.9); }   // the usual camera takes over from where this one stood
       SC.pos = null; SC.fovT = 0; return false;
@@ -1825,7 +1825,7 @@ const GATEHOUSE = (() => {
     }
     if (!look) look = head;
     const [bx, bz] = W(best[0], best[2]), [qx, qz] = W(look[0], look[2]), pW = new THREE.Vector3(bx, A.y + best[1], bz), lW = new THREE.Vector3(qx, A.y + look[1], qz);
-    if (fresh) { SC.pos = cam.position.clone(); SC.lookW = new THREE.Vector3(P.pos.x, P.pos.y + 1.5, P.pos.z).addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 1.5); SC.blend = 0.5; }
+    if (fresh) { SC.pos = cam.position.clone(); SC.lookW = new THREE.Vector3(P.pos.x, P.pos.y + 1.5, P.pos.z).addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 1.5); SC.blend = 0.5; if (go) { SC.pos.copy(pW); SC.lookW.copy(lW); SC.blend = 0; } }   // v82: go: who calls eases the lens itself
     if (SC.turn > 0) SC.turn = Math.max(0, SC.turn - dt);
     const kb = SC.blend > 0 ? 1 - Math.exp(-6 * dt) : 1;   // coming onto the stair the lens eases in from where the usual camera stood
     if (SC.blend > 0) SC.blend = Math.max(0, SC.blend - dt);
@@ -1848,6 +1848,23 @@ const GATEHOUSE = (() => {
     cam.position.lerp(SC.outPos, w); cam.lookAt(look.lerp(SC.outLook, w));
     return true;
   }
+  // v82: a doorway between her and the lens: the lens looks through its middle, so neither a post nor the wall comes between. { yaw (world), k (how much) } or null
+  const GATES = [[7.95, 1, 1, 0, 0.2, 0.45], [7.95, 1, 1, 0, 2.86, 0.45], [11, 3.78, 0, 1, 0.2, 0.6], [11, -3.78, 0, 1, 0.2, 0.6]];   // its middle, the way through, its floor, half its width
+  function gate(p, lens, v) {
+    const [x, z] = LO(p.x, p.z), y = p.y - A.y; if (!ready || Math.abs(x - 10) > 6 || Math.abs(z) > 9) return null; const [lx, lz] = LO(lens.x, lens.z), [vx, vz] = toL(v.x, v.z); let out = null;
+    for (const [gx, gz, nx, nz, fl, w] of GATES) {
+      if (Math.abs(y - fl) > 0.9) continue; const s = (x - gx) * nx + (z - gz) * nz, t = (x - gx) * nz + (z - gz) * nx, b = (lx - gx) * nx + (lz - gz) * nz < 0 ? -1 : 1, sb = s * b, a = Math.abs(t), go = -(vx * nx + vz * nz) * b;
+      const k = nx && sb > 0 && sb < 1.8 && SG.mode === 'exit' ? 1 : sb > 0 ? Math.max(clamp((1.5 - sb) / 0.8, 0, 1) * clamp(go / 0.6, 0, 1), clamp((0.6 - sb) / 0.2, 0, 1)) * clamp((w + 0.5 - a) / 0.4, 0, 1) : clamp((3.8 + sb) / 0.6, 0, 1) * clamp(1.8 - a / (0.5 - sb), 0, 1);
+      if (k < 0.02 || out && out.k > k) continue; const on = b * (Math.abs(s) + 1.5), off = t * clamp(sb / 0.8, -1, 1); out = { k, past: sb <= 0, yaw: Math.atan2(nx * on + nz * off, nz * on + nx * off) + S.yaw, at: [gx, fl, gz], far: nx && b < 0 ? Math.max(0.5, Math.hypot(x - ST.c[0], z - ST.c[1]) - ST.rN - 0.27) : 9 };
+    }
+    return out;
+  }
+  // well inside a room the lens stays in it with her, it does not stand out in the doorway with a wall on both sides: how far back it may go
+  function roomBack(p, yaw) {
+    const [x, z] = LO(p.x, p.z), y = p.y - A.y; if (!ready || Math.abs(x - 10) > 6 || Math.abs(z) > 4) return 9; const [dx, dz] = toL(Math.sin(yaw), Math.cos(yaw)); let most = 9;
+    for (const [gx, gz, nx, nz, fl, w] of GATES) { if (Math.abs(y - fl) > 0.9) continue; const m = nx ? 1 : -Math.sign(gz), s = ((x - gx) * nx + (z - gz) * nz) * m, go = -(dx * nx + dz * nz) * m; if (s < 1.4 || go < 0.2) continue; const t = s / go, side = nx ? z + dz * t - gz : x + dx * t - gx; if (Math.abs(side) > w + 0.3) continue; const k = clamp((s - 1.4) / 0.6, 0, 1); most = Math.min(most, lerp(4.4, t - 0.28 / go, k * k * (3 - 2 * k))); }
+    return most;
+  }
   // ---- v33: the stair walks her. A spiral is hard to steer with a thumb: on the stair she is walked up or down, and at each floor's
   //      doorway it stops and asks: in (or out), on up, or down. Her stick does nothing on the stair; the buttons do.
   const STOPS = [   // where it stops (stair angle), what is there, and the way through that doorway into the room (model frame, m)
@@ -1856,7 +1873,7 @@ const GATEHOUSE = (() => {
     { id: 'W1', phi: 568, room: 'Таванът', ask: 'Влизаме ли?', door: '🚪 Влез', path: [[4.72, 0.32], [3.3, 0.3]] },
     { id: 'top', phi: 948, room: 'Наблюдателницата', ask: 'Излизаме ли?', door: '🚪 Излез', path: [[6.2, 0.1], [6.9, -0.4]] },
   ];
-  const SG = { mode: 'off', dir: 0, target: null, stop: null, path: null, cool: 0, last: 0, still: 0, best: 1e9 };
+  const SG = { mode: 'off', dir: 0, target: null, stop: null, path: null, cool: 0, last: 0, still: 0, best: 1e9, rode: 0 };   // rode: how long she has been walked since she came on
   const GSPEED = 1.5, GEXIT = 2.0;   // a steady climb on the treads (the whole tower in about ten seconds), an ordinary walk through a doorway
   let gq = null;
   function gPanel() {
@@ -1885,6 +1902,7 @@ const GATEHOUSE = (() => {
   function gHide() { if (gq) gq.classList.remove('on'); }
   const stopNear = (ph, w = 30) => STOPS.find((t) => Math.abs(t.phi - ph) <= w || (t.id === 'D3' && ph < ST.ramps[0][0])) || null;   // anywhere on the foot is the guard room's doorway
   function gAsk(stop, arrived) {
+    if (SG.mode === 'off') SG.rode = 0;
     SG.mode = 'ask'; SG.stop = stop; SG.target = null;
     const up = !stop || stop.id !== 'top', down = !stop || stop.id !== 'D3', o = [];
     if (stop && arrived) {
@@ -1915,7 +1933,7 @@ const GATEHOUSE = (() => {
     if (P.state !== 'play') return;
     if (SG.mode === 'off') { if (SG.cool <= 0) gAsk(stopNear(SC.phi, 40), false); return; }
     if (SG.mode === 'move') {
-      const t = SG.target, ph = SC.phi;
+      SG.rode += dt; const t = SG.target, ph = SC.phi;
       if (SG.dir > 0 ? ph >= t.phi - 3 : ph <= t.phi + 3) { gAsk(t, true); return; }
       if (Math.abs(ph - SG.last) > 2) { SG.last = ph; SG.still = 0; } else if ((SG.still += dt) > 1.5) gAsk(stopNear(ph, 40), true);   // never walking into something forever
     }
@@ -2023,6 +2041,7 @@ const GATEHOUSE = (() => {
   const lightAt = () => { if (!room) return null; const hl = { guard: HR.rooms.g && [12.5, 1.75, 1.5, .5], upper: HR.rooms.u && [11.1, 3.75, -1.75, .8] }[room.id]; if (hl) { const [x, z] = W(hl[0], hl[2]); return { x, y: A.y + hl[1], z, k: hl[3] }; } if (!room.light) return { x: P.pos.x, y: P.pos.y + 1.9, z: P.pos.z }; const [x, z] = W(room.light[0], room.light[2]); return { x, y: A.y + room.light[1], z }; };
   const loose = () => { for (const L of [BOX, G.posts, G.floors]) for (let i = L.length - 1; i >= 0; i--) { const b = L[i], n = b.length; if (typeof b[n - 1] === 'number' && typeof b[n - 2] === 'string') L.splice(i, 1); } };   // v81: what has a number of its own stands by itself now (THINGS)
   return { G, loose, A, S, on, push, build, night, ground, tick, camClip, camTop, eye, room: roomOut, lightAt, W, LO, walkH, doors, group: null, far: null, inner: null,
+    gate, roomBack, step: () => SC.on && (SG.rode < 0.45 || SG.mode === 'exit' && /D3|E1/.test(SG.stop?.id)), unblend() { SC.out = 0; SC.pos = null; },   // v82: on the doorstep of the stair, not yet on her way
     stairBasis, stairCam, stairBlend, stair: () => (SC.on ? { phi: SC.phi, s: SC.s, sIn: SC.sIn, rel: SC.rel } : null), guide: () => SG.mode, guideInput, guiding: () => SG.mode === 'move' || SG.mode === 'exit' || SG.mode === 'ask', guideSpeed: () => (SG.mode === 'move' ? GSPEED : SG.mode === 'exit' ? GEXIT : null), stairFov: (dt) => (SC.fov = lerp(SC.fov || 0, SC.fovT || 0, Math.min(1, 4 * dt))) };
 })();
 const TOWN_LANES = !INVALLEY ? [] : [{ w: 2.6, p: [[2, -11], [2, -64]] }, { w: 2.6, p: [[2, 15], [2, 64]] }, { w: 2.6, p: [[-11, 2], [-64, 2]] }, { w: 2.6, p: [[15, 2], [64, 2]] }, { w: 1.2, p: [[5, PLOT.gz], [PLOT.gx + 1, PLOT.gz]] },   // four streets to the gates, a lane to her plot
@@ -4243,7 +4262,7 @@ const BUB = (() => {
 })();
 // ---------------- sound: real recordings (assets/snd): fx.bin holds the short ones cut and levelled, the mp3 files are the places' own air ----------------
 const SFX = (() => {
-  let ctx = null, master = null, echo = null, lp = null, vol = 1, PK = null, PKJ = null;
+  let ctx = null, master = null, echo = null, lp = null, vol = 1, PK = null, PKJ = null, scr = null;
   let muted = (() => { try { return localStorage.getItem('ff-mute') === '1'; } catch { return false; } })();
   let nextBird = 6; const BUF = {}, LAST = {}, LOOP = {};
   const getPack = () => PKJ ||= fetch(AV('assets/snd/fx.bin')).then((r) => { if (!r.ok) throw new Error('snd ' + r.status); return r.arrayBuffer(); }).then((b) => { const n = new DataView(b).getUint32(0, true); PK = { ...JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), b, o: 4 + n }; }).catch((e) => { console.warn(e); setTimeout(() => { PKJ = null; }, 15000); });
@@ -4315,6 +4334,10 @@ const SFX = (() => {
       nextBird -= dt; if (nextBird < 0) { nextBird = 7 + Math.random() * 14; if (day > 0.5 && w > 0.5) { vol = 0.35 + Math.random() * 0.65; hear('bird', 0.14, { lp: 5200 }); vol = 1; } }
     },
     sound(k, v, o) { if (ctx && !muted && PK && ctx.state === 'running') hear(k, v, o); },   // v81: one recording, as loud and as high as the blow was
+    scrape(v, heavy) {   // wood dragged over boards, as loud as it is fast
+      if (!ctx || (!scr && v < 0.01) || ctx.state !== 'running') return;
+      if (!scr) { const n = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = n.getChannelData(0); let w = 0; for (let i = 0; i < d.length; i++) { w = w * 0.96 + (Math.random() * 2 - 1) * 0.2; d[i] = w * (0.7 + 0.3 * Math.sin(i * 0.009) * Math.sin(i * 0.0017)); } const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); s.buffer = n; s.loop = true; f.type = 'bandpass'; f.frequency.value = 340; f.Q.value = 0.8; scr = ctx.createGain(); scr.gain.value = 0; s.connect(f); f.connect(scr); scr.connect(master); s.start(); scr.f = f; scr.v = 0; }
+      if (!v && !scr.v) return; scr.v = v; const t = ctx.currentTime, g = scr.gain; g.cancelScheduledValues(t); g.setTargetAtTime(v, t, 0.05); if (v) g.setTargetAtTime(0, t + 0.25, 0.08);   /* it stops by itself when nobody drags any more */ if (v > 0) scr.f.frequency.setTargetAtTime(heavy ? 230 : 420, ctx.currentTime, 0.1); },
     under(on) { if (lp) lp.frequency.setTargetAtTime(on ? 600 : 20000, ctx.currentTime, 0.06); },
     toggle() { muted = !muted; try { localStorage.setItem('ff-mute', muted ? '1' : '0'); } catch {} if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02); if (!muted) init(); return muted; },   // a soft ramp: no click
     pause(h) { if (!ctx) return; if (h) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); },   // silent while the game is in the background
@@ -5249,14 +5272,17 @@ function catPace(a, sp) {   // v44: the blow of her clip lands in the very momen
   if (!CAT.on) return sp; const nm = a.getClip().name.replace(/@[UL]$/, ''), h = CAT.HIT[nm]; CAT.now = nm;
   return P.act && P.act.hit && h ? clamp(h[0] / (P.act.dur * P.act.at), 0.45, 3.4) : sp;
 }
+const FADES = new Set();   // what may still be on its way out
 function play(name, o = {}) {
   const a = actions[CAT.on ? CAT.pick(name, P.act, clock) : name]; if (!a) return null;
   a.timeScale = catPace(a, o.speed ?? 1);
   if (cur === a && !o.restart) return a;
-  a.reset(); a.setLoop(o.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!o.once;
-  a.setEffectiveWeight(1); a.play();
-  if (cur && cur !== a) a.crossFadeFrom(cur, o.fade ?? 0.2, false); else a.fadeIn(o.fade ?? 0.2);
-  cur = a; curName = name; CAT.once = !!o.once; return a;
+  // v82: a fade goes on from the weights of this very moment. three.js starts each fade from nought and one, so when a step was cut short (start, stop, turn) her legs jumped up to 60 degrees in one picture
+  const now = a.isScheduled() && a.enabled ? a.getEffectiveWeight() : 0, fd = o.fade ?? 0.2, had = [...FADES].filter((b) => b !== a && b.enabled && b.isScheduled() && b.getEffectiveWeight() > 1e-3).map((b) => [b, b.getEffectiveWeight()]), sum = had.reduce((s, b) => s + b[1], now);
+  if (!(now > 0.02 && !o.once && !o.restart)) a.reset(); else { a.stopFading(); a.paused = false; } a.setLoop(o.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!o.once;
+  a.setEffectiveWeight(1); a.play(); for (const b of [...FADES]) if (b !== a && !had.some((h) => h[0] === b)) FADES.delete(b);
+  if (had.length && sum > 0.01) { const at0 = o.restart || o.once ? 0 : now / sum, k = (1 - at0) / Math.max(1e-6, (sum - now) / sum); if (fd > 0) a._scheduleFading(fd, at0, 1); for (const [b, w] of had) { b.stopFading(); b.weight = 1; if (fd > 0) b._scheduleFading(fd, w / sum * k, 0); else b.stop(); } } else if (!cur) a.fadeIn(fd);
+  FADES.add(a); cur = a; curName = name; CAT.once = !!o.once; return a;
 }
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));
 blob.rotation.x = -Math.PI / 2; blob.visible = !renderer.shadowMap.enabled; scene.add(blob);
@@ -5936,6 +5962,7 @@ function setCamMode(m) {
 }
 const camNext = () => setCamMode(CAMS[(CAMS.indexOf(CAM.mode) + 1) % 3]);
 camLook();
+const EYE = { on: false, mode: '', p: new THREE.Vector3(), q: new THREE.Quaternion(), dp: new THREE.Vector3(), dq: new THREE.Quaternion(), from: new THREE.Vector3(), push: new THREE.Vector3(), thru: null, t: 9 };   // v82
 let camYaw = 0, camPitch = CAM.mode === 'first' ? 0.05 : 0.2, camDist = TOUCH ? 3.6 : 4.4, camDistNow = camDist, dragging = false, lastMouse = 0, lx = 0, ly = 0;
 let downAt = null, mouseG = false, wheelT = 0, lockAsk = 0, lockFail = 0;   // mouseG: the left button is holding the primary action (KeyG)
 const dropG = () => { if (mouseG) { mouseG = false; keys.delete('KeyG'); } };
@@ -6007,7 +6034,7 @@ let MOVE = lsGet('ffv_move') === 'stick' ? 'stick' : 'arrows', PAD = PADS[MOVE],
   ui.innerHTML = `<div id="joy"><div id="knob"></div></div><div id="dpad">${['ul', 'u', 'ur', 'l', 'mid', 'r', 'dl', 'd', 'dr'].map((d) => `<i class="dp ${d}"><b></b></i>`).join('')}</div>
     <button data-k="Use" class="tb big">Действие</button><button data-k="Space" class="tb">Скок</button>
     <button data-k="Draw" class="tb">Магии</button><button data-k="KeyB" class="tb">Строй</button>
-    <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="Slide" class="tb sld">Плъзни</button><button data-k="Sprint" class="tb spr" aria-pressed="false">Спринт</button><button data-k="Crouch" class="tb crc" aria-pressed="false">Пълзене</button><button data-k="Fling" class="tb fl">Хвърли</button><button data-k="Turn" class="tb tn">Завърти</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
+    <button data-k="KeyT" class="tb au">🤖 Авто</button><button data-k="KeyC" class="tb pv">👁</button><button data-k="KeyG" class="tb wp">Удар</button><button data-k="KeyV" class="tb mt">Яхни</button><button data-k="Slide" class="tb sld">Плъзни</button><button data-k="Sprint" class="tb spr" aria-pressed="false">Спринт</button><button data-k="Crouch" class="tb crc" aria-pressed="false">Пълзене</button><button data-k="Fling" class="tb fl">Хвърли</button><button data-k="Turn" class="tb tn">Завърти</button><button data-k="Tidy" class="tb td" aria-label="Подреди наново">🧹</button><button data-k="KeyR" class="tb bt">Завърти</button><button data-k="KeyX" class="tb bt">Махни</button>`;
   document.body.appendChild(ui);
   const joy = ui.querySelector('#joy'), knob = ui.querySelector('#knob'), dpad = ui.querySelector('#dpad'), dps = Object.fromEntries([...DIRS, 'mid'].map((d) => [d, dpad.querySelector('.' + d)]));
   let cid = null, c0 = null, pid = null, p0 = null, pinchD = 0, wp = null; const taps = {}, hsT = {};
@@ -7638,7 +7665,7 @@ const PK = (() => {
     if (trailT < 0 && (st === 'wall' || st === 'vine' || flip || (st === 'slide' && hsNow() > 6))) { trailT = 0.028; burst(hips(), [0xf8ff9a, 0xd8ff6a, 0xfff0a0], 1, { up: 0, speed: 0.25, life: 0.55, g: 0, add: true, size: 0.8 }); }
     // speed: a wider lens, streaks at the edge, more wind
     const sp = P.vel.length(), base = CAM.mode === 'first' ? 62 : 60, want = base + clamp((sp - 6.5) * 1.3, 0, 11) * (st || P.air || sp > 6.6 ? 1 : 0) + (CAM.mode === 'first' ? 0 : GATEHOUSE.stairFov(dt) + (CAM.mode === 'third' ? FC.fov : 0));   // v32: wider in the tower's cramped top flight
-    fovNow = lerp(fovNow || base, want, Math.min(1, 6 * dt));
+    if (EYE.on) fovNow = camera.fov; else fovNow = lerp(fovNow || base, want, Math.min(1, 6 * dt));
     if (Math.abs(camera.fov - fovNow) > 0.05) { camera.fov = fovNow; camera.updateProjectionMatrix(); }
     const sf = $('spd'); if (sf) { const o = clamp((sp - 9) / 8, 0, 0.75); if (Math.abs((+sf.style.opacity || 0) - o) > 0.02) sf.style.opacity = o.toFixed(2); if (o > 0) sf.style.transform = `rotate(${(Math.random() * 6).toFixed(1)}deg) scale(1.1)`; }
     if (st === 'act' && /^(Roll|NinjaJump)/.test(a.name) === false) { /* root-motion moves keep the body still */ }
@@ -7785,7 +7812,7 @@ function update(dt) {
   const mag = PETS.climbing() ? 0 : P.joy && !GUIDED ? MV.mag : inp.length();
   const sneak = P.sneak = MV.low && !P.swim && !P.ride && !P.air, auto = !MV.mag;   // auto: the auto mode, a trip or the stair walks her
   const tier = auto ? (P.autoRun && P.autoDir ? 3 : 2) : MV.tier, run = tier === 3 && !sneak, muls = CRAFT.walkMul() * (EATS.on ? 0.45 : 1) * SYS.speedMul();
-  const speed = THINGS.speed(GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() * muls : (sneak ? SPEED.crouch : run ? SPEED.sprint : tier === 1 ? SPEED.walk : SPEED.run) * muls) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1));
+  const speed = THINGS.speed(GATEHOUSE.guideSpeed() ?? (P.swim ? 2.6 * CRAFT.swimMul() * muls : (sneak ? SPEED.crouch : run ? SPEED.sprint : tier === 1 ? SPEED.walk : SPEED.run) * muls) * (P.ride ? 1.9 * CRAFT.rideMul() * PETS.pace() : 1), P.joy && !GUIDED ? mag : 1);
   const beastly = P.ride && PETS.heavy();
   const want = inp.clone().normalize().multiplyScalar(mag ? speed * (P.act?.mob && !P.ride ? 0.85 : 1) * SK.speedMul() : 0);
   if (THINGS.m?.live) THINGS.m.steer(want, P.air, dt);   // v81: round what stands there
@@ -7807,7 +7834,7 @@ function update(dt) {
     if (L && !a.layer && !P.air && !L.e.gone && a.t < t1 && a.t > t1 * 0.3) { const dx = L.e.x - P.pos.x, dz = L.e.z - P.pos.z, d = Math.hypot(dx, dz), m = Math.min(d - L.want, 2.6); if (m > 0.02) { const v = Math.min(9, m / Math.max(t1 - a.t, dt)); P.vel.x = dx / d * v; P.vel.z = dz / d * v; } } }
   if (P.act?.mob && P.act.lock && !P.act.lock.gone) P.yaw += angDiff(Math.atan2(P.act.lock.x - P.pos.x, P.act.lock.z - P.pos.z), P.yaw) * Math.min(1, 14 * dt);   // she keeps her eyes on the one she fights
   const byHand = THINGS.turned = !!THINGS.m?.live && THINGS.m.face(dt);   // v81: her hands turn her to what they take
-  if (mag > 0.05 && !beastly && !byHand && (!P.act || (P.act.mob && !P.act.lock))) { const ty = THINGS.m?.live && want.x * want.x + want.z * want.z > 0.02 ? Math.atan2(want.x, want.z) : Math.atan2(inp.x, inp.z); P.yaw += angDiff(ty, P.yaw) * Math.min(1, (P.air ? 4 : THINGS.m?.turnRate() ?? 12) * dt); }
+  if (mag > 0.05 && !beastly && !byHand && (!P.act || (P.act.mob && !P.act.lock))) { const ty = THINGS.m?.live && want.x * want.x + want.z * want.z > 0.02 ? Math.atan2(want.x, want.z) : Math.atan2(inp.x, inp.z); const d = angDiff(ty, P.yaw); P.yaw += THINGS.m?.live && !P.air ? THINGS.m.turnTo(d, dt) : d * Math.min(1, (P.air ? 4 : 12) * dt); } else if (!byHand && THINGS.m?.live && !P.air && !P.act) P.yaw += THINGS.m.turnTo(null, dt);
   const jump = pressed.has('Space') || (P.jumpBuf > clock && !P.air), coyote = P.air && clock - (P.offT ?? -9) < 0.12;   // pressed a moment before she lands, or a moment after the edge: it still counts
   if (jump && (!P.air || coyote) && !P.act && !P.subm && !GUIDED) {
     P.jumpBuf = 0; P.offT = -9; MV.stand();   // crouching she stands up and jumps
@@ -15583,12 +15610,15 @@ function frame(dt, draw = true) {
   const hs = Math.hypot(P.vel.x, P.vel.z);
   if ((BM.on || P.ride) && CAM.mode !== 'third') setCamMode('third');
   if (PL.on && panelOpen()) document.exitPointerLock();   // every panel needs the cursor back
-  if (CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act && !FC.foe) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, (GATEHOUSE.room() ? 2.5 : 1.4) * dt);   // v32: in the gatehouse's small rooms it comes round behind her sooner
+  const eyeWas = EYE.on; EYE.since = eyeWas ? 0 : (EYE.since ?? 9) + dt; EYE.on = CAM.mode === 'third' && !!THINGS.m?.live && (!GATEHOUSE.stair() || GATEHOUSE.step()) && !BM.on && !P.ride && !P.swim && !FC.foe && !(DEMO.L && DEMO.phase === 'show') && P.state === 'play';   // v82: in the rooms with real things: the eye from the trial room (eye.js)
+  if (!EYE.on && CAM.mode === 'third' && !PL.on && performance.now() - lastMouse > (TOUCH ? 900 : 1600) && hs > 1 && !P.act && !FC.foe) camYaw += angDiff(P.yaw + Math.PI, camYaw) * Math.min(1, (GATEHOUSE.room() ? 2.5 : 1.4) * dt);   // v32: in the gatehouse's small rooms it comes round behind her sooner
+  const gateNow = CAM.mode === 'third' && !(GATEHOUSE.stair() && !EYE.on) ? GATEHOUSE.gate(P.pos, camera.position, P.vel) : null;
+  if (gateNow && !EYE.on && !PL.on && !FC.foe) { const k = gateNow.k * clamp((performance.now() - lastMouse) / 300 - 0.5, 0, 1); camYaw += clamp(angDiff(gateNow.yaw, camYaw) * (1 - Math.exp(-5 * dt)), -2.6 * dt, 2.6 * dt) * k; }   // v82: through a doorway by its middle
   if (DEMO.L && DEMO.phase === 'show' && DEMO.a && DEMO.t < 2 && performance.now() - lastMouse > 400) camYaw += angDiff(Math.atan2(P.pos.x - DEMO.a.x, P.pos.z - DEMO.a.z), camYaw) * Math.min(1, 3 * dt);   // a lesson starts: the view turns to the teacher, so the showing is not behind her back
   P.sneakK = lerp(P.sneakK || 0, P.sneak ? 1 : 0, Math.min(1, 10 * dt));   // sneaking: eyes and camera a quarter of a metre lower
-  { const plain = CAM.mode !== 'third' || BM.on || BP.on || P.ride || P.swim || SITE.room || GATEHOUSE.room() || GATEHOUSE.stair(), on = CAM.mode === 'third' && !BM.on && !BP.on && !P.ride && !P.swim && !GATEHOUSE.stair() && P.state === 'play';   // v45: the fight camera
+  { const plain = CAM.mode !== 'third' || BM.on || BP.on || P.ride || P.swim || SITE.room || GATEHOUSE.room() || GATEHOUSE.stair(), on = CAM.mode === 'third' && !BM.on && !BP.on && !P.ride && !P.swim && !GATEHOUSE.stair() && !EYE.on && P.state === 'play', y0 = camYaw, p0 = camPitch;   // v45: the fight camera
     const e = on ? FC.choose(P, ADV.foes, clock, ADV.lastBlow()) : (FC.foe = null), aim = e ? ADV.foeAim(e) : P.pos;
-    [camYaw, camPitch] = FC.update(dt, { P, on, free: PL.on || dragging ? 0 : (performance.now() - lastMouse) / 1000 * FC.rate, yaw: camYaw, pitch: camPitch, zoom: camDist, aim, touch: TOUCH, far: e ? camera.position.distanceTo(aim) : 1, plain }); }
+    [camYaw, camPitch] = FC.update(dt, { P, on, free: PL.on || dragging ? 0 : (performance.now() - lastMouse) / 1000 * FC.rate, yaw: camYaw, pitch: camPitch, zoom: camDist, aim, touch: TOUCH, far: e ? camera.position.distanceTo(aim) : 1, plain }); if (EYE.on) { camYaw = y0; camPitch = p0; } }
   { const g0 = new V3(P.pos.x, P.pos.y + (P.ride ? (PETS.seat() ? PETS.saddle() + 0.45 : 2.4) : CAM.mode === 'third' ? FC.h : 1.5) - 0.25 * P.sneakK, P.pos.z), L = CAM.mode === 'third' ? FC.off.length() : 0;
     if (L > 0.03) { const d = FC.off.clone().divideScalar(L); g0.addScaledVector(d, Math.min(L, camSweep(g0, d, L + 0.3, 0))); }   // the point she is seen round never lies behind a wall
     // v72: the lens trails her by the same distance whatever the frame's length. A plain lerp trails less after a long frame than after a short one, so with uneven frames she jumped 3-10 cm to and fro in the picture on every frame while running
@@ -15604,14 +15634,19 @@ function frame(dt, draw = true) {
       camYaw += angDiff(Math.atan2(-gi[0], -gi[1]), camYaw) * Math.min(1, 5 * dt);
       const gd = GATEHOUSE.stair()?.s; if (GATEHOUSE.guide() === 'move' && gd) camPitch = lerp(camPitch, gd > 0 ? 0.02 : 0.5, Math.min(1, 3 * dt)); } }   // and down at the treads going down, along them going up   // v33: walked by the stair, the view looks the way she goes
     { const st = GATEHOUSE.stair(); if (st && !GATEHOUSE.guiding() && (P.joy || MOVE_KEYS.some((k) => keys.has(k))) && performance.now() - lastMouse > 400) { const sb = GATEHOUSE.stairBasis(true); camYaw += angDiff(Math.atan2(-sb[0], -sb[1]), camYaw) * Math.min(1, 6 * dt); camPitch = lerp(camPitch, st.sIn > 0 ? 0.12 : 0.38, Math.min(1, 3 * dt)); } }   // v32: on the stair the view turns with the flight
+    { const a = THINGS.m?.aim; if (a && performance.now() - lastMouse > 250) { const dx = a.x - camera.position.x, dz = a.z - camera.position.z, h = Math.hypot(dx, dz), u = 1 - Math.exp(-5 * dt); if (h > 0.12) camYaw += angDiff(Math.atan2(-dx, -dz), camYaw) * u; camPitch = lerp(camPitch, clamp(Math.atan2(camera.position.y - a.y, Math.max(h, 0.25)) - 0.1, -0.9, 1.15), u); } }   // v82: taking a thing she looks at it
     if (!P.act && !PK.on() && !THINGS.turned) P.yaw = camYaw + Math.PI;
     camNear = 9; camArm = camDistNow;
     eyeY = lerp(eyeY ?? P.pos.y, P.pos.y, Math.min(1, 6 * dt));
     camera.position.set(P.pos.x, eyeY + 1.52 - 0.25 * P.sneakK - (THINGS.m?.dip ?? 0) - (THINGS.m?.lean ?? 0) ** 2 * 0.5, P.pos.z).addScaledVector(fwdOf(P.yaw), 0.12 + (THINGS.m?.dip ?? 0) * 0.35 + (THINGS.m?.lean ?? 0)); GATEHOUSE.eye(camera.position);
     if (P.swim && Math.abs(camera.position.y - WATER) < 0.3) camera.position.y = WATER + (camera.position.y < WATER ? -0.3 : 0.3);   // never on the waterline
     camera.lookAt(camera.position.clone().sub(dir));
-  } else if (GATEHOUSE.stairCam(camera, dt)) {   // v32: on the gatehouse's stair the lens rides the flight behind her
+  } else if (!(EYE.on && GATEHOUSE.stair()) && GATEHOUSE.stairCam(camera, dt, EYE.mode === 'eye')) {   // v32: on the gatehouse's stair the lens rides the flight behind her
     camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.15; camArm = camNear;   // from her own head, not the lagging target: she shows unless the lens is truly at her head
+  } else if (EYE.on) {
+    const free = PL.on && performance.now() - lastMouse < 60 || dragging ? 0 : (performance.now() - lastMouse) / 1000, E = THINGS.m.eye; GATEHOUSE.unblend(); if (!eyeWas) { if (EYE.mode === 'stair' && gateNow?.k > 0.3) camYaw = gateNow.yaw; } if (!eyeWas) E.start({ pos: P.pos, yaw: camYaw, pitch: camPitch, dist: Math.min(camArm, gateNow?.far ?? 9) });
+    THINGS.m.watch(dt, { yaw: camYaw, pitch: camPitch, far: clamp(camDist - 0.35, 1.5, 4.4), free, touch: free < 0.06, gate: gateNow, most: GATEHOUSE.roomBack(P.pos, camYaw) }); camYaw = E.yaw; camPitch = E.pitch;
+    camArm = E.dist; camNear = E.fade < 0.3 ? 0.3 : 9; ROOMIN.on = true; { const p = camera.position, a = p.clone(); GATEHOUSE.eye(p); a.sub(p).negate(); if (!eyeWas) EYE.push.set(0, 0, 0); EYE.push.lerp(a, 1 - Math.exp(-14 * dt)); p.sub(a).add(EYE.push); }   // away from a beam or a post, but gently
   } else {
     if (CAM.mode === 'front' && !P.act && !PK.on()) P.yaw = camYaw;   // she faces the lens
     let dist = camDistNow;
@@ -15619,9 +15654,10 @@ function frame(dt, draw = true) {
     for (const h of houses) if (h.cells.has(hk) && P.pos.y < h.base + 2.4) inH = h;   // decided before the sweep: only the house she stands in lets the lens through
     dist = camSweep(camTarget, dir, dist, BM.on || BP.on ? 0.8 : 0.25);
     dist = GATEHOUSE.camClip(camTarget, dir, dist);   // v31: in front of the gatehouse's walls and furniture, inside its stair
+    if (gateNow?.past && gateNow.k > 0.4 && EYE.since < 3) dist = Math.min(camDistNow, 2.9);   // v82: she has gone out and the lens looks after her through the middle of the door: it follows her through it, nobody pulls it
     const gRoom = GATEHOUSE.room(), roomIn = inH || SITE.room || gRoom; ROOMIN.on = !!roomIn;   // indoors: a short arm under the ceiling, the room around her, never above the roof
     if (roomIn) dist = Math.min(dist, 2.9);
-    camArm += (dist - camArm) * (1 - Math.exp((dist < camArm ? -28 : -5) * dt));   // in within a blink, not in one jump; back out gently
+    { const go = (dist - camArm) * (1 - Math.exp((dist < camArm ? -28 : -5) * dt)); camArm += Math.min(Math.max(go, (gateNow?.past && gateNow.k > 0.4 ? -1.5 : -14) * dt), (1 + 8 * EYE.since) * dt); }   // in within a blink, not in one jump; back out gently
     camera.position.copy(camTarget).addScaledVector(dir, camArm); camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.1;
     if (roomIn) { const ceil = inH || SITE.room ? (inH ? inH.base : SITE.room.y) + 2.45 : GATEHOUSE.camTop(camera.position.x, camera.position.z, camTarget.y); if (camera.position.y > ceil) camera.position.y = ceil; if (gRoom) GATEHOUSE.eye(camera.position); }
     const th = terrainH(camera.position.x, camera.position.z);
@@ -15630,6 +15666,16 @@ function frame(dt, draw = true) {
     camera.lookAt(camTarget);
     if (GATEHOUSE.stairBlend(camera, dt)) camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.15;   // v32: the eased lens's own distance
   }
+  {   // v82: from one camera to the other the picture never jumps: it goes on from where it was, and the difference dies away
+    const W = EYE, mode = CAM.mode === 'first' ? '' : EYE.on ? 'eye' : GATEHOUSE.stair() ? 'stair' : GATEHOUSE.room() ? 'room' : 'far', own = /stair|room/.test(mode) && /stair|room/.test(W.mode);   // between the stair's lens and the old rooms' it eases by itself
+    if (mode && W.mode && W.mode !== mode && !own && W.p.distanceTo(camera.position) < 6) {
+      W.dp.subVectors(W.p, camera.position); W.dq.copy(W.q).multiply(camera.quaternion.clone().invert()); if (W.dq.w < 0) W.dq.set(-W.dq.x, -W.dq.y, -W.dq.z, -W.dq.w); W.t = 0; W.thru = null; W.fix = W.mode === 'stair'; W.from.copy(W.p);
+      if (mode === 'stair') { const g = GATEHOUSE.gate(P.pos, W.p, P.vel); if (g) { const [gx, gz] = GATEHOUSE.W(g.at[0], g.at[2]); W.thru = new V3(gx, clamp(W.p.y, GATEHOUSE.A.y + g.at[1] + 1.3, GATEHOUSE.A.y + g.at[1] + 1.85), gz); } } }   // on to the stair: through the doorway after her
+    W.mode = mode;
+    if (mode && W.t < 0.9) { W.t += dt; const u = clamp(W.t / 0.9, 0, 1), e = u * u * (3 - 2 * u), k = 1 - e; if (W.thru) { camera.position.multiplyScalar(e * e * e).addScaledVector(W.thru, 3 * e * k).addScaledVector(W.from, k * k * k); camNear = camera.position.distanceTo(new V3(P.pos.x, P.pos.y + 1.5, P.pos.z)) + 0.15; } else if (W.fix) camera.position.multiplyScalar(e).addScaledVector(W.from, k); /* out of the stair's shaft the lens stays in it until she is through */ else camera.position.addScaledVector(W.dp, k); camera.quaternion.premultiply(new THREE.Quaternion().slerp(W.dq, k)); camera.updateMatrixWorld(); }
+    W.p.copy(camera.position); W.q.copy(camera.quaternion);
+  }
+  if (THINGS.m) guard('things', () => THINGS.m.after(dt));   // v82
   if (Math.abs(tilt.rotation.z) > 0.01) camera.rotateZ(-tilt.rotation.z * 0.32);   // the view leans with her on a wall
   for (const c of Object.values(PETS.C)) {   // a pet between the lens and her steps out of the picture
     if (!c.root) continue; if (PETS.riding() && c === PETS.mountC()) { c.root.visible = true; continue; } const r = c.root.position, a = camera.position, b = camTarget;
@@ -15686,7 +15732,7 @@ function frame(dt, draw = true) {
 }
 
 // debug handle for automated checks
-window.__cz = { WARP, CONTACT, LIGHT, landShade, FIN, LABELS, drawAll, GOV, get pix() { return pixScale; }, setQual, SHS, SHG, FARSH, FSH, TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, get BIGL() { return BIGL; }, rockLook, rockName, mine, TIERS_: () => TIERS, FC, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
+window.__cz = { EYE, WARP, CONTACT, LIGHT, landShade, FIN, LABELS, drawAll, GOV, get pix() { return pixScale; }, setQual, SHS, SHG, FARSH, FSH, TBEDS, TRT, treeGrow, fell, growing, FIBM, fibLook, pick, chop, woodName, STN, STNM, SGARD, get BIGL() { return BIGL; }, rockLook, rockName, mine, TIERS_: () => TIERS, FC, ZID, ZT, WZ, ZKEEP, SAVE, ROADS, HOME, doSave: () => save(), get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; }, get camPitch() { return camPitch; }, set camPitch(v) { camPitch = v; }, SK, FOOD, SYS, get clock() { return clock; }, scene, anchor, THREE, HANDS, LIFE, npc, VHOME, VSEATS, boxesNear, bridgeAt, BRIDGES, ROADNET, NAV, ESC, footOf, whyNotFree, startAct, get curName() { return curName; }, get handBone() { return handBone; }, BEAMS: BEAM, guideTarget, destinations, GUIDED, GF, VIEW, ART, renderer, sunL, hemi, POOLS, CHUNKS, FAR, streamGround, streamNature, tuftRing, heightFn, PK, RUINS, probe, near, cells, SITES, KIT, BP, SITE, siteCheck, startBlueprint, endBlueprint, rotBlueprint, confirmSite, loadKit, openSite, removeSite: (id) => removeSite(siteById(id)), deliverAll: (id) => deliver(siteById(id)), buildStage: (id, now) => buildStage(siteById(id), now), relevel, whyNot, buildTarget, placeAtTarget, removeAtTarget, aimRet, MG, RUNES, bolt, skyBolt, dome, beam, voidDisc, crystals, boom, clockDisc, DEMO, startLesson, questLesson, drillLesson,  makePiece, CRAFT, SYS, tapped, fitRoofs, P, inv, nodes, pieces, keys, pressed, W, learned, found, QUESTS, get qi() { return qi; }, set qi(v) { qi = v; }, BM, npc, ADV, PETS, sel: (r) => { sel = r; }, get selv() { return sel; }, recognize, openDraw, DR, pickWorld, worldTap, ptr, camera, HB, AIM, CAM, PL, setCamMode, hbSelect, hbRemove, saveSpell, get touch() { return TOUCH; }, setTouch, KNOWN, SEEN, BAG, GK, ic, openInv: (on = true) => CRAFT.openInv(on), give: (k, n = 1, tq) => { if (!(k in inv)) return false; give(k, n, tq); save(); return inv[k]; },
   primary(down) { if (down) { keys.add('KeyG'); primary(true); } else { keys.delete('KeyG'); primary(false); } },   // press (true) and release (false) of the primary action
   get PAD() { return PAD; }, MV, PK, HUD, setMove: (m) => setMove(m), terrainH, pieceBase, SFX, MUS, musNow, fxo, UW, splash, seaM, get shakeA() { return shakeA; }, interactTarget, talk, ESC, TUT, hintFor, fallbackLine, bedRecap, skipTo, surfAt, get camArm() { return camArm; }, get camNear() { return camNear; }, touchReset: () => touchReset(), get toastQ() { return TQ; }, toast,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { rawDt = dt; frame(dt, i === n - 1); } },
